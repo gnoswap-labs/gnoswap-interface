@@ -76,7 +76,7 @@ export const useRepositionHandle = () => {
   const { tokens, isFetched: isFetchedTokens, updateBalances } = useTokenData(true);
   const { swapRouterRepository, positionRepository } = useGnoswapContext();
   const { getGnotPath } = useGnotToGnot();
-  const { slippage, changeSlippage } = useSlippage();
+  const { slippage, changeSlippage } = useSlippage({ resetOnMount: false });
   const { connected, account, walletClient } = useWallet();
   const [initialized, setInitialized] = useState(false);
   const {
