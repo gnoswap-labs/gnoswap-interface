@@ -43,3 +43,18 @@ Your pull request title must follow the conventional commits format and start wi
    - Example: **refactor: Optimize database query logic**
 
 This will help maintain a clean and consistent commit history and make it easier for other developers to understand the changes made in each commit.
+
+### Update web translations
+
+1. Copy the `LOBE_*` settings from [`packages/web/.env.example`](packages/web/.env.example) into `packages/web/.env.local`. Set `LOBE_API_KEY` to your OpenAI API key. Do not commit the key.
+2. Add your English strings to the matching namespace under `packages/web/public/locales/en`. For a new plural key, include `_few` and `_many` if the target languages need them. Use the English `_other` value for those forms.
+3. If you changed an existing English string, remove only the corresponding target values you want to regenerate, including any affected plural forms. Lobe fills missing keys but does not retranslate existing values.
+4. Run Lobe from the repository root:
+
+   ```bash
+   cd packages/web
+   yarn i18n:translate
+   git diff -- public/locales
+   ```
+
+5. Review the generated translations, including interpolation variables such as `{{count}}` and any plural forms. Include the relevant locale changes in your pull request.

@@ -2831,7 +2831,6 @@ __metadata:
     i18next-chained-backend: "npm:^4.6.2"
     i18next-http-backend: "npm:^4.0.0"
     i18next-localstorage-backend: "npm:^4.2.0"
-    i18nexus-cli: "npm:^3.4.0"
     jest: "npm:29.4.3"
     jest-environment-jsdom: "npm:29.5.0"
     jotai: "npm:2.2.1"
@@ -3911,13 +3910,6 @@ __metadata:
   version: 15.5.29
   resolution: "@next/env@npm:15.5.29"
   checksum: 10/baac098b726935a6c88f261d6bfd81b7fa3ccba0268b2f932525f7448be12311d06b77dec260b06758ca29b74055ef7dc622127b4f8f7e7c16e54cbd4ca083c2
-  languageName: node
-  linkType: hard
-
-"@next/env@npm:^11.0.1":
-  version: 11.1.4
-  resolution: "@next/env@npm:11.1.4"
-  checksum: 10/5a0f9f9d074fcfbb9def229cf60322c26ff5dd43cf728c4347d66b381d38b67a308291b3079974961e813909e0e646c00e71bf0ca6240694b1de805e34e46620
   languageName: node
   linkType: hard
 
@@ -10591,13 +10583,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"colors@npm:^1.4.0":
-  version: 1.4.0
-  resolution: "colors@npm:1.4.0"
-  checksum: 10/90b2d5465159813a3983ea72ca8cff75f784824ad70f2cc2b32c233e95bcfbcda101ebc6d6766bc50f57263792629bfb4f1f8a4dfbd1d240f229fc7f69b785fc
-  languageName: node
-  linkType: hard
-
 "combined-stream@npm:^1.0.8":
   version: 1.0.8
   resolution: "combined-stream@npm:1.0.8"
@@ -14060,22 +14045,6 @@ __metadata:
     typescript:
       optional: true
   checksum: 10/43bc0c79b4590108c81887dcf0cf583107bf6052fb7d658281fdabb5a8e7304a1869031acab7dd3cfeb267bb445dfa6f967643a39098666fcfdfcb1d9a494b82
-  languageName: node
-  linkType: hard
-
-"i18nexus-cli@npm:^3.4.0":
-  version: 3.8.2
-  resolution: "i18nexus-cli@npm:3.8.2"
-  dependencies:
-    "@next/env": "npm:^11.0.1"
-    colors: "npm:^1.4.0"
-    commander: "npm:^7.2.0"
-    https-proxy-agent: "npm:^5.0.0"
-    node-fetch: "npm:^2.6.7"
-    ws: "npm:^8.18.3"
-  bin:
-    i18nexus: bin/index.js
-  checksum: 10/b991e591047f27996a49434359ab11a2d0510e14449e87aa6bd24bc889ece19749edc7a9d223e308c1b40dd23ace9d736e8ca7b907da75d7f335bf4f32e2e89d
   languageName: node
   linkType: hard
 

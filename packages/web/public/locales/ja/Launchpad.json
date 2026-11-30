@@ -31,15 +31,30 @@
       "upcoming": "今後の予定{{time}}"
     },
     "time": {
-      "days_other": "{{count}} 日",
       "daysHoursOrHoursMinutes": "{{time1}} {{time2}}",
+      "days_few": "{{count}} 日",
+      "days_many": "{{count}} 日",
+      "days_one": "{{count}} 日",
+      "days_other": "{{count}} 日",
+      "hours_few": "{{count}} 時間",
+      "hours_many": "{{count}} 時間",
+      "hours_one": "{{count}} 時間",
       "hours_other": "{{count}} 時間",
       "inOneMinute": "1分以内",
       "inTime": "で{{time}}",
-      "minutes_other": "{{count}} 議事録",
       "minutesOnly": "{{time}}",
-      "month_other": "{{count}} 月",
+      "minutes_few": "{{count}} 議事録",
+      "minutes_many": "{{count}} 議事録",
+      "minutes_one": "{{count}} 議事録",
+      "minutes_other": "{{count}} 議事録",
+      "monthUpperCase_few": "{{count}} ヶ月",
+      "monthUpperCase_many": "{{count}} ヶ月",
+      "monthUpperCase_one": "{{count}} ヶ月",
       "monthUpperCase_other": "{{count}} ヶ月",
+      "month_few": "{{count}} 月",
+      "month_many": "{{count}} 月",
+      "month_one": "{{count}} 月",
+      "month_other": "{{count}} 月",
       "now": "現在"
     },
     "tooltip": {
@@ -148,6 +163,14 @@
     "description": "{{month}} 。",
     "title": "プール{{idx}}"
   },
+  "projectSummary": {
+    "col": {
+      "participants": "参加者",
+      "tokensDistributed": "トークン配布",
+      "totalAllocation": "配分合計",
+      "totalDeposited": "預金総額"
+    }
+  },
   "projects": {
     "col": {
       "apr": "APR",
@@ -159,13 +182,5 @@
       "totalDeposit": "預金総額"
     },
     "noProjectsFound": "プロジェクトが見つかりません"
-  },
-  "projectSummary": {
-    "col": {
-      "participants": "参加者",
-      "tokensDistributed": "トークン配布",
-      "totalAllocation": "配分合計",
-      "totalDeposited": "預金総額"
-    }
   }
 }

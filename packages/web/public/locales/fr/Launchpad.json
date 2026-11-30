@@ -31,25 +31,30 @@
       "upcoming": "Prochainement en {{time}}"
     },
     "time": {
-      "days_many": "{{count}} jours",
-      "days_other": "{{count}} jours",
-      "days_one": "{{count}} jour",
       "daysHoursOrHoursMinutes": "{{time1}} {{time2}}",
-      "hours_one": "{{count}} heure",
+      "days_few": "{{count}} jours",
+      "days_many": "{{count}} jours",
+      "days_one": "{{count}} jour",
+      "days_other": "{{count}} jours",
+      "hours_few": "{{count}} heures",
       "hours_many": "{{count}} heures",
+      "hours_one": "{{count}} heure",
       "hours_other": "{{count}} heures",
       "inOneMinute": "en 1 minute",
       "inTime": "en {{time}}",
+      "minutesOnly": "{{time}}",
+      "minutes_few": "{{count}} minutes",
       "minutes_many": "{{count}} minutes",
       "minutes_one": "{{count}} minute",
       "minutes_other": "{{count}} minutes",
-      "minutesOnly": "{{time}}",
-      "month_one": "{{count}} mois",
-      "month_many": "{{count}} mois",
-      "month_other": "{{count}} mois",
-      "monthUpperCase_one": "{{count}} Mois",
+      "monthUpperCase_few": "{{count}} Mois",
       "monthUpperCase_many": "{{count}} Mois",
+      "monthUpperCase_one": "{{count}} Mois",
       "monthUpperCase_other": "{{count}} Mois",
+      "month_few": "{{count}} mois",
+      "month_many": "{{count}} mois",
+      "month_one": "{{count}} mois",
+      "month_other": "{{count}} mois",
       "now": "Maintenant"
     },
     "tooltip": {
@@ -158,6 +163,14 @@
     "description": "Piquetage pour {{month}}.",
     "title": "Piscine {{idx}}"
   },
+  "projectSummary": {
+    "col": {
+      "participants": "Les participants",
+      "tokensDistributed": "Jetons distribués",
+      "totalAllocation": "Allocation totale",
+      "totalDeposited": "Total des dépôts"
+    }
+  },
   "projects": {
     "col": {
       "apr": "APR",
@@ -169,13 +182,5 @@
       "totalDeposit": "Dépôt total"
     },
     "noProjectsFound": "Aucun projet trouvé"
-  },
-  "projectSummary": {
-    "col": {
-      "participants": "Les participants",
-      "tokensDistributed": "Jetons distribués",
-      "totalAllocation": "Allocation totale",
-      "totalDeposited": "Total des dépôts"
-    }
   }
 }

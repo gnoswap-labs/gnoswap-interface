@@ -31,15 +31,30 @@
       "upcoming": "即将在{{time}}"
     },
     "time": {
-      "days_other": "{{count}} 天数",
       "daysHoursOrHoursMinutes": "{{time1}} {{time2}}",
+      "days_few": "{{count}} 天数",
+      "days_many": "{{count}} 天数",
+      "days_one": "{{count}} 天数",
+      "days_other": "{{count}} 天数",
+      "hours_few": "{{count}} 时数",
+      "hours_many": "{{count}} 时数",
+      "hours_one": "{{count}} 时数",
       "hours_other": "{{count}} 时数",
       "inOneMinute": "在 1 分钟内",
       "inTime": "于{{time}}",
-      "minutes_other": "{{count}} 分钟",
       "minutesOnly": "{{time}}",
-      "month_other": "{{count}} 个月",
+      "minutes_few": "{{count}} 分钟",
+      "minutes_many": "{{count}} 分钟",
+      "minutes_one": "{{count}} 分钟",
+      "minutes_other": "{{count}} 分钟",
+      "monthUpperCase_few": "{{count}} 月数",
+      "monthUpperCase_many": "{{count}} 月数",
+      "monthUpperCase_one": "{{count}} 月数",
       "monthUpperCase_other": "{{count}} 月数",
+      "month_few": "{{count}} 个月",
+      "month_many": "{{count}} 个月",
+      "month_one": "{{count}} 个月",
+      "month_other": "{{count}} 个月",
       "now": "现在"
     },
     "tooltip": {
@@ -148,6 +163,14 @@
     "description": "{{month}} 。",
     "title": "游泳池{{idx}}"
   },
+  "projectSummary": {
+    "col": {
+      "participants": "与会者",
+      "tokensDistributed": "分发的代币",
+      "totalAllocation": "拨款总额",
+      "totalDeposited": "存款总额"
+    }
+  },
   "projects": {
     "col": {
       "apr": "年利率",
@@ -159,13 +182,5 @@
       "totalDeposit": "存款总额"
     },
     "noProjectsFound": "未找到项目"
-  },
-  "projectSummary": {
-    "col": {
-      "participants": "与会者",
-      "tokensDistributed": "分发的代币",
-      "totalAllocation": "拨款总额",
-      "totalDeposited": "存款总额"
-    }
   }
 }

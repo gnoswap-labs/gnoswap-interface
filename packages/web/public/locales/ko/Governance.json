@@ -55,7 +55,6 @@
       "title": "사용 가능 잔액",
       "tooltip": "위임되지 않은 GNS 합계."
     },
-    "delegate": "위임",
     "delModal": {
       "ctaBtn": "GNS 위임",
       "selectDel": {
@@ -94,6 +93,7 @@
         "title": "위임 해제에는 7일이 소요됩니다."
       }
     },
+    "delegate": "위임",
     "login": {
       "description": "위임 정보를 보려면 지갑을 연결하세요."
     },
@@ -118,7 +118,6 @@
       "title": "위임 취소",
       "tooltip": "락업 기간이 종료된 후 GNS에서 청구할 수 있는 미위임 xGNS의 양."
     },
-    "undelegate": "위임 취소",
     "undelModal": {
       "ctaBtn": "xGNS 위임 취소",
       "step1": {
@@ -142,19 +141,10 @@
         "title": "위임 해제에는 7일이 소요됩니다."
       }
     },
+    "undelegate": "위임 취소",
     "votingWeight": {
       "title": "위임",
       "tooltip": "사용자가 위임한 총 xGNS입니다. 투표는 본인이 직접 위임한 xGNS로만 할 수 있습니다. 나머지 xGNS에 대해서는 위임받은 사람이 사용자를 대신해 투표합니다."
-    }
-  },
-  "proposalList": {
-    "cancelBtn": "제안서 취소",
-    "executeBtn": "제안서 실행",
-    "header": {
-      "btn": "제안서 만들기",
-      "link": "포럼으로 이동",
-      "title": "제안서",
-      "toggle": "활성 상태만 표시"
     }
   },
   "proposal": {
@@ -172,7 +162,13 @@
       "end": "{{rel_time}} 투표 종료",
       "ended": "투표 종료됨 {{rel_time}}",
       "executable": "제안서 실행 가능 {{rel_time}}",
+      "executableInHours_few": "{{count}}시간 후 실행 가능",
+      "executableInHours_many": "{{count}}시간 후 실행 가능",
+      "executableInHours_one": "{{count}}시간 후 실행 가능",
       "executableInHours_other": "{{count}}시간 후 실행 가능",
+      "executableInMinutes_few": "{{count}}분 후 실행 가능",
+      "executableInMinutes_many": "{{count}}분 후 실행 가능",
+      "executableInMinutes_one": "{{count}}분 후 실행 가능",
       "executableInMinutes_other": "{{count}}분 후 실행 가능",
       "executed": "제안 철회 {{rel_time}}",
       "expired": "제안 만료 {{rel_time}}",
@@ -203,7 +199,20 @@
       }
     }
   },
+  "proposalList": {
+    "cancelBtn": "제안서 취소",
+    "executeBtn": "제안서 실행",
+    "header": {
+      "btn": "제안서 만들기",
+      "link": "포럼으로 이동",
+      "title": "제안서",
+      "toggle": "활성 상태만 표시"
+    }
+  },
   "summary": {
+    "apr": {
+      "title": "xGNS APR (7일)"
+    },
     "aprBreakdown": {
       "disclosure": "오늘의 Fee APR은 UTC 06:00부터 7일 평균에 포함됩니다.",
       "emission": "GNS 에미션",
@@ -216,9 +225,6 @@
     },
     "aprHistory": {
       "dailyApr": "합계"
-    },
-    "apr": {
-      "title": "xGNS APR (7일)"
     },
     "apy": {
       "tooltip": "위임한 xGNS의 최근 7일 평균 예상 APR입니다.\n\n일별 APR = (해당 일의 수수료 보상 + 에미션 보상) × 365 ÷ 전체 위임 GNS의 USD 가치.\n\n실제 수익률은 프로토콜 피, 에미션 및 총 위임량에 따라 달라집니다."
