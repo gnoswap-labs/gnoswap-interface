@@ -4478,7 +4478,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@scure/base@npm:^2.0.0":
+"@scure/base@npm:2.4.0, @scure/base@npm:^2.0.0":
   version: 2.4.0
   resolution: "@scure/base@npm:2.4.0"
   checksum: 10/acf3f04119fdba33365e387110edc01585616fe81e96b1b9685fc2e3970736c204613f94614d7b8f4a63d1d31b8b155405eed0ac7afb27d57cdaaf5ea76eb857
