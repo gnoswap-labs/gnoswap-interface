@@ -1,9 +1,8 @@
-import { SwapRouteRequest } from "@repositories/swap-router/request/swap-route-request";
 import { TokenModel } from "@models/token/token-model";
 import BigNumber from "bignumber.js";
 
 import { toShiftBitInt } from "./number-utils";
-import { calculateSlippageLimitAmount, getDepositAmountsByAmountA, getDepositAmountsByAmountB } from "./swap-utils";
+import { getDepositAmountsByAmountA, getDepositAmountsByAmountB } from "./swap-utils";
 import { makeDisplayTokenAmountString } from "./token-utils";
 
 const DEPOSIT_AMOUNT_10_POW_8 = 100_000_000n;
@@ -221,38 +220,6 @@ export function makeRepositionSwapEstimateRequest(
     outputToken: tokenA,
     tokenAmount: toRequestAmount(BigNumber(amountB).minus(repositionAmountB)),
     exactType: "EXACT_IN",
-  };
-}
-
-/**
- * Computes the swap amount and slippage limit for the reposition swap as decimal strings.
- * EXACT_IN: input = current - target, limit = minimum output (rounded down).
- * EXACT_OUT: output = target - current, limit = maximum input (rounded up).
- */
-export function makeRepositionSwapAmounts(
-  estimateRequest: Pick<RepositionSwapEstimateRequest, "inputToken" | "outputToken"> & {
-    exactType: "EXACT_IN" | "EXACT_OUT";
-  },
-  isSwapAtoB: boolean,
-  currentAmounts: RepositionAmounts,
-  estimatedRepositionAmounts: RepositionAmounts,
-  slippage: number,
-): Pick<SwapRouteRequest, "tokenAmount" | "tokenAmountLimit"> {
-  const isExactIn = estimateRequest.exactType === "EXACT_IN";
-
-  const inputAmount = isSwapAtoB
-    ? BigNumber(currentAmounts.amountA).minus(estimatedRepositionAmounts.amountA)
-    : BigNumber(currentAmounts.amountB).minus(estimatedRepositionAmounts.amountB);
-
-  const outputAmount = isSwapAtoB
-    ? BigNumber(estimatedRepositionAmounts.amountB).minus(currentAmounts.amountB)
-    : BigNumber(estimatedRepositionAmounts.amountA).minus(currentAmounts.amountA);
-
-  return {
-    tokenAmount: isExactIn ? inputAmount.toFixed() : outputAmount.toFixed(),
-    tokenAmountLimit: isExactIn
-      ? calculateSlippageLimitAmount(outputAmount.toFixed(), slippage, "EXACT_IN", estimateRequest.outputToken.decimals)
-      : calculateSlippageLimitAmount(inputAmount.toFixed(), slippage, "EXACT_OUT", estimateRequest.inputToken.decimals),
   };
 }
 

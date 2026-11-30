@@ -139,6 +139,8 @@ const poolState = {
   setFullRange: jest.fn(),
 };
 const mockRepositionLiquidity = jest.fn();
+const mockGetRoutes = jest.fn();
+const mockSendExactIn = jest.fn();
 
 function renderReposition(fallbackPosition: PoolPositionModel) {
   const store = createStore();
@@ -153,7 +155,7 @@ describe("useRepositionHandle raw position units", () => {
     (useAddress as jest.Mock).mockReturnValue({ address: "g1owner" });
     (useGnoswapContext as jest.Mock).mockReturnValue({
       positionRepository: { repositionLiquidity: mockRepositionLiquidity },
-      swapRouterRepository: { sendExactInSwapRoute: jest.fn(), sendExactOutSwapRoute: jest.fn() },
+      swapRouterRepository: { getRoutes: mockGetRoutes, sendExactInSwapRoute: mockSendExactIn },
     });
     (usePositionData as jest.Mock).mockReset().mockReturnValue({ positions: [], loading: true, refetch: jest.fn() });
     (useSelectPool as jest.Mock).mockReturnValue(poolState);
@@ -165,6 +167,8 @@ describe("useRepositionHandle raw position units", () => {
     });
     (useGetRoutes as jest.Mock).mockReturnValue({ data: undefined, isLoading: false, isError: false });
     mockRepositionLiquidity.mockReset().mockResolvedValue(null);
+    mockGetRoutes.mockReset();
+    mockSendExactIn.mockReset();
   });
 
   it("keeps display amounts unchanged from the raw shared fallback through fetched positions and submits display quantities", async () => {
@@ -194,5 +198,48 @@ describe("useRepositionHandle raw position units", () => {
     expect(result.current.selectedPosition).toBe(position);
     expect(result.current.currentAmounts).toEqual({ amountA: "196678.919822", amountB: "813141.175833" });
     expect(result.current.repositionAmounts).toEqual({ amountA: "196678.919822", amountB: "813141.175833" });
+  });
+
+  it("quotes the submitted amount and refreshes the route and minimum output on retry", async () => {
+    (useSelectPool as jest.Mock).mockReturnValue({
+      ...poolState,
+      minPrice: tickToPrice(100),
+      maxPrice: tickToPrice(200),
+    });
+    (useGetRoutes as jest.Mock).mockReturnValue({
+      data: { estimatedRoutes: [{ quote: 100 }], amount: "4500000", status: "SUCCESS" },
+      isLoading: false,
+      isError: false,
+    });
+    const firstRoutes = [{ quote: 100 }];
+    const secondRoutes = [{ quote: 30 }, { quote: 70 }];
+    mockGetRoutes
+      .mockResolvedValueOnce({ estimatedRoutes: firstRoutes, amount: "3000001" })
+      .mockResolvedValueOnce({ estimatedRoutes: secondRoutes, amount: "2000000" });
+    const walletFailure = { code: 5000, message: "wallet error", data: null };
+    mockSendExactIn.mockResolvedValue(walletFailure);
+    const { result } = renderReposition(position);
+
+    expect(await result.current.swapRemainToken()).toBe(walletFailure);
+    await result.current.swapRemainToken();
+
+    expect(mockGetRoutes).toHaveBeenCalledTimes(2);
+    expect(mockGetRoutes).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({
+        inputToken: tokenB,
+        outputToken: tokenA,
+        tokenAmount: "813141.175833",
+        exactType: "EXACT_IN",
+      }),
+    );
+    expect(mockSendExactIn).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({ tokenAmount: "813141.175833", estimatedRoutes: firstRoutes, tokenAmountLimit: "2.985" }),
+    );
+    expect(mockSendExactIn).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({ tokenAmount: "813141.175833", estimatedRoutes: secondRoutes, tokenAmountLimit: "1.99" }),
+    );
   });
 });

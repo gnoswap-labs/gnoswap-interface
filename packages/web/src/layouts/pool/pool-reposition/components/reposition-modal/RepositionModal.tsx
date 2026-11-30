@@ -118,7 +118,6 @@ const RepositionModal: React.FC<Props> = ({
                 swapRemainToken={swapRemainToken}
                 reposition={reposition}
                 refetchPositions={refetchPositions}
-                closeModal={close}
                 tokenA={amountInfo.tokenA.info}
                 tokenB={amountInfo.tokenB.info}
                 swapAtoB={Number(currentAmounts?.amountA) - Number(repositionAmounts?.amountA) > 0}

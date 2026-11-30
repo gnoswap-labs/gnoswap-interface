@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { WalletResponse } from "@common/clients/wallet-client/protocols";
 import { ERROR_VALUE } from "@common/errors/adena";
 import { BROADCAST_ERROR_VALUE } from "@common/errors/broadcast/broadcast-error";
+import { SwapError } from "@common/errors/swap";
 import {
   DEFAULT_SLIPPAGE,
   PriceRangeMeta,
@@ -34,7 +35,6 @@ import { useGetRoutes } from "@query/router";
 import { DexEvent } from "@repositories/common";
 import { RemoveLiquidityRequest, RepositionLiquidityRequest } from "@repositories/position/request";
 import { RepositionLiquidityFailedResponse, RepositionLiquiditySuccessResponse } from "@repositories/position/response";
-import { SwapRouteRequest } from "@repositories/swap-router/request/swap-route-request";
 import {
   SwapRouteFailedResponse,
   SwapRouteSuccessResponse,
@@ -46,12 +46,16 @@ import { makeDisplayPrice } from "@utils/pool-utils";
 import {
   getRepositionAmountsByPriceRange,
   getRepositionAmountsWithSwapSimulation,
-  makeRepositionSwapAmounts,
   makeRepositionSwapEstimateRequest,
 } from "@utils/reposition-utils";
 import { formatTokenExchangeRate } from "@utils/stake-position-utils";
-import { priceToNearTick, tickToPrice } from "@utils/swap-utils";
-import { makeDisplayTokenAmount, makeDisplayTokenAmountString, withTokenRouteMetadata } from "@utils/token-utils";
+import { calculateSlippageLimitAmount, priceToNearTick, tickToPrice } from "@utils/swap-utils";
+import {
+  makeDisplayTokenAmount,
+  makeDisplayTokenAmountString,
+  makeRawTokenAmount,
+  withTokenRouteMetadata,
+} from "@utils/token-utils";
 
 export interface IPriceRange {
   tokenARatioStr: string;
@@ -339,14 +343,20 @@ export const useRepositionHandle = () => {
     if (!initialEstimatedRepositionAmounts) {
       return "NON_SELECTED_RANGE";
     }
-    if (isErrorLiquidity) {
+    if (isErrorLiquidity || (estimateSwapRequest?.tokenAmount && estimatedSwapResult?.status === "NO_LIQUIDITY")) {
       return "INSUFFICIENT_LIQUIDITY";
     }
     if (isEstimatedRemainSwapLoading) {
       return "LOADING";
     }
     return "REPOSITION";
-  }, [initialEstimatedRepositionAmounts, isErrorLiquidity, isEstimatedRemainSwapLoading]);
+  }, [
+    estimatedSwapResult?.status,
+    estimateSwapRequest?.tokenAmount,
+    initialEstimatedRepositionAmounts,
+    isErrorLiquidity,
+    isEstimatedRemainSwapLoading,
+  ]);
 
   const estimatedRepositionAmounts = useMemo(() => {
     if (
@@ -476,70 +486,55 @@ export const useRepositionHandle = () => {
     return await buildAdenaWalletRemovePositionAction(request);
   }, [address, buildAdenaWalletRemovePositionAction, calculatedLiquidity, selectedPosition]);
 
-  const buildAdenaWalletExactInAction = useCallback(
-    async (request: SwapRouteRequest) => {
-      return swapRouterRepository.sendExactInSwapRoute(request);
-    },
-    [swapRouterRepository],
-  );
-  const buildAdenaWalletExactOutAction = useCallback(
-    async (request: SwapRouteRequest) => {
-      return swapRouterRepository.sendExactOutSwapRoute(request);
-    },
-    [swapRouterRepository],
-  );
-
-  const swapRemainToken = useCallback(async (): Promise<WalletResponse<
-    SwapRouteSuccessResponse | SwapRouteFailedResponse
-  > | null> => {
-    if (!address || !estimatedSwapResult || !estimateSwapRequest || !isFetchedTokens) {
-      return null;
+  const swapRemainToken = useCallback(async (): Promise<
+    WalletResponse<SwapRouteSuccessResponse | SwapRouteFailedResponse>
+  > => {
+    if (!address || !estimateSwapRequest || !isFetchedTokens || !currentAmounts || !estimatedRepositionAmounts) {
+      throw new SwapError("INVALID_PARAMS");
     }
 
+    const inputToken = withTokenRouteMetadata(estimateSwapRequest.inputToken, tokens);
+    const outputToken = estimateSwapRequest.outputToken;
     const isSwapAtoB = estimateSwapRequest.inputToken === selectedPosition?.pool.tokenA;
-    const isExactIn = estimateSwapRequest.exactType === "EXACT_IN";
+    const tokenAmount = isSwapAtoB
+      ? BigNumber(currentAmounts.amountA).minus(estimatedRepositionAmounts.amountA ?? 0).toFixed()
+      : BigNumber(currentAmounts.amountB).minus(estimatedRepositionAmounts.amountB ?? 0).toFixed();
+    if (!BigNumber(makeRawTokenAmount(inputToken, tokenAmount) ?? 0).gt(0)) {
+      throw new SwapError("INVALID_PARAMS");
+    }
 
-    const deadline = Math.floor(Date.now() / 1000) + 300;
-    const currentReferralAddress = getNextReferralAddress();
+    // Quote the amount actually sent, after the position removal has changed pool liquidity.
+    const { estimatedRoutes, amount } = await swapRouterRepository.getRoutes({
+      inputToken,
+      outputToken,
+      tokenAmount,
+      exactType: "EXACT_IN",
+    });
+    if (estimatedRoutes.reduce((total, route) => total + route.quote, 0) !== 100 || !BigNumber(amount).gt(0)) {
+      throw new SwapError("NOT_FOUND_SWAP_POOL");
+    }
 
-    // Amounts stay decimal strings end-to-end so values above Number.MAX_SAFE_INTEGER remain exact
-    const swapAmounts = makeRepositionSwapAmounts(
-      estimateSwapRequest,
-      isSwapAtoB,
-      currentAmounts ?? { amountA: "0", amountB: "0" },
-      estimatedRepositionAmounts ?? { amountA: "0", amountB: "0" },
-      DEFAULT_SLIPPAGE,
-    );
-
-    const request: SwapRouteRequest = {
-      inputToken: withTokenRouteMetadata(estimateSwapRequest.inputToken, tokens),
-      outputToken: estimateSwapRequest.outputToken,
-      estimatedRoutes: estimatedSwapResult.estimatedRoutes,
-      ...swapAmounts,
-      slippage: slippage,
-      deadline,
-      referrerAddress: currentReferralAddress,
-    };
-
-    return await (isExactIn ? buildAdenaWalletExactInAction(request) : buildAdenaWalletExactOutAction(request)).catch(
-      () => {
-        broadcastError(BROADCAST_ERROR_VALUE.DEFAULT);
-        return null;
-      },
-    );
+    const quotedOutput = makeDisplayTokenAmountString(outputToken, amount) ?? "0";
+    return swapRouterRepository.sendExactInSwapRoute({
+      inputToken,
+      outputToken,
+      estimatedRoutes,
+      tokenAmount,
+      tokenAmountLimit: calculateSlippageLimitAmount(quotedOutput, slippage, "EXACT_IN", outputToken.decimals),
+      slippage,
+      deadline: Math.floor(Date.now() / 1000) + 300,
+      referrerAddress: getNextReferralAddress(),
+    });
   }, [
     address,
-    estimateSwapRequest,
-    estimatedSwapResult,
-    isFetchedTokens,
-    estimatedRepositionAmounts,
     currentAmounts,
-    selectedPosition?.pool.tokenA,
-    buildAdenaWalletExactInAction,
-    buildAdenaWalletExactOutAction,
-    broadcastError,
+    estimatedRepositionAmounts,
+    estimateSwapRequest,
     getNextReferralAddress,
+    isFetchedTokens,
+    selectedPosition?.pool.tokenA,
     slippage,
+    swapRouterRepository,
     tokens,
   ]);
 

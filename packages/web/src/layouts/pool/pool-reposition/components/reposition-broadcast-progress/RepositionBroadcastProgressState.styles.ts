@@ -15,14 +15,22 @@ from {
 export const RepositionBroadcastProgressStateWrapper = styled.div`
   ${mixins.flexbox("row", "center", "flex-end")};
   width: fit-content;
+  min-width: 0;
+  margin-left: 8px;
   gap: 8px;
 
   .description {
-    height: 18px;
+    min-width: 0;
+    overflow-wrap: anywhere;
     color: ${({ theme }) => theme.color.text04};
     ${fonts.body13};
 
-    a {
+    button {
+      background: none;
+      border: 0;
+      padding: 0;
+      color: inherit;
+      font: inherit;
       cursor: pointer;
       text-decoration: underline;
     }
@@ -32,6 +40,7 @@ export const RepositionBroadcastProgressStateWrapper = styled.div`
     ${mixins.flexbox("column", "center", "center")};
     width: 16px;
     height: 16px;
+    flex-shrink: 0;
     align-self: center;
 
     &.rotate {

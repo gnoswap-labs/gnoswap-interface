@@ -14,27 +14,30 @@ export type ProgressStateType =
   | "BROADCAST"
   | "SUCCESS"
   | "FAIL"
-  | "REJECTED"
-  | "INSUFFICIENT_LIQUIDITY";
+  | "REJECTED";
 
 const loadingStates: ProgressStateType[] = ["WAIT"];
 const broadCastStates: ProgressStateType[] = ["BROADCAST"];
 const successStates: ProgressStateType[] = ["SUCCESS"];
-const failStates: ProgressStateType[] = ["FAIL", "REJECTED", "INSUFFICIENT_LIQUIDITY"];
+const failStates: ProgressStateType[] = ["FAIL", "REJECTED"];
 
-export interface RepositionBroadcastProgressStateProps {
+interface RepositionBroadcastProgressStateProps {
   state: ProgressStateType;
+  errorMessage?: string;
   retry: () => void;
-  exit: () => void;
 }
 
-const RepositionBroadcastProgressState: React.FC<RepositionBroadcastProgressStateProps> = ({ state, retry, exit }) => {
+const RepositionBroadcastProgressState: React.FC<RepositionBroadcastProgressStateProps> = ({
+  state,
+  errorMessage,
+  retry,
+}) => {
   const { t } = useTranslation();
   const { isMobile } = useWindowSize();
 
   const description: {
     text: string;
-    type?: "RETRY" | "EXIT";
+    type?: "RETRY";
   } = useMemo(() => {
     switch (state) {
       case "WAIT":
@@ -52,28 +55,22 @@ const RepositionBroadcastProgressState: React.FC<RepositionBroadcastProgressStat
         };
       case "FAIL":
         return {
-          text: t("Reposition:repos.status.failed"),
+          text: errorMessage || t("Reposition:repos.status.failed"),
           type: "RETRY" as const,
-        };
-      case "INSUFFICIENT_LIQUIDITY":
-        return {
-          text: t("Reposition:repos.status.insuffLiqui"),
-          type: "EXIT" as const,
         };
       default:
         return { text: "" };
     }
-  }, [state, isMobile, t]);
+  }, [errorMessage, state, isMobile, t]);
 
   return (
     <RepositionBroadcastProgressStateWrapper>
       {description.type === "RETRY" ? (
         <span className="description">
-          {description.text} - <a onClick={retry}>{t("Reposition:repos.action.retry")}</a>
-        </span>
-      ) : description.type === "EXIT" ? (
-        <span className="description">
-          {description.text} - <a onClick={exit}>{t("Reposition:repos.action.exit")}</a>
+          {description.text} -{" "}
+          <button type="button" onClick={retry}>
+            {t("Reposition:repos.action.retry")}
+          </button>
         </span>
       ) : (
         <span className="description">{description.text}</span>

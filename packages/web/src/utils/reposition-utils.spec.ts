@@ -6,7 +6,6 @@ import { tickToSqrtPriceX96 } from "./math.utils";
 import {
   getRepositionAmountsByPriceRange,
   getRepositionAmountsWithSwapSimulation,
-  makeRepositionSwapAmounts,
   makeRepositionSwapEstimateRequest,
 } from "./reposition-utils";
 import { priceToTick } from "./swap-utils";
@@ -77,33 +76,6 @@ describe("reposition amounts precision", () => {
     const amounts = { amountA: "1", amountB: "1" };
 
     expect(makeRepositionSwapEstimateRequest(tokenA, tokenB, amounts, amounts).tokenAmount).toBeNull();
-  });
-
-  it("swap request uses the exact large balance and string limits", () => {
-    const currentAmounts = { amountA: LARGE_BALANCE, amountB: "0" };
-    const estimated = { amountA: "0", amountB: "1" };
-
-    const exactIn = makeRepositionSwapAmounts(
-      { inputToken: tokenA, outputToken: tokenB, exactType: "EXACT_IN" },
-      true,
-      currentAmounts,
-      estimated,
-      0.5,
-    );
-    expect(exactIn.tokenAmount).toBe(LARGE_BALANCE);
-    expect(makeRawTokenAmount(tokenA, exactIn.tokenAmount)).toBe(LARGE_RAW_BALANCE);
-    expect(exactIn.tokenAmountLimit).toBe("0.995");
-
-    const exactOut = makeRepositionSwapAmounts(
-      { inputToken: tokenA, outputToken: tokenB, exactType: "EXACT_OUT" },
-      true,
-      currentAmounts,
-      { amountA: "0", amountB: "0.000001" },
-      0.5,
-    );
-    expect(exactOut.tokenAmount).toBe("0.000001");
-    // maximum input is rounded up: 62667447936.264477 * 1.005 = 62980785175.945799385
-    expect(exactOut.tokenAmountLimit).toBe("62980785175.9458");
   });
 
   it("swap simulation adds the swap output to a large balance without number rounding", () => {

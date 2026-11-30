@@ -29,7 +29,6 @@ export interface RepositionBroadcastProgressProps {
     swapToken: TokenModel | null,
     swapAmount: string | null,
   ) => Promise<WalletResponse<RepositionLiquiditySuccessResponse | RepositionLiquidityFailedResponse> | null>;
-  closeModal: () => void;
   refetchPositions: () => Promise<void>;
   isSkipSwap: boolean;
 }
@@ -38,7 +37,6 @@ const RepositionBroadcastProgress: React.FC<RepositionBroadcastProgressProps> = 
   removePosition,
   reposition,
   swapRemainToken,
-  closeModal,
   refetchPositions,
   tokenA,
   tokenB,
@@ -51,6 +49,7 @@ const RepositionBroadcastProgress: React.FC<RepositionBroadcastProgressProps> = 
 
   const [removePositionState, setRemovePositionState] = useState<ProgressStateType>("NONE");
   const [swapState, setSwapState] = useState<ProgressStateType>("NONE");
+  const [swapError, setSwapError] = useState<string>();
   const [swapResult, setSwapResult] = useState<SwapRouteSuccessResponse | null>(null);
   const [addPositionState, setAddPositionState] = useState<ProgressStateType>("NONE");
 
@@ -100,37 +99,36 @@ const RepositionBroadcastProgress: React.FC<RepositionBroadcastProgressProps> = 
     });
   };
 
-  const processSwap = (callback: () => void) => {
+  const processSwap = async (callback: () => void) => {
     if (swapState !== "INIT") {
       return;
     }
 
     setSwapResult(null);
+    setSwapError(undefined);
     setSwapState("WAIT");
 
-    swapRemainToken().then(result => {
-      if (!result) {
-        setSwapState("FAIL");
-        return;
-      }
-      if (result.code === 4000) {
+    try {
+      const result = await swapRemainToken();
+      if (result?.code === 4000) {
         setSwapState("REJECTED");
         return;
       }
-
-      if (result.code !== 0 || result.data === null) {
-        setSwapState("INSUFFICIENT_LIQUIDITY");
+      if (!result || result.code !== 0 || result.data === null) {
+        setSwapError(result?.message);
+        setSwapState("FAIL");
         return;
       }
 
       setSwapState("BROADCAST");
-
-      wait(async () => true, 1000).then(() => {
-        setSwapState("SUCCESS");
-        setSwapResult(result.data as SwapRouteSuccessResponse);
-        callback();
-      });
-    });
+      await wait(async () => true, 1000);
+      setSwapState("SUCCESS");
+      setSwapResult(result.data as SwapRouteSuccessResponse);
+      callback();
+    } catch (error) {
+      setSwapError(error instanceof Error ? error.message : undefined);
+      setSwapState("FAIL");
+    }
   };
 
   const processAddPosition = async (callback: () => void) => {
@@ -214,11 +212,7 @@ const RepositionBroadcastProgress: React.FC<RepositionBroadcastProgressProps> = 
             {t("Reposition:repos.step.removePosi")}
           </span>
         </div>
-        <RepositionBroadcastProgressState
-          state={removePositionState}
-          retry={() => setRemovePositionState("INIT")}
-          exit={closeModal}
-        />
+        <RepositionBroadcastProgressState state={removePositionState} retry={() => setRemovePositionState("INIT")} />
       </div>
 
       <div className="divider" />
@@ -235,7 +229,11 @@ const RepositionBroadcastProgress: React.FC<RepositionBroadcastProgressProps> = 
                 })}
               </span>
             </div>
-            <RepositionBroadcastProgressState state={swapState} retry={() => setSwapState("INIT")} exit={closeModal} />
+            <RepositionBroadcastProgressState
+              state={swapState}
+              errorMessage={swapError}
+              retry={() => setSwapState("INIT")}
+            />
           </div>
           <div className="divider" />
         </React.Fragment>
@@ -248,11 +246,7 @@ const RepositionBroadcastProgress: React.FC<RepositionBroadcastProgressProps> = 
             {t("Reposition:repos.step.addPosi")}
           </span>
         </div>
-        <RepositionBroadcastProgressState
-          state={addPositionState}
-          retry={() => setAddPositionState("INIT")}
-          exit={closeModal}
-        />
+        <RepositionBroadcastProgressState state={addPositionState} retry={() => setAddPositionState("INIT")} />
       </div>
     </RepositionBroadcastProgressWrapper>
   );
