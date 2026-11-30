@@ -43,7 +43,7 @@ jest.mock("@hooks/common/use-invalidate-queries", () => ({
 }));
 jest.mock("@hooks/common/use-message", () => ({ useMessage: () => ({ getMessage: jest.fn() }) }));
 jest.mock("@hooks/common/use-referral", () => ({ useReferral: () => ({ getNextReferralAddress: () => null }) }));
-jest.mock("@hooks/common/use-slippage", () => ({ useSlippage: () => ({ slippage: 0.5, changeSlippage: jest.fn() }) }));
+jest.mock("@hooks/common/use-slippage", () => ({ useSlippage: () => ({ slippage: 1.25, changeSlippage: jest.fn() }) }));
 jest.mock("@hooks/common/use-transaction-confirm-modal", () => ({
   useTransactionConfirmModal: () => ({ openModal: jest.fn() }),
 }));
@@ -184,6 +184,7 @@ describe("useRepositionHandle raw position units", () => {
         lpTokenId: "1",
         tokenAAmount: "196678.919822",
         tokenBAmount: "813141.175833",
+        slippage: 1.25,
         caller: "g1owner",
       }),
     );

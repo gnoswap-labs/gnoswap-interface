@@ -1,5 +1,5 @@
 import type { TransactionMessage } from "@common/clients/wallet-client/transaction-messages/common";
-import type { RewardType } from "@constants/option.constant";
+import { DEFAULT_SLIPPAGE, type RewardType } from "@constants/option.constant";
 import type { PoolPositionModel } from "@models/position/pool-position-model";
 import type { PositionModel } from "@models/position/position-model";
 import type { RewardModel } from "@models/position/reward-model";
@@ -529,7 +529,11 @@ describe("position.message.ts", () => {
   });
 
   describe("makeRepositionLiquidityMessagesWithApproves", () => {
-    it("creates optional Deposit message and Reposition tx, plus required approves", async () => {
+    it.each([
+      [0, "2500", "3000000"],
+      [DEFAULT_SLIPPAGE, "2487", "2985000"],
+      [1.25, "2468", "2962500"],
+    ] as const)("uses %s%% slippage for both Reposition minimums without changing approvals", async (slippage, minA, minB) => {
       const caller = "caller";
       const lpTokenId = "lp1";
       const deadline = "deadline";
@@ -547,7 +551,7 @@ describe("position.message.ts", () => {
           tokenBAmount: "3",
           minTick: -10,
           maxTick: 10,
-          slippage: 0,
+          slippage,
           caller,
           deadline,
         },
@@ -580,7 +584,7 @@ describe("position.message.ts", () => {
           send: "",
           pkg_path: "position_path",
           func: "Reposition",
-          args: ["lp1", "-10", "10", "2500", "3000000", "2500", "3000000", deadline],
+          args: ["lp1", "-10", "10", "2500", "3000000", minA, minB, deadline],
           gasFee: undefined,
         },
       ]);
