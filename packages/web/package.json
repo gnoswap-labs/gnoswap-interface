@@ -13,7 +13,7 @@
     "lint": "next lint",
     "typecheck": "tsc --noEmit --incremental false",
     "format": "prettier --write src",
-    "i18n:translate": "dotenv -e .env.local -- yarn dlx -q -p @lobehub/i18n-cli@1.29.3 -p zod@4.1.13 lobe-i18n locale",
+    "i18n:translate": "dotenv -e .env.local -- lobe-i18n locale",
     "test": "jest --watch",
     "test:ci": "jest --ci --coverage",
     "storybook": "storybook dev -p 6006",
@@ -71,6 +71,7 @@
     "@emotion/babel-preset-css-prop": "11.10.0",
     "@faker-js/faker": "10.5.0",
     "@jest/globals": "29.4.3",
+    "@lobehub/i18n-cli": "1.29.3",
     "@mdx-js/react": "1.6.22",
     "@storybook/addon-docs": "9.1.10",
     "@storybook/addon-links": "9.1.10",
@@ -101,6 +102,7 @@
     "storybook": "^9.1.10",
     "ts-jest": "29.0.5",
     "tsconfig-paths-webpack-plugin": "4.0.1",
-    "webpack-merge": "5.8.0"
+    "webpack-merge": "5.8.0",
+    "zod": "4.1.13"
   }
 }
