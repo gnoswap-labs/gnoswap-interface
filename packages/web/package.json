@@ -103,6 +103,6 @@
     "ts-jest": "29.4.15",
     "tsconfig-paths-webpack-plugin": "4.0.1",
     "webpack-merge": "5.8.0",
-    "zod": "4.6.6"
+    "zod": "4.6.7"
   }
 }
