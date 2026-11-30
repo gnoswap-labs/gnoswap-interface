@@ -3,15 +3,15 @@ description: Set up project environment and test environment.
 runs:
   using: composite
   steps:
-    - uses: actions/checkout@v3
+    - uses: actions/checkout@v7
 
-    - uses: actions/setup-node@v3
+    - uses: actions/setup-node@v7
       with:
         node-version-file: .nvmrc
         registry-url: https://registry.npmjs.org
         cache: yarn
 
-    - uses: actions/cache@v3
+    - uses: actions/cache@v6
       id: install-cache
       with:
         path: .yarn/
