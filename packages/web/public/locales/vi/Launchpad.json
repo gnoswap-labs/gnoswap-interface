@@ -31,15 +31,30 @@
       "upcoming": "Sắp tới trong {{time}}"
     },
     "time": {
-      "days_other": "{{count}} ngày",
       "daysHoursOrHoursMinutes": "{{time1}} {{time2}}",
+      "days_few": "{{count}} ngày",
+      "days_many": "{{count}} ngày",
+      "days_one": "{{count}} ngày",
+      "days_other": "{{count}} ngày",
+      "hours_few": "{{count}} giờ",
+      "hours_many": "{{count}} giờ",
+      "hours_one": "{{count}} giờ",
       "hours_other": "{{count}} giờ",
       "inOneMinute": "trong 1 phút",
       "inTime": "trong {{time}}",
-      "minutes_other": "{{count}} phút",
       "minutesOnly": "{{time}}",
-      "month_other": "{{count}} tháng",
+      "minutes_few": "{{count}} phút",
+      "minutes_many": "{{count}} phút",
+      "minutes_one": "{{count}} phút",
+      "minutes_other": "{{count}} phút",
+      "monthUpperCase_few": "{{count}} Tháng",
+      "monthUpperCase_many": "{{count}} Tháng",
+      "monthUpperCase_one": "{{count}} Tháng",
       "monthUpperCase_other": "{{count}} Tháng",
+      "month_few": "{{count}} tháng",
+      "month_many": "{{count}} tháng",
+      "month_one": "{{count}} tháng",
+      "month_other": "{{count}} tháng",
       "now": "Bây giờ"
     },
     "tooltip": {
@@ -148,6 +163,14 @@
     "description": "Tham gia staking cho {{month}}.",
     "title": "Hồ bơi {{idx}}"
   },
+  "projectSummary": {
+    "col": {
+      "participants": "Những người tham gia",
+      "tokensDistributed": "Số lượng token đã phân phối",
+      "totalAllocation": "Tổng mức phân bổ",
+      "totalDeposited": "Tổng số tiền đã gửi"
+    }
+  },
   "projects": {
     "col": {
       "apr": "APR",
@@ -159,13 +182,5 @@
       "totalDeposit": "Tổng số tiền gửi"
     },
     "noProjectsFound": "Không tìm thấy dự án nào"
-  },
-  "projectSummary": {
-    "col": {
-      "participants": "Những người tham gia",
-      "tokensDistributed": "Số lượng token đã phân phối",
-      "totalAllocation": "Tổng mức phân bổ",
-      "totalDeposited": "Tổng số tiền đã gửi"
-    }
   }
 }

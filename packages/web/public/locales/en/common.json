@@ -38,6 +38,8 @@
   "day": {
     "base": "day",
     "count_other": "{{count}} days",
+    "count_few": "{{count}} days",
+    "count_many": "{{count}} days",
     "count_one": "1 day",
     "today": "Today"
   },

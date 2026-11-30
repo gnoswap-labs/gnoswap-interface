@@ -55,7 +55,6 @@
       "title": "Số dư khả dụng",
       "tooltip": "Tổng số GNS chưa được ủy quyền."
     },
-    "delegate": "Đại biểu",
     "delModal": {
       "ctaBtn": "Đại biểu GNS",
       "selectDel": {
@@ -94,6 +93,7 @@
         "title": "Việc thu hồi ủy quyền mất 7 ngày"
       }
     },
+    "delegate": "Đại biểu",
     "login": {
       "description": "Vui lòng kết nối ví của bạn để xem thông tin ủy quyền."
     },
@@ -118,7 +118,6 @@
       "title": "Không ủy quyền",
       "tooltip": "Số lượng xGNS chưa được ủy quyền sẽ có sẵn để nhận trong GNS sau khi kết thúc thời gian khóa."
     },
-    "undelegate": "Hủy ủy quyền",
     "undelModal": {
       "ctaBtn": "Hủy ủy quyền xGNS",
       "step1": {
@@ -142,19 +141,10 @@
         "title": "Việc thu hồi ủy quyền mất 7 ngày"
       }
     },
+    "undelegate": "Hủy ủy quyền",
     "votingWeight": {
       "title": "Phái đoàn",
       "tooltip": "Tổng số xGNS mà bạn đã ủy quyền. Bạn chỉ có thể bỏ phiếu bằng số xGNS mà bạn đã tự ủy quyền cho chính mình. Đối với phần còn lại, những người được bạn ủy quyền sẽ bỏ phiếu thay cho bạn."
-    }
-  },
-  "proposalList": {
-    "cancelBtn": "Hủy đề xuất",
-    "executeBtn": "Thực hiện đề xuất",
-    "header": {
-      "btn": "Tạo đề xuất",
-      "link": "Truy cập Diễn đàn",
-      "title": "Các đề xuất",
-      "toggle": "Chỉ hiển thị các mục đang hoạt động"
     }
   },
   "proposal": {
@@ -172,7 +162,13 @@
       "end": "Kết thúc bỏ phiếu {{rel_time}}",
       "ended": "Cuộc bỏ phiếu đã kết thúc {{rel_time}}",
       "executable": "Thời gian thực hiện đề xuất {{rel_time}}",
+      "executableInHours_few": "Có thể thực thi trong {{count}} giờ",
+      "executableInHours_many": "Có thể thực thi trong {{count}} giờ",
+      "executableInHours_one": "Có thể thực thi trong {{count}} giờ",
       "executableInHours_other": "Có thể thực thi trong {{count}} giờ",
+      "executableInMinutes_few": "Có thể thực thi trong {{count}} phút",
+      "executableInMinutes_many": "Có thể thực thi trong {{count}} phút",
+      "executableInMinutes_one": "Có thể thực thi trong {{count}} phút",
       "executableInMinutes_other": "Có thể thực thi trong {{count}} phút",
       "executed": "Đề xuất đã được thực hiện {{rel_time}}",
       "expired": "Đề xuất đã hết hạn {{rel_time}}",
@@ -203,7 +199,20 @@
       }
     }
   },
+  "proposalList": {
+    "cancelBtn": "Hủy đề xuất",
+    "executeBtn": "Thực hiện đề xuất",
+    "header": {
+      "btn": "Tạo đề xuất",
+      "link": "Truy cập Diễn đàn",
+      "title": "Các đề xuất",
+      "toggle": "Chỉ hiển thị các mục đang hoạt động"
+    }
+  },
   "summary": {
+    "apr": {
+      "title": "xGNS APR (7 ngày)"
+    },
     "aprBreakdown": {
       "disclosure": "Lãi suất hàng năm (APR) của khoản phí hôm nay đã được tính vào mức trung bình 7 ngày kể từ 06:00 UTC.",
       "emission": "Phát hành GNS",
@@ -216,9 +225,6 @@
     },
     "aprHistory": {
       "dailyApr": "Tổng cộng"
-    },
-    "apr": {
-      "title": "xGNS APR (7 ngày)"
     },
     "apy": {
       "tooltip": "Tỷ lệ APR ước tính cho xGNS được ủy quyền, tính trung bình trong 7 ngày qua.\n\nAPR hàng ngày = (phần thưởng từ phí + phần thưởng phát hành trong ngày) × 365 ÷ giá trị bằng USD của toàn bộ GNS được ủy quyền.\n\nLợi nhuận thực tế thay đổi tùy thuộc vào phí giao thức, lượng phát hành và tổng số GNS được ủy quyền."

@@ -55,7 +55,6 @@
       "title": "可用余额",
       "tooltip": "未下放的 GNS 总和。"
     },
-    "delegate": "代表",
     "delModal": {
       "ctaBtn": "代表 GNS",
       "selectDel": {
@@ -94,6 +93,7 @@
         "title": "撤销授权需要7天"
       }
     },
+    "delegate": "代表",
     "login": {
       "description": "请连接您的钱包查看您的代表团。"
     },
@@ -118,7 +118,6 @@
       "title": "下放权力",
       "tooltip": "锁定期结束后，可在GNS中申领的未委托xGNS的数量。"
     },
-    "undelegate": "下放权力",
     "undelModal": {
       "ctaBtn": "无授权 xGNS",
       "step1": {
@@ -142,19 +141,10 @@
         "title": "撤销授权需要7天"
       }
     },
+    "undelegate": "下放权力",
     "votingWeight": {
       "title": "代表团",
       "tooltip": "您已委托的 xGNS 总数。您只能使用自己委托的 xGNS 进行投票。其余部分将由您的受托人代您投票。"
-    }
-  },
-  "proposalList": {
-    "cancelBtn": "取消建议",
-    "executeBtn": "执行提案",
-    "header": {
-      "btn": "创建提案",
-      "link": "转到论坛",
-      "title": "建议",
-      "toggle": "仅显示活动"
     }
   },
   "proposal": {
@@ -172,7 +162,13 @@
       "end": "投票结束{{rel_time}}",
       "ended": "投票结束{{rel_time}}",
       "executable": "提案可执行时间 {{rel_time}}",
+      "executableInHours_few": "将在 {{count}} 小时后执行",
+      "executableInHours_many": "将在 {{count}} 小时后执行",
+      "executableInHours_one": "将在 {{count}} 小时后执行",
       "executableInHours_other": "将在 {{count}} 小时后执行",
+      "executableInMinutes_few": "可在 {{count}} 分钟内执行",
+      "executableInMinutes_many": "可在 {{count}} 分钟内执行",
+      "executableInMinutes_one": "可在 {{count}} 分钟内执行",
       "executableInMinutes_other": "可在 {{count}} 分钟内执行",
       "executed": "撤销提案{{rel_time}}",
       "expired": "提案已过期{{rel_time}}",
@@ -203,7 +199,20 @@
       }
     }
   },
+  "proposalList": {
+    "cancelBtn": "取消建议",
+    "executeBtn": "执行提案",
+    "header": {
+      "btn": "创建提案",
+      "link": "转到论坛",
+      "title": "建议",
+      "toggle": "仅显示活动"
+    }
+  },
   "summary": {
+    "apr": {
+      "title": "xGNS APR（7天）"
+    },
     "aprBreakdown": {
       "disclosure": "今天的费用年利率已计入自协调世界时（UTC）06:00起的7天平均值中。",
       "emission": "GNS排放",
@@ -216,9 +225,6 @@
     },
     "aprHistory": {
       "dailyApr": "总计"
-    },
-    "apr": {
-      "title": "xGNS APR（7天）"
     },
     "apy": {
       "tooltip": "委托 xGNS 的预计年化收益率（APR），为过去 7 天的平均值。\n\n每日年化收益率（APR）=（当日手续费奖励 + 当日发行奖励）× 365 ÷ 所有委托 GNS 的美元价值。\n\n实际收益会因协议手续费、发行量及总委托量而有所不同。"

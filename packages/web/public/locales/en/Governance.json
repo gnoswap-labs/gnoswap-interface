@@ -174,8 +174,12 @@
       "executable": "Proposal Executable {{rel_time}}",
       "executableInHours_one": "Executable in {{count}} hour",
       "executableInHours_other": "Executable in {{count}} hours",
+      "executableInHours_few": "Executable in {{count}} hours",
+      "executableInHours_many": "Executable in {{count}} hours",
       "executableInMinutes_one": "Executable in {{count}} minute",
       "executableInMinutes_other": "Executable in {{count}} minutes",
+      "executableInMinutes_few": "Executable in {{count}} minutes",
+      "executableInMinutes_many": "Executable in {{count}} minutes",
       "executed": "Proposal Excuted {{rel_time}}",
       "expired": "Proposal Expired {{rel_time}}",
       "start": "Voting Starts {{rel_time}}"
