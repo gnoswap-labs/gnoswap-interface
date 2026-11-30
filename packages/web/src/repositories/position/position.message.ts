@@ -16,7 +16,7 @@ import { PoolPositionModel } from "@models/position/pool-position-model";
 import { PositionModel } from "@models/position/position-model";
 import { TokenModel } from "@models/token/token-model";
 import { checkGnotPath, wrapNativeTokenPath } from "@utils/common";
-import { calculateMinTokenAmount } from "@utils/reposition-utils";
+import { calculateSlippageLimitAmount } from "@utils/swap-utils";
 import { makeRawTokenAmount } from "@utils/token-utils";
 import { getWrappedGNOTDepositAmount } from "@utils/transaction-utils";
 import BigNumber from "bignumber.js";
@@ -395,8 +395,8 @@ export function makeRepositionLiquidityMessagesWithApproves(
   const tokenAAmountRaw = makeRawTokenAmount(tokenA, tokenAAmount) || "0";
   const tokenBAmountRaw = makeRawTokenAmount(tokenB, tokenBAmount) || "0";
 
-  const minTokenAAmount = calculateMinTokenAmount(tokenAAmountRaw, slippage);
-  const minTokenBAmount = calculateMinTokenAmount(tokenBAmountRaw, slippage);
+  const minTokenAAmount = calculateSlippageLimitAmount(tokenAAmountRaw, slippage, "EXACT_IN", 0);
+  const minTokenBAmount = calculateSlippageLimitAmount(tokenBAmountRaw, slippage, "EXACT_IN", 0);
 
   // Make Approve messages that can be managed by a Pool package of tokens.
   const approveMessageInfos: TokenApproveMessageInfo[] = [
