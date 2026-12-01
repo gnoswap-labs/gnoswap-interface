@@ -799,6 +799,34 @@ it("stops filling a permanently empty tail at the earliest day after a pan", asy
   expect(loadPage).toHaveBeenCalledTimes(4);
 });
 
+it("never requests 5-minute history before the earliest day when a wide zoom needs more than 120 candles", async () => {
+  const interval = 300;
+  jest.spyOn(Date, "now").mockReturnValue(10_000 * 86400 * 1000);
+  const firstStart = 10_000 * 86400 + interval - 60 * interval;
+  const earliest = firstStart - 50 * interval;
+  const loadAll = jest.fn().mockResolvedValue([{ ...firstPage[0], time: earliest }]);
+  const loadPage = jest.fn(async (start: number, end: number) =>
+    start < firstStart
+      ? []
+      : Array.from({ length: (end - start) / interval }, (_, index) => ({ ...firstPage[0], time: start + index * interval })),
+  );
+  const { container } = render(<PriceCandleChart {...props} interval={interval} loadPage={loadPage} loadAll={loadAll} />);
+  await waitFor(() => expect(mockCandles.setData).toHaveBeenCalledTimes(1));
+  mockCandles.barsInLogicalRange.mockReturnValue({ barsBefore: -600 });
+  const pan = async () => {
+    fireEvent.wheel(container.querySelector(".price-chart-canvas")!);
+    act(() => mockTimeScale.subscribeVisibleLogicalRangeChange.mock.calls[0][0]({ from: -600, to: 60 }));
+    for (let frame = 0; frame < 5; frame++) await act(nextFrame);
+  };
+  try {
+    await pan();
+    await pan();
+    expect(loadPage.mock.calls.slice(1)).toEqual([[earliest, firstStart]]);
+  } finally {
+    mockCandles.barsInLogicalRange.mockReset().mockReturnValue({ barsBefore: 10 });
+  }
+});
+
 it("refreshes the latest candle and appends new buckets without discarding history or the viewport", async () => {
   jest.useFakeTimers();
   jest.setSystemTime(300000000);
