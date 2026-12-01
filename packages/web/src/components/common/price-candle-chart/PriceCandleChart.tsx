@@ -267,6 +267,9 @@ export default function PriceCandleChart({
       let initialWindowPending = true;
       let initialLoadComplete = false;
       let pendingVisibleFill = false;
+      // Automatic filling may cross a few empty windows. A new gesture is needed to search further.
+      const maxEmptyFills = 3;
+      let emptyFills = 0;
       let preloadFrame = 0;
       let navigationFrame = 0;
       let fitFrame = 0;
@@ -401,6 +404,7 @@ export default function PriceCandleChart({
           const oldestPageEmpty = pages[pages.length - 1].length === 0;
           const older = pages.reverse().flat();
           if (older.length === 0) {
+            emptyFills += 1;
             cursor = start;
             exhausted = fullHistory || cursor === 0 || (stopAtEmptyOlderPage && bars.length > 0);
             setCanSearchOlder(!exhausted);
@@ -411,6 +415,7 @@ export default function PriceCandleChart({
           if (bars.length && older[older.length - 1].time >= bars[0].time) {
             throw new Error("Invalid price history response");
           }
+          emptyFills = 0;
           cursor = start;
           exhausted = fullHistory || cursor === 0 || (stopAtEmptyOlderPage && oldestPageEmpty);
           setCanSearchOlder(!exhausted);
@@ -453,7 +458,7 @@ export default function PriceCandleChart({
             window.cancelAnimationFrame(preloadFrame);
             preloadFrame = window.requestAnimationFrame(() => {
               preloadFrame = 0;
-              pendingVisibleFill = requestedBars !== undefined && !failed;
+              pendingVisibleFill = requestedBars !== undefined && !failed && emptyFills < maxEmptyFills;
               if (!cancelled) onRange(chart.timeScale().getVisibleLogicalRange());
             });
           }
@@ -595,6 +600,7 @@ export default function PriceCandleChart({
         // A gesture preloads the buffer. Follow-up pages only fill missing visible candles.
         const barsBefore = candles.barsInLogicalRange(range)?.barsBefore ?? Infinity;
         if (barsBefore < (userPanned ? 30 : 0)) {
+          if (userPanned) emptyFills = 0;
           userPanned = false;
           void loadOlder(Math.max(30, Math.ceil(-barsBefore)));
         }
