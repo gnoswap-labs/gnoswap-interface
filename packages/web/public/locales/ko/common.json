@@ -37,6 +37,9 @@
   "copied": "복사 완료!",
   "day": {
     "base": "일",
+    "count_few": "{{count}}일",
+    "count_many": "{{count}}일",
+    "count_one": "1일",
     "count_other": "{{count}}일",
     "today": "오늘"
   },
@@ -96,7 +99,6 @@
   "reset": "초기화",
   "search": "검색",
   "select": "선택",
-  "select_all": "전체 선택",
   "selectPairBtn": {
     "modal": {
       "noData": "데이터를 찾을 수 없습니다.",
@@ -105,6 +107,7 @@
     },
     "select": "선택"
   },
+  "select_all": "전체 선택",
   "settingModal": {
     "autoButton": "자동",
     "slipTol": "슬리피지 허용 범위",

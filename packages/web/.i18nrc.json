@@ -1,0 +1,7 @@
+{
+  "entry": "public/locales/en",
+  "entryLocale": "en",
+  "output": "public/locales",
+  "outputLocales": ["zh", "es", "fr", "ru", "ja", "ko", "vi"],
+  "reference": "GnoSwap DeFi web app. Keep i18next placeholders and translate plural suffixes for the target language."
+}

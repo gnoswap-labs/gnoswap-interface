@@ -31,15 +31,30 @@
       "upcoming": "{{time}} 후 시작 예정"
     },
     "time": {
-      "days_other": "{{count}}일",
       "daysHoursOrHoursMinutes": "{{time1}} {{time2}}",
+      "days_few": "{{count}}일",
+      "days_many": "{{count}}일",
+      "days_one": "{{count}}일",
+      "days_other": "{{count}}일",
+      "hours_few": "{{count}}시간",
+      "hours_many": "{{count}}시간",
+      "hours_one": "{{count}}시간",
       "hours_other": "{{count}}시간",
       "inOneMinute": "1분 안에",
       "inTime": "{{time}} 후",
-      "minutes_other": "{{count}}분",
       "minutesOnly": "{{time}}",
-      "month_other": "{{count}}개월",
+      "minutes_few": "{{count}}분",
+      "minutes_many": "{{count}}분",
+      "minutes_one": "{{count}}분",
+      "minutes_other": "{{count}}분",
+      "monthUpperCase_few": "{{count}}개월",
+      "monthUpperCase_many": "{{count}}개월",
+      "monthUpperCase_one": "{{count}}개월",
       "monthUpperCase_other": "{{count}}개월",
+      "month_few": "{{count}}개월",
+      "month_many": "{{count}}개월",
+      "month_one": "{{count}}개월",
+      "month_other": "{{count}}개월",
       "now": "지금"
     },
     "tooltip": {
@@ -148,6 +163,14 @@
     "description": "스테이킹 {{month}}.",
     "title": "Pool {{idx}}"
   },
+  "projectSummary": {
+    "col": {
+      "participants": "참여인원",
+      "tokensDistributed": "분배된 토큰",
+      "totalAllocation": "총 할당량",
+      "totalDeposited": "총 예치금"
+    }
+  },
   "projects": {
     "col": {
       "apr": "APR",
@@ -159,13 +182,5 @@
       "totalDeposit": "총 예치금"
     },
     "noProjectsFound": "프로젝트를 찾을 수 없습니다."
-  },
-  "projectSummary": {
-    "col": {
-      "participants": "참여인원",
-      "tokensDistributed": "분배된 토큰",
-      "totalAllocation": "총 할당량",
-      "totalDeposited": "총 예치금"
-    }
   }
 }

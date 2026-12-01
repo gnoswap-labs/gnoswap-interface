@@ -45,6 +45,22 @@ function filterKeyword(asset: Asset, keyword: string) {
   if (searchKeyword === "") return true;
   return asset.name.toLowerCase().includes(searchKeyword) || asset.symbol.toLowerCase().includes(searchKeyword);
 }
+const MIN_USD_BALANCE_DISPLAY = 0.01;
+
+const calculateUsdBalance = (displayAmount: string | null | undefined, usdPrice: string | null | undefined) => {
+  if (displayAmount == null) return null;
+
+  const amount = BigNumber(displayAmount);
+  if (!amount.isFinite()) return null;
+  if (amount.isZero()) return amount;
+  if (!usdPrice) return null;
+
+  const price = BigNumber(usdPrice);
+  return price.isFinite() ? amount.multipliedBy(price) : null;
+};
+
+const formatUsdBalance = (value: BigNumber | null) =>
+  value === null ? "-" : formatPrice(value, { isKMB: false, minLimit: MIN_USD_BALANCE_DISPLAY });
 
 const DEPOSIT_INFO: TokenModel = {
   chainId: "dev",
@@ -64,7 +80,8 @@ interface SortedProps extends TokenModel {
   balance: string;
   price?: string;
   tokenPrice: number;
-  sortPrice?: string;
+  sortAmount: string;
+  sortPrice: string;
 }
 
 const AssetListContainer: React.FC = () => {
@@ -117,7 +134,7 @@ const AssetListContainer: React.FC = () => {
     }
   }, [isClickOutside, keyword]);
 
-  const { displayBalanceMap, balances, tokenPrices, hasBalanceData, hasTokenPriceData, isFetched, updateBalances } =
+  const { displayBalanceStringMap, balances, tokenPrices, hasBalanceData, hasTokenPriceData, isFetched, updateBalances } =
     useTokenData(showUnverifiedTokens);
 
   useEffect(() => {
@@ -155,31 +172,20 @@ const AssetListContainer: React.FC = () => {
     return keepVerified(
       [gnot, wugnot, gns].map(item => {
         const tokenPrice = balances[item.priceID];
-
-        const price = (() => {
-          if (!connected || isSwitchNetwork) {
-            return "-";
-          }
-          if (!hasBalanceData || !hasTokenPriceData || tokenPrice == null || Number.isNaN(tokenPrice)) return "-";
-          if (BigNumber(tokenPrice).isZero()) return "$0";
-          if (tokenPrices[checkGnotPath(item.path)]?.usd == null) return "-";
-
-          return formatPrice(
-            BigNumber(tokenPrice)
-              .multipliedBy(tokenPrices[checkGnotPath(item?.path)]?.usd || 0)
-              .dividedBy(10 ** item.decimals),
-            {
-              isKMB: false,
-            },
-          );
-        })();
+        const displayAmount = displayBalanceStringMap[item.priceID];
+        const usdPrice = tokenPrices[checkGnotPath(item.path)]?.usd;
+        const usdValue =
+          connected && !isSwitchNetwork && hasBalanceData && hasTokenPriceData
+            ? calculateUsdBalance(displayAmount ?? (tokenPrice === 0 ? "0" : null), usdPrice)
+            : null;
+        const price = formatUsdBalance(usdValue);
 
         const balance = (() => {
-          if (isSwitchNetwork || !hasBalanceData || !displayBalanceMap[item.path]) return "-";
+          if (isSwitchNetwork || !hasBalanceData || displayAmount == null) return "-";
 
-          return formatPoolPairAmount(displayBalanceMap[item.path], {
-            isKMB: false,
+          return formatPoolPairAmount(displayAmount, {
             decimals: item.decimals,
+            isKMB: false,
           });
         })();
 
@@ -188,7 +194,8 @@ const AssetListContainer: React.FC = () => {
           price,
           balance,
           tokenPrice: tokenPrice || 0,
-          sortPrice: price.toString(),
+          sortAmount: balance === "-" ? "-1" : (displayAmount ?? "-1"),
+          sortPrice: usdValue?.toString() ?? "-1",
         };
       }),
       showUnverifiedTokens,
@@ -199,7 +206,7 @@ const AssetListContainer: React.FC = () => {
     balances,
     hasBalanceData,
     hasTokenPriceData,
-    displayBalanceMap,
+    displayBalanceStringMap,
     isSwitchNetwork,
     tokenPrices,
     tokens,
@@ -215,31 +222,20 @@ const AssetListContainer: React.FC = () => {
       .filter(item => item.path !== GNOT_TOKEN.path && item.path !== GNS_TOKEN.path && item.path !== WUGNOT_TOKEN.path)
       .map(item => {
         const tokenPrice = balances[item.priceID];
-
-        const price = (() => {
-          if (!connected || isSwitchNetwork) {
-            return "-";
-          }
-          if (!hasBalanceData || !hasTokenPriceData || tokenPrice == null || Number.isNaN(tokenPrice)) return "-";
-          if (BigNumber(tokenPrice).isZero()) return "$0";
-          if (tokenPrices[checkGnotPath(item.path)]?.usd == null) return "-";
-
-          return formatPrice(
-            BigNumber(tokenPrice)
-              .multipliedBy(tokenPrices[checkGnotPath(item?.path)]?.usd || 0)
-              .dividedBy(10 ** item.decimals),
-            {
-              isKMB: false,
-            },
-          );
-        })();
+        const displayAmount = displayBalanceStringMap[item.priceID];
+        const usdPrice = tokenPrices[checkGnotPath(item.path)]?.usd;
+        const usdValue =
+          connected && !isSwitchNetwork && hasBalanceData && hasTokenPriceData
+            ? calculateUsdBalance(displayAmount ?? (tokenPrice === 0 ? "0" : null), usdPrice)
+            : null;
+        const price = formatUsdBalance(usdValue);
 
         const balance = (() => {
-          if (isSwitchNetwork || !hasBalanceData || !displayBalanceMap[item.path]) return "-";
+          if (isSwitchNetwork || !hasBalanceData || displayAmount == null) return "-";
 
-          return formatPoolPairAmount(displayBalanceMap[item.path], {
-            isKMB: false,
+          return formatPoolPairAmount(displayAmount, {
             decimals: item.decimals,
+            isKMB: false,
           });
         })();
 
@@ -248,7 +244,8 @@ const AssetListContainer: React.FC = () => {
           price: price,
           balance: balance,
           tokenPrice: tokenPrice || 0,
-          sortPrice: price.toString(),
+          sortAmount: balance === "-" ? "-1" : (displayAmount ?? "-1"),
+          sortPrice: usdValue?.toString() ?? "-1",
         };
       });
 
@@ -264,27 +261,19 @@ const AssetListContainer: React.FC = () => {
     }
 
     if (sortOption?.key === ASSET_HEAD.AMOUNT) {
-      mappedTokens = mappedTokens.sort((x, y) => {
-        const xBalance = x.balance === "-" ? "-1" : x.balance;
-        const yBalance = y.balance === "-" ? "-1" : y.balance;
-
-        return sortOption?.direction === "desc"
-          ? Number(yBalance.replace(/,/g, "")) - Number(xBalance.replace(/,/g, ""))
-          : Number(xBalance.replace(/,/g, "")) - Number(yBalance.replace(/,/g, ""));
-      });
+      mappedTokens = mappedTokens.sort((x, y) =>
+        sortOption?.direction === "desc"
+          ? BigNumber(y.sortAmount).comparedTo(x.sortAmount)
+          : BigNumber(x.sortAmount).comparedTo(y.sortAmount),
+      );
     }
 
     if (sortOption?.key === ASSET_HEAD.BALANCE) {
-      mappedTokens = mappedTokens.sort((x, y) => {
-        if (x.sortPrice === undefined || y.sortPrice === undefined || x.sortPrice === null || y.sortPrice === null) {
-          return 0;
-        }
-
-        const xPrice = x.sortPrice === "-" ? "-1" : x.sortPrice.replace("$", "").replace(/,/g, "");
-        const yPrice = y.sortPrice === "-" ? "-1" : y.sortPrice.replace("$", "").replace(/,/g, "");
-
-        return sortOption?.direction === "desc" ? Number(yPrice) - Number(xPrice) : Number(xPrice) - Number(yPrice);
-      });
+      mappedTokens = mappedTokens.sort((x, y) =>
+        sortOption?.direction === "desc"
+          ? BigNumber(y.sortPrice).comparedTo(x.sortPrice)
+          : BigNumber(x.sortPrice).comparedTo(y.sortPrice),
+      );
     }
 
     mappedTokens = mappedTokens
@@ -305,7 +294,7 @@ const AssetListContainer: React.FC = () => {
     hasBalanceData,
     hasTokenPriceData,
     tokenPrices,
-    displayBalanceMap,
+    displayBalanceStringMap,
     assetType,
     keyword,
     isSwitchNetwork,

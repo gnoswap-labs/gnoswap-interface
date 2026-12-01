@@ -14,21 +14,21 @@
     "postinstall": "husky"
   },
   "resolutions": {
-    "@storybook/nextjs-docgen-typescript-plugin": "npm:react-docgen-typescript-plugin@1.0.5",
-    "@cosmjs/encoding/@scure/base": "2.2.0"
+    "@storybook/nextjs-docgen-typescript-plugin": "npm:react-docgen-typescript-plugin@1.0.8",
+    "@cosmjs/encoding/@scure/base": "2.4.0"
   },
   "devDependencies": {
-    "@babel/core": "7.29.6",
-    "@babel/runtime": "7.21.0",
+    "@babel/core": "7.29.13",
+    "@babel/runtime": "7.29.15",
     "@eslint/eslintrc": "^3.3.1",
     "@typescript-eslint/eslint-plugin": "^8.0.0",
     "@typescript-eslint/parser": "^8.0.0",
     "@yarnpkg/sdks": "3.0.0-rc.40",
-    "babel-loader": "9.1.2",
-    "eslint": "8.56.0",
+    "babel-loader": "9.2.1",
+    "eslint": "8.57.1",
     "husky": "^9.1.4",
     "lint-staged": "^15.2.7",
-    "prettier": "2.8.4",
+    "prettier": "2.8.8",
     "typescript": "^5.5.4",
     "typescript-eslint": "^8.0.0",
     "ultra-runner": "3.10.5"

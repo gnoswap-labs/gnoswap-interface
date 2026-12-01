@@ -12,13 +12,16 @@ import { initialPool } from "@models/pool/pool-model";
 import { PoolPositionModel } from "@models/position/pool-position-model";
 import { TokenModel } from "@models/token/token-model";
 import { useGetRoutes } from "@query/router";
-import { IncreaseState } from "@states/index";
+import { CommonState, IncreaseState } from "@states/index";
 import { tickToPrice } from "@utils/swap-utils";
 import { useRepositionHandle } from "./use-reposition-handle";
 
 jest.mock("@states/index", () => {
   const { atom } = jest.requireActual("jotai");
-  return { IncreaseState: { selectedPosition: atom(null) } };
+  return {
+    CommonState: jest.requireActual("@states/common"),
+    IncreaseState: { selectedPosition: atom(null) },
+  };
 });
 jest.mock("@hooks/common/use-custom-router", () => ({
   __esModule: true,
@@ -43,7 +46,6 @@ jest.mock("@hooks/common/use-invalidate-queries", () => ({
 }));
 jest.mock("@hooks/common/use-message", () => ({ useMessage: () => ({ getMessage: jest.fn() }) }));
 jest.mock("@hooks/common/use-referral", () => ({ useReferral: () => ({ getNextReferralAddress: () => null }) }));
-jest.mock("@hooks/common/use-slippage", () => ({ useSlippage: () => ({ slippage: 0.5, changeSlippage: jest.fn() }) }));
 jest.mock("@hooks/common/use-transaction-confirm-modal", () => ({
   useTransactionConfirmModal: () => ({ openModal: jest.fn() }),
 }));
@@ -143,6 +145,7 @@ const mockRepositionLiquidity = jest.fn();
 function renderReposition(fallbackPosition: PoolPositionModel) {
   const store = createStore();
   store.set(IncreaseState.selectedPosition, fallbackPosition);
+  store.set(CommonState.slippage, 1.25);
   return renderHook(() => useRepositionHandle(), {
     wrapper: ({ children }: React.PropsWithChildren) => <Provider store={store}>{children}</Provider>,
   });
@@ -167,7 +170,7 @@ describe("useRepositionHandle raw position units", () => {
     mockRepositionLiquidity.mockReset().mockResolvedValue(null);
   });
 
-  it("keeps display amounts unchanged from the raw shared fallback through fetched positions and submits display quantities", async () => {
+  it("preserves the selected slippage on entry and submits it with the display quantities", async () => {
     const { result, rerender } = renderReposition(position);
 
     expect(result.current.selectedPosition).toBe(position);
@@ -184,6 +187,7 @@ describe("useRepositionHandle raw position units", () => {
         lpTokenId: "1",
         tokenAAmount: "196678.919822",
         tokenBAmount: "813141.175833",
+        slippage: 1.25,
         caller: "g1owner",
       }),
     );

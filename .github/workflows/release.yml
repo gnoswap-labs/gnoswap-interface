@@ -47,7 +47,7 @@ jobs:
     steps:
       - name: Issue release App token
         id: app
-        uses: actions/create-github-app-token@v1
+        uses: actions/create-github-app-token@v3
         with:
           app-id: ${{ vars.RELEASE_APP_ID }}
           private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
@@ -65,7 +65,7 @@ jobs:
             echo "::error::${ACTOR} is not an active member of ${ORG}/${TEAM}"; exit 1
           fi
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
           token: ${{ steps.app.outputs.token }}
@@ -254,11 +254,11 @@ jobs:
       # Not PREFIX: npm reads it as the global prefix and installs the CLI outside PATH
       RELEASE_PREFIX: ${{ needs.prepare.outputs.prefix }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ needs.prepare.outputs.tag }}
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
 

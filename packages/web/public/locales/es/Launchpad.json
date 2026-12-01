@@ -31,20 +31,30 @@
       "upcoming": "Próximamente en {{time}}"
     },
     "time": {
+      "daysHoursOrHoursMinutes": "{{time1}} {{time2}}",
+      "days_few": "{{count}} días",
+      "days_many": "{{count}} días",
       "days_one": "{{count}} día",
       "days_other": "{{count}} días",
-      "daysHoursOrHoursMinutes": "{{time1}} {{time2}}",
+      "hours_few": "{{count}} horas",
+      "hours_many": "{{count}} horas",
       "hours_one": "{{count}} hora",
       "hours_other": "{{count}} horas",
       "inOneMinute": "en 1 minuto",
       "inTime": "en {{time}}",
-      "minutes_other": "{{count}} minutos",
-      "minutes_one": "{{count}} minuto",
       "minutesOnly": "{{time}}",
-      "month_one": "{{count}} mes",
-      "month_other": "{{count}} meses",
+      "minutes_few": "{{count}} minutos",
+      "minutes_many": "{{count}} minutos",
+      "minutes_one": "{{count}} minuto",
+      "minutes_other": "{{count}} minutos",
+      "monthUpperCase_few": "{{count}} Meses",
+      "monthUpperCase_many": "{{count}} Meses",
       "monthUpperCase_one": "{{count}} Mes",
       "monthUpperCase_other": "{{count}} Meses",
+      "month_few": "{{count}} meses",
+      "month_many": "{{count}} meses",
+      "month_one": "{{count}} mes",
+      "month_other": "{{count}} meses",
       "now": "Ahora"
     },
     "tooltip": {
@@ -153,6 +163,14 @@
     "description": "Estacas para {{month}}.",
     "title": "Piscina {{idx}}"
   },
+  "projectSummary": {
+    "col": {
+      "participants": "Participantes",
+      "tokensDistributed": "Fichas distribuidas",
+      "totalAllocation": "Asignación total",
+      "totalDeposited": "Total depositado"
+    }
+  },
   "projects": {
     "col": {
       "apr": "APR",
@@ -164,13 +182,5 @@
       "totalDeposit": "Depósito total"
     },
     "noProjectsFound": "No se han encontrado proyectos"
-  },
-  "projectSummary": {
-    "col": {
-      "participants": "Participantes",
-      "tokensDistributed": "Fichas distribuidas",
-      "totalAllocation": "Asignación total",
-      "totalDeposited": "Total depositado"
-    }
   }
 }

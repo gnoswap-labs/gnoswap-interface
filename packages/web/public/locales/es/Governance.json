@@ -55,7 +55,6 @@
       "title": "Saldo disponible",
       "tooltip": "Suma total de GNS no delegados."
     },
-    "delegate": "Delegado",
     "delModal": {
       "ctaBtn": "Delegado GNS",
       "selectDel": {
@@ -94,6 +93,7 @@
         "title": "La revocación de la delegación tarda 7 días"
       }
     },
+    "delegate": "Delegado",
     "login": {
       "description": "Conecte su monedero para ver su delegación."
     },
@@ -118,7 +118,6 @@
       "title": "No delegación",
       "tooltip": "La cantidad de xGNS no delegados que se podrá reclamar en GNS una vez finalizado el periodo de bloqueo."
     },
-    "undelegate": "Undelegate",
     "undelModal": {
       "ctaBtn": "No delegar xGNS",
       "step1": {
@@ -142,19 +141,10 @@
         "title": "La revocación de la delegación tarda 7 días"
       }
     },
+    "undelegate": "Undelegate",
     "votingWeight": {
       "title": "Delegación",
       "tooltip": "El total de xGNS que has delegado. Solo puedes votar con los xGNS que te has delegado a ti mismo. En cuanto al resto, tus delegados votan en tu nombre."
-    }
-  },
-  "proposalList": {
-    "cancelBtn": "Cancelar propuesta",
-    "executeBtn": "Ejecutar la propuesta",
-    "header": {
-      "btn": "Crear propuesta",
-      "link": "Ir al Foro",
-      "title": "Propuestas",
-      "toggle": "Mostrar sólo activo"
     }
   },
   "proposal": {
@@ -172,8 +162,12 @@
       "end": "Fin de las votaciones {{rel_time}}",
       "ended": "Votación Finalizada {{rel_time}}",
       "executable": "Propuesta ejecutable {{rel_time}}",
+      "executableInHours_few": "Se ejecuta en {{count}} horas",
+      "executableInHours_many": "Se ejecuta en {{count}} horas",
       "executableInHours_one": "Se ejecuta en {{count}} hora",
       "executableInHours_other": "Se ejecuta en {{count}} horas",
+      "executableInMinutes_few": "Se ejecuta en {{count}} minutos",
+      "executableInMinutes_many": "Se ejecuta en {{count}} minutos",
       "executableInMinutes_one": "Se ejecuta en {{count}} minuto",
       "executableInMinutes_other": "Se ejecuta en {{count}} minutos",
       "executed": "Propuesta Excusada {{rel_time}}",
@@ -205,7 +199,20 @@
       }
     }
   },
+  "proposalList": {
+    "cancelBtn": "Cancelar propuesta",
+    "executeBtn": "Ejecutar la propuesta",
+    "header": {
+      "btn": "Crear propuesta",
+      "link": "Ir al Foro",
+      "title": "Propuestas",
+      "toggle": "Mostrar sólo activo"
+    }
+  },
   "summary": {
+    "apr": {
+      "title": "xGNS APR (7 días)"
+    },
     "aprBreakdown": {
       "disclosure": "El APR de las comisiones de hoy se incluye en el promedio de 7 días a partir de las 06:00 UTC.",
       "emission": "Emisión de GNS",
@@ -218,9 +225,6 @@
     },
     "aprHistory": {
       "dailyApr": "Total"
-    },
-    "apr": {
-      "title": "xGNS APR (7 días)"
     },
     "apy": {
       "tooltip": "TAE estimada para los xGNS delegados, calculada como media de los últimos 7 días.\n\nTAE diaria = (recompensas por comisiones + recompensas por emisión del día) × 365 ÷ valor en USD de todos los GNS delegados.\n\nLos rendimientos reales varían en función de las comisiones del protocolo, la emisión y el total de la delegación."

@@ -76,7 +76,7 @@ export const useRepositionHandle = () => {
   const { tokens, isFetched: isFetchedTokens, updateBalances } = useTokenData(true);
   const { swapRouterRepository, positionRepository } = useGnoswapContext();
   const { getGnotPath } = useGnotToGnot();
-  const { slippage, changeSlippage } = useSlippage();
+  const { slippage, changeSlippage } = useSlippage({ resetOnMount: false });
   const { connected, account, walletClient } = useWallet();
   const [initialized, setInitialized] = useState(false);
   const {
@@ -709,7 +709,7 @@ export const useRepositionHandle = () => {
         tokenB: withTokenRouteMetadata(tokenB, tokens),
         tokenAAmount,
         tokenBAmount,
-        slippage: DEFAULT_SLIPPAGE,
+        slippage,
         minTick: priceToNearTick(selectPool.minPrice, selectPool.tickSpacing),
         maxTick: priceToNearTick(selectPool.maxPrice, selectPool.tickSpacing),
         caller: address,
@@ -731,6 +731,7 @@ export const useRepositionHandle = () => {
       selectPool.tickSpacing,
       currentAmounts,
       estimatedRepositionAmounts,
+      slippage,
       buildAdenaWalletRepositionAction,
       buildSocialWalletRepositionAction,
       walletClient,

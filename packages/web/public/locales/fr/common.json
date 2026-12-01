@@ -37,9 +37,10 @@
   "copied": "Copié !",
   "day": {
     "base": "jour",
+    "count_few": "{{count}} jours",
     "count_many": "{{count}} jours",
-    "count_other": "{{count}} jours",
     "count_one": "1 jour",
+    "count_other": "{{count}} jours",
     "today": "Aujourd'hui"
   },
   "guide": {
@@ -98,7 +99,6 @@
   "reset": "Remise à zéro",
   "search": "Recherche",
   "select": "Sélectionner",
-  "select_all": "Sélectionner tout",
   "selectPairBtn": {
     "modal": {
       "noData": "Aucune donnée n'a été trouvée",
@@ -107,6 +107,7 @@
     },
     "select": "Sélectionner"
   },
+  "select_all": "Sélectionner tout",
   "settingModal": {
     "autoButton": "Auto",
     "slipTol": "Tolérance de glissement",

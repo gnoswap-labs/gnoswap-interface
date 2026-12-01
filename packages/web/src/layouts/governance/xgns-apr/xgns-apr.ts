@@ -19,7 +19,7 @@ const APR_COPY_KEYS = {
 
 export const UNAVAILABLE_APR = "-";
 
-/** Uses the Governance namespace downloaded from i18nexus, including in previews. */
+/** Uses the Governance translation namespace, including in previews. */
 export const useXgnsAprCopy = () => {
   const { t } = useTranslation(["Governance", "common"]);
 
