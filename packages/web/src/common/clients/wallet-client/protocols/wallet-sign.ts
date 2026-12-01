@@ -2,15 +2,19 @@ import type { SignArbitraryOptions, SignedArbitraryData } from "@adena-wallet/sd
 
 import { WalletResponse } from "./wallet-response";
 
-/** `{ signer, data }`: the address expected to sign and the UTF-8 text signed as-is. */
-export type SignArbitraryRequestParam = SignArbitraryOptions;
+/**
+ * `{ signer, data, purpose }`: the address expected to sign, the text signed as-is, and the use the
+ * proof is for. The wallet binds the page origin itself. `purpose` is spelled out until the SDK types carry it.
+ */
+export type SignArbitraryRequestParam = SignArbitraryOptions & { purpose: string };
 
-/** ADR-036 proof: the signed document and the signature over it. */
+/** gno sign-data proof: the signed document and the signature over it. */
 export type { SignedArbitraryData };
 
 export interface WalletSignMethod {
   /**
-   * Signs arbitrary UTF-8 data off-chain (ADR-036) to prove control of `signer`.
+   * Signs text off-chain as a gno sign-data proof, bound to the chain, the page origin and `purpose`,
+   * to prove control of `signer`.
    */
   signArbitrary: (request: SignArbitraryRequestParam) => Promise<WalletResponse<SignedArbitraryData>>;
 }
