@@ -1163,21 +1163,29 @@ it.each([
   }
 });
 
-it.each(["empty", "failed", "absent"])("loads one fill per gesture with an %s boundary", async outcome => {
-  const loadAll = outcome === "absent" ? undefined : jest.fn(async () => {
-    if (outcome === "failed") throw new Error("offline");
-    return [];
+describe.each(["empty", "failed", "absent"])("with an %s boundary", outcome => {
+  it.each([false, true])("loads one fill per gesture even when older pages contain candles (%s)", async nonEmpty => {
+    const loadAll =
+      outcome === "absent"
+        ? undefined
+        : jest.fn(async () => {
+            if (outcome === "failed") throw new Error("offline");
+            return [];
+          });
+    const loadPage = jest
+      .fn(async (start: number) => (nonEmpty ? [{ ...firstPage[0], time: start }] : []))
+      .mockResolvedValueOnce(firstPage);
+    const { container } = render(<PriceCandleChart {...props} loadPage={loadPage} loadAll={loadAll} />);
+    await waitFor(() => expect(mockCandles.setData).toHaveBeenCalledTimes(1));
+    mockCandles.barsInLogicalRange.mockReturnValue({ barsBefore: -1800 });
+    for (const count of [4, 7]) {
+      fireEvent.wheel(container.querySelector(".price-chart-canvas")!);
+      await act(async () => mockTimeScale.subscribeVisibleLogicalRangeChange.mock.calls[0][0]({ from: -1800, to: 0 }));
+      await act(nextFrame);
+      expect(loadPage).toHaveBeenCalledTimes(count);
+    }
+    expect(mockCandles.setData).toHaveBeenCalledTimes(nonEmpty ? 3 : 1);
   });
-  const loadPage = jest.fn().mockResolvedValueOnce(firstPage).mockResolvedValue([]);
-  const { container } = render(<PriceCandleChart {...props} loadPage={loadPage} loadAll={loadAll} />);
-  await waitFor(() => expect(mockCandles.setData).toHaveBeenCalledTimes(1));
-  mockCandles.barsInLogicalRange.mockReturnValue({ barsBefore: -1800 });
-  for (const count of [4, 7]) {
-    fireEvent.wheel(container.querySelector(".price-chart-canvas")!);
-    await act(async () => mockTimeScale.subscribeVisibleLogicalRangeChange.mock.calls[0][0]({ from: -1800, to: 0 }));
-    await act(nextFrame);
-    expect(loadPage).toHaveBeenCalledTimes(count);
-  }
 });
 
 it("requests history while the boundary loads and resumes an empty fill when it becomes known", async () => {

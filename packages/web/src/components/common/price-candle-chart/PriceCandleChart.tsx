@@ -628,8 +628,8 @@ export default function PriceCandleChart({
       const onRange = (range: LogicalRange | null) => {
         scheduleNavigationUpdate();
         if (cancelled || exhausted() || !bars.length || fetching || !range) return;
-        // Without a known boundary, stop auto-filling after an empty window.
-        if (!userPanned && !(pendingVisibleFill && (typeof boundary === "number" || emptyRequests === 0))) return;
+        const canContinueFill = typeof boundary === "number" || (boundary instanceof Promise && emptyRequests === 0);
+        if (!userPanned && !(pendingVisibleFill && canContinueFill)) return;
         pendingVisibleFill = false;
         // A gesture preloads the buffer. Follow-up pages only fill missing visible candles.
         const barsBefore = candles.barsInLogicalRange(range)?.barsBefore ?? Infinity;
