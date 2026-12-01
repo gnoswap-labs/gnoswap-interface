@@ -19,18 +19,6 @@ describe("formatPrice minimum display limit", () => {
   });
 });
 
-describe("formatPoolPairAmount portfolio display policy", () => {
-  const options = { decimals: 6, minLimit: 0.000001, isKMB: false };
-
-  it("uses the Gno minimum label without scientific notation", () => {
-    expect(formatPoolPairAmount("1.13e-7", options)).toBe("<0.000001");
-  });
-
-  it("truncates token amounts to six fractional digits", () => {
-    expect(formatPoolPairAmount("0.123456789", options)).toBe("0.123456");
-  });
-});
-
 describe("formatPoolPairAmount", () => {
   it.each([
     ["1.000000123", 9, "1.000000123"],

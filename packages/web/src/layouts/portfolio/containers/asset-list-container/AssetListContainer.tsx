@@ -45,8 +45,6 @@ function filterKeyword(asset: Asset, keyword: string) {
   if (searchKeyword === "") return true;
   return asset.name.toLowerCase().includes(searchKeyword) || asset.symbol.toLowerCase().includes(searchKeyword);
 }
-const AMOUNT_DISPLAY_DECIMALS = 6;
-const MIN_AMOUNT_DISPLAY = 0.000001;
 const MIN_USD_BALANCE_DISPLAY = 0.01;
 
 const calculateUsdBalance = (displayAmount: string | null | undefined, usdPrice: string | null | undefined) => {
@@ -186,8 +184,7 @@ const AssetListContainer: React.FC = () => {
           if (isSwitchNetwork || !hasBalanceData || displayAmount == null) return "-";
 
           return formatPoolPairAmount(displayAmount, {
-            decimals: AMOUNT_DISPLAY_DECIMALS,
-            minLimit: MIN_AMOUNT_DISPLAY,
+            decimals: item.decimals,
             isKMB: false,
           });
         })();
@@ -237,8 +234,7 @@ const AssetListContainer: React.FC = () => {
           if (isSwitchNetwork || !hasBalanceData || displayAmount == null) return "-";
 
           return formatPoolPairAmount(displayAmount, {
-            decimals: AMOUNT_DISPLAY_DECIMALS,
-            minLimit: MIN_AMOUNT_DISPLAY,
+            decimals: item.decimals,
             isKMB: false,
           });
         })();

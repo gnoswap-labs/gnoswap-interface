@@ -78,9 +78,10 @@ jest.mock("@hooks/common/use-prevent-scroll", () => ({
 
 jest.mock("@layouts/portfolio/components/asset-list/asset-list-table/asset-info/AssetInfo", () => ({
   __esModule: true,
-  default: ({ asset }: { asset: { name: string; symbol: string; price: string } }) => (
+  default: ({ asset }: { asset: { name: string; symbol: string; price: string; balance: string } }) => (
     <div data-testid="asset-row">
       {asset.name} ({asset.symbol}) <span data-testid="asset-price">{asset.price}</span>
+      <span data-testid="asset-amount">{asset.balance}</span>
     </div>
   ),
 }));
@@ -305,6 +306,29 @@ describe("AssetListContainer unverified token filtering", () => {
     );
   });
 
+  it("uses token decimals in the Amount column for both fixed and listed tokens", () => {
+    const nativeToken = { ...GNOT_TOKEN_DEFAULT, decimals: 9 };
+    const listedToken = { ...verifiedWithBalance, decimals: 8 };
+    setTokens([nativeToken, listedToken]);
+    useTokenData.mockReturnValue({
+      displayBalanceStringMap: {
+        [nativeToken.priceID]: "1.123456789",
+        [listedToken.priceID]: "1.12345678",
+      },
+      balances: { [nativeToken.priceID]: 1123456789, [listedToken.priceID]: 112345678 },
+      tokenPrices: {},
+      hasBalanceData: true,
+      hasTokenPriceData: true,
+      isFetched: true,
+      updateBalances: jest.fn(),
+    });
+
+    renderContainer();
+
+    const amounts = screen.getAllByTestId("asset-amount").map(amount => amount.textContent);
+    expect(amounts).toEqual(expect.arrayContaining(["1.123456789", "1.12345678"]));
+  });
+
   it("sorts adjacent USD balances above Number.MAX_SAFE_INTEGER without losing precision", () => {
     const lowerBalance = makeToken({
       path: "gno.land/r/demo/lower-balance",
@@ -362,6 +386,7 @@ describe("AssetListContainer unverified token filtering", () => {
       symbol: "TINY",
       priceID: "gno.land/r/demo/tiny-balance",
       isVerified: true,
+      decimals: 7,
     });
 
     setTokens([zeroBalance, tinyBalance]);
