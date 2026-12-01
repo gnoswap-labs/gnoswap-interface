@@ -56,11 +56,14 @@ interface Props {
 }
 
 type HistoryBoundary = number | undefined | Promise<number | undefined>;
-const historyBoundaries = new WeakMap<NonNullable<Props["loadAll"]>, HistoryBoundary>();
+// Only known boundaries stay cached. A failed or empty lookup is retried on the next chart initialization.
+const historyBoundaries = new WeakMap<NonNullable<Props["loadAll"]>, Exclude<HistoryBoundary, undefined>>();
 
 function cacheBoundary(loadAll: NonNullable<Props["loadAll"]>, history: Promise<PriceBar[]>) {
   const pending = history.then(rows => rows[0]?.time, () => undefined).then(time => {
-    if (historyBoundaries.get(loadAll) === pending) historyBoundaries.set(loadAll, time);
+    if (historyBoundaries.get(loadAll) !== pending) return time;
+    if (time === undefined) historyBoundaries.delete(loadAll);
+    else historyBoundaries.set(loadAll, time);
     return time;
   });
   historyBoundaries.set(loadAll, pending);
