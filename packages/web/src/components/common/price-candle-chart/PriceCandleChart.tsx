@@ -334,7 +334,12 @@ export default function PriceCandleChart({
       let historicalMinimum = Infinity;
       let appliedPrecision: number | undefined;
       const minimumPrice = (bar: PriceBar) =>
-        Math.min(...[bar.open, bar.high, bar.low, bar.close].map(price => Math.abs(price) || Infinity));
+        Math.min(
+          Math.abs(bar.open) || Infinity,
+          Math.abs(bar.high) || Infinity,
+          Math.abs(bar.low) || Infinity,
+          Math.abs(bar.close) || Infinity,
+        );
       const applyPriceFormat = () => {
         const smallestPrice = Math.min(historicalMinimum, minimumPrice(bars[bars.length - 1]));
         const precision = Number.isFinite(smallestPrice) ? Math.max(2, Math.ceil(-Math.log10(smallestPrice)) + 4) : 2;
@@ -367,7 +372,7 @@ export default function PriceCandleChart({
         const start = Math.max(0, end - seconds);
         initialWindowPending = false;
         fetching = true;
-        let addedHistory = false;
+        let failed = false;
         if (bars.length) setPagingError(false);
         else setState("loading");
         try {
@@ -435,8 +440,8 @@ export default function PriceCandleChart({
           }
           setState("ready");
           initialLoadComplete = true;
-          addedHistory = true;
         } catch {
+          failed = true;
           if (!cancelled) {
             if (bars.length) setPagingError(true);
             else setState("error");
@@ -448,7 +453,7 @@ export default function PriceCandleChart({
             window.cancelAnimationFrame(preloadFrame);
             preloadFrame = window.requestAnimationFrame(() => {
               preloadFrame = 0;
-              pendingVisibleFill = requestedBars !== undefined && addedHistory;
+              pendingVisibleFill = requestedBars !== undefined && !failed;
               if (!cancelled) onRange(chart.timeScale().getVisibleLogicalRange());
             });
           }

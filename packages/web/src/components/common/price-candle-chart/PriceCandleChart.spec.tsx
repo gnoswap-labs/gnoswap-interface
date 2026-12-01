@@ -1028,8 +1028,12 @@ it.each([
   { interval: 86400, from: 20, requested: [30] },
   { interval: 86400, from: -65, requested: [30, 30, 30] },
   { interval: 3600, from: -65, requested: [65] },
-])("fills history after one wheel gesture at logical index $from with interval $interval", async ({ interval, from, requested }) => {
-  const added = requested.reduce((sum, count) => sum + count, 0);
+  { interval: 3600, from: -65, requested: [65, 65], gap: 76 },
+])("fills history after one wheel gesture at logical index $from with interval $interval", async ({ interval, from, requested, gap }) => {
+  const span = requested.reduce((sum, count) => sum + count, 0);
+  // An empty page at the gap adds no candles but must not stop the fill.
+  const skipped = gap === undefined ? 0 : requested[0];
+  const added = span - skipped;
   jest.spyOn(Date, "now").mockReturnValue(200 * interval * 1000);
   jest.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(900);
   let visible = { from: -120, to: 29 };
@@ -1042,7 +1046,7 @@ it.each([
   });
   mockCandles.barsInLogicalRange.mockImplementation(range => ({ barsBefore: range.from }));
   const loadPage = jest.fn(async (start: number, end: number) =>
-    Array.from({ length: (end - start) / interval }, (_, index) => ({
+    gap !== undefined && start === gap * interval ? [] : Array.from({ length: (end - start) / interval }, (_, index) => ({
       ...firstPage[0],
       time: start + index * interval,
     })),
@@ -1068,10 +1072,10 @@ it.each([
       mockTimeScale.subscribeVisibleLogicalRangeChange.mock.calls[0][0](visible);
     });
     await waitFor(() => {
-      expect(mockCandles.setData.mock.calls.at(-1)?.[0][0].time).toBe((141 - added) * interval);
+      expect(mockCandles.setData.mock.calls.at(-1)?.[0][0].time).toBe((141 - span) * interval);
       expect(visible).toEqual({ from: from + added, to: 54 + added });
     });
-    expect(mockCandles.setData.mock.calls.at(-1)![0][visible.from].time).toBe((141 + from) * interval);
+    expect(mockCandles.setData.mock.calls.at(-1)![0][visible.from].time).toBe((141 + from - skipped) * interval);
     await act(async () => {
       await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
     });
