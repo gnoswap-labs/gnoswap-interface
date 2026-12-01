@@ -330,17 +330,16 @@ export default function PriceCandleChart({
         defaultLogicalSpan = range.to - range.from;
         chart.timeScale().setVisibleLogicalRange(range);
       };
+      // Only the newest candle can change during a refresh.
+      let historicalMinimum = Infinity;
+      let appliedPrecision: number | undefined;
+      const minimumPrice = (bar: PriceBar) =>
+        Math.min(...[bar.open, bar.high, bar.low, bar.close].map(price => Math.abs(price) || Infinity));
       const applyPriceFormat = () => {
-        let smallestPrice = Infinity;
-        for (const bar of bars) {
-          for (const price of [bar.open, bar.high, bar.low, bar.close]) {
-            const magnitude = Math.abs(price);
-            if (Number.isFinite(magnitude) && magnitude > 0 && magnitude < smallestPrice) {
-              smallestPrice = magnitude;
-            }
-          }
-        }
+        const smallestPrice = Math.min(historicalMinimum, minimumPrice(bars[bars.length - 1]));
         const precision = Number.isFinite(smallestPrice) ? Math.max(2, Math.ceil(-Math.log10(smallestPrice)) + 4) : 2;
+        if (precision === appliedPrecision) return;
+        appliedPrecision = precision;
         candles.applyOptions({
           priceFormat: {
             type: "custom",
@@ -412,8 +411,11 @@ export default function PriceCandleChart({
           setCanSearchOlder(!exhausted);
           const visible = bars.length ? chart.timeScale().getVisibleLogicalRange() : null;
           bars = older.concat(bars);
+          for (const bar of older) {
+            barsByTime.set(bar.time, bar);
+            if (bar !== bars[bars.length - 1]) historicalMinimum = Math.min(historicalMinimum, minimumPrice(bar));
+          }
           applyPriceFormat();
-          for (const bar of older) barsByTime.set(bar.time, bar);
           candles.setData(
             bars.map(({ time, open, high, low, close }) => ({ time: time as UTCTimestamp, open, high, low, close })),
           );
@@ -491,8 +493,13 @@ export default function PriceCandleChart({
                 ? { time: time as UTCTimestamp }
                 : { time: time as UTCTimestamp, value, color: close >= open ? volumePositive : volumeNegative },
             );
+            const last = bars[bars.length - 1];
+            if (last?.time === bar.time) bars[bars.length - 1] = bar;
+            else {
+              if (last) historicalMinimum = Math.min(historicalMinimum, minimumPrice(last));
+              bars.push(bar);
+            }
           }
-          bars = Array.from(barsByTime.values()).sort((a, b) => a.time - b.time);
           applyPriceFormat();
           if (visible) {
             const shift = followingLatest ? bars.length - previousLength : 0;
@@ -517,7 +524,9 @@ export default function PriceCandleChart({
         if (!document.hidden) void refreshLatest();
       };
       const refreshTimer = window.setInterval(() => void refreshLatest(), 5_000);
-      document.addEventListener("visibilitychange", refreshOnVisibility);
+      const listeners = new AbortController();
+      const { signal } = listeners;
+      document.addEventListener("visibilitychange", refreshOnVisibility, { signal });
       // The initial window includes its buffer; later pages require a user gesture.
       let userPanned = false;
       let pointerStart: number | null = null;
@@ -538,17 +547,17 @@ export default function PriceCandleChart({
         scheduleNavigationUpdate();
       };
       const hideTooltip = () => setHovered(null);
-      element.addEventListener("pointerleave", hideTooltip);
-      document.addEventListener("scroll", hideTooltip, { capture: true, passive: true });
-      window.addEventListener("resize", hideTooltip);
-      window.visualViewport?.addEventListener("resize", hideTooltip);
-      window.visualViewport?.addEventListener("scroll", hideTooltip);
-      element.addEventListener("wheel", armPaging, { capture: true, passive: true });
-      element.addEventListener("pointerdown", startPan, { capture: true });
-      element.addEventListener("pointermove", movePan, { capture: true });
-      document.addEventListener("pointerup", endPan);
-      element.addEventListener("pointercancel", endPan);
-      element.addEventListener("dblclick", scheduleNavigationUpdate);
+      element.addEventListener("pointerleave", hideTooltip, { signal });
+      document.addEventListener("scroll", hideTooltip, { signal, capture: true, passive: true });
+      window.addEventListener("resize", hideTooltip, { signal });
+      window.visualViewport?.addEventListener("resize", hideTooltip, { signal });
+      window.visualViewport?.addEventListener("scroll", hideTooltip, { signal });
+      element.addEventListener("wheel", armPaging, { signal, capture: true, passive: true });
+      element.addEventListener("pointerdown", startPan, { signal, capture: true });
+      element.addEventListener("pointermove", movePan, { signal, capture: true });
+      document.addEventListener("pointerup", endPan, { signal });
+      element.addEventListener("pointercancel", endPan, { signal });
+      element.addEventListener("dblclick", scheduleNavigationUpdate, { signal });
       const onCrosshairMove: Parameters<typeof chart.subscribeCrosshairMove>[0] = param => {
         if (
           typeof param.time !== "number" ||
@@ -613,18 +622,7 @@ export default function PriceCandleChart({
         window.cancelAnimationFrame(preloadFrame);
         window.cancelAnimationFrame(navigationFrame);
         window.cancelAnimationFrame(fitFrame);
-        document.removeEventListener("visibilitychange", refreshOnVisibility);
-        element.removeEventListener("wheel", armPaging, true);
-        element.removeEventListener("pointerdown", startPan, true);
-        element.removeEventListener("pointermove", movePan, true);
-        document.removeEventListener("pointerup", endPan);
-        element.removeEventListener("pointercancel", endPan);
-        element.removeEventListener("dblclick", scheduleNavigationUpdate);
-        element.removeEventListener("pointerleave", hideTooltip);
-        document.removeEventListener("scroll", hideTooltip, true);
-        window.removeEventListener("resize", hideTooltip);
-        window.visualViewport?.removeEventListener("resize", hideTooltip);
-        window.visualViewport?.removeEventListener("scroll", hideTooltip);
+        listeners.abort();
         chart.timeScale().unsubscribeVisibleLogicalRangeChange(onRange);
         chart.unsubscribeCrosshairMove(onCrosshairMove);
         observer.disconnect();
@@ -734,22 +732,12 @@ export default function PriceCandleChart({
       {hovered && (
         <FloatingPortal>
           <CandleTooltip ref={positionTooltip} role="tooltip" style={{ left: hovered.x, top: hovered.y }}>
-            <div>
-              <span>{t("common:candleTooltip.high")}</span>
-              <strong>{formatCandlePrice(hovered.bar.high)}</strong>
-            </div>
-            <div>
-              <span>{t("common:candleTooltip.low")}</span>
-              <strong>{formatCandlePrice(hovered.bar.low)}</strong>
-            </div>
-            <div>
-              <span>{t("common:candleTooltip.open")}</span>
-              <strong>{formatCandlePrice(hovered.bar.open)}</strong>
-            </div>
-            <div>
-              <span>{t("common:candleTooltip.close")}</span>
-              <strong>{formatCandlePrice(hovered.bar.close)}</strong>
-            </div>
+            {(["high", "low", "open", "close"] as const).map(field => (
+              <div key={field}>
+                <span>{t(`common:candleTooltip.${field}`)}</span>
+                <strong>{formatCandlePrice(hovered.bar[field])}</strong>
+              </div>
+            ))}
             <div>
               <span>{t("common:candleTooltip.volume")}</span>
               <strong>

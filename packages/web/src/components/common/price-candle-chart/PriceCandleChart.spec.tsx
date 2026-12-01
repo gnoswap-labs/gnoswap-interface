@@ -1015,6 +1015,7 @@ it("clears a live volume bar when its refreshed volume becomes zero", async () =
     await act(async () => {
       jest.advanceTimersByTime(5_000);
     });
+    expect(mockCandles.applyOptions).toHaveBeenCalledTimes(1);
     expect(mockVolume.update).toHaveBeenLastCalledWith({ time: recent.time });
     expect(mockCandles.update).toHaveBeenLastCalledWith({ time: recent.time, open: 2, high: 3, low: 2, close: 3 });
   } finally {
