@@ -260,11 +260,13 @@ export default function PriceCandleChart({
       // The cursor is the exclusive boundary of the last requested window, not the
       // first returned candle. Sparse and empty windows must still advance it.
       let cursor = (Math.floor(Date.now() / 1000 / interval) + 1) * interval;
-      const windowSeconds = Math.min(30 * interval, 30 * 86400);
+      const maxPageSeconds = 30 * 86400;
+      const windowSeconds = Math.min(30 * interval, maxPageSeconds);
       let exhausted = false;
       let fetching = false;
       let initialWindowPending = true;
       let initialLoadComplete = false;
+      let pendingVisibleFill = false;
       let preloadFrame = 0;
       let navigationFrame = 0;
       let fitFrame = 0;
@@ -356,13 +358,17 @@ export default function PriceCandleChart({
           },
         });
       };
-      const loadOlder = async () => {
+      const loadOlder = async (requestedBars?: number) => {
         if (cancelled || exhausted || fetching || cursor <= 0) return;
         const initialAll = fullHistory && initialWindowPending;
         const end = cursor;
-        const start = Math.max(0, end - windowSeconds * (initialWindowPending ? 2 : 1));
+        const seconds = initialWindowPending
+          ? windowSeconds * 2
+          : Math.min((requestedBars ?? 30) * interval, maxPageSeconds);
+        const start = Math.max(0, end - seconds);
         initialWindowPending = false;
         fetching = true;
+        let addedHistory = false;
         if (bars.length) setPagingError(false);
         else setState("loading");
         try {
@@ -373,7 +379,7 @@ export default function PriceCandleChart({
           } else {
             const windows: { start: number; end: number }[] = [];
             for (let pageEnd = end; pageEnd > start; ) {
-              const pageStart = Math.max(start, pageEnd - 30 * 86400);
+              const pageStart = Math.max(start, pageEnd - maxPageSeconds);
               windows.push({ start: pageStart, end: pageEnd });
               pageEnd = pageStart;
             }
@@ -427,6 +433,7 @@ export default function PriceCandleChart({
           }
           setState("ready");
           initialLoadComplete = true;
+          addedHistory = true;
         } catch {
           if (!cancelled) {
             if (bars.length) setPagingError(true);
@@ -439,6 +446,7 @@ export default function PriceCandleChart({
             window.cancelAnimationFrame(preloadFrame);
             preloadFrame = window.requestAnimationFrame(() => {
               preloadFrame = 0;
+              pendingVisibleFill = requestedBars !== undefined && addedHistory;
               if (!cancelled) onRange(chart.timeScale().getVisibleLogicalRange());
             });
           }
@@ -566,17 +574,15 @@ export default function PriceCandleChart({
       chart.subscribeCrosshairMove(onCrosshairMove);
       const onRange = (range: LogicalRange | null) => {
         scheduleNavigationUpdate();
-        if (
-          !cancelled &&
-          !exhausted &&
-          bars.length > 0 &&
-          !fetching &&
-          userPanned &&
-          range &&
-          (candles.barsInLogicalRange(range)?.barsBefore ?? Infinity) < 30
-        ) {
+        if (cancelled || exhausted || !bars.length || fetching || !range || (!userPanned && !pendingVisibleFill)) {
+          return;
+        }
+        pendingVisibleFill = false;
+        // A gesture preloads the buffer. Follow-up pages only fill missing visible candles.
+        const barsBefore = candles.barsInLogicalRange(range)?.barsBefore ?? Infinity;
+        if (barsBefore < (userPanned ? 30 : 0)) {
           userPanned = false;
-          void loadOlder();
+          void loadOlder(Math.max(30, Math.ceil(-barsBefore)));
         }
       };
       chart.timeScale().subscribeVisibleLogicalRangeChange(onRange);

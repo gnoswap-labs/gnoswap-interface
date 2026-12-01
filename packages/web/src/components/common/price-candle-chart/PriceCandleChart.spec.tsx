@@ -1023,8 +1023,13 @@ it("clears a live volume bar when its refreshed volume becomes zero", async () =
   }
 });
 
-it("preloads daily candles before any drag and replenishes the offscreen buffer without moving the viewport", async () => {
-  jest.spyOn(Date, "now").mockReturnValue(200 * 86400 * 1000);
+it.each([
+  { interval: 86400, from: 20, requested: [30] },
+  { interval: 86400, from: -65, requested: [30, 30, 30] },
+  { interval: 3600, from: -65, requested: [65] },
+])("fills history after one wheel gesture at logical index $from with interval $interval", async ({ interval, from, requested }) => {
+  const added = requested.reduce((sum, count) => sum + count, 0);
+  jest.spyOn(Date, "now").mockReturnValue(200 * interval * 1000);
   jest.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(900);
   let visible = { from: -120, to: 29 };
   mockTimeScale.getVisibleLogicalRange.mockImplementation(() => visible);
@@ -1036,35 +1041,40 @@ it("preloads daily candles before any drag and replenishes the offscreen buffer 
   });
   mockCandles.barsInLogicalRange.mockImplementation(range => ({ barsBefore: range.from }));
   const loadPage = jest.fn(async (start: number, end: number) =>
-    Array.from({ length: (end - start) / 86400 }, (_, index) => ({
+    Array.from({ length: (end - start) / interval }, (_, index) => ({
       ...firstPage[0],
-      time: start + index * 86400,
+      time: start + index * interval,
     })),
   );
-  const { container, unmount } = render(<PriceCandleChart {...props} interval={86400} daily loadPage={loadPage} />);
+  const { container, unmount } = render(<PriceCandleChart {...props} interval={interval} daily={interval === 86400} loadPage={loadPage} />);
   try {
     await waitFor(() => {
-      expect(mockCandles.setData.mock.calls.at(-1)?.[0][0].time).toBe(141 * 86400);
+      expect(mockCandles.setData.mock.calls.at(-1)?.[0][0].time).toBe(141 * interval);
       expect(visible).toEqual({ from: 30, to: 61 });
     });
     const rendered = mockCandles.setData.mock.calls.at(-1)![0];
-    expect(rendered[visible.from].time).toBe(171 * 86400);
+    expect(rendered[visible.from].time).toBe(171 * interval);
     expect(rendered).toHaveLength(60);
     await act(async () => {
       mockTimeScale.subscribeVisibleLogicalRangeChange.mock.calls[0][0](visible);
     });
-    expect(loadPage).toHaveBeenCalledTimes(2);
+    const initialRequests = interval === 86400 ? 2 : 1;
+    expect(loadPage).toHaveBeenCalledTimes(initialRequests);
     expect(loadPage.mock.calls.every(([start, end]) => end - start <= 30 * 86400)).toBe(true);
     act(() => {
-      visible = { from: 20, to: 54 };
+      visible = { from, to: 54 };
       fireEvent.wheel(container.querySelector(".price-chart-canvas")!);
       mockTimeScale.subscribeVisibleLogicalRangeChange.mock.calls[0][0](visible);
     });
     await waitFor(() => {
-      expect(mockCandles.setData.mock.calls.at(-1)?.[0][0].time).toBe(111 * 86400);
-      expect(visible).toEqual({ from: 50, to: 84 });
+      expect(mockCandles.setData.mock.calls.at(-1)?.[0][0].time).toBe((141 - added) * interval);
+      expect(visible).toEqual({ from: from + added, to: 54 + added });
     });
-    expect(mockCandles.setData.mock.calls.at(-1)![0][visible.from].time).toBe(161 * 86400);
+    expect(mockCandles.setData.mock.calls.at(-1)![0][visible.from].time).toBe((141 + from) * interval);
+    await act(async () => {
+      await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+    });
+    expect(loadPage.mock.calls.slice(initialRequests).map(([start, end]) => (end - start) / interval)).toEqual(requested);
   } finally {
     unmount();
     mockTimeScale.getVisibleLogicalRange.mockReset().mockReturnValue({ from: -4.25, to: 9.75 });
