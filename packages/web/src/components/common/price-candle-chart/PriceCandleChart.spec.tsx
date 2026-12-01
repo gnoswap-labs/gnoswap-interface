@@ -1180,7 +1180,7 @@ it.each(["empty", "failed", "absent"])("loads one fill per gesture with an %s bo
   }
 });
 
-it("renders while the boundary loads, then fills across two empty windows after one gesture", async () => {
+it("requests history while the boundary loads and resumes an empty fill when it becomes known", async () => {
   const boundary = Promise.withResolvers<PriceBar[]>();
   const loadAll = jest.fn(() => boundary.promise);
   const loadPage = jest.fn(async (start: number) => {
@@ -1194,7 +1194,7 @@ it("renders while the boundary loads, then fills across two empty windows after 
   fireEvent.wheel(container.querySelector(".price-chart-canvas")!);
   act(() => mockTimeScale.subscribeVisibleLogicalRangeChange.mock.calls[0][0]({ from: -1, to: 29 }));
   await act(nextFrame);
-  expect(loadPage).toHaveBeenCalledTimes(1);
+  expect(loadPage).toHaveBeenCalledTimes(2);
   await act(async () => boundary.resolve([{ ...firstPage[0], time: 2 * 86400 }]));
   await waitFor(() => expect(mockCandles.setData).toHaveBeenCalledTimes(2));
   await act(nextFrame);
@@ -1332,7 +1332,7 @@ it("fills a large five-minute deficit with at most three concurrent requests", a
 });
 
 it.each(["gesture", "search"])(
-  "unblocks a %s after a hung boundary lookup and retries on reinitialization",
+  "renders older candles after a %s without waiting for a hung boundary lookup",
   async action => {
     jest.useFakeTimers();
     jest.setSystemTime(300000000);
@@ -1341,6 +1341,7 @@ it.each(["gesture", "search"])(
     const loadPage = jest
       .fn()
       .mockResolvedValueOnce(action === "search" ? [] : firstPage)
+      .mockResolvedValueOnce(olderPage)
       .mockResolvedValue([]);
     const { container, rerender, unmount } = render(
       <PriceCandleChart {...props} loadPage={loadPage} loadAll={loadAll} />,
@@ -1349,13 +1350,16 @@ it.each(["gesture", "search"])(
       await act(async () => {});
       if (action === "search") fireEvent.click(screen.getByRole("button", { name: props.searchOlderLabel }));
       else {
-        mockCandles.barsInLogicalRange.mockReturnValue({ barsBefore: -30 });
+        mockCandles.barsInLogicalRange.mockImplementation(() => ({
+          barsBefore: mockCandles.setData.mock.calls.length === 1 ? -30 : 0,
+        }));
         fireEvent.wheel(container.querySelector(".price-chart-canvas")!);
         act(() => mockTimeScale.subscribeVisibleLogicalRangeChange.mock.calls[0][0]({ from: -30, to: 0 }));
       }
-      await act(async () => jest.advanceTimersByTimeAsync(9999));
-      expect(loadPage).toHaveBeenCalledTimes(1);
-      await act(async () => jest.advanceTimersByTimeAsync(100));
+      await act(async () => {});
+      expect(loadPage).toHaveBeenCalledTimes(2);
+      expect(mockCandles.setData.mock.calls.at(-1)?.[0][0].time).toBe(olderPage[0].time);
+      await act(async () => jest.advanceTimersByTimeAsync(10100));
       expect(loadPage).toHaveBeenCalledTimes(2);
       rerender(<PriceCandleChart {...props} interval={3600} loadPage={loadPage} loadAll={loadAll} />);
       await act(async () => {});

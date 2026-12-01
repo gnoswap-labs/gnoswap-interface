@@ -496,7 +496,6 @@ export default function PriceCandleChart({
         }
       };
       searchOlder.current = async () => {
-        await boundary;
         emptyRequests = 0;
         await loadOlder();
       };
@@ -628,8 +627,9 @@ export default function PriceCandleChart({
       chart.subscribeCrosshairMove(onCrosshairMove);
       const onRange = (range: LogicalRange | null) => {
         scheduleNavigationUpdate();
-        if (cancelled || exhausted() || boundary instanceof Promise || !bars.length || fetching || !range) return;
-        if (!userPanned && !(pendingVisibleFill && typeof boundary === "number")) return;
+        if (cancelled || exhausted() || !bars.length || fetching || !range) return;
+        // Without a known boundary, stop auto-filling after an empty window.
+        if (!userPanned && !(pendingVisibleFill && (typeof boundary === "number" || emptyRequests === 0))) return;
         pendingVisibleFill = false;
         // A gesture preloads the buffer. Follow-up pages only fill missing visible candles.
         const barsBefore = candles.barsInLogicalRange(range)?.barsBefore ?? Infinity;
