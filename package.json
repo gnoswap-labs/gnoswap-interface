@@ -24,7 +24,7 @@
     "@typescript-eslint/eslint-plugin": "^8.0.0",
     "@typescript-eslint/parser": "^8.0.0",
     "@yarnpkg/sdks": "3.0.0-rc.40",
-    "babel-loader": "9.1.2",
+    "babel-loader": "9.2.1",
     "eslint": "8.56.0",
     "husky": "^9.1.4",
     "lint-staged": "^15.2.7",
