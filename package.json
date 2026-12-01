@@ -25,10 +25,10 @@
     "@typescript-eslint/parser": "^8.0.0",
     "@yarnpkg/sdks": "3.0.0-rc.40",
     "babel-loader": "9.2.1",
-    "eslint": "8.56.0",
+    "eslint": "8.57.1",
     "husky": "^9.1.4",
     "lint-staged": "^15.2.7",
-    "prettier": "2.8.4",
+    "prettier": "2.8.8",
     "typescript": "^5.5.4",
     "typescript-eslint": "^8.0.0",
     "ultra-runner": "3.10.5"
