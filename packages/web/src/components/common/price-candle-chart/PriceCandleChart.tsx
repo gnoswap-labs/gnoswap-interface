@@ -41,7 +41,6 @@ interface Props {
   interval: number;
   daily: boolean;
   all?: boolean;
-  stopAtEmptyOlderPage?: boolean;
   label: string;
   volumeSymbols: readonly [string, string?];
   priceLabel?: string;
@@ -56,12 +55,23 @@ interface Props {
   loadAll?: () => Promise<PriceBar[]>;
 }
 
+type HistoryBoundary = number | undefined | Promise<number | undefined>;
+const historyBoundaries = new WeakMap<NonNullable<Props["loadAll"]>, HistoryBoundary>();
+
+function cacheBoundary(loadAll: NonNullable<Props["loadAll"]>, history: Promise<PriceBar[]>) {
+  const pending = history.then(rows => rows[0]?.time, () => undefined).then(time => {
+    if (historyBoundaries.get(loadAll) === pending) historyBoundaries.set(loadAll, time);
+    return time;
+  });
+  historyBoundaries.set(loadAll, pending);
+  return pending;
+}
+
 export default function PriceCandleChart({
   identity,
   interval,
   daily,
   all = false,
-  stopAtEmptyOlderPage = false,
   label,
   volumeSymbols,
   priceLabel,
@@ -262,14 +272,17 @@ export default function PriceCandleChart({
       let cursor = (Math.floor(Date.now() / 1000 / interval) + 1) * interval;
       const maxPageSeconds = Math.min(120 * interval, 30 * 86400);
       const windowSeconds = Math.min(30 * interval, maxPageSeconds);
-      let exhausted = false;
+      let boundary: HistoryBoundary =
+        loadAll &&
+        (fullHistory || historyBoundaries.has(loadAll)
+          ? historyBoundaries.get(loadAll)
+          : cacheBoundary(loadAll, Promise.resolve().then(loadAll)));
+      const earliest = () => (typeof boundary === "number" ? boundary : 0);
+      const exhausted = () => fullHistory || cursor <= earliest();
       let fetching = false;
       let initialWindowPending = true;
       let initialLoadComplete = false;
       let pendingVisibleFill = false;
-      // Automatic filling may cross a few empty windows. A new gesture is needed to search further.
-      const maxEmptyFills = 3;
-      let emptyFills = 0;
       let preloadFrame = 0;
       let navigationFrame = 0;
       let fitFrame = 0;
@@ -366,13 +379,13 @@ export default function PriceCandleChart({
         });
       };
       const loadOlder = async (requestedBars?: number) => {
-        if (cancelled || exhausted || fetching || cursor <= 0) return;
+        if (cancelled || (!initialWindowPending && exhausted()) || fetching) return;
         const initialAll = fullHistory && initialWindowPending;
         const end = cursor;
         const seconds = initialWindowPending
           ? windowSeconds * 2
           : Math.min((requestedBars ?? 30) * interval, 30 * 86400);
-        const start = Math.max(0, end - seconds);
+        const start = Math.max(earliest(), end - seconds);
         initialWindowPending = false;
         fetching = true;
         let failed = false;
@@ -382,7 +395,9 @@ export default function PriceCandleChart({
           let pages: PriceBar[][];
           if (initialAll) {
             if (!loadAll) throw new Error("Full price history is unavailable");
-            pages = [await loadAll()];
+            const history = loadAll();
+            cacheBoundary(loadAll, history);
+            pages = [await history];
           } else {
             const windows: { start: number; end: number }[] = [];
             for (let pageEnd = end; pageEnd > start; ) {
@@ -401,24 +416,17 @@ export default function PriceCandleChart({
             );
           }
           if (cancelled) return;
-          const oldestPageEmpty = pages[pages.length - 1].length === 0;
           const older = pages.reverse().flat();
-          if (older.length === 0) {
-            emptyFills += 1;
-            cursor = start;
-            exhausted = fullHistory || cursor === 0 || (stopAtEmptyOlderPage && bars.length > 0);
-            setCanSearchOlder(!exhausted);
-            initialLoadComplete = true;
+          if (bars.length && older.length && older[older.length - 1].time >= bars[0].time) {
+            throw new Error("Invalid price history response");
+          }
+          cursor = start;
+          setCanSearchOlder(!exhausted());
+          initialLoadComplete = true;
+          if (!older.length) {
             if (!bars.length) setState("empty");
             return;
           }
-          if (bars.length && older[older.length - 1].time >= bars[0].time) {
-            throw new Error("Invalid price history response");
-          }
-          emptyFills = 0;
-          cursor = start;
-          exhausted = fullHistory || cursor === 0 || (stopAtEmptyOlderPage && oldestPageEmpty);
-          setCanSearchOlder(!exhausted);
           const visible = bars.length ? chart.timeScale().getVisibleLogicalRange() : null;
           bars = older.concat(bars);
           for (const bar of older) {
@@ -444,7 +452,6 @@ export default function PriceCandleChart({
             setInitialView();
           }
           setState("ready");
-          initialLoadComplete = true;
         } catch {
           failed = true;
           if (!cancelled) {
@@ -458,17 +465,20 @@ export default function PriceCandleChart({
             window.cancelAnimationFrame(preloadFrame);
             preloadFrame = window.requestAnimationFrame(() => {
               preloadFrame = 0;
-              pendingVisibleFill = requestedBars !== undefined && !failed && emptyFills < maxEmptyFills;
+              pendingVisibleFill = requestedBars !== undefined && !failed;
               if (!cancelled) onRange(chart.timeScale().getVisibleLogicalRange());
             });
           }
         }
       };
-      searchOlder.current = () => void loadOlder();
+      searchOlder.current = async () => {
+        await boundary;
+        await loadOlder();
+      };
       const refreshLatest = async () => {
         if (cancelled || (fullHistory && !initialLoadComplete) || fetching || document.hidden) return;
         const end = (Math.floor(Date.now() / 1000 / interval) + 1) * interval;
-        const start = Math.max(0, end - windowSeconds, bars.length ? bars[bars.length - 1].time : 0);
+        const start = Math.max(earliest(), end - windowSeconds, bars.length ? bars[bars.length - 1].time : 0);
         if (start >= end) return;
         fetching = true;
         try {
@@ -593,14 +603,12 @@ export default function PriceCandleChart({
       chart.subscribeCrosshairMove(onCrosshairMove);
       const onRange = (range: LogicalRange | null) => {
         scheduleNavigationUpdate();
-        if (cancelled || exhausted || !bars.length || fetching || !range || (!userPanned && !pendingVisibleFill)) {
-          return;
-        }
+        if (cancelled || exhausted() || boundary instanceof Promise || !bars.length || fetching || !range) return;
+        if (!userPanned && !(pendingVisibleFill && typeof boundary === "number")) return;
         pendingVisibleFill = false;
         // A gesture preloads the buffer. Follow-up pages only fill missing visible candles.
         const barsBefore = candles.barsInLogicalRange(range)?.barsBefore ?? Infinity;
         if (barsBefore < (userPanned ? 30 : 0)) {
-          if (userPanned) emptyFills = 0;
           userPanned = false;
           void loadOlder(Math.max(30, Math.ceil(-barsBefore)));
         }
@@ -639,6 +647,14 @@ export default function PriceCandleChart({
         observer.disconnect();
         chart.remove();
       };
+      if (boundary instanceof Promise) {
+        void boundary.then(time => {
+          if (cancelled) return;
+          boundary = time;
+          setCanSearchOlder(!exhausted());
+          onRange(chart.timeScale().getVisibleLogicalRange());
+        });
+      }
       await loadOlder();
     }
     void initialize().catch(() => {
@@ -650,19 +666,7 @@ export default function PriceCandleChart({
       navigation.current = null;
       dispose?.();
     };
-  }, [
-    identity,
-    interval,
-    daily,
-    all,
-    stopAtEmptyOlderPage,
-    locale,
-    retry,
-    theme,
-    loadPage,
-    loadAll,
-    formatCandlePrice,
-  ]);
+  }, [identity, interval, daily, all, locale, retry, theme, loadPage, loadAll, formatCandlePrice]);
 
   return (
     <div className="price-chart-shell" aria-label={label}>
