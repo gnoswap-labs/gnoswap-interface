@@ -25,6 +25,7 @@ import { CandleTooltip, ChartNavigation } from "./PriceCandleChart.styles";
 
 const VOLUME_AREA_FRACTION = 0.22;
 const PRICE_TOP_MARGIN_FRACTION = 0.1;
+const HISTORY_BOUNDARY_TIMEOUT_MS = 10_000;
 
 export interface PriceBar {
   time: number;
@@ -60,7 +61,20 @@ type HistoryBoundary = number | undefined | Promise<number | undefined>;
 const historyBoundaries = new WeakMap<NonNullable<Props["loadAll"]>, Exclude<HistoryBoundary, undefined>>();
 
 function cacheBoundary(loadAll: NonNullable<Props["loadAll"]>, history: Promise<PriceBar[]>) {
-  const pending = history.then(rows => rows[0]?.time, () => undefined).then(time => {
+  const cached = historyBoundaries.get(loadAll);
+  if (typeof cached === "number") return cached;
+  let timer: number;
+  const timeout = new Promise<undefined>(resolve => {
+    timer = window.setTimeout(resolve, HISTORY_BOUNDARY_TIMEOUT_MS);
+  });
+  const pending = Promise.race([
+    history.then(
+      rows => rows[0]?.time,
+      () => undefined,
+    ),
+    timeout,
+  ]).then(time => {
+    window.clearTimeout(timer);
     if (historyBoundaries.get(loadAll) !== pending) return time;
     if (time === undefined) historyBoundaries.delete(loadAll);
     else historyBoundaries.set(loadAll, time);
@@ -285,6 +299,8 @@ export default function PriceCandleChart({
       let fetching = false;
       let initialWindowPending = true;
       let initialLoadComplete = false;
+      const maxEmptyRequests = 3;
+      let emptyRequests = 0;
       let pendingVisibleFill = false;
       let preloadFrame = 0;
       let navigationFrame = 0;
@@ -387,8 +403,10 @@ export default function PriceCandleChart({
         const end = cursor;
         const seconds = initialWindowPending
           ? windowSeconds * 2
-          : Math.min((requestedBars ?? 30) * interval, 30 * 86400);
-        const start = Math.max(earliest(), end - seconds);
+          : Math.min((requestedBars ?? 30) * interval, 30 * 86400, (maxEmptyRequests - emptyRequests) * maxPageSeconds);
+        // Load the initial window even when the client clock trails the boundary.
+        const lowerBound = initialWindowPending && earliest() > end ? 0 : earliest();
+        const start = Math.min(end, Math.max(lowerBound, end - seconds));
         initialWindowPending = false;
         fetching = true;
         let failed = false;
@@ -419,6 +437,9 @@ export default function PriceCandleChart({
             );
           }
           if (cancelled) return;
+          if (requestedBars !== undefined) {
+            for (const page of pages) emptyRequests = page.length ? 0 : emptyRequests + 1;
+          }
           const older = pages.reverse().flat();
           if (bars.length && older.length && older[older.length - 1].time >= bars[0].time) {
             throw new Error("Invalid price history response");
@@ -468,7 +489,7 @@ export default function PriceCandleChart({
             window.cancelAnimationFrame(preloadFrame);
             preloadFrame = window.requestAnimationFrame(() => {
               preloadFrame = 0;
-              pendingVisibleFill = requestedBars !== undefined && !failed;
+              pendingVisibleFill = requestedBars !== undefined && !failed && emptyRequests < maxEmptyRequests;
               if (!cancelled) onRange(chart.timeScale().getVisibleLogicalRange());
             });
           }
@@ -476,6 +497,7 @@ export default function PriceCandleChart({
       };
       searchOlder.current = async () => {
         await boundary;
+        emptyRequests = 0;
         await loadOlder();
       };
       const refreshLatest = async () => {
@@ -612,6 +634,7 @@ export default function PriceCandleChart({
         // A gesture preloads the buffer. Follow-up pages only fill missing visible candles.
         const barsBefore = candles.barsInLogicalRange(range)?.barsBefore ?? Infinity;
         if (barsBefore < (userPanned ? 30 : 0)) {
+          if (userPanned) emptyRequests = 0;
           userPanned = false;
           void loadOlder(Math.max(30, Math.ceil(-barsBefore)));
         }
