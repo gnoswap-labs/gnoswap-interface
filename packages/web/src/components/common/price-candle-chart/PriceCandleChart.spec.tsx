@@ -180,6 +180,8 @@ it.each([[firstPage], [[]]])("keeps initial loading visible until the candle req
   }
 });
 
+const nextFrame = () => new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+
 it("reveals the hovered candle's OHLC and both token volumes without a permanent volume caption", async () => {
   const bar = { ...firstPage[0], quoteVolume: 7 };
   render(<PriceCandleChart {...props} loadPage={jest.fn().mockResolvedValue([bar])} />);
@@ -269,11 +271,7 @@ it.each([false, true])(
     render(<PriceCandleChart {...props} all={all} loadPage={loadPage} loadAll={loadAll} />);
     await waitFor(() => expect(mockCandles.setData).toHaveBeenCalledTimes(1));
     if (all) {
-      await act(async () => {
-        const { promise, resolve } = Promise.withResolvers<void>();
-        requestAnimationFrame(() => resolve());
-        await promise;
-      });
+      await act(nextFrame);
     }
     const initial = { ...visible };
     const reset = () => screen.queryByRole("button", { name: "Reset chart view" });
@@ -317,7 +315,7 @@ it.each([false, true])(
     await waitFor(() => expect(reset()).not.toBeInTheDocument());
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
     expect(loadPage).toHaveBeenCalledTimes(all ? 0 : 1);
-    expect(loadAll).toHaveBeenCalledTimes(all ? 1 : 0);
+    expect(loadAll).toHaveBeenCalledTimes(1);
     expect(mockCandles.setData).toHaveBeenCalledTimes(1);
     expect(mockRemove).not.toHaveBeenCalled();
   },
@@ -550,11 +548,7 @@ it.each([300, 1000])("fits all 1000 candles initially, after resize, and on rese
 
   render(<PriceCandleChart {...props} interval={86400} daily all loadPage={loadPage} loadAll={loadAll} />);
   await waitFor(() => expect(mockCandles.setData).toHaveBeenCalledTimes(1));
-  await act(async () => {
-    const { promise, resolve } = Promise.withResolvers<void>();
-    requestAnimationFrame(() => resolve());
-    await promise;
-  });
+  await act(nextFrame);
   expect(visible.from).toBeCloseTo(0);
   expect(visible.to).toBe(999);
 
@@ -740,6 +734,16 @@ it.each(["resolve", "reject"])("ignores a stale All load after switching resolut
   expect(screen.queryByText(props.errorLabel)).not.toBeInTheDocument();
 });
 
+it("reuses the history boundary after switching resolution", async () => {
+  const loadAll = jest.fn().mockResolvedValue([firstPage[0]]);
+  const loadPage = jest.fn().mockResolvedValue(firstPage);
+  const { rerender } = render(<PriceCandleChart {...props} identity="1h" interval={3600} loadPage={loadPage} loadAll={loadAll} />);
+  await waitFor(() => expect(mockCandles.setData).toHaveBeenCalledTimes(1));
+  rerender(<PriceCandleChart {...props} identity="5m" interval={300} loadPage={loadPage} loadAll={loadAll} />);
+  await waitFor(() => expect(mockCandles.setData).toHaveBeenCalledTimes(2));
+  expect(loadAll).toHaveBeenCalledTimes(1);
+});
+
 it("rebuilds the chart and formats both volumes when the app language changes", async () => {
   const bar = { ...firstPage[0], volume: 1234.5, quoteVolume: 1234.5 };
   const loadPage = jest.fn().mockResolvedValue([bar]);
@@ -764,24 +768,96 @@ it("rebuilds the chart and formats both volumes when the app language changes", 
   );
 });
 
-it("ends pool paging after the first empty older window following observed bars", async () => {
+it("clamps an empty tail to the earliest day and removes the older-history action", async () => {
+  const earliest = 3 * 86400;
+  const loadAll = jest.fn().mockResolvedValue([{ ...firstPage[0], time: earliest }]);
+  const loadPage = jest.fn().mockResolvedValue([]);
+  render(<PriceCandleChart {...props} loadPage={loadPage} loadAll={loadAll} />);
+  for (let click = 0; click < 3; click++) {
+    fireEvent.click(await screen.findByRole("button", { name: props.searchOlderLabel }));
+  }
+  await screen.findByText(props.emptyLabel);
+  expect(loadPage.mock.calls.at(-1)?.[0]).toBe(earliest);
+  expect(screen.queryByRole("button", { name: props.searchOlderLabel })).not.toBeInTheDocument();
+});
+
+it("stops filling a permanently empty tail at the earliest day after a pan", async () => {
+  const earliest = 3 * 86400;
+  const loadAll = jest.fn().mockResolvedValue([{ ...firstPage[0], time: earliest }]);
   const loadPage = jest.fn().mockResolvedValueOnce(firstPage).mockResolvedValue([]);
-  const { container } = render(<PriceCandleChart {...props} stopAtEmptyOlderPage loadPage={loadPage} />);
+  const { container } = render(<PriceCandleChart {...props} loadPage={loadPage} loadAll={loadAll} />);
   await waitFor(() => expect(mockCandles.setData).toHaveBeenCalledTimes(1));
-  const panLeft = () => {
-    act(() => {
-      mockCandles.barsInLogicalRange.mockReturnValueOnce({ barsBefore: 10 });
-      fireEvent.wheel(container.querySelector(".price-chart-canvas")!);
-      mockTimeScale.subscribeVisibleLogicalRangeChange.mock.calls[0][0]({ from: 0, to: 10 });
-    });
+  mockCandles.barsInLogicalRange.mockReturnValue({ barsBefore: -30 });
+  const pan = () => {
+    fireEvent.wheel(container.querySelector(".price-chart-canvas")!);
+    act(() => mockTimeScale.subscribeVisibleLogicalRangeChange.mock.calls[0][0]({ from: -30, to: 0 }));
   };
-  panLeft();
-  await waitFor(() => expect(loadPage).toHaveBeenCalledTimes(2));
-  await act(async () => {
-    await Promise.resolve();
-  });
-  panLeft();
-  expect(loadPage).toHaveBeenCalledTimes(2);
+  pan();
+  await waitFor(() => expect(loadPage.mock.calls.at(-1)?.[0]).toBe(earliest));
+  pan();
+  await act(nextFrame);
+  expect(loadPage).toHaveBeenCalledTimes(4);
+});
+
+it("never requests 5-minute history before the earliest day when a wide zoom needs more than 120 candles", async () => {
+  const interval = 300;
+  jest.spyOn(Date, "now").mockReturnValue(10_000 * 86400 * 1000);
+  const firstStart = 10_000 * 86400 + interval - 60 * interval;
+  const earliest = firstStart - 50 * interval;
+  const loadAll = jest.fn().mockResolvedValue([{ ...firstPage[0], time: earliest }]);
+  const loadPage = jest.fn(async (start: number, end: number) =>
+    start < firstStart
+      ? []
+      : Array.from({ length: (end - start) / interval }, (_, index) => ({ ...firstPage[0], time: start + index * interval })),
+  );
+  const { container } = render(<PriceCandleChart {...props} interval={interval} loadPage={loadPage} loadAll={loadAll} />);
+  await waitFor(() => expect(mockCandles.setData).toHaveBeenCalledTimes(1));
+  mockCandles.barsInLogicalRange.mockReturnValue({ barsBefore: -600 });
+  const pan = async () => {
+    fireEvent.wheel(container.querySelector(".price-chart-canvas")!);
+    act(() => mockTimeScale.subscribeVisibleLogicalRangeChange.mock.calls[0][0]({ from: -600, to: 60 }));
+    for (let frame = 0; frame < 5; frame++) await act(nextFrame);
+  };
+  try {
+    await pan();
+    await pan();
+    expect(loadPage.mock.calls.slice(1)).toEqual([[earliest, firstStart]]);
+  } finally {
+    mockCandles.barsInLogicalRange.mockReset().mockReturnValue({ barsBefore: 10 });
+  }
+});
+
+it.each(["rejects", "is empty"])("retries a boundary lookup that %s when the chart reinitializes", async outcome => {
+  const interval = 300;
+  jest.spyOn(Date, "now").mockReturnValue(10_000 * 86400 * 1000);
+  const firstStart = 10_000 * 86400 + interval - 60 * interval;
+  const earliest = firstStart - 50 * interval;
+  const loadAll = jest.fn().mockResolvedValue([{ ...firstPage[0], time: earliest }]);
+  if (outcome === "rejects") loadAll.mockRejectedValueOnce(new Error("offline"));
+  else loadAll.mockResolvedValueOnce([]);
+  const loadPage = jest.fn(async (start: number, end: number) =>
+    start < firstStart
+      ? []
+      : Array.from({ length: (end - start) / interval }, (_, index) => ({ ...firstPage[0], time: start + index * interval })),
+  );
+  const { container, rerender } = render(
+    <PriceCandleChart {...props} identity="first" interval={interval} loadPage={loadPage} loadAll={loadAll} />,
+  );
+  await waitFor(() => expect(mockCandles.setData).toHaveBeenCalledTimes(1));
+  await act(nextFrame);
+  rerender(<PriceCandleChart {...props} identity="second" interval={interval} loadPage={loadPage} loadAll={loadAll} />);
+  await waitFor(() => expect(mockCandles.setData).toHaveBeenCalledTimes(2));
+  expect(loadAll).toHaveBeenCalledTimes(2);
+  mockCandles.barsInLogicalRange.mockReturnValue({ barsBefore: -600 });
+  try {
+    const pages = loadPage.mock.calls.length;
+    fireEvent.wheel(container.querySelector(".price-chart-canvas")!);
+    act(() => mockTimeScale.subscribeVisibleLogicalRangeChange.mock.calls.at(-1)![0]({ from: -600, to: 60 }));
+    for (let frame = 0; frame < 5; frame++) await act(nextFrame);
+    expect(loadPage.mock.calls.slice(pages)).toEqual([[earliest, firstStart]]);
+  } finally {
+    mockCandles.barsInLogicalRange.mockReset().mockReturnValue({ barsBefore: 10 });
+  }
 });
 
 it("refreshes the latest candle and appends new buckets without discarding history or the viewport", async () => {
@@ -1015,6 +1091,7 @@ it("clears a live volume bar when its refreshed volume becomes zero", async () =
     await act(async () => {
       jest.advanceTimersByTime(5_000);
     });
+    expect(mockCandles.applyOptions).toHaveBeenCalledTimes(1);
     expect(mockVolume.update).toHaveBeenLastCalledWith({ time: recent.time });
     expect(mockCandles.update).toHaveBeenLastCalledWith({ time: recent.time, open: 2, high: 3, low: 2, close: 3 });
   } finally {
@@ -1023,8 +1100,18 @@ it("clears a live volume bar when its refreshed volume becomes zero", async () =
   }
 });
 
-it("preloads daily candles before any drag and replenishes the offscreen buffer without moving the viewport", async () => {
-  jest.spyOn(Date, "now").mockReturnValue(200 * 86400 * 1000);
+it.each([
+  { interval: 86400, from: 20, requested: [30] },
+  { interval: 86400, from: -65, requested: [30, 30, 30] },
+  { interval: 3600, from: -65, requested: [65] },
+  { interval: 3600, from: -130, requested: [120, 10] },
+  { interval: 3600, from: -65, requested: [65, 65], gap: 76 },
+])("fills history after one wheel gesture at logical index $from with interval $interval", async ({ interval, from, requested, gap }) => {
+  const span = requested.reduce((sum, count) => sum + count, 0);
+  // An empty page at the gap adds no candles but must not stop the fill.
+  const skipped = gap === undefined ? 0 : requested[0];
+  const added = span - skipped;
+  jest.spyOn(Date, "now").mockReturnValue(200 * interval * 1000);
   jest.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(900);
   let visible = { from: -120, to: 29 };
   mockTimeScale.getVisibleLogicalRange.mockImplementation(() => visible);
@@ -1036,41 +1123,86 @@ it("preloads daily candles before any drag and replenishes the offscreen buffer 
   });
   mockCandles.barsInLogicalRange.mockImplementation(range => ({ barsBefore: range.from }));
   const loadPage = jest.fn(async (start: number, end: number) =>
-    Array.from({ length: (end - start) / 86400 }, (_, index) => ({
+    gap !== undefined && start === gap * interval ? [] : Array.from({ length: (end - start) / interval }, (_, index) => ({
       ...firstPage[0],
-      time: start + index * 86400,
+      time: start + index * interval,
     })),
   );
-  const { container, unmount } = render(<PriceCandleChart {...props} interval={86400} daily loadPage={loadPage} />);
+  const { container, unmount } = render(<PriceCandleChart {...props} interval={interval} daily={interval === 86400} loadPage={loadPage} loadAll={async () => [{ ...firstPage[0], time: 0 }]} />);
   try {
     await waitFor(() => {
-      expect(mockCandles.setData.mock.calls.at(-1)?.[0][0].time).toBe(141 * 86400);
+      expect(mockCandles.setData.mock.calls.at(-1)?.[0][0].time).toBe(141 * interval);
       expect(visible).toEqual({ from: 30, to: 61 });
     });
     const rendered = mockCandles.setData.mock.calls.at(-1)![0];
-    expect(rendered[visible.from].time).toBe(171 * 86400);
+    expect(rendered[visible.from].time).toBe(171 * interval);
     expect(rendered).toHaveLength(60);
     await act(async () => {
       mockTimeScale.subscribeVisibleLogicalRangeChange.mock.calls[0][0](visible);
     });
-    expect(loadPage).toHaveBeenCalledTimes(2);
-    expect(loadPage.mock.calls.every(([start, end]) => end - start <= 30 * 86400)).toBe(true);
+    const initialRequests = interval === 86400 ? 2 : 1;
+    expect(loadPage).toHaveBeenCalledTimes(initialRequests);
     act(() => {
-      visible = { from: 20, to: 54 };
+      visible = { from, to: 54 };
       fireEvent.wheel(container.querySelector(".price-chart-canvas")!);
       mockTimeScale.subscribeVisibleLogicalRangeChange.mock.calls[0][0](visible);
     });
     await waitFor(() => {
-      expect(mockCandles.setData.mock.calls.at(-1)?.[0][0].time).toBe(111 * 86400);
-      expect(visible).toEqual({ from: 50, to: 84 });
+      expect(mockCandles.setData.mock.calls.at(-1)?.[0][0].time).toBe((141 - span) * interval);
+      expect(visible).toEqual({ from: from + added, to: 54 + added });
     });
-    expect(mockCandles.setData.mock.calls.at(-1)![0][visible.from].time).toBe(161 * 86400);
+    expect(mockCandles.setData.mock.calls.at(-1)![0][visible.from].time).toBe((141 + from - skipped) * interval);
+    await act(nextFrame);
+    expect(loadPage.mock.calls.every(([start, end]) => end - start <= Math.min(120 * interval, 30 * 86400))).toBe(true);
+    expect(loadPage.mock.calls.slice(initialRequests).map(([start, end]) => (end - start) / interval)).toEqual(requested);
   } finally {
     unmount();
     mockTimeScale.getVisibleLogicalRange.mockReset().mockReturnValue({ from: -4.25, to: 9.75 });
     mockTimeScale.setVisibleLogicalRange.mockReset();
     mockCandles.barsInLogicalRange.mockReset().mockReturnValue({ barsBefore: 10 });
   }
+});
+
+it.each(["empty", "failed", "absent"])("loads one fill per gesture with an %s boundary", async outcome => {
+  const loadAll = outcome === "absent" ? undefined : jest.fn(async () => {
+    if (outcome === "failed") throw new Error("offline");
+    return [];
+  });
+  const loadPage = jest.fn().mockResolvedValueOnce(firstPage).mockResolvedValue([]);
+  const { container } = render(<PriceCandleChart {...props} loadPage={loadPage} loadAll={loadAll} />);
+  await waitFor(() => expect(mockCandles.setData).toHaveBeenCalledTimes(1));
+  mockCandles.barsInLogicalRange.mockReturnValue({ barsBefore: -1800 });
+  for (const count of [4, 7]) {
+    fireEvent.wheel(container.querySelector(".price-chart-canvas")!);
+    await act(async () => mockTimeScale.subscribeVisibleLogicalRangeChange.mock.calls[0][0]({ from: -1800, to: 0 }));
+    await act(nextFrame);
+    expect(loadPage).toHaveBeenCalledTimes(count);
+  }
+});
+
+it("renders while the boundary loads, then fills across two empty windows after one gesture", async () => {
+  const boundary = Promise.withResolvers<PriceBar[]>();
+  const loadAll = jest.fn(() => boundary.promise);
+  const loadPage = jest.fn(async (start: number) => {
+    if (start === 282300) return firstPage;
+    if (start > 255300) return [];
+    return [{ ...firstPage[0], time: start }];
+  });
+  const { container, rerender } = render(<PriceCandleChart {...props} loadPage={loadPage} loadAll={loadAll} />);
+  await waitFor(() => expect(mockCandles.setData).toHaveBeenCalledTimes(1));
+  mockCandles.barsInLogicalRange.mockImplementation(() => ({ barsBefore: mockCandles.setData.mock.calls.length - 2 }));
+  fireEvent.wheel(container.querySelector(".price-chart-canvas")!);
+  act(() => mockTimeScale.subscribeVisibleLogicalRangeChange.mock.calls[0][0]({ from: -1, to: 29 }));
+  await act(nextFrame);
+  expect(loadPage).toHaveBeenCalledTimes(1);
+  await act(async () => boundary.resolve([{ ...firstPage[0], time: 2 * 86400 }]));
+  await waitFor(() => expect(mockCandles.setData).toHaveBeenCalledTimes(2));
+  await act(nextFrame);
+  expect(loadPage).toHaveBeenCalledTimes(4);
+  rerender(<PriceCandleChart {...props} interval={3600} loadPage={loadPage} loadAll={loadAll} />);
+  await waitFor(() => expect(loadPage).toHaveBeenCalledTimes(5));
+  expect(loadPage.mock.calls.at(-1)).toEqual([2 * 86400, 302400]);
+  expect(loadAll).toHaveBeenCalledTimes(1);
 });
 
 it.each(["empty", "error"])(
@@ -1140,4 +1272,124 @@ it("does not expose an interactive daily chart until its initial history buffer 
   } finally {
     unmount();
   }
+});
+
+it("stops after three consecutive empty requests and resumes from the same cursor on the next gesture", async () => {
+  const now = 100 * 86400;
+  jest.spyOn(Date, "now").mockReturnValue(now * 1000);
+  const loadAll = jest.fn().mockResolvedValue([{ ...firstPage[0], time: 86400 }]);
+  const pageSize = 120 * props.interval;
+  const initialStart = now - 59 * props.interval;
+  const fourthPage = Promise.withResolvers<void>();
+  const loadPage = jest.fn(async (start: number) => {
+    const index = (initialStart - start) / pageSize;
+    if (index === 4) await fourthPage.promise;
+    return [0, 1, 4].includes(index) ? [{ ...firstPage[0], time: start }] : [];
+  });
+  const { container } = render(<PriceCandleChart {...props} loadPage={loadPage} loadAll={loadAll} />);
+  await waitFor(() => expect(mockCandles.setData).toHaveBeenCalledTimes(1));
+  mockCandles.barsInLogicalRange.mockReturnValue({ barsBefore: -1800 });
+  for (const expected of [7, 10]) {
+    fireEvent.wheel(container.querySelector(".price-chart-canvas")!);
+    act(() => mockTimeScale.subscribeVisibleLogicalRangeChange.mock.calls[0][0]({ from: -1800, to: 0 }));
+    if (expected === 7) {
+      // Two trailing empty pages leave one request in the next fill.
+      await waitFor(() => expect(loadPage).toHaveBeenCalledTimes(5));
+      await act(async () => fourthPage.resolve());
+    }
+    await waitFor(() => expect(loadPage.mock.calls.length).toBeGreaterThanOrEqual(expected + 1));
+    await act(nextFrame);
+    await act(nextFrame);
+    expect(loadPage.mock.calls.slice(1)).toEqual(
+      Array.from({ length: expected }, (_, i) => [initialStart - (i + 1) * pageSize, initialStart - i * pageSize]),
+    );
+  }
+});
+
+it("fills a large five-minute deficit with at most three concurrent requests", async () => {
+  jest.spyOn(Date, "now").mockReturnValue(100 * 86400 * 1000);
+  const loadAll = jest.fn().mockResolvedValue([{ ...firstPage[0], time: 86400 }]);
+  let active = 0;
+  let peak = 0;
+  const loadPage = jest.fn(async (start: number, end: number) => {
+    peak = Math.max(peak, ++active);
+    await Promise.resolve();
+    active--;
+    return Array.from({ length: (end - start) / props.interval }, (_, i) => ({
+      ...firstPage[0],
+      time: start + i * props.interval,
+    }));
+  });
+  const { container } = render(<PriceCandleChart {...props} loadPage={loadPage} loadAll={loadAll} />);
+  await waitFor(() => expect(mockCandles.setData).toHaveBeenCalledTimes(1));
+  mockCandles.barsInLogicalRange.mockImplementation(() => ({
+    barsBefore: mockCandles.setData.mock.calls.at(-1)![0].length - 1860,
+  }));
+  fireEvent.wheel(container.querySelector(".price-chart-canvas")!);
+  act(() => mockTimeScale.subscribeVisibleLogicalRangeChange.mock.calls[0][0]({ from: -1800, to: 0 }));
+  await waitFor(() => expect(mockCandles.setData.mock.calls.at(-1)![0]).toHaveLength(1860));
+  expect(peak).toBeLessThanOrEqual(3);
+});
+
+it.each(["gesture", "search"])(
+  "unblocks a %s after a hung boundary lookup and retries on reinitialization",
+  async action => {
+    jest.useFakeTimers();
+    jest.setSystemTime(300000000);
+    jest.spyOn(document, "hidden", "get").mockReturnValue(true);
+    const loadAll = jest.fn(() => new Promise<PriceBar[]>(() => {}));
+    const loadPage = jest
+      .fn()
+      .mockResolvedValueOnce(action === "search" ? [] : firstPage)
+      .mockResolvedValue([]);
+    const { container, rerender, unmount } = render(
+      <PriceCandleChart {...props} loadPage={loadPage} loadAll={loadAll} />,
+    );
+    try {
+      await act(async () => {});
+      if (action === "search") fireEvent.click(screen.getByRole("button", { name: props.searchOlderLabel }));
+      else {
+        mockCandles.barsInLogicalRange.mockReturnValue({ barsBefore: -30 });
+        fireEvent.wheel(container.querySelector(".price-chart-canvas")!);
+        act(() => mockTimeScale.subscribeVisibleLogicalRangeChange.mock.calls[0][0]({ from: -30, to: 0 }));
+      }
+      await act(async () => jest.advanceTimersByTimeAsync(9999));
+      expect(loadPage).toHaveBeenCalledTimes(1);
+      await act(async () => jest.advanceTimersByTimeAsync(100));
+      expect(loadPage).toHaveBeenCalledTimes(2);
+      rerender(<PriceCandleChart {...props} interval={3600} loadPage={loadPage} loadAll={loadAll} />);
+      await act(async () => {});
+      expect(loadAll).toHaveBeenCalledTimes(2);
+    } finally {
+      unmount();
+      jest.useRealTimers();
+    }
+  },
+);
+
+it("retains a known boundary when All fails", async () => {
+  const loadAll = jest
+    .fn()
+    .mockResolvedValueOnce([{ ...firstPage[0], time: 86400 }])
+    .mockRejectedValue(new Error("offline"));
+  const loadPage = jest.fn().mockResolvedValue(firstPage);
+  const chart = <PriceCandleChart {...props} loadPage={loadPage} loadAll={loadAll} />;
+  const { rerender } = render(chart);
+  await waitFor(() => expect(mockCandles.setData).toHaveBeenCalledTimes(1));
+  rerender(<PriceCandleChart {...props} daily all interval={86400} loadPage={loadPage} loadAll={loadAll} />);
+  await screen.findByText(props.errorLabel);
+  rerender(chart);
+  await waitFor(() => expect(mockCandles.setData).toHaveBeenCalledTimes(2));
+  expect(loadAll).toHaveBeenCalledTimes(2);
+});
+
+it("keeps the initial candles when the client clock is behind the cached boundary", async () => {
+  const loadAll = jest.fn().mockResolvedValue([{ ...firstPage[0], time: 4 * 86400 }]);
+  const loadPage = jest.fn().mockResolvedValue(firstPage);
+  const { rerender } = render(<PriceCandleChart {...props} loadPage={loadPage} loadAll={loadAll} />);
+  await waitFor(() => expect(mockCandles.setData).toHaveBeenCalledTimes(1));
+  rerender(<PriceCandleChart {...props} interval={3600} loadPage={loadPage} loadAll={loadAll} />);
+  await waitFor(() => expect(mockCandles.setData).toHaveBeenCalledTimes(2));
+  expect(loadPage).toHaveBeenLastCalledWith(86400, 302400);
+  expect(screen.queryByText(props.emptyLabel)).not.toBeInTheDocument();
 });

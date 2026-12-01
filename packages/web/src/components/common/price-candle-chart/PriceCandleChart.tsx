@@ -25,6 +25,7 @@ import { CandleTooltip, ChartNavigation } from "./PriceCandleChart.styles";
 
 const VOLUME_AREA_FRACTION = 0.22;
 const PRICE_TOP_MARGIN_FRACTION = 0.1;
+const HISTORY_BOUNDARY_TIMEOUT_MS = 10_000;
 
 export interface PriceBar {
   time: number;
@@ -41,7 +42,6 @@ interface Props {
   interval: number;
   daily: boolean;
   all?: boolean;
-  stopAtEmptyOlderPage?: boolean;
   label: string;
   volumeSymbols: readonly [string, string?];
   priceLabel?: string;
@@ -56,12 +56,39 @@ interface Props {
   loadAll?: () => Promise<PriceBar[]>;
 }
 
+type HistoryBoundary = number | undefined | Promise<number | undefined>;
+// Only known boundaries stay cached. A failed or empty lookup is retried on the next chart initialization.
+const historyBoundaries = new WeakMap<NonNullable<Props["loadAll"]>, Exclude<HistoryBoundary, undefined>>();
+
+function cacheBoundary(loadAll: NonNullable<Props["loadAll"]>, history: Promise<PriceBar[]>) {
+  const cached = historyBoundaries.get(loadAll);
+  if (typeof cached === "number") return cached;
+  let timer: number;
+  const timeout = new Promise<undefined>(resolve => {
+    timer = window.setTimeout(resolve, HISTORY_BOUNDARY_TIMEOUT_MS);
+  });
+  const pending = Promise.race([
+    history.then(
+      rows => rows[0]?.time,
+      () => undefined,
+    ),
+    timeout,
+  ]).then(time => {
+    window.clearTimeout(timer);
+    if (historyBoundaries.get(loadAll) !== pending) return time;
+    if (time === undefined) historyBoundaries.delete(loadAll);
+    else historyBoundaries.set(loadAll, time);
+    return time;
+  });
+  historyBoundaries.set(loadAll, pending);
+  return pending;
+}
+
 export default function PriceCandleChart({
   identity,
   interval,
   daily,
   all = false,
-  stopAtEmptyOlderPage = false,
   label,
   volumeSymbols,
   priceLabel,
@@ -260,11 +287,21 @@ export default function PriceCandleChart({
       // The cursor is the exclusive boundary of the last requested window, not the
       // first returned candle. Sparse and empty windows must still advance it.
       let cursor = (Math.floor(Date.now() / 1000 / interval) + 1) * interval;
-      const windowSeconds = Math.min(30 * interval, 30 * 86400);
-      let exhausted = false;
+      const maxPageSeconds = Math.min(120 * interval, 30 * 86400);
+      const windowSeconds = Math.min(30 * interval, maxPageSeconds);
+      let boundary: HistoryBoundary =
+        loadAll &&
+        (fullHistory || historyBoundaries.has(loadAll)
+          ? historyBoundaries.get(loadAll)
+          : cacheBoundary(loadAll, Promise.resolve().then(loadAll)));
+      const earliest = () => (typeof boundary === "number" ? boundary : 0);
+      const exhausted = () => fullHistory || cursor <= earliest();
       let fetching = false;
       let initialWindowPending = true;
       let initialLoadComplete = false;
+      const maxEmptyRequests = 3;
+      let emptyRequests = 0;
+      let pendingVisibleFill = false;
       let preloadFrame = 0;
       let navigationFrame = 0;
       let fitFrame = 0;
@@ -328,17 +365,21 @@ export default function PriceCandleChart({
         defaultLogicalSpan = range.to - range.from;
         chart.timeScale().setVisibleLogicalRange(range);
       };
+      // Only the newest candle can change during a refresh.
+      let historicalMinimum = Infinity;
+      let appliedPrecision: number | undefined;
+      const minimumPrice = (bar: PriceBar) =>
+        Math.min(
+          Math.abs(bar.open) || Infinity,
+          Math.abs(bar.high) || Infinity,
+          Math.abs(bar.low) || Infinity,
+          Math.abs(bar.close) || Infinity,
+        );
       const applyPriceFormat = () => {
-        let smallestPrice = Infinity;
-        for (const bar of bars) {
-          for (const price of [bar.open, bar.high, bar.low, bar.close]) {
-            const magnitude = Math.abs(price);
-            if (Number.isFinite(magnitude) && magnitude > 0 && magnitude < smallestPrice) {
-              smallestPrice = magnitude;
-            }
-          }
-        }
+        const smallestPrice = Math.min(historicalMinimum, minimumPrice(bars[bars.length - 1]));
         const precision = Number.isFinite(smallestPrice) ? Math.max(2, Math.ceil(-Math.log10(smallestPrice)) + 4) : 2;
+        if (precision === appliedPrecision) return;
+        appliedPrecision = precision;
         candles.applyOptions({
           priceFormat: {
             type: "custom",
@@ -356,24 +397,32 @@ export default function PriceCandleChart({
           },
         });
       };
-      const loadOlder = async () => {
-        if (cancelled || exhausted || fetching || cursor <= 0) return;
+      const loadOlder = async (requestedBars?: number) => {
+        if (cancelled || (!initialWindowPending && exhausted()) || fetching) return;
         const initialAll = fullHistory && initialWindowPending;
         const end = cursor;
-        const start = Math.max(0, end - windowSeconds * (initialWindowPending ? 2 : 1));
+        const seconds = initialWindowPending
+          ? windowSeconds * 2
+          : Math.min((requestedBars ?? 30) * interval, 30 * 86400, (maxEmptyRequests - emptyRequests) * maxPageSeconds);
+        // Load the initial window even when the client clock trails the boundary.
+        const lowerBound = initialWindowPending && earliest() > end ? 0 : earliest();
+        const start = Math.min(end, Math.max(lowerBound, end - seconds));
         initialWindowPending = false;
         fetching = true;
+        let failed = false;
         if (bars.length) setPagingError(false);
         else setState("loading");
         try {
           let pages: PriceBar[][];
           if (initialAll) {
             if (!loadAll) throw new Error("Full price history is unavailable");
-            pages = [await loadAll()];
+            const history = loadAll();
+            cacheBoundary(loadAll, history);
+            pages = [await history];
           } else {
             const windows: { start: number; end: number }[] = [];
             for (let pageEnd = end; pageEnd > start; ) {
-              const pageStart = Math.max(start, pageEnd - 30 * 86400);
+              const pageStart = Math.max(start, pageEnd - maxPageSeconds);
               windows.push({ start: pageStart, end: pageEnd });
               pageEnd = pageStart;
             }
@@ -388,26 +437,27 @@ export default function PriceCandleChart({
             );
           }
           if (cancelled) return;
-          const oldestPageEmpty = pages[pages.length - 1].length === 0;
-          const older = pages.reverse().flat();
-          if (older.length === 0) {
-            cursor = start;
-            exhausted = fullHistory || cursor === 0 || (stopAtEmptyOlderPage && bars.length > 0);
-            setCanSearchOlder(!exhausted);
-            initialLoadComplete = true;
-            if (!bars.length) setState("empty");
-            return;
+          if (requestedBars !== undefined) {
+            for (const page of pages) emptyRequests = page.length ? 0 : emptyRequests + 1;
           }
-          if (bars.length && older[older.length - 1].time >= bars[0].time) {
+          const older = pages.reverse().flat();
+          if (bars.length && older.length && older[older.length - 1].time >= bars[0].time) {
             throw new Error("Invalid price history response");
           }
           cursor = start;
-          exhausted = fullHistory || cursor === 0 || (stopAtEmptyOlderPage && oldestPageEmpty);
-          setCanSearchOlder(!exhausted);
+          setCanSearchOlder(!exhausted());
+          initialLoadComplete = true;
+          if (!older.length) {
+            if (!bars.length) setState("empty");
+            return;
+          }
           const visible = bars.length ? chart.timeScale().getVisibleLogicalRange() : null;
           bars = older.concat(bars);
+          for (const bar of older) {
+            barsByTime.set(bar.time, bar);
+            if (bar !== bars[bars.length - 1]) historicalMinimum = Math.min(historicalMinimum, minimumPrice(bar));
+          }
           applyPriceFormat();
-          for (const bar of older) barsByTime.set(bar.time, bar);
           candles.setData(
             bars.map(({ time, open, high, low, close }) => ({ time: time as UTCTimestamp, open, high, low, close })),
           );
@@ -426,8 +476,8 @@ export default function PriceCandleChart({
             setInitialView();
           }
           setState("ready");
-          initialLoadComplete = true;
         } catch {
+          failed = true;
           if (!cancelled) {
             if (bars.length) setPagingError(true);
             else setState("error");
@@ -439,16 +489,21 @@ export default function PriceCandleChart({
             window.cancelAnimationFrame(preloadFrame);
             preloadFrame = window.requestAnimationFrame(() => {
               preloadFrame = 0;
+              pendingVisibleFill = requestedBars !== undefined && !failed && emptyRequests < maxEmptyRequests;
               if (!cancelled) onRange(chart.timeScale().getVisibleLogicalRange());
             });
           }
         }
       };
-      searchOlder.current = () => void loadOlder();
+      searchOlder.current = async () => {
+        await boundary;
+        emptyRequests = 0;
+        await loadOlder();
+      };
       const refreshLatest = async () => {
         if (cancelled || (fullHistory && !initialLoadComplete) || fetching || document.hidden) return;
         const end = (Math.floor(Date.now() / 1000 / interval) + 1) * interval;
-        const start = Math.max(0, end - windowSeconds, bars.length ? bars[bars.length - 1].time : 0);
+        const start = Math.max(earliest(), end - windowSeconds, bars.length ? bars[bars.length - 1].time : 0);
         if (start >= end) return;
         fetching = true;
         try {
@@ -483,8 +538,13 @@ export default function PriceCandleChart({
                 ? { time: time as UTCTimestamp }
                 : { time: time as UTCTimestamp, value, color: close >= open ? volumePositive : volumeNegative },
             );
+            const last = bars[bars.length - 1];
+            if (last?.time === bar.time) bars[bars.length - 1] = bar;
+            else {
+              if (last) historicalMinimum = Math.min(historicalMinimum, minimumPrice(last));
+              bars.push(bar);
+            }
           }
-          bars = Array.from(barsByTime.values()).sort((a, b) => a.time - b.time);
           applyPriceFormat();
           if (visible) {
             const shift = followingLatest ? bars.length - previousLength : 0;
@@ -509,7 +569,9 @@ export default function PriceCandleChart({
         if (!document.hidden) void refreshLatest();
       };
       const refreshTimer = window.setInterval(() => void refreshLatest(), 5_000);
-      document.addEventListener("visibilitychange", refreshOnVisibility);
+      const listeners = new AbortController();
+      const { signal } = listeners;
+      document.addEventListener("visibilitychange", refreshOnVisibility, { signal });
       // The initial window includes its buffer; later pages require a user gesture.
       let userPanned = false;
       let pointerStart: number | null = null;
@@ -530,17 +592,17 @@ export default function PriceCandleChart({
         scheduleNavigationUpdate();
       };
       const hideTooltip = () => setHovered(null);
-      element.addEventListener("pointerleave", hideTooltip);
-      document.addEventListener("scroll", hideTooltip, { capture: true, passive: true });
-      window.addEventListener("resize", hideTooltip);
-      window.visualViewport?.addEventListener("resize", hideTooltip);
-      window.visualViewport?.addEventListener("scroll", hideTooltip);
-      element.addEventListener("wheel", armPaging, { capture: true, passive: true });
-      element.addEventListener("pointerdown", startPan, { capture: true });
-      element.addEventListener("pointermove", movePan, { capture: true });
-      document.addEventListener("pointerup", endPan);
-      element.addEventListener("pointercancel", endPan);
-      element.addEventListener("dblclick", scheduleNavigationUpdate);
+      element.addEventListener("pointerleave", hideTooltip, { signal });
+      document.addEventListener("scroll", hideTooltip, { signal, capture: true, passive: true });
+      window.addEventListener("resize", hideTooltip, { signal });
+      window.visualViewport?.addEventListener("resize", hideTooltip, { signal });
+      window.visualViewport?.addEventListener("scroll", hideTooltip, { signal });
+      element.addEventListener("wheel", armPaging, { signal, capture: true, passive: true });
+      element.addEventListener("pointerdown", startPan, { signal, capture: true });
+      element.addEventListener("pointermove", movePan, { signal, capture: true });
+      document.addEventListener("pointerup", endPan, { signal });
+      element.addEventListener("pointercancel", endPan, { signal });
+      element.addEventListener("dblclick", scheduleNavigationUpdate, { signal });
       const onCrosshairMove: Parameters<typeof chart.subscribeCrosshairMove>[0] = param => {
         if (
           typeof param.time !== "number" ||
@@ -566,17 +628,15 @@ export default function PriceCandleChart({
       chart.subscribeCrosshairMove(onCrosshairMove);
       const onRange = (range: LogicalRange | null) => {
         scheduleNavigationUpdate();
-        if (
-          !cancelled &&
-          !exhausted &&
-          bars.length > 0 &&
-          !fetching &&
-          userPanned &&
-          range &&
-          (candles.barsInLogicalRange(range)?.barsBefore ?? Infinity) < 30
-        ) {
+        if (cancelled || exhausted() || boundary instanceof Promise || !bars.length || fetching || !range) return;
+        if (!userPanned && !(pendingVisibleFill && typeof boundary === "number")) return;
+        pendingVisibleFill = false;
+        // A gesture preloads the buffer. Follow-up pages only fill missing visible candles.
+        const barsBefore = candles.barsInLogicalRange(range)?.barsBefore ?? Infinity;
+        if (barsBefore < (userPanned ? 30 : 0)) {
+          if (userPanned) emptyRequests = 0;
           userPanned = false;
-          void loadOlder();
+          void loadOlder(Math.max(30, Math.ceil(-barsBefore)));
         }
       };
       chart.timeScale().subscribeVisibleLogicalRangeChange(onRange);
@@ -607,23 +667,20 @@ export default function PriceCandleChart({
         window.cancelAnimationFrame(preloadFrame);
         window.cancelAnimationFrame(navigationFrame);
         window.cancelAnimationFrame(fitFrame);
-        document.removeEventListener("visibilitychange", refreshOnVisibility);
-        element.removeEventListener("wheel", armPaging, true);
-        element.removeEventListener("pointerdown", startPan, true);
-        element.removeEventListener("pointermove", movePan, true);
-        document.removeEventListener("pointerup", endPan);
-        element.removeEventListener("pointercancel", endPan);
-        element.removeEventListener("dblclick", scheduleNavigationUpdate);
-        element.removeEventListener("pointerleave", hideTooltip);
-        document.removeEventListener("scroll", hideTooltip, true);
-        window.removeEventListener("resize", hideTooltip);
-        window.visualViewport?.removeEventListener("resize", hideTooltip);
-        window.visualViewport?.removeEventListener("scroll", hideTooltip);
+        listeners.abort();
         chart.timeScale().unsubscribeVisibleLogicalRangeChange(onRange);
         chart.unsubscribeCrosshairMove(onCrosshairMove);
         observer.disconnect();
         chart.remove();
       };
+      if (boundary instanceof Promise) {
+        void boundary.then(time => {
+          if (cancelled) return;
+          boundary = time;
+          setCanSearchOlder(!exhausted());
+          onRange(chart.timeScale().getVisibleLogicalRange());
+        });
+      }
       await loadOlder();
     }
     void initialize().catch(() => {
@@ -635,19 +692,7 @@ export default function PriceCandleChart({
       navigation.current = null;
       dispose?.();
     };
-  }, [
-    identity,
-    interval,
-    daily,
-    all,
-    stopAtEmptyOlderPage,
-    locale,
-    retry,
-    theme,
-    loadPage,
-    loadAll,
-    formatCandlePrice,
-  ]);
+  }, [identity, interval, daily, all, locale, retry, theme, loadPage, loadAll, formatCandlePrice]);
 
   return (
     <div className="price-chart-shell" aria-label={label}>
@@ -728,22 +773,12 @@ export default function PriceCandleChart({
       {hovered && (
         <FloatingPortal>
           <CandleTooltip ref={positionTooltip} role="tooltip" style={{ left: hovered.x, top: hovered.y }}>
-            <div>
-              <span>{t("common:candleTooltip.high")}</span>
-              <strong>{formatCandlePrice(hovered.bar.high)}</strong>
-            </div>
-            <div>
-              <span>{t("common:candleTooltip.low")}</span>
-              <strong>{formatCandlePrice(hovered.bar.low)}</strong>
-            </div>
-            <div>
-              <span>{t("common:candleTooltip.open")}</span>
-              <strong>{formatCandlePrice(hovered.bar.open)}</strong>
-            </div>
-            <div>
-              <span>{t("common:candleTooltip.close")}</span>
-              <strong>{formatCandlePrice(hovered.bar.close)}</strong>
-            </div>
+            {(["high", "low", "open", "close"] as const).map(field => (
+              <div key={field}>
+                <span>{t(`common:candleTooltip.${field}`)}</span>
+                <strong>{formatCandlePrice(hovered.bar[field])}</strong>
+              </div>
+            ))}
             <div>
               <span>{t("common:candleTooltip.volume")}</span>
               <strong>
