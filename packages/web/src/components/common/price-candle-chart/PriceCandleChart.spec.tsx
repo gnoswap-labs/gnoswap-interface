@@ -1022,6 +1022,7 @@ it.each([
   { interval: 86400, from: 20, requested: [30] },
   { interval: 86400, from: -65, requested: [30, 30, 30] },
   { interval: 3600, from: -65, requested: [65] },
+  { interval: 3600, from: -130, requested: [120, 10] },
   { interval: 3600, from: -65, requested: [65, 65], gap: 76 },
 ])("fills history after one wheel gesture at logical index $from with interval $interval", async ({ interval, from, requested, gap }) => {
   const span = requested.reduce((sum, count) => sum + count, 0);
@@ -1059,7 +1060,6 @@ it.each([
     });
     const initialRequests = interval === 86400 ? 2 : 1;
     expect(loadPage).toHaveBeenCalledTimes(initialRequests);
-    expect(loadPage.mock.calls.every(([start, end]) => end - start <= 30 * 86400)).toBe(true);
     act(() => {
       visible = { from, to: 54 };
       fireEvent.wheel(container.querySelector(".price-chart-canvas")!);
@@ -1071,6 +1071,7 @@ it.each([
     });
     expect(mockCandles.setData.mock.calls.at(-1)![0][visible.from].time).toBe((141 + from - skipped) * interval);
     await act(nextFrame);
+    expect(loadPage.mock.calls.every(([start, end]) => end - start <= Math.min(120 * interval, 30 * 86400))).toBe(true);
     expect(loadPage.mock.calls.slice(initialRequests).map(([start, end]) => (end - start) / interval)).toEqual(requested);
   } finally {
     unmount();

@@ -260,7 +260,7 @@ export default function PriceCandleChart({
       // The cursor is the exclusive boundary of the last requested window, not the
       // first returned candle. Sparse and empty windows must still advance it.
       let cursor = (Math.floor(Date.now() / 1000 / interval) + 1) * interval;
-      const maxPageSeconds = 30 * 86400;
+      const maxPageSeconds = Math.min(120 * interval, 30 * 86400);
       const windowSeconds = Math.min(30 * interval, maxPageSeconds);
       let exhausted = false;
       let fetching = false;
@@ -371,7 +371,7 @@ export default function PriceCandleChart({
         const end = cursor;
         const seconds = initialWindowPending
           ? windowSeconds * 2
-          : Math.min((requestedBars ?? 30) * interval, maxPageSeconds);
+          : Math.min((requestedBars ?? 30) * interval, 30 * 86400);
         const start = Math.max(0, end - seconds);
         initialWindowPending = false;
         fetching = true;
