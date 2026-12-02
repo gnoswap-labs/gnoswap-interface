@@ -14,6 +14,14 @@ import PoolDetailData from "./mock/pool-detail.json";
 import rpcPools from "./mock/rpc-pools.json";
 import { CHART_DAY_SCOPE_TYPE } from "@constants/option.constant";
 
+const MOCK_TRANSACTION_RESPONSE: WalletResponse<SendTransactionResponse<string[] | null>> = {
+  code: 0,
+  status: "success",
+  type: "TRANSACTION_SUCCESS",
+  message: "",
+  data: { hash: "hash", height: "0", data: null },
+};
+
 export class PoolRepositoryMock implements PoolRepository {
   getWithdrawalFee = async (): Promise<number> => {
     return 0;
@@ -97,12 +105,12 @@ export class PoolRepositoryMock implements PoolRepository {
     return null;
   };
 
-  removeExternalIncentive = async (): Promise<string> => {
-    return "hash";
+  removeExternalIncentive = async (): Promise<WalletResponse<SendTransactionResponse<string[] | null>>> => {
+    return MOCK_TRANSACTION_RESPONSE;
   };
 
-  collectExternalIncentivePenalty = async (): Promise<string> => {
-    return "hash";
+  collectExternalIncentivePenalty = async (): Promise<WalletResponse<SendTransactionResponse<string[] | null>>> => {
+    return MOCK_TRANSACTION_RESPONSE;
   };
 
   getPoolSqrtPriceX96 = async (poolPath: string): Promise<bigint> => {

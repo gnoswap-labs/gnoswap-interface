@@ -34,10 +34,6 @@ const IncentivizePoolHistoryBox = ({ stakingData, poolPath }: IncentivizePoolHis
 
   const { data: pool = null } = useGetPoolDetailByPath(poolPath || null);
 
-  const { removeExternalIncentive, collectExternalIncentivePenalty } = useRemoveExternalIncentive(
-    poolPath,
-    incentiveId ?? "",
-  );
   const { getGnotPath } = useGnotToGnot();
   const currentPool = React.useMemo(() => {
     if (!pool) {
@@ -86,6 +82,12 @@ const IncentivizePoolHistoryBox = ({ stakingData, poolPath }: IncentivizePoolHis
     return toNumberFormat(amount, decimals);
   };
 
+  const { removeExternalIncentive, collectExternalIncentivePenalty, isRecoveryPending } = useRemoveExternalIncentive(
+    poolPath,
+    incentiveId ?? "",
+    `${formatAmount(stakingData.claimableUnvestedAmount, rewardToken.decimals)} ${rewardToken.symbol}`,
+  );
+
   const isClaimableTime = React.useMemo(() => {
     const endDate = new Date(stakingData.endTimestamp);
     const now = new Date();
@@ -100,7 +102,7 @@ const IncentivizePoolHistoryBox = ({ stakingData, poolPath }: IncentivizePoolHis
   const isExternalIncentiveNotRefunded = stakingData.isRefunded === YN_TYPE.NO;
   const hasKnownExternalIncentiveRefundState = isExternalIncentiveRefunded || isExternalIncentiveNotRefunded;
 
-  const isClaimDisabled = !hasClaimableUnvestedAmount || !hasKnownExternalIncentiveRefundState;
+  const isClaimDisabled = !hasClaimableUnvestedAmount || !hasKnownExternalIncentiveRefundState || isRecoveryPending;
 
   const handleClaim = React.useCallback(() => {
     if (isClaimDisabled) {
