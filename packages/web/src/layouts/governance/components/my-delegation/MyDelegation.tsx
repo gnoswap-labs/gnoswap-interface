@@ -18,7 +18,8 @@ import {
   VerifiedDelegateInfo,
 } from "@repositories/governance";
 import { formatOtherPrice } from "@utils/new-number-utils";
-import { rawToDisplayAmount, toNumberFormat } from "@utils/number-utils";
+import { toNumberFormat } from "@utils/number-utils";
+import { makeDisplayTokenAmountString } from "@utils/token-utils";
 
 import InfoBox from "../info-box/InfoBox";
 import TokenChip from "../token-chip/TokenChip";
@@ -34,7 +35,7 @@ import {
 } from "./MyDelegation.styles";
 
 interface MyDelegationProps {
-  totalDelegatedAmount: number;
+  totalDelegatedAmount: string;
   apy?: string;
   protocolFeeApr?: string;
   emissionApr?: string;
@@ -85,9 +86,8 @@ const MyDelegation: React.FC<MyDelegationProps> = ({
   const [showUndel, setShowUndel] = useState(false);
 
   const sortByAmountAndDate = useCallback((a: DelegationItemInfo, b: DelegationItemInfo) => {
-    if (b.amount !== a.amount) {
-      return b.amount - a.amount;
-    }
+    const order = BigNumber(b.amount).comparedTo(a.amount);
+    if (order) return order;
     const dateA = new Date(a.updatedDate || 0);
     const dateB = new Date(b.updatedDate || 0);
     return dateB.getTime() - dateA.getTime();
@@ -100,7 +100,7 @@ const MyDelegation: React.FC<MyDelegationProps> = ({
           address: item.address,
           name: item.name,
           logoUrl: item.logoURL,
-          amount: rawToDisplayAmount(Number(item.delegateAmount) || 0, GNS_TOKEN.decimals),
+          amount: makeDisplayTokenAmountString(GNS_TOKEN, item.delegateAmount) ?? "0",
           updatedDate: item.delegatedAt,
           delegateAmount: item.delegateAmount,
           delegatedAt: item.delegatedAt,
@@ -116,7 +116,7 @@ const MyDelegation: React.FC<MyDelegationProps> = ({
           address: item.address,
           name: item.name,
           logoUrl: item.logoURL,
-          amount: rawToDisplayAmount(Number(item.unDelegateAmount) || 0, GNS_TOKEN.decimals),
+          amount: makeDisplayTokenAmountString(GNS_TOKEN, item.unDelegateAmount) ?? "0",
           updatedDate: item.unDelegatedAt,
           unDelegateAmount: item.unDelegateAmount,
           unlockTime: item.unlockTime,
@@ -139,8 +139,8 @@ const MyDelegation: React.FC<MyDelegationProps> = ({
     return Array.from(amountByPath.entries())
       .map(([path, rawAmount]) => {
         const tokenInfo = tokens.find(token => token.path === path);
-        const displayAmount = rawToDisplayAmount(rawAmount.toFixed(), tokenInfo?.decimals || 0);
-        const usdValue = getTokenUSDPrice(path, displayAmount) || 0;
+        const displayAmount = rawAmount.shiftedBy(-(tokenInfo?.decimals ?? 0)).toFixed();
+        const usdValue = getTokenUSDPrice(path, displayAmount);
         const unwrappedTokenInfo = { ...tokenInfo, ...getGnotPath(tokenInfo) };
 
         return {
@@ -151,7 +151,7 @@ const MyDelegation: React.FC<MyDelegationProps> = ({
           tokenInfo: unwrappedTokenInfo,
         };
       })
-      .sort((a, b) => b.usdValue - a.usdValue);
+      .sort((a, b) => (b.usdValue ?? BigNumber(0)).comparedTo(a.usdValue ?? 0) ?? 0);
   }, [
     myDelegationInfo.claimableGovernanceRewards,
     myDelegationInfo.claimableLaunchpadRewards,
@@ -167,11 +167,11 @@ const MyDelegation: React.FC<MyDelegationProps> = ({
   }, [myDelegationInfo.claimableGovernanceRewardUsd, myDelegationInfo.claimableLaunchpadRewardUsd]);
 
   const currentDelegatedDisplayAmount = useMemo(() => {
-    return rawToDisplayAmount(myDelegationInfo.delegatedAmount, XGNS_TOKEN.decimals);
+    return makeDisplayTokenAmountString(XGNS_TOKEN, myDelegationInfo.delegatedAmount) ?? "0";
   }, [myDelegationInfo.delegatedAmount]);
 
   const totalDelegatedDisplayAmount = useMemo(() => {
-    return rawToDisplayAmount(totalDelegatedAmount, XGNS_TOKEN.decimals);
+    return makeDisplayTokenAmountString(XGNS_TOKEN, totalDelegatedAmount) ?? "0";
   }, [totalDelegatedAmount]);
 
   /**
@@ -190,15 +190,15 @@ const MyDelegation: React.FC<MyDelegationProps> = ({
         const unlockTime = info.unlockTime ? new Date(info.unlockTime) : null;
 
         if (unlockTime && !Number.isNaN(unlockTime.getTime()) && unlockTime < now) {
-          const amount = Number(info.amount);
-          if (!Number.isNaN(amount) && amount > 0) {
+          const amount = BigNumber(info.amount);
+          if (amount.isGreaterThan(0)) {
             acc.hasUnlockItem = true;
-            acc.totalUnlockAmount += amount;
+            acc.totalUnlockAmount = acc.totalUnlockAmount.plus(amount);
           }
         }
         return acc;
       },
-      { hasUnlockItem: false, totalUnlockAmount: 0 },
+      { hasUnlockItem: false, totalUnlockAmount: BigNumber(0) },
     );
 
     return result;
@@ -263,7 +263,7 @@ const MyDelegation: React.FC<MyDelegationProps> = ({
               title={t("Governance:myDel.availBal.title")}
               value={
                 <>
-                  {formatOtherPrice(rawToDisplayAmount(myDelegationInfo.availableBalance, GNS_TOKEN.decimals), {
+                  {formatOtherPrice(makeDisplayTokenAmountString(GNS_TOKEN, myDelegationInfo.availableBalance), {
                     isKMB: false,
                     usd: false,
                   })}
@@ -298,7 +298,7 @@ const MyDelegation: React.FC<MyDelegationProps> = ({
                           <div className="info-row">
                             <div className="info-subject">{t("Governance:myDel.tooltip.amount")}</div>
                             <div className="info-value">
-                              {item.amount.toLocaleString()} {GNS_TOKEN.symbol}
+                              {BigNumber(item.amount).toFormat()} {GNS_TOKEN.symbol}
                             </div>
                           </div>
                           <div className="info-row">
@@ -329,7 +329,7 @@ const MyDelegation: React.FC<MyDelegationProps> = ({
                           isKMB: false,
                           usd: false,
                         })
-                      : formatOtherPrice(rawToDisplayAmount(myDelegationInfo.unDelegatedAmount, XGNS_TOKEN.decimals), {
+                      : formatOtherPrice(makeDisplayTokenAmountString(XGNS_TOKEN, myDelegationInfo.unDelegatedAmount), {
                           isKMB: false,
                           usd: false,
                         })}
@@ -361,7 +361,7 @@ const MyDelegation: React.FC<MyDelegationProps> = ({
                 hasUnlockItem && !activatedDelegateInfoTab
                   ? {
                       text: t("Governance:myDel.undel.btn"),
-                      onClick: () => collectUndelegated(toNumberFormat(totalUnlockAmount)),
+                      onClick: () => collectUndelegated(totalUnlockAmount.toFormat()),
                     }
                   : undefined
               }

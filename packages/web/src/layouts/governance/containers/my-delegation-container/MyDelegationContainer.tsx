@@ -64,7 +64,7 @@ const MyDelegationContainer: React.FC<MyDelegationContainerProps> = ({
 
   return (
     <MyDelegation
-      totalDelegatedAmount={Number(governanceSummaryInfo?.delegationInfo.totalDelegationAmount) || 0}
+      totalDelegatedAmount={governanceSummaryInfo?.delegationInfo.totalDelegationAmount ?? "0"}
       apy={governanceSummaryInfo?.apy}
       protocolFeeApr={governanceSummaryInfo?.protocolFeeApr}
       emissionApr={governanceSummaryInfo?.emissionApr}

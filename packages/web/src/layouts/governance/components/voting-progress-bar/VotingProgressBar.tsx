@@ -1,4 +1,5 @@
 import { css, Global, Theme } from "@emotion/react";
+import BigNumber from "bignumber.js";
 import React from "react";
 import { Trans, useTranslation } from "react-i18next";
 
@@ -8,9 +9,9 @@ import { ProgressBar, ProgressWrapper, ProposalTooltipContent } from "./VotingPr
 import IconPassed from "@components/common/icons/IconPassed";
 import Tooltip from "@components/common/tooltip/Tooltip";
 interface VotingProgressBarProps {
-  max: number;
-  yes: number;
-  no: number;
+  max: BigNumber;
+  yes: BigNumber;
+  no: BigNumber;
   isMajorityVoted: boolean;
   hideNumber?: boolean;
   tooltipTextI18nKey?: string;
@@ -26,38 +27,29 @@ const VotingProgressBar: React.FC<VotingProgressBarProps> = ({
 }) => {
   const { t } = useTranslation();
 
-  const hasVoted = React.useMemo(() => {
-    return Boolean(yes) || Boolean(no);
-  }, [yes, no]);
+  const hasVoted = yes.isGreaterThan(0) || no.isGreaterThan(0);
 
-  const getProgressRate = (value: number) => {
-    if (!max) return 0;
-
-    return Math.min((100 * value) / max, 100);
-  };
+  const getProgressRate = (value: BigNumber) =>
+    max.isGreaterThan(0) ? BigNumber.minimum(value.times(100).dividedBy(max), 100) : BigNumber(0);
 
   const yesRate = getProgressRate(yes);
   const noRate = getProgressRate(no);
-  const totalRate = Math.min(yesRate + noRate, 100);
+  const totalRate = BigNumber.minimum(yesRate.plus(noRate), 100);
 
   return (
     <ProgressWrapper>
-      <ProgressBar rateWidth={`${yesRate}%`} noOfQuorumWidth={`${totalRate}%`}>
+      <ProgressBar rateWidth={`${yesRate.toFixed()}%`} noOfQuorumWidth={`${totalRate.toFixed()}%`}>
         <FloatingTooltip
           className="float-progress"
           position="top"
-          content={`${t("Governance:vote.yes")} ${yesRate.toLocaleString(undefined, {
-            maximumFractionDigits: 2,
-          })}%`}
+          content={`${t("Governance:vote.yes")} ${yesRate.decimalPlaces(2).toFormat()}%`}
         >
           <div className="progress-bar-yes-of-quorum progress-bar-rate" />
         </FloatingTooltip>
         <FloatingTooltip
           className="float-progress"
           position="top"
-          content={`${t("Governance:vote.no")} ${noRate.toLocaleString(undefined, {
-            maximumFractionDigits: 2,
-          })}%`}
+          content={`${t("Governance:vote.no")} ${noRate.decimalPlaces(2).toFormat()}%`}
         >
           <div className="progress-bar-no-of-quorum progress-bar-rate" />
         </FloatingTooltip>
@@ -80,10 +72,10 @@ const VotingProgressBar: React.FC<VotingProgressBarProps> = ({
           >
             <span className={isMajorityVoted ? "passed" : ""}>
               {isMajorityVoted && <IconPassed />}
-              {(yes + no).toLocaleString()}
+              {yes.plus(no).decimalPlaces(3).toFormat()}
             </span>
           </Tooltip>
-          /<div> {max.toLocaleString()}</div>
+          /<div> {max.decimalPlaces(3).toFormat()}</div>
         </div>
       )}
       <ToolTipGlobalStyle />

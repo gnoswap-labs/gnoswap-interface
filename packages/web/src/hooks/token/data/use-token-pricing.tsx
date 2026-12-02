@@ -23,7 +23,7 @@ export const useTokenPricing = () => {
       if (!amountValue.isFinite() || !priceValue.isFinite() || !usdValue.isFinite()) {
         return null;
       }
-      return usdValue.toNumber();
+      return usdValue;
     },
     [tokenPrices],
   );
