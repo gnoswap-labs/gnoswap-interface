@@ -102,7 +102,8 @@ export const useGetPositionsByAddress = (
 
         // A partial page cannot tell whether an off-page position is still in
         // the server total. Read the full result only while that is ambiguous.
-        const full = await positionRepository.getAllPositionsByAddress(address, filterOptions);
+        const full = await positionRepository.getAllPositionsByAddress(address, filterOptions).catch(() => undefined);
+        if (!full) return window;
         if (full.positions.length !== full.totalCount) return window;
         const start = ((props?.page ?? 1) - 1) * (props?.limit ?? 0);
         return {

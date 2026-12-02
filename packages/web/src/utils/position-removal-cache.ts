@@ -123,7 +123,7 @@ export function reconcileConfirmedPositionRemovals(
         evidence = { at, position };
       }
     }
-    return evidence ? [{ removal, current: evidence.position }] : [];
+    return evidence ? [{ removal, indexedAt, current: evidence.position }] : [];
   });
   if (!reconciled.length) return;
 
@@ -138,9 +138,9 @@ export function reconcileConfirmedPositionRemovals(
       let removed = 0;
       const positions = rows.flatMap(position => {
         const match = reconciled.find(({ removal }) => samePosition(position, removal));
-        // Patch stale pre-removal rows only; never copy a different page's state
-        // over a row that already reflects a close or a later liquidity change.
-        if (!match || reflectsRemoval(position, match.removal)) return [position];
+        if (!match) return [position];
+        // Different liquidity only proves a later change if the snapshot is new enough.
+        if (dataUpdatedAt >= match.indexedAt && reflectsRemoval(position, match.removal)) return [position];
         changed = true;
         const replacement = match.current ?? asClosed(position);
         if ((replacement.closed && key[6] !== true) || (key[8] === true && !replacement.staked)) {

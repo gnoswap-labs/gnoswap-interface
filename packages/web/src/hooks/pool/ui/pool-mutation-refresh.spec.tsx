@@ -278,16 +278,16 @@ describe("liquidity mutation event refresh", () => {
     const wrapper = ({ children }: React.PropsWithChildren) => (
       <QueryClientProvider client={mockQueryClient}>{children}</QueryClientProvider>
     );
+    mockGetAllPositionsByAddress.mockRejectedValueOnce(new Error("supplemental request failed"));
+    recordConfirmedPositionRemovals(mockQueryClient, "chain-1", "g1owner", "tx", [removed as never]);
+    markPositionRemovalsIndexed(mockQueryClient, "chain-1", "g1owner", "tx");
     const { result } = renderHook(() => useGetPositionsByAddress(
       { address: "g1owner", page: 1, limit: 1, withClosed: false },
       { refetchInterval: false },
     ), { wrapper });
-    await waitFor(() => expect(result.current.data?.totalCount).toBe(3));
-    expect(mockGetAllPositionsByAddress).not.toHaveBeenCalled();
-    act(() => {
-      recordConfirmedPositionRemovals(mockQueryClient, "chain-1", "g1owner", "tx", [removed as never]);
-      markPositionRemovalsIndexed(mockQueryClient, "chain-1", "g1owner", "tx");
-    });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(result.current.data).toEqual({ positions: [retained], totalCount: 3 });
+    expect(mockQueryClient.getQueryData(confirmedPositionRemovalsKey("chain-1", "g1owner"))).toHaveLength(1);
     await act(async () => { await result.current.refetch(); });
     await waitFor(() => expect(result.current.data).toEqual({ positions: [retained], totalCount: 2 }));
     expect(mockQueryClient.getQueryData(confirmedPositionRemovalsKey("chain-1", "g1owner"))).toHaveLength(1);

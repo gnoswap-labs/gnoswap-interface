@@ -68,10 +68,10 @@ test("an older closed-inclusive snapshot does not overwrite newer open liquidity
   stopOpen();
 });
 
-test("complete open absence removes stale open rows and preserves closed history", () => {
+test("complete open absence removes older open rows even when their liquidity differs and preserves closed history", () => {
   const staleOpen = [...openPage.slice(0, 4), 2, 1, false];
   client.setQueryData(closedAll, { positions: [removed], totalCount: 1 }, { updatedAt: 90 });
-  client.setQueryData(staleOpen, { positions: [removed], totalCount: 2 }, { updatedAt: 90 });
+  client.setQueryData(staleOpen, { positions: [{ ...removed, liquidity: 20n }], totalCount: 2 }, { updatedAt: 90 });
   const stopOpen = observe(client, openAll, [retained], 1, 120);
   reconcileConfirmedPositionRemovals(client, chain, address, [removal]);
   expect(client.getQueryData(staleOpen)).toMatchObject({ positions: [], totalCount: 1 });
