@@ -35,7 +35,7 @@ export interface DelegationItemInfo {
   address: string;
   name: string;
   logoUrl: string;
-  amount: number;
+  amount: string;
   updatedDate: string;
 
   // MyDelegate
@@ -52,7 +52,7 @@ export const nullDelegationItemInfo: DelegationItemInfo = {
   address: "0",
   name: "0",
   logoUrl: "0",
-  amount: 0,
+  amount: "0",
   updatedDate: "0",
 
   // MyDelegate
