@@ -69,6 +69,31 @@ describe("messages.utils", () => {
 
       expect(document.memo).toBe("");
     });
+
+    it("keeps account, sequence, gas and fee strings exact", () => {
+      const document = createDocument({
+        accountSequence: "9007199254740993",
+        accountNumber: "9007199254740995",
+        chainId: "test",
+        messages: [],
+        gasWanted: "9007199254740993",
+        gasFee: "9007199254740997",
+      });
+      expect(document.sequence).toBe("9007199254740993");
+      expect(document.account_number).toBe("9007199254740995");
+      expect(document.fee.amount[0].amount).toBe("9007199254740997");
+      expect(document.fee.gas).toBe("11709359031163291");
+    });
+
+    it("rejects an account number that was already an unsafe number", () => {
+      expect(() => createDocument({
+        accountSequence: 0,
+        accountNumber: Number.MAX_SAFE_INTEGER + 1,
+        chainId: "test",
+        messages: [],
+        gasWanted: 1,
+      })).toThrow("safe non-negative integer");
+    });
   });
 
   describe("mappedTransactionData", () => {

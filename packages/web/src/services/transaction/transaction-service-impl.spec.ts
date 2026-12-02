@@ -11,7 +11,7 @@ import { WalletClient } from "@common/clients/wallet-client";
 
 import { TransactionServiceImpl } from "./transaction-service-impl";
 
-const account = { address: "g1caller", accountNumber: 1, sequence: 2 };
+const account = { address: "g1caller", accountNumber: "1", sequence: "2" };
 
 // createDocument only needs a wallet client to exist when the account is supplied.
 const walletClient = {} as WalletClient;
@@ -81,5 +81,14 @@ describe("TransactionServiceImpl.createDocument", () => {
     });
 
     expect((document.msgs[0].value as MsgCall).max_deposit).toBe("");
+  });
+
+  it("keeps a large supplied account number and sequence exact", async () => {
+    const document = await service.createDocument({
+      messages: [],
+      account: { address: "g1caller", accountNumber: "9007199254740993", sequence: "9007199254740995" },
+    });
+    expect(document.account_number).toBe("9007199254740993");
+    expect(document.sequence).toBe("9007199254740995");
   });
 });

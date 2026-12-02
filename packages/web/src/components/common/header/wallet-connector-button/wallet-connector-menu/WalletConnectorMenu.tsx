@@ -15,7 +15,7 @@ import IconOpenLink from "@components/common/icons/IconOpenLink";
 import { useGnoscanUrl } from "@hooks/common/use-gnoscan-url";
 import { AccountModel } from "@models/account/account-model";
 import { ITokenResponse } from "@repositories/token";
-import { roundDownDecimalNumber } from "@utils/regex";
+import { makeDisplayTokenAmountString } from "@utils/token-utils";
 import IconPolygon from "@components/common/icons/IconPolygon";
 
 import { DEVICE_TYPE } from "@styles/media";
@@ -84,7 +84,7 @@ interface WalletConnectorMenuProps {
   themeKey: "dark" | "light";
   switchNetwork: () => void;
   isSwitchNetwork: boolean;
-  gnotBalance?: number | null;
+  gnotBalance?: string | null;
   isLoadingGnotBalance?: boolean;
   gnotToken?: ITokenResponse;
   walletType: WalletTypeState;
@@ -128,18 +128,9 @@ const WalletConnectorMenu: React.FC<WalletConnectorMenuProps> = ({
   const menuRef = useRef<HTMLDivElement | null>(null);
 
   const balanceText = useMemo(() => {
-    const balance = gnotBalance || account?.balances?.[0].amount || "-";
-    const formattedPrice =
-      BigNumber(balance ?? 0)
-        .shiftedBy((gnotToken?.decimals ?? GNOT_TOKEN.decimals) * -1)
-        .toString()
-        .match(roundDownDecimalNumber(6))
-        ?.toString() ?? 0;
-
-    const price = BigNumber(formattedPrice).toFormat();
-
-    return `${price} GNOT` || "0 GNOT";
-  }, [account?.balances, gnotBalance, gnotToken?.decimals]);
+    const display = makeDisplayTokenAmountString(gnotToken ?? GNOT_TOKEN, gnotBalance);
+    return display === null ? "-" : `${BigNumber(display).decimalPlaces(6, BigNumber.ROUND_DOWN).toFormat()} GNOT`;
+  }, [gnotBalance, gnotToken]);
 
   const onClickDisconnect = useCallback(async () => {
     await disconnectWallet();

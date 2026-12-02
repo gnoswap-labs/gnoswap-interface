@@ -11,7 +11,7 @@ import { AccountHistoryModel, TransactionModel } from "@models/account/account-h
 import { AccountMapper } from "@models/account/mapper/account-mapper";
 import { GNOWSWAP_CONNECTED_KEY } from "@states/common";
 
-import { GnoProvider } from "@gnolang/gno-js-client";
+import { GnoProvider } from "@common/clients/gno-provider/gno-provider";
 import { AccountBalancesResponse, AccountRepository } from ".";
 import { AvgBlockTime } from "./response/get-avg-block-time-response";
 
@@ -192,7 +192,7 @@ export class AccountRepositoryImpl implements AccountRepository {
     if (!this.rpcProvider) {
       return null;
     }
-    const res = await this.rpcProvider?.getBalance(address, tokenKey);
+    const res = await this.rpcProvider.getBalanceRaw(address, tokenKey);
     return res;
   };
 

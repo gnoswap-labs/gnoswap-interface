@@ -70,7 +70,7 @@ interface HeaderProps {
   recents: Token[];
   moveTokenPage: (path: string) => void;
   movePoolPage: (path: string) => void;
-  gnotBalance?: number | null;
+  gnotBalance?: string | null;
   isLoadingGnotBalance?: boolean;
   gnotToken?: ITokenResponse;
   avgBlockTime: number;

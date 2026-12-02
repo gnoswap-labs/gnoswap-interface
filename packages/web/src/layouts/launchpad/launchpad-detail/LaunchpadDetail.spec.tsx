@@ -13,6 +13,7 @@ import {
   nullLaunchpadProjectDetailsInfo,
 } from "@repositories/launchpad/model";
 import { WalletState } from "@states/index";
+import { createDeferred } from "@test/deferred";
 import { getTierNumber } from "@utils/launchpad-get-tier-number";
 
 import LaunchpadDetail from "./LaunchpadDetail";
@@ -159,15 +160,14 @@ const mockTokenData = {
 const accountA: AccountModel = {
   status: "ACTIVE",
   address: "g1accounta",
-  balances: [],
   publicKeyType: "",
   publicKeyValue: "",
-  accountNumber: 1,
-  sequence: 0,
+  accountNumber: "1",
+  sequence: "0",
   chainId: "dev",
   email: "",
 };
-const accountB: AccountModel = { ...accountA, address: "g1accountb", accountNumber: 2 };
+const accountB: AccountModel = { ...accountA, address: "g1accountb", accountNumber: "2" };
 
 function makePool(projectPath: string, id: number, poolTier: PoolTierType): LaunchpadPoolModel {
   return {
@@ -330,7 +330,7 @@ function openDepositConfirmation(amount: string) {
 
 // React Query hands settled requests to its observers on the next macrotask.
 async function deliverSettledQueries() {
-  const delivered = Promise.withResolvers<void>();
+  const delivered = createDeferred<void>();
   setTimeout(delivered.resolve, 0);
   await act(() => delivered.promise);
 }
@@ -365,7 +365,7 @@ describe("account and chain changes", () => {
     const page = renderLaunchpadDetail(PROJECT_A);
     expect(await screen.findByRole("button", { name: CLAIM_ALL })).toBeInTheDocument();
 
-    const nextParticipation = Promise.withResolvers<LaunchpadParticipationInfo>();
+    const nextParticipation = createDeferred<LaunchpadParticipationInfo>();
     respondParticipation(PROJECT_A, nextAccount.address, nextParticipation.promise);
     page.switchAccount(nextAccount);
 
@@ -393,7 +393,7 @@ describe("account and chain changes", () => {
     const page = renderLaunchpadDetail(PROJECT_A);
     expect(await screen.findByRole("button", { name: CLAIM_ALL })).toBeInTheDocument();
 
-    const failedParticipation = Promise.withResolvers<LaunchpadParticipationInfo>();
+    const failedParticipation = createDeferred<LaunchpadParticipationInfo>();
     respondParticipation(PROJECT_A, accountB.address, failedParticipation.promise);
     page.switchAccount(accountB);
 
@@ -433,7 +433,7 @@ describe("account and chain changes", () => {
     fireEvent.click(await screen.findByRole("button", { name: CLAIM_ALL }));
     expect(screen.getByRole("button", { name: CONFIRM })).toBeInTheDocument();
 
-    const nextParticipation = Promise.withResolvers<LaunchpadParticipationInfo>();
+    const nextParticipation = createDeferred<LaunchpadParticipationInfo>();
     respondParticipation(PROJECT_A, accountB.address, nextParticipation.promise);
     page.switchAccount(accountB);
 
@@ -501,7 +501,7 @@ describe("project changes", () => {
     openDepositConfirmation("10");
     expect(screen.getByRole("button", { name: CONFIRM })).toBeInTheDocument();
 
-    const projectB = Promise.withResolvers<LaunchpadProjectDetailsInfo>();
+    const projectB = createDeferred<LaunchpadProjectDetailsInfo>();
     respondDetails(PROJECT_B, projectB.promise);
     respondParticipation(PROJECT_B, accountA.address, { participationInfos: [] });
     page.openProject(PROJECT_B);
@@ -580,7 +580,7 @@ describe("project changes", () => {
     const page = renderLaunchpadDetail(PROJECT_A);
     expect(await screen.findByRole("button", { name: TIER_180_CARD, pressed: true })).toBeInTheDocument();
 
-    const projectB = Promise.withResolvers<LaunchpadProjectDetailsInfo>();
+    const projectB = createDeferred<LaunchpadProjectDetailsInfo>();
     respondDetails(PROJECT_B, projectB.promise);
     // 0.005 of an 18-decimal reward on a withdrawn deposit is below the claim threshold, but it would be
     // 5,000,000,000 with the previous project's 6 decimals.
@@ -670,7 +670,7 @@ describe("unavailable participation", () => {
     await waitFor(() => expect(page.queryClient.isFetching()).toBe(0));
     expect(screen.queryByRole("button", { name: CLAIM_ALL })).not.toBeInTheDocument();
 
-    const retried = Promise.withResolvers<LaunchpadParticipationInfo>();
+    const retried = createDeferred<LaunchpadParticipationInfo>();
     respondParticipation(PROJECT_A, accountA.address, retried.promise);
     fireEvent.click(screen.getByRole("button", { name: RETRY }));
 

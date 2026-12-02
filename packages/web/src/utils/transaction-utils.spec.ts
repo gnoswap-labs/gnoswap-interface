@@ -1,4 +1,5 @@
 import { MsgAddPackage, MsgCall, MsgRun, MsgSend } from "@gnolang/gno-js-client";
+import { Tx } from "@gnolang/tm2-js-client";
 
 import { ContractMessage, Document } from "src/types/transaction-messages.types";
 
@@ -9,7 +10,9 @@ import {
   documentToDefaultTx,
   documentToTx,
   estimateSocialWalletFee,
+  generateSendTransactionParams,
   sendGuardedTransaction,
+  withGasFee,
 } from "./transaction-utils";
 
 const makeDocument = (msgs: ContractMessage[]): Document => ({
@@ -165,7 +168,7 @@ describe("estimateSocialWalletFee", () => {
   it("simulates a tx signed with a fee the mempool rejects", async () => {
     const provider = {
       estimateGas: jest.fn().mockResolvedValue(BigInt(1_000_000)),
-      getGasPricePerUnit: jest.fn().mockResolvedValue(0.001),
+      getGasPriceExact: jest.fn().mockResolvedValue("0.001"),
     };
 
     await estimateSocialWalletFee(walletClient, document, provider);
@@ -177,32 +180,69 @@ describe("estimateSocialWalletFee", () => {
   it("covers the buffered gasWanted at the chain gas price", async () => {
     const provider = {
       estimateGas: jest.fn().mockResolvedValue(BigInt(1_000_001)),
-      getGasPricePerUnit: jest.fn().mockResolvedValue(0.001),
+      getGasPriceExact: jest.fn().mockResolvedValue("0.001"),
     };
 
     const { gasWanted, gasFee } = await estimateSocialWalletFee(walletClient, document, provider);
 
-    expect(gasWanted).toBe(1_200_002);
-    expect(gasFee).toBe(1_441);
-    expect(gasFee).toBeGreaterThanOrEqual(gasWanted * 0.001);
+    expect(gasWanted).toBe("1200002");
+    expect(gasFee).toBe("1441");
   });
 
   it("falls back to the minimum gas price when the chain reports none", async () => {
     const provider = {
       estimateGas: jest.fn().mockResolvedValue(BigInt(1_000_000)),
-      getGasPricePerUnit: jest.fn().mockResolvedValue(0),
+      getGasPriceExact: jest.fn().mockResolvedValue("0"),
     };
 
     expect(await estimateSocialWalletFee(walletClient, document, provider)).toEqual({
-      gasWanted: 1_200_000,
-      gasFee: 1_440,
+      gasWanted: "1200000",
+      gasFee: "1440",
     });
+  });
+
+  it("keeps gas and fee exact when the simulation exceeds the JS integer range", async () => {
+    const provider = {
+      estimateGas: jest.fn().mockResolvedValue(9007199254740993n),
+      getGasPriceExact: jest.fn().mockResolvedValue("0.001"),
+    };
+    expect(await estimateSocialWalletFee(walletClient, document, provider)).toEqual({
+      gasWanted: "10808639105689192",
+      gasFee: "12970366926828",
+    });
+  });
+});
+
+describe("exact transaction fee boundaries", () => {
+  it("retains raw gas and fee through a transaction document", () => {
+    const document = withGasFee(makeDocument([]), "9007199254740993", "9007199254740995");
+    const tx = documentToTx(document);
+    expect(tx.fee?.gas_wanted).toBe(9007199254740993n);
+    expect(tx.fee?.gas_fee).toBe("9007199254740995ugnot");
+  });
+
+  it("lets the protobuf encoder reject gas beyond its signed 64-bit limit", () => {
+    const tx = documentToTx(withGasFee(makeDocument([]), "9223372036854775808", "1"));
+    expect(() => Tx.encode(tx).finish()).toThrow("too large");
+  });
+
+  it("converts decimal fee inputs to raw strings without rounding through a number", () => {
+    expect(generateSendTransactionParams({
+      messages: [],
+      gasFee: "9007199254.740993",
+      gasWanted: "9007199254740995",
+    })).toEqual({ messages: [], gasFee: "9007199254740993", gasWanted: "9007199254740995" });
+  });
+
+  it("refuses numeric values already outside the exact range", () => {
+    expect(() => generateSendTransactionParams({ messages: [], gasFee: 9007199254.740993 })).toThrow();
+    expect(() => withGasFee(makeDocument([]), Number.MAX_SAFE_INTEGER + 1, 1)).toThrow();
   });
 });
 
 describe("sendGuardedTransaction", () => {
   const messages = [{ from_address: "sender", to_address: "recipient", amount: "10ugnot" }];
-  const params = { messages, gasFee: 1, gasWanted: 500, memo: "submitted" };
+  const params = { messages, gasFee: "1", gasWanted: "500", memo: "submitted" };
   const response = { code: 0, data: { hash: "abc" } };
 
   it("establishes the Adena site before sending the generated parameters and options", async () => {
@@ -215,7 +255,7 @@ describe("sendGuardedTransaction", () => {
     const options = { withNotification: true, isVisibleResult: false };
 
     expect(await sendGuardedTransaction(wallet, { ...params, ...options })).toBe(response);
-    expect(sendTransaction.mock.calls).toEqual([[{ ...params, ...options, gasFee: 1_000_000 }]]);
+    expect(sendTransaction.mock.calls).toEqual([[{ ...params, ...options, gasFee: "1000000" }]]);
   });
 
   it("returns the guard failure when the wallet is missing", async () => {
@@ -255,7 +295,7 @@ describe("sendGuardedTransaction", () => {
       const walletClient = {
         sendTransaction,
         getWalletType: () => "SOCIAL_WALLET",
-        getAccount: jest.fn().mockResolvedValue({ data: { accountNumber: 1, sequence: 2 } }),
+        getAccount: jest.fn().mockResolvedValue({ data: { accountNumber: "1", sequence: "2" } }),
       } as unknown as WalletClient;
 
       const result = await transactionUtils.sendGuardedTransaction(walletClient, params);
@@ -267,7 +307,7 @@ describe("sendGuardedTransaction", () => {
 
     it("sends the estimated fee and approved memo for a social wallet", async () => {
       const { TX_EVENTS, sendGuardedTransaction } = transactionUtils;
-      const provider = { estimateGas: async () => 100, getGasPricePerUnit: async () => 1 };
+      const provider = { estimateGas: async () => 100n, getGasPriceExact: async () => "1" };
       jest.spyOn(providerClass, "create").mockResolvedValue(provider as unknown as GnoProvider);
       const sendTransaction = jest.fn().mockResolvedValue(response);
       const wallet = {
@@ -280,7 +320,29 @@ describe("sendGuardedTransaction", () => {
       eventBus.on(TX_EVENTS.SHOW_MODAL, approve);
 
       expect(await sendGuardedTransaction(wallet, params)).toBe(response);
-      expect(sendTransaction.mock.calls).toEqual([[{ messages, gasWanted: 120, gasFee: 144, memo: "approved" }]]);
+      expect(sendTransaction.mock.calls).toEqual([[{ messages, gasWanted: "120", gasFee: "144", memo: "approved" }]]);
+    });
+
+    it("does not request approval when the SDK cannot represent the estimated fee", async () => {
+      const provider = {
+        estimateGas: jest.fn().mockResolvedValue(9007199254740993n),
+        getGasPriceExact: jest.fn().mockResolvedValue("0.001"),
+      } as unknown as GnoProvider;
+      jest.spyOn(providerClass, "create").mockResolvedValue(provider);
+      const emit = jest.spyOn(eventBus, "emit");
+      const sendTransaction = jest.fn();
+      const walletClient = {
+        getWalletType: () => "SOCIAL_WALLET",
+        getAccount: jest.fn().mockResolvedValue({ data: { accountNumber: "1", sequence: "2" } }),
+        sign: jest.fn().mockResolvedValue({ signed: documentToTx(makeDocument([])), signature: [] }),
+        sendTransaction,
+      } as unknown as WalletClient;
+
+      const result = await transactionUtils.sendGuardedTransaction(walletClient, params);
+      expect(result.status).toBe("failure");
+      expect(result.message).toContain("safe integer");
+      expect(emit).not.toHaveBeenCalled();
+      expect(sendTransaction).not.toHaveBeenCalled();
     });
   });
 });
