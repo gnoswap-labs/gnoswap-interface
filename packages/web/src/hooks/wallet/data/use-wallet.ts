@@ -31,6 +31,10 @@ let connectingAdenaAccount = false;
 let adenaConnectionGeneration = 0;
 let pendingAdenaClient: WalletClient | null = null;
 
+// Both the app RPC and the token API are configured for this deployment's chain.
+const isAppChain = (chainId: string) =>
+  SUPPORT_CHAIN_IDS.includes(chainId) && (!DEFAULT_CHAIN_ID || chainId === DEFAULT_CHAIN_ID);
+
 export const useWallet = () => {
   const { accountRepository } = useGnoswapContext();
   const { disconnect } = useSocialWalletContext();
@@ -78,7 +82,7 @@ export const useWallet = () => {
       return true;
     }
 
-    return SUPPORT_CHAIN_IDS.includes(walletAccount.chainId);
+    return isAppChain(walletAccount.chainId);
   }, [walletAccount]);
 
   const isSwitchNetwork = useMemo(() => {
@@ -162,6 +166,16 @@ export const useWallet = () => {
     }
   }
 
+  const clearAdenaBalances = () => {
+    setWalletAccount(null);
+    queryClient.removeQueries({
+      predicate: ({ queryKey: [key] }) =>
+        key === QUERY_KEY.accountGnotTokenBalance ||
+        key === QUERY_KEY.tokenBalancesByAddress ||
+        key === QUERY_KEY.swapExtensionBalance,
+    });
+  };
+
   const switchNetwork = async (targetWalletClient?: WalletClient | null) => {
     const generation = adenaConnectionGeneration;
     const originClient = store.get(WalletState.client);
@@ -174,6 +188,9 @@ export const useWallet = () => {
         return;
       }
 
+      // The wallet can leave the app on a different network while its switch
+      // prompt is open. Do not leave the previous identity usable in that window.
+      if (store.get(WalletState.account)) clearAdenaBalances();
       const res = await adena?.switchNetwork(DEFAULT_CHAIN_ID);
       if (!isCurrent()) return;
 
@@ -182,6 +199,10 @@ export const useWallet = () => {
         if (!isCurrent()) return;
         AdenaError.validate(accountResponse);
         const account = AccountMapper.fromResponse(accountResponse);
+        if (!isAppChain(account.chainId)) {
+          setLoadingConnect("error");
+          return;
+        }
         sessionStorage.setItem(ACCOUNT_SESSION_INFO_KEY, JSON.stringify(account));
         sessionStorage.setItem(GNOSWAP_WALLET_TYPE_KEY, "ADENA");
         setWalletAccount(account);
@@ -252,12 +273,17 @@ export const useWallet = () => {
       }
 
       if (established.code === 0 || established.code === 4001) {
+        const chainId = await currentWalletClient.getNetworkChainId?.().catch(() => null);
+        if (!isCurrent()) return;
+        if (chainId && !isAppChain(chainId)) {
+          await switchNetwork(currentWalletClient);
+          return;
+        }
         const accountResponse = await currentWalletClient.getAccount();
         if (!isCurrent()) return;
         AdenaError.validate(accountResponse);
         const account = AccountMapper.fromResponse(accountResponse);
-        const availNetwork = SUPPORT_CHAIN_IDS.includes(account.chainId);
-        if (!availNetwork) {
+        if (!isAppChain(account.chainId)) {
           await switchNetwork(currentWalletClient);
           return;
         }
@@ -289,10 +315,7 @@ export const useWallet = () => {
 
   const resyncAdenaAccount = () => {
     adenaConnectionGeneration++;
-    queryClient.invalidateQueries({
-      queryKey: [QUERY_KEY.accountGnotTokenBalance],
-    });
-    setWalletAccount(null);
+    clearAdenaBalances();
     const client = connectAdenaClient();
     if (connectingAdenaAccount) pendingAdenaClient = client;
   };
@@ -357,7 +380,7 @@ export const useWallet = () => {
     walletClient,
     setLoadingConnect,
     resetWeb3authSession,
-    gnotBalance: balance,
+    gnotBalance: availNetwork ? balance : undefined,
     isLoadingGnotBalance: isLoadingBalance || isBalanceStale,
     isInitialLoadingGnotBalance,
     refetchGnotBalance: refetch,
