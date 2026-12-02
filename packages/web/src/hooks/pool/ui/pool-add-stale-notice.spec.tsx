@@ -163,7 +163,6 @@ it.each([false, true])("shows a stale-quote explanation even with a cached local
   await i18n.use(initReactI18next).init({
     lng: "en",
     fallbackLng: "en",
-    initImmediate: false,
     resources: {
       en: {
         Modal: missingKeys ? {} : modalEn,
