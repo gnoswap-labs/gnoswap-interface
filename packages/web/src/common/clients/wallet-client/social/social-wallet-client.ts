@@ -41,6 +41,7 @@ import { getSocialWalletConfig } from "./config";
 import { GNOT_UNIT_DENOM } from "@common/values/token-constant";
 import { AUTH_STORE_KEY } from "@hooks/common/use-auto-disconnect";
 import { ContractMessage, Document } from "src/types/transaction-messages.types";
+import { toIntegerString, toSafeInteger } from "@utils/integer-utils";
 
 /**
  * Converts a document message into an SDK message.
@@ -86,8 +87,8 @@ export const documentToSDKTx = (document: Document) => {
 
   return TransactionBuilder.create()
     .messages(...document.msgs.map(toSDKMessage))
-    .gasWanted(Number(document.fee.gas) || DEFAULT_GAS_WANTED)
-    .fee(Number(gasFee?.amount) || 0, gasFee?.denom || GNOT_UNIT_DENOM)
+    .gasWanted(toSafeInteger(document.fee.gas || DEFAULT_GAS_WANTED, "gas wanted"))
+    .fee(toSafeInteger(gasFee?.amount || "0", "gas fee"), gasFee?.denom || GNOT_UNIT_DENOM)
     .memo(document.memo || "")
     .build();
 };
@@ -217,7 +218,7 @@ export class SocialWalletClient implements WalletClient {
   }
 
   public async getAccount(): Promise<WalletResponse<AccountInfo>> {
-    const accountInfo = (await createTimeout(this.getSocialWallet().getAccount())) as WalletResponse<AccountInfo>;
+    const accountInfo = await createTimeout(this.getSocialWallet().getAccount());
 
     let email = "";
     if (this.sdk) {
@@ -245,12 +246,25 @@ export class SocialWalletClient implements WalletClient {
       };
     }
 
-    if (accountInfo.data && !!accountInfo.data.address) {
-      this.address = accountInfo.data?.address;
-      accountInfo.data.email = email;
-    }
+    if (!accountInfo.data) return { ...accountInfo, data: null };
+    if (!accountInfo.data.address) throw new Error("Social wallet returned an account without an address");
 
-    return accountInfo;
+    const provider = this.provider?.getWallet()?.getProvider();
+    if (!provider) throw new Error("Social wallet provider not initialized");
+    // SDK getAccount currently obtains these fields via number-returning helpers.
+    // The underlying account response contains the original integer strings.
+    const chainAccount = await createTimeout(provider.getAccount(accountInfo.data.address));
+    this.address = accountInfo.data.address;
+    return {
+      ...accountInfo,
+      data: {
+        ...accountInfo.data,
+        publicKey: accountInfo.data.publicKey ?? DEFAULT_ACCOUNT_INFO.publicKey,
+        accountNumber: toIntegerString(chainAccount.BaseAccount.account_number, "account number"),
+        sequence: toIntegerString(chainAccount.BaseAccount.sequence, "sequence"),
+        email,
+      },
+    };
   }
 
   public addEstablishedSite = async (sitename: string): Promise<WalletResponse> => {
@@ -296,8 +310,8 @@ export class SocialWalletClient implements WalletClient {
 
     const tx = TransactionBuilder.create()
       .messages(...messages)
-      .gasWanted(transaction.gasWanted || DEFAULT_GAS_WANTED)
-      .fee(transaction.gasFee || 1000000, GNOT_UNIT_DENOM)
+      .gasWanted(toSafeInteger(transaction.gasWanted ?? DEFAULT_GAS_WANTED, "gas wanted"))
+      .fee(toSafeInteger(transaction.gasFee, "gas fee"), GNOT_UNIT_DENOM)
       .memo(transaction.memo || "")
       .build();
 
