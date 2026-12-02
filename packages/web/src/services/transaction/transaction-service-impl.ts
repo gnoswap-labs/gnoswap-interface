@@ -34,8 +34,8 @@ export class TransactionServiceImpl implements TransactionService {
     }
 
     const accountInfo = account ? null : await this.walletClient.getAccount();
-    const accountNumber = account?.accountNumber ?? accountInfo?.data?.accountNumber ?? 0;
-    const accountSequence = account?.sequence ?? accountInfo?.data?.sequence ?? 0;
+    const accountNumber = account?.accountNumber ?? accountInfo?.data?.accountNumber ?? "0";
+    const accountSequence = account?.sequence ?? accountInfo?.data?.sequence ?? "0";
     const caller = account?.address ?? accountInfo?.data?.address ?? "";
 
     const processedMsgs = messages.map(message => {
@@ -62,8 +62,8 @@ export class TransactionServiceImpl implements TransactionService {
         gas: "",
       },
       chain_id: "",
-      account_number: accountNumber.toString(),
-      sequence: accountSequence.toString(),
+      account_number: accountNumber,
+      sequence: accountSequence,
       memo: memo || "",
     };
   };

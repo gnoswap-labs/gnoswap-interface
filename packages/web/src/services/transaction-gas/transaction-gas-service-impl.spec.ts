@@ -28,6 +28,7 @@ const makeDocument = (): Document => ({
 const makeService = (simulateTx: jest.Mock, withTransactionService = true) => {
   const rpcProvider = {
     getGasPricePerUnit: jest.fn().mockResolvedValue(GAS_PRICE),
+    getGasPriceExact: jest.fn().mockResolvedValue(String(GAS_PRICE)),
     simulateTx,
   } as unknown as GnoProvider;
 
@@ -50,10 +51,13 @@ const makeService = (simulateTx: jest.Mock, withTransactionService = true) => {
     withTransactionService ? transactionService : null,
   );
 
-  return { service, createDocument, getAccount };
+  return { service, createDocument, getAccount, rpcProvider };
 };
 
-const result = (gasUsed: number, storageDeposit = 0): SimulateTxResult => ({ gasUsed, storageDeposit });
+const result = (gasUsed: number | string, storageDeposit: number | string = 0): SimulateTxResult => ({
+  gasUsed: String(gasUsed),
+  storageDeposit: String(storageDeposit),
+});
 
 const request = (balance = BALANCE, makeMessages = jest.fn().mockReturnValue([{}])) => ({
   balance: `${balance}`,
@@ -289,7 +293,66 @@ describe("TransactionGasServiceImpl.estimateMaxNativeAmount", () => {
     expect(getAccount).toHaveBeenCalledTimes(1);
     expect(createDocument).toHaveBeenCalledTimes(2);
     expect(createDocument).toHaveBeenLastCalledWith(
-      expect.objectContaining({ account: { address: "g1user", accountNumber: 7, sequence: 3 } }),
+      expect.objectContaining({ account: { address: "g1user", accountNumber: "7", sequence: "3" } }),
     );
+  });
+
+  it("passes a large account number and sequence to every simulation unchanged", async () => {
+    const simulateTx = jest.fn().mockResolvedValue(result(1000000000));
+    const { service, createDocument, getAccount } = makeService(simulateTx);
+    getAccount.mockResolvedValue({
+      data: { address: "g1user", accountNumber: "9007199254740993", sequence: "9007199254740995" },
+    });
+    await service.estimateMaxNativeAmount(request());
+    expect(createDocument).toHaveBeenCalledWith(expect.objectContaining({
+      account: { address: "g1user", accountNumber: "9007199254740993", sequence: "9007199254740995" },
+    }));
+  });
+
+  it("sends an exact large reserve fee on the verification simulation", async () => {
+    const simulateTx = jest.fn()
+      .mockRejectedValueOnce(new Error("insufficient coins"))
+      .mockResolvedValue(result("9007199254740993"));
+    const { service, rpcProvider } = makeService(simulateTx);
+    jest.spyOn(rpcProvider, "getGasPriceExact").mockResolvedValue("2");
+    const max = await service.estimateMaxNativeAmount({
+      balance: "500000000000000000",
+      gasWanted: "9007199254740993",
+      makeMessages: jest.fn().mockReturnValue([{}]),
+    });
+    expect(max.simulated).toBe(true);
+    expect(max.reserve.gasFee).toBe("27021597764222979");
+    expect(simulateTx.mock.calls[2][0].fee.gas_fee).toBe("27021597764222979ugnot");
+    expect(simulateTx.mock.calls[2][0].fee.gas_wanted).toBe(9007199254740993n);
+  });
+});
+
+describe("TransactionGasServiceImpl.estimateTransactionFee", () => {
+  const messages = [{ from_address: "g1user", to_address: "g1recipient", amount: "1ugnot" }];
+
+  it("preserves large gas and deposit quantities and prices them at the exact gas rate", async () => {
+    const simulateTx = jest.fn().mockResolvedValue(result("9007199254740993", "9007199254740995"));
+    const { service, rpcProvider } = makeService(simulateTx);
+    jest.spyOn(rpcProvider, "getGasPriceExact").mockResolvedValue("1.000000000000000001");
+
+    await expect(service.estimateTransactionFee(messages)).resolves.toEqual({
+      gasUsed: "9007199254740993",
+      gasFee: "9007199254740994",
+      storageDeposit: "9007199254740995",
+      total: "18014398509481989",
+    });
+  });
+
+  it("uses the minimum gas price when the node reports zero", async () => {
+    const simulateTx = jest.fn().mockResolvedValue(result("1001"));
+    const { service, rpcProvider } = makeService(simulateTx);
+    jest.spyOn(rpcProvider, "getGasPriceExact").mockResolvedValue("0");
+
+    await expect(service.estimateTransactionFee(messages)).resolves.toEqual({
+      gasUsed: "1001",
+      gasFee: "2",
+      storageDeposit: "0",
+      total: "2",
+    });
   });
 });

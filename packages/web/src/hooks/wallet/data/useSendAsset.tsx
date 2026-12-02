@@ -12,7 +12,7 @@ import { DexEvent } from "@repositories/common";
 import { TransferGRC20TokenRequest, TransferNativeTokenRequest } from "@repositories/wallet/request";
 import { CommonState, WalletState } from "@states/index";
 import { formatPoolPairAmount } from "@utils/new-number-utils";
-import { makeDisplayTokenAmount } from "@utils/token-utils";
+import { makeDisplayTokenAmountString } from "@utils/token-utils";
 
 type Request = TransferGRC20TokenRequest | TransferNativeTokenRequest;
 export type WithdrawResponse = {
@@ -44,7 +44,7 @@ const useSendAsset = () => {
   const buildTokenInfo = useCallback((request: Request) => {
     const tokenSymbol = request?.token?.symbol || "";
     const tokenAmount = formatPoolPairAmount(
-      makeDisplayTokenAmount(request.token, request.tokenAmount)?.toString() || "0",
+      makeDisplayTokenAmountString(request.token, request.tokenAmount) || "0",
       {
         decimals: request.token.decimals,
         isKMB: false,

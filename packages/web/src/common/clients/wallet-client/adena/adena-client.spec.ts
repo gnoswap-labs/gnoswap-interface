@@ -30,8 +30,8 @@ describe("Adena reposition request", () => {
       };
       const result = await new AdenaClient("Executed through gnoswap.io").sendTransaction({
         messages: [approval, reposition],
-        gasFee: 200000,
-        gasWanted: 2000000000,
+        gasFee: "200000",
+        gasWanted: "2000000000",
       });
 
       expect(result.code).toBe(4001);
@@ -49,5 +49,54 @@ describe("Adena reposition request", () => {
       window.adena = previousAdena;
       log.mockRestore();
     }
+  });
+});
+
+const account = {
+  status: "ACTIVE",
+  address: "g1user",
+  coins: "0ugnot",
+  publicKey: { "@type": "", value: "" },
+  accountNumber: "9007199254740993",
+  sequence: "9007199254740995",
+  chainId: "test",
+};
+
+describe("AdenaClient integer boundaries", () => {
+  let previousAdena: typeof window.adena;
+
+  beforeEach(() => {
+    previousAdena = window.adena;
+  });
+
+  afterEach(() => {
+    window.adena = previousAdena;
+  });
+
+  it("retains account number and sequence supplied as strings", async () => {
+    window.adena = {
+      GetAccount: jest.fn().mockResolvedValue({ code: 0, status: "success", type: "GET_ACCOUNT", message: "", data: account }),
+    };
+    const result = await new AdenaClient().getAccount();
+    expect(result.data?.accountNumber).toBe("9007199254740993");
+    expect(result.data?.sequence).toBe("9007199254740995");
+  });
+
+  it("rejects account values the extension already rounded", async () => {
+    window.adena = {
+      GetAccount: jest.fn().mockResolvedValue({
+        code: 0, status: "success", type: "GET_ACCOUNT", message: "", data: { ...account, sequence: 9007199254740992 },
+      }),
+    };
+    await expect(new AdenaClient().getAccount()).rejects.toThrow("safe non-negative integer");
+  });
+
+  it("rejects unsupported fee and gas values before invoking DoContract", () => {
+    const DoContract = jest.fn();
+    window.adena = { DoContract };
+    const client = new AdenaClient();
+    expect(() => client.sendTransaction({ messages: [], gasFee: "9007199254740993" })).toThrow("safe integer");
+    expect(() => client.sendTransaction({ messages: [], gasFee: "1", gasWanted: "9007199254740993" })).toThrow("safe integer");
+    expect(DoContract).not.toHaveBeenCalled();
   });
 });

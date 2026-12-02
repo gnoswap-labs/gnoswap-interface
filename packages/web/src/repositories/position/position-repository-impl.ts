@@ -226,12 +226,12 @@ export class PositionRepositoryImpl implements PositionRepository {
       getGRC20Allowance(this.rpcProvider!, tokenKey, owner, spender),
     );
 
-    const gasWanted = Number(gasUsed) || DEFAULT_GAS_WANTED;
+    const gasWanted = gasUsed || DEFAULT_GAS_WANTED.toString();
 
     return sendGuardedTransaction(this.walletClient, {
       messages,
-      gasFee: Number(gasFee) || DEFAULT_GAS_FEE,
-      gasWanted: Number(gasWanted.toFixed()),
+      gasFee: gasFee || DEFAULT_GAS_FEE.toString(),
+      gasWanted,
     });
   };
 
@@ -267,12 +267,12 @@ export class PositionRepositoryImpl implements PositionRepository {
       getGRC20Allowance(this.rpcProvider!, tokenKey, owner, spender),
     );
 
-    const gasWanted = Number(gasUsed) || DEFAULT_GAS_WANTED;
+    const gasWanted = gasUsed || DEFAULT_GAS_WANTED.toString();
 
     return sendGuardedTransaction(this.walletClient, {
       messages,
-      gasFee: Number(gasFee) || DEFAULT_GAS_FEE,
-      gasWanted: Number(gasWanted.toFixed()),
+      gasFee: gasFee || DEFAULT_GAS_FEE.toString(),
+      gasWanted,
     });
   };
 
@@ -286,12 +286,12 @@ export class PositionRepositoryImpl implements PositionRepository {
 
     const messages = makeStakePositionsMessagesWithApproves({ ...requests });
 
-    const gasWanted = Number(gasUsed) || DEFAULT_GAS_WANTED;
+    const gasWanted = gasUsed || DEFAULT_GAS_WANTED.toString();
 
     return sendGuardedTransaction(this.walletClient, {
       messages,
-      gasFee: Number(gasFee) || DEFAULT_GAS_FEE,
-      gasWanted: Number(gasWanted.toFixed()),
+      gasFee: gasFee || DEFAULT_GAS_FEE.toString(),
+      gasWanted,
     });
   };
 
@@ -312,12 +312,12 @@ export class PositionRepositoryImpl implements PositionRepository {
       getGRC20Allowance(this.rpcProvider!, tokenKey, owner, spender),
     );
 
-    const gasWanted = Number(gasUsed) || DEFAULT_GAS_WANTED;
+    const gasWanted = gasUsed || DEFAULT_GAS_WANTED.toString();
 
     return sendGuardedTransaction(this.walletClient, {
       messages,
-      gasFee: Number(gasFee) || DEFAULT_GAS_FEE,
-      gasWanted: Number(gasWanted.toFixed()),
+      gasFee: gasFee || DEFAULT_GAS_FEE.toString(),
+      gasWanted,
     });
   };
 
@@ -342,12 +342,12 @@ export class PositionRepositoryImpl implements PositionRepository {
 
     const messages = await this.makeIncreaseLiquidityMessages(requests);
 
-    const gasWanted = Number(gasUsed) || DEFAULT_GAS_WANTED;
+    const gasWanted = gasUsed || DEFAULT_GAS_WANTED.toString();
 
     return sendGuardedTransaction(this.walletClient, {
       messages,
-      gasFee: Number(gasFee) || DEFAULT_GAS_FEE,
-      gasWanted: Number(gasWanted.toFixed()),
+      gasFee: gasFee || DEFAULT_GAS_FEE.toString(),
+      gasWanted,
     });
   };
 
@@ -368,12 +368,12 @@ export class PositionRepositoryImpl implements PositionRepository {
       getGRC20Allowance(this.rpcProvider!, tokenKey, owner, spender),
     );
 
-    const gasWanted = Number(gasUsed) || DEFAULT_GAS_WANTED;
+    const gasWanted = gasUsed || DEFAULT_GAS_WANTED.toString();
 
     return sendGuardedTransaction(this.walletClient, {
       messages,
-      gasFee: Number(gasFee) || DEFAULT_GAS_FEE,
-      gasWanted: Number(gasWanted.toFixed()),
+      gasFee: gasFee || DEFAULT_GAS_FEE.toString(),
+      gasWanted,
     });
   };
 
@@ -394,12 +394,12 @@ export class PositionRepositoryImpl implements PositionRepository {
       getGRC20Allowance(this.rpcProvider!, tokenKey, owner, spender),
     );
 
-    const gasWanted = Number(gasUsed) || DEFAULT_GAS_WANTED;
+    const gasWanted = gasUsed || DEFAULT_GAS_WANTED.toString();
 
     return sendGuardedTransaction(this.walletClient, {
       messages,
-      gasFee: Number(gasFee) || DEFAULT_GAS_FEE,
-      gasWanted: Number(gasWanted.toFixed()),
+      gasFee: gasFee || DEFAULT_GAS_FEE.toString(),
+      gasWanted,
     });
   };
 
@@ -420,12 +420,12 @@ export class PositionRepositoryImpl implements PositionRepository {
       getGRC20Allowance(this.rpcProvider!, tokenKey, owner, spender),
     );
 
-    const gasWanted = Number(gasUsed) || DEFAULT_GAS_WANTED;
+    const gasWanted = gasUsed || DEFAULT_GAS_WANTED.toString();
 
     return sendGuardedTransaction(this.walletClient, {
       messages,
-      gasFee: Number(gasFee) || DEFAULT_GAS_FEE,
-      gasWanted: Number(gasWanted.toFixed()),
+      gasFee: gasFee || DEFAULT_GAS_FEE.toString(),
+      gasWanted,
     });
   };
 

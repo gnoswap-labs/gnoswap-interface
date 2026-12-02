@@ -26,6 +26,7 @@ import { Tx, TxFee } from "@gnolang/tm2-js-client";
 import { TransactionService } from "@services/transaction";
 import { createDocument } from "./messages.utils";
 import { isNativeTokenPath, makeRawTokenAmount } from "./token-utils";
+import { toIntegerString, toSafeInteger } from "./integer-utils";
 
 export const TX_EVENTS = {
   SHOW_MODAL: "show-approve-modal",
@@ -169,11 +170,11 @@ const generateTransactionDataDocument = async (
   transaction?: SendTransactionRequestParam,
 ): Promise<Document> => {
   const account = await walletClient.getAccount();
-  const { accountNumber = 0, sequence = 0 } = account.data || {};
+  const { accountNumber = "0", sequence = "0" } = account.data || {};
 
   return createDocument({
-    accountNumber: Number(accountNumber),
-    accountSequence: Number(sequence),
+    accountNumber,
+    accountSequence: sequence,
     chainId: DEFAULT_CHAIN_ID || "",
     messages: transaction?.messages ? transformMessages(transaction.messages) : [],
     gasWanted: transaction?.gasWanted || DEFAULT_GAS_WANTED,
@@ -212,23 +213,31 @@ const getSocialRpcProvider = () => {
 export const estimateSocialWalletFee = async (
   walletClient: Pick<WalletClient, "sign">,
   document: Document,
-  provider: Pick<GnoProvider, "estimateGas" | "getGasPricePerUnit"> | null = null,
-): Promise<{ gasWanted: number; gasFee: number }> => {
+  provider: Pick<GnoProvider, "estimateGas" | "getGasPriceExact"> | null = null,
+): Promise<{ gasWanted: string; gasFee: string }> => {
   const rpcProvider = provider ?? (await getSocialRpcProvider());
   const { signed } = await walletClient.sign(
     rpcProvider as GnoProvider,
-    withGasFee(document, Number(document.fee.gas) || DEFAULT_GAS_WANTED, 1),
+    withGasFee(document, document.fee.gas || DEFAULT_GAS_WANTED, "1"),
   );
-  const [gasUsed, gasPrice] = await Promise.all([rpcProvider.estimateGas(signed), rpcProvider.getGasPricePerUnit()]);
+  const [gasUsed, gasPrice] = await Promise.all([rpcProvider.estimateGas(signed), rpcProvider.getGasPriceExact()]);
 
-  const gasWanted = Math.ceil(Number(gasUsed) * GAS_WANTED_BUFFER_SAFE_MARGIN);
+  const gasWanted = BigNumber(gasUsed.toString())
+    .multipliedBy(GAS_WANTED_BUFFER_SAFE_MARGIN)
+    .integerValue(BigNumber.ROUND_CEIL)
+    .toFixed(0);
   const gasFee = BigNumber(gasWanted)
-    .multipliedBy(gasPrice || MINIMUM_GAS_PRICE)
+    .multipliedBy(gasPrice === "0" ? MINIMUM_GAS_PRICE : gasPrice)
     .multipliedBy(GAS_PRICE_BUFFER_MULTIPLIER)
-    .integerValue(BigNumber.ROUND_UP)
-    .toNumber();
+    .integerValue(BigNumber.ROUND_CEIL)
+    .toFixed(0);
 
   return { gasWanted, gasFee };
+};
+
+type SendTransactionParams = Omit<SendTransactionRequestParam, "gasFee" | "gasWanted"> & {
+  gasFee: string | number;
+  gasWanted?: string | number;
 };
 
 /**
@@ -236,10 +245,10 @@ export const estimateSocialWalletFee = async (
  */
 export const sendGuardedTransaction = async (
   walletClient: WalletClient | null,
-  params: SendTransactionRequestParam,
+  params: SendTransactionParams,
 ): Promise<WalletResponse<SendTransactionResponse<string[] | null>>> => {
-  const transaction = generateSendTransactionParams(params);
   try {
+    const transaction = generateSendTransactionParams(params);
     if (!walletClient) {
       throw new Error("Wallet client is not initialized");
     }
@@ -250,6 +259,9 @@ export const sendGuardedTransaction = async (
       // The social wallet broadcasts the fee as given, unlike the Adena extension.
       // Without an estimate the tx would be rejected, so the error surfaces before the modal.
       const fee = await estimateSocialWalletFee(walletClient, document);
+      // The social SDK's transaction builder takes numbers for both fields.
+      toSafeInteger(fee.gasWanted, "gas wanted");
+      toSafeInteger(fee.gasFee, "gas fee");
 
       const approvedDocument = await showTransactionApprovalModal(withGasFee(document, fee.gasWanted, fee.gasFee));
 
@@ -285,13 +297,21 @@ export const sendGuardedTransaction = async (
 /**
  * Converts gasFee to raw ugnot, defaults gasWanted, drops an empty memo, and passes other fields through.
  */
-const generateSendTransactionParams = (params: SendTransactionRequestParam): SendTransactionRequestParam => {
+export const generateSendTransactionParams = (params: SendTransactionParams): SendTransactionRequestParam => {
   const { gasFee, gasWanted = DEFAULT_GAS_WANTED, memo, ...rest } = params;
+  const gasFeeRaw = makeRawTokenAmount(GasToken, gasFee);
+  if (
+    gasFeeRaw === null ||
+    BigNumber(gasFeeRaw).isNegative() ||
+    (typeof gasFee === "number" && (!Number.isFinite(gasFee) || BigNumber(gasFeeRaw).gt(Number.MAX_SAFE_INTEGER)))
+  ) {
+    throw new RangeError("gas fee cannot be represented exactly");
+  }
 
   return {
     ...rest,
-    gasFee: Number(makeRawTokenAmount(GasToken, gasFee)),
-    ...(gasWanted && { gasWanted }),
+    gasFee: toIntegerString(gasFeeRaw, "gas fee"),
+    gasWanted: toIntegerString(gasWanted, "gas wanted"),
     ...(memo && { memo }),
   };
 };
@@ -336,22 +356,23 @@ export const getWrappedGNOTDepositAmount = (
 };
 
 export function makeGasInfoBy(
-  gasUsed: number | null | undefined,
-  gasPrice: number | null | undefined,
-): { gasWanted: number; gasFee: number } {
-  const gasFeeBN = BigNumber(gasUsed || 1000).multipliedBy(gasPrice || MINIMUM_GAS_PRICE);
+  gasUsed: string | number | null | undefined,
+  gasPrice: string | number | null | undefined,
+): { gasWanted: string; gasFee: string } {
+  const price = !gasPrice || BigNumber(gasPrice).isZero() ? MINIMUM_GAS_PRICE : gasPrice;
+  const gasFeeBN = BigNumber(toIntegerString(gasUsed || 1000, "gas used")).multipliedBy(price);
 
   return {
-    gasWanted: Number(DEFAULT_GAS_WANTED),
-    gasFee: Number(gasFeeBN.toFixed(0, BigNumber.ROUND_UP)),
+    gasWanted: toIntegerString(DEFAULT_GAS_WANTED, "gas wanted"),
+    gasFee: gasFeeBN.toFixed(0, BigNumber.ROUND_UP),
   };
 }
 
 export async function makeEstimateGasTransaction(
   document: Document | null | undefined,
   transactionService: TransactionService | null,
-  gasUsed: number,
-  gasPrice: number | null,
+  gasUsed: string | number,
+  gasPrice: string | number | null,
 ): Promise<Tx | null> {
   if (!document) return null;
 
@@ -370,16 +391,16 @@ export async function makeEstimateGasTransaction(
   return signed;
 }
 
-export function withGasFee(document: Document, gasWanted: number, gasFee: number): Document {
+export function withGasFee(document: Document, gasWanted: string | number, gasFee: string | number): Document {
   return {
     ...document,
     fee: {
       ...document.fee,
-      gas: gasWanted.toString(),
+      gas: toIntegerString(gasWanted, "gas wanted"),
       amount: [
         {
           denom: GasToken.denom,
-          amount: gasFee.toString(),
+          amount: toIntegerString(gasFee, "gas fee"),
         },
       ],
     },

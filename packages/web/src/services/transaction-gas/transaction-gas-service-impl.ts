@@ -38,8 +38,8 @@ type TransactionAccount = NonNullable<CreateTransactionDocumentParameters["accou
 interface EstimateContext {
   balance: BigNumber;
   makeMessages: MaxNativeAmountRequest["makeMessages"];
-  gasWanted: number;
-  gasPrice: number;
+  gasWanted: string;
+  gasPrice: string;
   feeFloor: string;
   account?: TransactionAccount;
   publicKey?: SignerPublicKey;
@@ -74,18 +74,17 @@ export class TransactionGasServiceImpl implements TransactionGasService {
     return gasPrice;
   }
 
-  public async estimateGas(tx: Tx): Promise<number> {
+  public async estimateGas(tx: Tx): Promise<string> {
     if (!this.rpcProvider) {
       throw new CommonError("FAILED_INITIALIZE_GNO_PROVIDER");
     }
 
-    // estimateGas returns a bigint since tm2-js-client v3
-    return Number(await this.rpcProvider.estimateGas(tx));
+    return (await this.rpcProvider.estimateGas(tx)).toString();
   }
 
   /** Runs the process laid out in `native-amount-reserve.ts`. */
   public async estimateMaxNativeAmount(request: MaxNativeAmountRequest): Promise<MaxNativeAmount> {
-    const { balance, makeMessages, gasWanted = DEFAULT_GAS_WANTED } = request;
+    const { balance, makeMessages, gasWanted = String(DEFAULT_GAS_WANTED) } = request;
     const offeredGasFee = request.gasFee ?? OFFERED_GAS_FEE;
 
     if (!this.rpcProvider) {
@@ -95,11 +94,12 @@ export class TransactionGasServiceImpl implements TransactionGasService {
       throw new Error("Cannot estimate maximum native amount without a transaction service");
     }
 
+    const gasPrice = await this.rpcProvider.getGasPriceExact();
     const context: EstimateContext = {
       balance: BigNumber(balance),
       makeMessages,
       gasWanted,
-      gasPrice: (await this.getGasPrices()) || MINIMUM_GAS_PRICE,
+      gasPrice: gasPrice === "0" ? String(MINIMUM_GAS_PRICE) : gasPrice,
       feeFloor: gasFeeFloor(balance, offeredGasFee),
       // Resolved once so the simulations below don't each ask the wallet.
       ...(await this.getSigner()),
@@ -135,19 +135,19 @@ export class TransactionGasServiceImpl implements TransactionGasService {
     if (!this.rpcProvider || !this.transactionService || messages.length === 0) return null;
 
     try {
-      const [gasPrice, signer] = await Promise.all([this.getGasPrices(), this.getSigner()]);
+      const [gasPrice, signer] = await Promise.all([this.rpcProvider.getGasPriceExact(), this.getSigner()]);
       const document = await this.transactionService.createDocument({ messages, memo: "", account: signer.account });
       const { gasUsed, storageDeposit } = await this.rpcProvider.simulateTx(
-        documentToDefaultTx(withGasFee(document, DEFAULT_GAS_WANTED, Number(OFFERED_GAS_FEE)), signer.publicKey),
+        documentToDefaultTx(withGasFee(document, DEFAULT_GAS_WANTED, OFFERED_GAS_FEE), signer.publicKey),
       );
 
       const gasFee = BigNumber(gasUsed)
-        .multipliedBy(gasPrice || MINIMUM_GAS_PRICE)
+        .multipliedBy(gasPrice === "0" ? MINIMUM_GAS_PRICE : gasPrice)
         .toFixed(0, BigNumber.ROUND_CEIL);
       const deposit = BigNumber(storageDeposit).toFixed(0, BigNumber.ROUND_CEIL);
 
       return {
-        gasUsed: Number(gasUsed),
+        gasUsed,
         gasFee,
         storageDeposit: deposit,
         total: BigNumber(gasFee).plus(deposit).toFixed(0),
@@ -229,7 +229,7 @@ export class TransactionGasServiceImpl implements TransactionGasService {
     });
 
     return this.rpcProvider.simulateTx(
-      documentToDefaultTx(withGasFee(document, context.gasWanted, Number(gasFee)), context.publicKey),
+      documentToDefaultTx(withGasFee(document, context.gasWanted, gasFee), context.publicKey),
     );
   }
 
@@ -245,7 +245,7 @@ export class TransactionGasServiceImpl implements TransactionGasService {
       if (!address) return {};
 
       return {
-        account: { address, accountNumber: Number(accountNumber ?? 0), sequence: Number(sequence ?? 0) },
+        account: { address, accountNumber: accountNumber ?? "0", sequence: sequence ?? "0" },
         publicKey: publicKey?.["@type"] ? { typeUrl: publicKey["@type"], value: publicKey.value } : undefined,
       };
     } catch {

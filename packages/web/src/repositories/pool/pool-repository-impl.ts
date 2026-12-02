@@ -386,12 +386,12 @@ export class PoolRepositoryImpl implements PoolRepository {
 
     const messages = [...createPoolMessages, ...mintMessages];
 
-    const gasWanted = Number(gasUsed) || DEFAULT_GAS_WANTED;
+    const gasWanted = gasUsed || DEFAULT_GAS_WANTED.toString();
 
     return sendGuardedTransaction(this.walletClient, {
       messages,
-      gasFee: Number(gasFee) || DEFAULT_GAS_FEE,
-      gasWanted: Number(gasWanted.toFixed()),
+      gasFee: gasFee || DEFAULT_GAS_FEE.toString(),
+      gasWanted,
     });
   };
 
@@ -412,12 +412,12 @@ export class PoolRepositoryImpl implements PoolRepository {
 
     const messages = await this.makeAddLiquidityMessages(requests);
 
-    const gasWanted = Number(gasUsed) || DEFAULT_GAS_WANTED;
+    const gasWanted = gasUsed || DEFAULT_GAS_WANTED.toString();
 
     return sendGuardedTransaction(this.walletClient, {
       messages,
-      gasFee: Number(gasFee) || DEFAULT_GAS_FEE,
-      gasWanted: Number(gasWanted.toFixed()),
+      gasFee: gasFee || DEFAULT_GAS_FEE.toString(),
+      gasWanted,
     });
   };
 
@@ -444,12 +444,12 @@ export class PoolRepositoryImpl implements PoolRepository {
       (tokenKey, owner, spender) => getGRC20Allowance(this.rpcProvider!, tokenKey, owner, spender),
     );
 
-    const gasWanted = Number(gasUsed) || DEFAULT_GAS_WANTED;
+    const gasWanted = gasUsed || DEFAULT_GAS_WANTED.toString();
 
     return sendGuardedTransaction(this.walletClient, {
       messages,
-      gasFee: Number(gasFee) || DEFAULT_GAS_FEE,
-      gasWanted: Number(gasWanted.toFixed()),
+      gasFee: gasFee || DEFAULT_GAS_FEE.toString(),
+      gasWanted,
     });
   };
 
@@ -476,12 +476,12 @@ export class PoolRepositoryImpl implements PoolRepository {
       (tokenKey, owner, spender) => getGRC20Allowance(this.rpcProvider!, tokenKey, owner, spender),
     );
 
-    const gasWanted = Number(gasUsed) || DEFAULT_GAS_WANTED;
+    const gasWanted = gasUsed || DEFAULT_GAS_WANTED.toString();
 
     return sendGuardedTransaction(this.walletClient, {
       messages,
-      gasFee: Number(gasFee) || DEFAULT_GAS_FEE,
-      gasWanted: Number(gasWanted.toFixed()),
+      gasFee: gasFee || DEFAULT_GAS_FEE.toString(),
+      gasWanted,
     });
   };
 
@@ -505,12 +505,12 @@ export class PoolRepositoryImpl implements PoolRepository {
       (tokenKey, owner, spender) => getGRC20Allowance(this.rpcProvider!, tokenKey, owner, spender),
     );
 
-    const gasWanted = Number(gasUsed) || DEFAULT_GAS_WANTED;
+    const gasWanted = gasUsed || DEFAULT_GAS_WANTED.toString();
 
     return sendGuardedTransaction(this.walletClient, {
       messages,
-      gasFee: Number(gasFee) || DEFAULT_GAS_FEE,
-      gasWanted: Number(gasWanted.toFixed()),
+      gasFee: gasFee || DEFAULT_GAS_FEE.toString(),
+      gasWanted,
     });
   };
 

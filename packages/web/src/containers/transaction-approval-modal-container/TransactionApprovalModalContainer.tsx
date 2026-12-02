@@ -5,7 +5,7 @@ import { useWallet } from "@hooks/wallet/data/use-wallet";
 import { useGetTokenPrices } from "@query/token";
 import { Document, TransactionData } from "src/types/transaction-messages.types";
 import { mappedTransactionData } from "@utils/messages.utils";
-import { makeDisplayTokenAmount } from "@utils/token-utils";
+import { makeDisplayTokenAmountString } from "@utils/token-utils";
 import { GasToken } from "@common/values/token-constant";
 import { TokenModel } from "@models/token/token-model";
 
@@ -39,9 +39,9 @@ const TransactionApprovalModalContainer = ({ onApprove, onReject, document }: Pr
       .reduce((sum, item) => {
         return sum.plus(new BigNumber(item.amount));
       }, new BigNumber(0))
-      .toString();
+      .toFixed(0);
 
-    const displayTokenAmount = makeDisplayTokenAmount(GasToken, totalAmountRaw);
+    const displayTokenAmount = makeDisplayTokenAmountString(GasToken, totalAmountRaw);
 
     const usdValue = gasTokenPrice?.usd
       ? BigNumber(displayTokenAmount ?? 0)

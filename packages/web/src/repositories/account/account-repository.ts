@@ -30,7 +30,7 @@ export interface AccountRepository extends AccountNotificationRepository {
 
   switchNetwork: (chainId: string) => Promise<WalletResponse<SwitchNetworkResponse>>;
 
-  getBalanceByKey: (address: string, tokenKey: string) => Promise<number | null>;
+  getBalanceByKey: (address: string, tokenKey: string) => Promise<string | null>;
 
   setWalletClient(client: WalletClient | null): void;
 

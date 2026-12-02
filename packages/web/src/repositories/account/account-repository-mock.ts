@@ -157,11 +157,10 @@ export class AccountRepositoryMock implements AccountRepository {
     return {
       status: "ACTIVE",
       address: generateAddress(),
-      balances: [],
       publicKeyType: "",
       publicKeyValue: "",
-      accountNumber: Math.round(generateNumberPlus()),
-      sequence: Math.round(generateNumberPlus()),
+      accountNumber: Math.round(generateNumberPlus()).toString(),
+      sequence: Math.round(generateNumberPlus()).toString(),
       chainId: "test3",
       email: "",
     };
@@ -202,8 +201,8 @@ export class AccountRepositoryMock implements AccountRepository {
     };
   };
 
-  public getBalanceByKey: (address: string, tokenKey: string) => Promise<number | null> = async () => {
-    return 0;
+  public getBalanceByKey: (address: string, tokenKey: string) => Promise<string | null> = async () => {
+    return "0";
   };
 
   public setWalletClient(client: WalletClient | null): void {

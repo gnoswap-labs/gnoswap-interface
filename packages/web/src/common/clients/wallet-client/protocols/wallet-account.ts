@@ -12,8 +12,8 @@ export interface AccountInfo {
     "@type": string;
     value: string;
   };
-  accountNumber: number;
-  sequence: number;
+  accountNumber: string;
+  sequence: string;
   chainId: string;
   email?: string;
 }
@@ -27,6 +27,6 @@ export const DEFAULT_ACCOUNT_INFO: AccountInfo = {
     "@type": "",
     value: "",
   },
-  accountNumber: 0,
-  sequence: 0,
+  accountNumber: "0",
+  sequence: "0",
 };

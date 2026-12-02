@@ -6,5 +6,5 @@ export interface CreateTransactionDocumentParameters {
   gasFee?: number;
   memo?: string | undefined;
   // Skips the wallet round trip when the caller already holds the account info.
-  account?: { address: string; accountNumber: number; sequence: number };
+  account?: { address: string; accountNumber: string; sequence: string };
 }
