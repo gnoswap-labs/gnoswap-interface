@@ -1,3 +1,4 @@
+import BigNumber from "bignumber.js";
 import dayjs from "dayjs";
 import relative from "dayjs/plugin/relativeTime";
 import React, { useEffect, useMemo, useState } from "react";
@@ -16,7 +17,6 @@ import VotingProgressBar from "../../voting-progress-bar/VotingProgressBar";
 import { useGnoscanUrl } from "@hooks/common/use-gnoscan-url";
 import { ProposalDetailWrapper } from "./ProposalCard.styles";
 import { DEVICE_TYPE } from "@styles/media";
-import { rawToDisplayAmount } from "@utils/number-utils";
 import { XGNS_TOKEN } from "@common/values/token-constant";
 
 dayjs.extend(relative);
@@ -26,7 +26,7 @@ interface Props {
   breakpoint: DEVICE_TYPE;
   proposalDetail: ProposalItemInfo;
   isMajorityVoted: boolean;
-  getTooltipTextI18nKey: (status: string, isMajorityVoted: boolean, yesVotes: number, noVotes: number) => string;
+  getTooltipTextI18nKey: (status: string, isMajorityVoted: boolean, yesAtLeastNo: boolean) => string;
   onClickCard: (id: string) => void;
   executeProposal: (id: number) => void;
   cancelProposal: (id: number) => void;
@@ -45,11 +45,6 @@ const ProposalCard: React.FC<Props> = ({
   const { t } = useTranslation();
   const { getAccountUrl } = useGnoscanUrl();
   const [currentTime, setCurrentTime] = useState(new Date().getTime());
-
-  const safeDisplayAmount = (weight: string | number): number => {
-    const result = rawToDisplayAmount(weight, XGNS_TOKEN.decimals);
-    return isNaN(result) ? 0 : result;
-  };
 
   const executable = useMemo(() => {
     if (!address) {
@@ -73,12 +68,12 @@ const ProposalCard: React.FC<Props> = ({
   }, [currentTime, executable, proposalDetail.executableTime, proposalDetail.expiredTime]);
 
   const votingNumbers = useMemo(() => {
+    const { quorumAmount, yesVotingWeight, noVotingWeight } = proposalDetail.votingInfo;
     const isCancelled = proposalDetail.status === "CANCELLED";
-
     return {
-      max: safeDisplayAmount(proposalDetail.votingInfo.quorumAmount),
-      yes: isCancelled ? 0 : safeDisplayAmount(proposalDetail.votingInfo.yesVotingWeight),
-      no: isCancelled ? 0 : safeDisplayAmount(proposalDetail.votingInfo.noVotingWeight),
+      max: BigNumber(quorumAmount || "0").shiftedBy(-XGNS_TOKEN.decimals),
+      yes: BigNumber(isCancelled ? "0" : yesVotingWeight || "0").shiftedBy(-XGNS_TOKEN.decimals),
+      no: BigNumber(isCancelled ? "0" : noVotingWeight || "0").shiftedBy(-XGNS_TOKEN.decimals),
     };
   }, [proposalDetail.status, proposalDetail.votingInfo]);
 
@@ -98,19 +93,11 @@ const ProposalCard: React.FC<Props> = ({
     };
   }, [executable, proposalDetail.status]);
 
-  const { yesVotes, noVotes } = useMemo(() => {
-    if (proposalDetail.status === "CANCELLED") {
-      return { yesVotes: 0, noVotes: 0 };
-    }
-    return {
-      yesVotes: Number(proposalDetail.votingInfo.yesVotingWeight) || 0,
-      noVotes: Number(proposalDetail.votingInfo.noVotingWeight) || 0,
-    };
-  }, [proposalDetail.status, proposalDetail.votingInfo]);
-
-  const tooltipTextI18nKey = React.useMemo(() => {
-    return getTooltipTextI18nKey(proposalDetail.status, isMajorityVoted, yesVotes, noVotes);
-  }, [proposalDetail.status, getTooltipTextI18nKey, isMajorityVoted, yesVotes, noVotes]);
+  const tooltipTextI18nKey = getTooltipTextI18nKey(
+    proposalDetail.status,
+    isMajorityVoted,
+    votingNumbers.yes.isGreaterThanOrEqualTo(votingNumbers.no),
+  );
 
   const showCancelButton = React.useMemo(() => {
     return proposalDetail.status === "UPCOMING" && proposalDetail.proposer.address === address;

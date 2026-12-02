@@ -1,4 +1,5 @@
 import { useStore } from "jotai";
+import BigNumber from "bignumber.js";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -113,7 +114,7 @@ export const useGovernanceTx = () => {
     const unitAmount = makeRawTokenAmount(GNS_TOKEN, amount) || "0";
 
     const messageData = {
-      tokenAAmount: Number(amount).toLocaleString("en"),
+      tokenAAmount: BigNumber(amount).toFormat(),
       tokenASymbol: GNS_TOKEN.symbol,
       target: toName,
     };
@@ -153,7 +154,7 @@ export const useGovernanceTx = () => {
     const unitAmount = makeRawTokenAmount(GNS_TOKEN, amount) || "0";
 
     const messageData = {
-      tokenAAmount: Number(amount).toLocaleString("en"),
+      tokenAAmount: BigNumber(amount).toFormat(),
       tokenASymbol: GNS_TOKEN.symbol,
       target: fromName,
     };

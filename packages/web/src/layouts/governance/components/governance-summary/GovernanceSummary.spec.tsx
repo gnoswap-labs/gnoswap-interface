@@ -36,7 +36,7 @@ jest.mock("@hooks/common/use-window-size", () => ({
 
 jest.mock("@hooks/token/data/use-token-pricing", () => ({
   useTokenPricing: () => ({
-    getTokenUSDPrice: () => 0,
+    getTokenUSDPrice: () => null,
     tokens: [],
   }),
 }));

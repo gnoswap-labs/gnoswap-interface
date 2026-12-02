@@ -6,6 +6,7 @@ import { VerifiedDelegateInfo } from "@repositories/governance";
 import { UNAVAILABLE_APR } from "@layouts/governance/xgns-apr/xgns-apr";
 
 import MyDelegationDelegateModal from "./MyDelegationDelegateModal";
+import MyDelegationUndelegateModal from "./MyDelegationUndelegateModal";
 
 // Mock @adena-wallet/sdk
 jest.mock("@adena-wallet/sdk", () => ({
@@ -85,8 +86,8 @@ describe("MyDelegationDelegateModal", () => {
       <JotaiProvider>
         <GnoswapThemeProvider>
           <MyDelegationDelegateModal
-            currentDelegatedDisplayAmount={0}
-            totalDelegatedDisplayAmount={10000}
+            currentDelegatedDisplayAmount="0"
+            totalDelegatedDisplayAmount="10000"
             apy={apy}
             delegatees={currentDelegatees}
             isWalletConnected={true}
@@ -153,5 +154,46 @@ describe("MyDelegationDelegateModal", () => {
     renderModal(apy, false);
     const totalRow = screen.getByText("Governance:myDel.delModal.step3.estimatedAPR").closest(".info-rows");
     expect(totalRow?.querySelector(".value")).toHaveTextContent(expected);
+  });
+});
+
+describe("undelegation amount bounds", () => {
+  it.each([
+    ["1000000000000.000001", false],
+    ["1000000000000.000002", true],
+  ])("checks %s against the exact delegated balance", (amount, disabled) => {
+    useTokenAmountInput.mockReturnValue({
+      amount,
+      balance: "0",
+      usdValue: "-",
+      changeAmount: jest.fn(),
+    });
+
+    render(
+      <JotaiProvider>
+        <GnoswapThemeProvider>
+          <MyDelegationUndelegateModal
+            currentDelegatedAmount="1000000000000.000001"
+            totalDelegatedAmount="2000000000000"
+            delegatedInfos={[
+              {
+                address: ONBLOC_ADDRESS,
+                name: "Onbloc",
+                logoUrl: "",
+                amount: "1000000000000.000001",
+                updatedDate: "",
+              },
+            ]}
+            isWalletConnected
+            onSubmit={jest.fn()}
+            setIsOpen={jest.fn()}
+          />
+        </GnoswapThemeProvider>
+      </JotaiProvider>,
+    );
+
+    const button = screen.getByRole("button", { name: "Governance:myDel.undelModal.ctaBtn" });
+    if (disabled) expect(button).toBeDisabled();
+    else expect(button).toBeEnabled();
   });
 });
