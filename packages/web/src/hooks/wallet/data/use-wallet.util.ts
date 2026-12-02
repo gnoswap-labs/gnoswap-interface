@@ -1,5 +1,9 @@
+import type { Atom } from "jotai";
+
+import type { WalletClient } from "@common/clients/wallet-client";
 import { AccountInfo, WalletResponse } from "@common/clients/wallet-client/protocols";
 import { AdenaError, ERROR_VALUE } from "@common/errors/adena";
+import { WalletState } from "@states/index";
 
 export const isWalletLockedResponse = (response: Pick<WalletResponse, "code" | "type"> | null) => {
   return response?.code === ERROR_VALUE.WALLET_LOCKED.status && response.type === ERROR_VALUE.WALLET_LOCKED.type;
@@ -10,6 +14,21 @@ export const isWalletLockedError = (error: unknown) => {
 };
 
 type WalletAccountIdentity = Pick<AccountInfo, "address" | "chainId">;
+
+export function isCurrentWallet(
+  store: { get: <Value>(atom: Atom<Value>) => Value },
+  account: WalletAccountIdentity | null,
+  client: WalletClient | null,
+) {
+  const current = store.get(WalletState.account);
+  return (
+    !!account?.address &&
+    !!client &&
+    current?.address === account.address &&
+    current.chainId === account.chainId &&
+    store.get(WalletState.client) === client
+  );
+}
 
 /**
  * Returns true when the wallet reports a different address or chain than the one the app holds.

@@ -71,6 +71,18 @@ describe("useAdenaAccountResync", () => {
     expect(onAccountChanged).toHaveBeenCalledTimes(1);
   });
 
+  it("resyncs on a chain mismatch without depending on the other chain's account RPC", async () => {
+    const walletClient = createWalletClient("ADENA", null);
+    walletClient.getNetworkChainId = async () => "onyx-1";
+    const onAccountChanged = jest.fn();
+    renderHook(() => useAdenaAccountResync(walletClient, account, onAccountChanged));
+
+    await fireVisible();
+
+    expect(onAccountChanged).toHaveBeenCalledTimes(1);
+    expect(walletClient.getAccount).not.toHaveBeenCalled();
+  });
+
   it("does nothing when the Adena account is unchanged", async () => {
     const walletClient = createWalletClient("ADENA", { address: "g1current", chainId: "dev.gnoswap" });
     const onAccountChanged = jest.fn();

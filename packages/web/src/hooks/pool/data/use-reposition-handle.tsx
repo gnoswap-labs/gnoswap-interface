@@ -1,5 +1,5 @@
 import BigNumber from "bignumber.js";
-import { useAtom } from "jotai";
+import { useAtom, useStore } from "jotai";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { WalletResponse } from "@common/clients/wallet-client/protocols";
@@ -28,6 +28,7 @@ import { useGnotToGnot } from "@hooks/token/data/use-gnot-wugnot";
 import { useTokenAmountInput } from "@hooks/token/data/use-token-amount-input";
 import { useTokenData } from "@hooks/token/data/use-token-data";
 import { useWallet } from "@hooks/wallet/data/use-wallet";
+import { isCurrentWallet } from "@hooks/wallet/data/use-wallet.util";
 import { TokenModel } from "@models/token/token-model";
 import { QUERY_KEY } from "@query/query-keys";
 import { useGetRoutes } from "@query/router";
@@ -77,7 +78,8 @@ export const useRepositionHandle = () => {
   const { swapRouterRepository, positionRepository } = useGnoswapContext();
   const { getGnotPath } = useGnotToGnot();
   const { slippage, changeSlippage } = useSlippage({ resetOnMount: false });
-  const { connected, account, walletClient } = useWallet();
+  const { connected, account, walletClient, availNetwork } = useWallet();
+  const store = useStore();
   const [initialized, setInitialized] = useState(false);
   const {
     positions,
@@ -455,7 +457,7 @@ export const useRepositionHandle = () => {
   );
 
   const removePosition = useCallback(async (): Promise<WalletResponse | null> => {
-    if (!address || !selectedPosition) {
+    if (!address || !selectedPosition || !availNetwork || !isCurrentWallet(store, account, walletClient)) {
       return null;
     }
 
@@ -474,7 +476,16 @@ export const useRepositionHandle = () => {
     };
 
     return await buildAdenaWalletRemovePositionAction(request);
-  }, [address, buildAdenaWalletRemovePositionAction, calculatedLiquidity, selectedPosition]);
+  }, [
+    account,
+    address,
+    availNetwork,
+    buildAdenaWalletRemovePositionAction,
+    calculatedLiquidity,
+    selectedPosition,
+    store,
+    walletClient,
+  ]);
 
   const buildAdenaWalletExactInAction = useCallback(
     async (request: SwapRouteRequest) => {
@@ -492,7 +503,14 @@ export const useRepositionHandle = () => {
   const swapRemainToken = useCallback(async (): Promise<WalletResponse<
     SwapRouteSuccessResponse | SwapRouteFailedResponse
   > | null> => {
-    if (!address || !estimatedSwapResult || !estimateSwapRequest || !isFetchedTokens) {
+    if (
+      !address ||
+      !estimatedSwapResult ||
+      !estimateSwapRequest ||
+      !isFetchedTokens ||
+      !availNetwork ||
+      !isCurrentWallet(store, account, walletClient)
+    ) {
       return null;
     }
 
@@ -528,6 +546,10 @@ export const useRepositionHandle = () => {
       },
     );
   }, [
+    account,
+    availNetwork,
+    store,
+    walletClient,
     address,
     estimateSwapRequest,
     estimatedSwapResult,
@@ -670,6 +692,8 @@ export const useRepositionHandle = () => {
     ): Promise<WalletResponse<RepositionLiquiditySuccessResponse | RepositionLiquidityFailedResponse> | null> => {
       if (
         !address ||
+        !availNetwork ||
+        !isCurrentWallet(store, account, walletClient) ||
         !selectedPosition ||
         !tokenA ||
         !isFetchedTokens ||
@@ -720,6 +744,9 @@ export const useRepositionHandle = () => {
         : buildSocialWalletRepositionAction(request);
     },
     [
+      account,
+      availNetwork,
+      store,
       address,
       isFetchedTokens,
       selectedPosition,

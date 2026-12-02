@@ -2,7 +2,6 @@ import { useTranslation } from "react-i18next";
 
 import { useFaucetGRC20 } from "@hooks/faucet/use-faucet-grc20";
 import { useFaucetNative } from "@hooks/faucet/use-faucet-native";
-import { useWallet } from "@hooks/wallet/data/use-wallet";
 import { useTokenData } from "@hooks/token/data/use-token-data";
 import { useSnackbar } from "@hooks/common/use-snackbar";
 
@@ -25,8 +24,7 @@ export const FaucetButton = () => {
   const { faucetGRC20, isLoadingFaucetGRC20, isSupportedFaucetGRC20 } = useFaucetGRC20();
   const { faucetNative, isLoadingFaucetNative, isSupportedFaucetNative } = useFaucetNative();
 
-  const { refetchGnotBalance } = useWallet();
-  const { refetchGrc20Balances, updateBalances } = useTokenData(true);
+  const { updateBalances } = useTokenData(true);
 
   const isLoading = isLoadingFaucetGRC20 || isLoadingFaucetNative;
 
@@ -82,8 +80,6 @@ export const FaucetButton = () => {
 
       if (successResults.length > 0) {
         setTimeout(() => {
-          refetchGnotBalance();
-          refetchGrc20Balances();
           updateBalances();
         }, 2000);
 

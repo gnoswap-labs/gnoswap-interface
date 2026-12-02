@@ -1,5 +1,6 @@
-import { useAtom } from "jotai";
-import { useCallback, useMemo } from "react";
+import BigNumber from "bignumber.js";
+import { useAtom, useStore } from "jotai";
+import { useCallback, useMemo, useRef } from "react";
 
 import { ERROR_VALUE } from "@common/errors/adena";
 import { RANGE_STATUS_OPTION, SwapFeeTierInfoMap, SwapFeeTierType } from "@constants/option.constant";
@@ -14,6 +15,7 @@ import { TokenAmountInputModel } from "@hooks/token/data/use-token-amount-input"
 import { PoolPositionModel } from "@models/position/pool-position-model";
 import { TokenModel } from "@models/token/token-model";
 import { DexEvent } from "@repositories/common";
+import { isCurrentWallet } from "@hooks/wallet/data/use-wallet.util";
 import { CommonState } from "@states/index";
 
 import { BROADCAST_ERROR_VALUE } from "@common/errors/broadcast/broadcast-error";
@@ -60,7 +62,8 @@ export const useIncreasePositionModal = ({
   isDepositTokenA,
   isDepositTokenB,
 }: IncreasePositionModal): Props => {
-  const { walletClient, currentChainId } = useWallet();
+  const { account, walletClient, currentChainId, isSwitchNetwork } = useWallet();
+  const store = useStore();
   const { broadcastRejected, broadcastSuccess, broadcastLoading, broadcastError } = useBroadcastHandler();
   const { enqueueEvent } = useTransactionEventStore();
   const { invalidateQueryKey } = useInvalidateQueries();
@@ -74,7 +77,9 @@ export const useIncreasePositionModal = ({
   const poolPath = selectedPosition?.poolPath || "";
 
   // Refetch functions
-  const { tokens, isFetched: isFetchedTokens, updateBalances } = useTokenData(true);
+  const { tokens, isFetched: isFetchedTokens, updateBalances, displayBalanceStringMap } = useTokenData(true);
+  const currentWallet = useRef({ account, isSwitchNetwork, displayBalanceStringMap });
+  currentWallet.current = { account, isSwitchNetwork, displayBalanceStringMap };
 
   const handleRefreshData = useCallback(async () => {
     invalidateQueryKey("IncreasePosition", [
@@ -126,6 +131,25 @@ export const useIncreasePositionModal = ({
 
     const tokenA = selectedPosition.pool.tokenA;
     const tokenB = selectedPosition.pool.tokenB;
+    const latest = currentWallet.current;
+    if (
+      !account?.address ||
+      latest.isSwitchNetwork ||
+      latest.account?.address !== account.address ||
+      latest.account?.chainId !== account.chainId ||
+      !isCurrentWallet(store, account, walletClient)
+    ) {
+      return false;
+    }
+    const hasBalance = (token: TokenModel, amount: string) => {
+      const required = BigNumber(amount);
+      const submitted = BigNumber(Number(amount));
+      if (!required.isFinite() || !submitted.isFinite() || required.isNegative()) return false;
+      if (required.isZero()) return true;
+      const balance = latest.displayBalanceStringMap[token.path] ?? latest.displayBalanceStringMap[token.priceID];
+      return balance != null && required.isLessThanOrEqualTo(balance) && submitted.isLessThanOrEqualTo(balance);
+    };
+    if (!hasBalance(tokenA, tokenAAmountInput.amount) || !hasBalance(tokenB, tokenBAmountInput.amount)) return false;
 
     const walletType = walletClient?.getWalletType();
 
