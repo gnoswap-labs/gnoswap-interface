@@ -1,13 +1,177 @@
-import { readFileSync } from "fs";
-import path from "path";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
+import { Provider } from "jotai";
+import { createElement, ReactNode } from "react";
 
-describe("useSelectPool liquidity segment price", () => {
-  it("keeps reversed display price out of liquidity segment normalization", () => {
-    const source = readFileSync(path.join(__dirname, "use-select-pool.tsx"), { encoding: "utf8" });
+import { initialDetailPool } from "@models/pool/pool-detail-model";
+import { TokenModel } from "@models/token/token-model";
+import { QUERY_KEY } from "@query/query-keys";
+import { encryptId } from "@utils/common";
+import { useSelectPool } from "./use-select-pool";
 
-    expect(source).toContain("const segmentCurrentPrice = useMemo");
-    expect(source).toContain("return isReverse ? 1 / segmentCurrentPrice : segmentCurrentPrice;");
-    expect(source).toContain("currentPrice: segmentCurrentPrice");
-    expect(source).toContain("segmentCurrentPrice,\n      ],");
+const mockPoolRepository = {
+  getPoolDetailByPoolPath: jest.fn(),
+  getPoolLiquidity: jest.fn(),
+  getPoolSqrtPriceX96: jest.fn(),
+};
+
+jest.mock("@hooks/common/use-gnoswap-context", () => ({
+  useGnoswapContext: () => ({ poolRepository: mockPoolRepository }),
+}));
+jest.mock("next/router", () => ({ useRouter: () => ({ pathname: "/earn/pool/add" }) }));
+jest.mock("@hooks/common/use-loading", () => ({ useLoading: () => ({ isLoading: false }) }));
+jest.mock("@hooks/wallet/data/use-wallet", () => ({ useWallet: () => ({ currentChainId: "test" }) }));
+jest.mock("./use-pool-liquidity-segments-by-path", () => ({
+  usePoolLiquiditySegmentsByPath: () => ({ liquiditySegments: [], isLoading: false }),
+}));
+
+const tokenA: TokenModel = {
+  path: "gno.land/r/test/token_a",
+  type: "GRC20",
+  chainId: "test",
+  name: "Token A",
+  symbol: "A",
+  displaySymbol: "A",
+  decimals: 6,
+  logoURI: "",
+  createdAt: "",
+  priceID: "token_a",
+};
+const tokenB: TokenModel = { ...tokenA, path: "gno.land/r/test/token_b", symbol: "B", priceID: "token_b" };
+const poolPath = `${tokenA.path}:${tokenB.path}:3000`;
+const poolKey = [QUERY_KEY.poolFromDb, encryptId(poolPath)];
+const liquidityKey = [QUERY_KEY.poolLiquidity, poolPath];
+const sqrtPriceKey = [QUERY_KEY.poolSqrtPriceX96, poolPath];
+const Q96 = 2n ** 96n;
+const previousPool = { ...initialDetailPool, tokenA, tokenB, price: 1, currentTick: 0 };
+const updatedPool = { ...previousPool, price: 4, currentTick: 13863 };
+
+describe("useSelectPool cache freshness", () => {
+  let client: QueryClient;
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    client = new QueryClient({
+      defaultOptions: {
+        queries: {
+          retry: false,
+          refetchOnMount: false,
+          refetchOnReconnect: false,
+          refetchOnWindowFocus: false,
+        },
+      },
+      logger: { log: console.log, warn: console.warn, error: jest.fn() },
+    });
+    client.setQueryData(poolKey, previousPool);
+    client.setQueryData(liquidityKey, 1000n);
+    client.setQueryData(sqrtPriceKey, Q96);
+    mockPoolRepository.getPoolDetailByPoolPath.mockResolvedValue(updatedPool);
+    mockPoolRepository.getPoolLiquidity.mockResolvedValue("2000");
+    mockPoolRepository.getPoolSqrtPriceX96.mockResolvedValue(2n * Q96);
+  });
+
+  afterEach(() => {
+    cleanup();
+    client.clear();
+  });
+
+  function wrapper({ children }: { children: ReactNode }) {
+    return createElement(QueryClientProvider, { client }, createElement(Provider, null, children));
+  }
+
+  function mountPool() {
+    return renderHook(() => useSelectPool({ tokenA, tokenB, feeTier: "FEE_3000" }), { wrapper });
+  }
+
+  async function invalidateInactivePool() {
+    await Promise.all(
+      [poolKey, liquidityKey, sqrtPriceKey].map(queryKey => client.invalidateQueries({ queryKey, exact: true })),
+    );
+  }
+
+  it("reuses a fresh pool without unnecessary DB or RPC requests", async () => {
+    const { result } = mountPool();
+    await waitFor(() => expect(result.current.renderState()).toBe("DONE"));
+    expect(result.current.currentPrice).toBe(1);
+    expect(result.current.sqrtPriceX96).toBe(Q96);
+    expect(mockPoolRepository.getPoolDetailByPoolPath).not.toHaveBeenCalled();
+    expect(mockPoolRepository.getPoolLiquidity).not.toHaveBeenCalled();
+    expect(mockPoolRepository.getPoolSqrtPriceX96).not.toHaveBeenCalled();
+  });
+
+  it("refetches an invalidated inactive pool on re-entry despite the App mount defaults", async () => {
+    const initial = mountPool();
+    await waitFor(() => expect(initial.result.current.renderState()).toBe("DONE"));
+    initial.unmount();
+    await invalidateInactivePool();
+
+    const { result } = mountPool();
+    act(() => {
+      result.current.setMinPosition(0.5);
+      result.current.setMaxPosition(2);
+    });
+    expect(result.current.currentPrice).toBeNull();
+    expect(result.current.depositRatio).toBeNull();
+    expect(result.current.sqrtPriceX96).toBeUndefined();
+    expect(result.current.renderState()).toBe("LOADING");
+
+    await waitFor(() => expect(result.current.currentPrice).toBe(4));
+    expect(result.current.sqrtPriceX96).toBe(2n * Q96);
+    expect(result.current.liquidity).toBe(2000n);
+    expect(result.current.depositRatio).toBe(0);
+    expect(result.current.renderState()).toBe("DONE");
+  });
+
+  it.each([
+    ["getPoolDetailByPoolPath", poolKey, updatedPool],
+    ["getPoolLiquidity", liquidityKey, "2000"],
+    ["getPoolSqrtPriceX96", sqrtPriceKey, 2n * Q96],
+  ] as const)(
+    "blocks old liquidity calculations when %s fails, then recovers after retry",
+    async (method, key, value) => {
+      await invalidateInactivePool();
+      mockPoolRepository[method].mockRejectedValue(new Error("Pool request failed"));
+      const { result } = mountPool();
+      act(() => {
+        result.current.setMinPosition(0.5);
+        result.current.setMaxPosition(2);
+      });
+
+      await waitFor(() => expect(result.current.renderState()).toBe("NONE"));
+      expect(result.current.currentPrice).toBeNull();
+      expect(result.current.depositRatio).toBeNull();
+      expect(result.current.sqrtPriceX96).toBeUndefined();
+      expect(result.current.liquidity).toBeUndefined();
+
+      mockPoolRepository[method].mockResolvedValue(value);
+      await act(async () => {
+        await client.refetchQueries({ queryKey: key, exact: true });
+      });
+      await waitFor(() => expect(result.current.renderState()).toBe("DONE"));
+      expect(result.current.currentPrice).toBe(4);
+      expect(result.current.depositRatio).toBe(0);
+    },
+  );
+
+  it("inverts the display price without changing the on-chain square root price", async () => {
+    client.setQueryData(poolKey, updatedPool);
+    client.setQueryData(sqrtPriceKey, 2n * Q96);
+    const { result } = mountPool();
+    await waitFor(() => expect(result.current.currentPrice).toBe(4));
+    act(() => result.current.setCompareToken(tokenB));
+    expect(result.current.currentPrice).toBe(0.25);
+    expect(result.current.sqrtPriceX96).toBe(2n * Q96);
+  });
+
+  it("does not require existing pool state when creating a new pool", async () => {
+    client.clear();
+    const { result } = renderHook(
+      () => useSelectPool({ tokenA, tokenB, feeTier: "FEE_3000", isCreate: true, startPrice: 3 }),
+      { wrapper },
+    );
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current.renderState()).toBe("DONE");
+    expect(result.current.currentPrice).toBe(3);
+    expect(mockPoolRepository.getPoolDetailByPoolPath).not.toHaveBeenCalled();
   });
 });

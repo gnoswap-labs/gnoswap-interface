@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { useAtom } from "jotai";
 import { useCallback, useMemo } from "react";
 
@@ -24,6 +25,7 @@ import { QUERY_KEY } from "@query/query-keys";
 import { IncreaseLiquidityRequest } from "@repositories/position/request";
 import { delay } from "@utils/common";
 import { makeDisplayTokenAmount, withTokenRouteMetadata } from "@utils/token-utils";
+import { getReadyPoolState, isSamePoolState, ReadyPoolState } from "@utils/pool-state-utils";
 import IncreasePositionModalContainer from "../../../layouts/pool/pool-increase-liquidity/containers/increase-position-modal-container/IncreasePositionModalContainer";
 
 export interface Props {
@@ -61,6 +63,7 @@ export const useIncreasePositionModal = ({
   isDepositTokenB,
 }: IncreasePositionModal): Props => {
   const { walletClient, currentChainId } = useWallet();
+  const queryClient = useQueryClient();
   const { broadcastRejected, broadcastSuccess, broadcastLoading, broadcastError } = useBroadcastHandler();
   const { enqueueEvent } = useTransactionEventStore();
   const { invalidateQueryKey } = useInvalidateQueries();
@@ -119,8 +122,12 @@ export const useIncreasePositionModal = ({
     return await positionRepository.increaseLiquidity(request).catch(() => null);
   };
 
-  const increaseLiquidity = async () => {
+  const increaseLiquidity = async (quotedPoolState: ReadyPoolState) => {
     if (!address || !selectedPosition || !isFetchedTokens) {
+      return false;
+    }
+    if (!isSamePoolState(quotedPoolState, getReadyPoolState(queryClient, poolPath))) {
+      setOpenedModal(false);
       return false;
     }
 
@@ -234,7 +241,8 @@ export const useIncreasePositionModal = ({
   };
 
   const openModal = useCallback(() => {
-    if (!amountInfo) {
+    const quotedPoolState = getReadyPoolState(queryClient, poolPath);
+    if (!amountInfo || !quotedPoolState) {
       return;
     }
     setOpenedModal(true);
@@ -246,10 +254,10 @@ export const useIncreasePositionModal = ({
         rangeStatus={rangeStatus}
         isDepositTokenA={isDepositTokenA}
         isDepositTokenB={isDepositTokenB}
-        confirm={increaseLiquidity}
+        confirm={() => increaseLiquidity(quotedPoolState)}
       />,
     );
-  }, [amountInfo, isDepositTokenA, isDepositTokenB, increaseLiquidity]);
+  }, [amountInfo, isDepositTokenA, isDepositTokenB, increaseLiquidity, poolPath, queryClient]);
 
   return {
     openModal,

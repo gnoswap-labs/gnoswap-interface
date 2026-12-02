@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import BigNumber from "bignumber.js";
 import { useAtom } from "jotai";
 import { useCallback, useEffect, useMemo } from "react";
@@ -30,6 +31,7 @@ import { CreatePoolFailedResponse, CreatePoolSuccessResponse } from "@repositori
 import { CommonState } from "@states/index";
 import { subscriptFormat } from "@utils/number-utils";
 import { makeDisplayPrice } from "@utils/pool-utils";
+import { getReadyPoolState, isSamePoolState, ReadyPoolState } from "@utils/pool-state-utils";
 import { sortTokenPaths } from "@utils/sort-utils";
 import { formatTokenExchangeRate } from "@utils/stake-position-utils";
 import { priceToNearTick } from "@utils/swap-utils";
@@ -91,6 +93,7 @@ export const usePoolAddLiquidityConfirmModal = ({
   addLiquidity,
 }: EarnAddLiquidityConfirmModalProps): SelectTokenModalModel => {
   const { t } = useTranslation();
+  const queryClient = useQueryClient();
   const { broadcastLoading, broadcastRejected, broadcastSuccess, broadcastError } = useBroadcastHandler();
   const { enqueueEvent } = useTransactionEventStore();
   const { removeReferrerFromLocalStorage } = useReferral();
@@ -306,75 +309,95 @@ export const usePoolAddLiquidityConfirmModal = ({
     }
   }, [close, router]);
 
-  const confirm = useCallback(() => {
-    if (!tokenA || !tokenB || !swapFeeTier) {
-      return;
-    }
-
-    const minTickMod = Math.abs(MIN_TICK) % selectPool.tickSpacing;
-    const maxTickMod = Math.abs(MAX_TICK) % selectPool.tickSpacing;
-    let minTick = MIN_TICK + minTickMod;
-    let maxTick = MAX_TICK - maxTickMod;
-
-    if (selectPool.minPrice != null && selectPool.maxPrice != null) {
-      if (!selectPool.selectedFullRange) {
-        minTick = priceToNearTick(selectPool.minPrice, selectPool.tickSpacing);
-        maxTick = priceToNearTick(selectPool.maxPrice, selectPool.tickSpacing);
+  const confirm = useCallback(
+    (quotedPoolState: ReadyPoolState | null) => {
+      if (!tokenA || !tokenB || !swapFeeTier) {
+        return;
       }
-    }
+      if (
+        !selectPool.isCreate &&
+        !isSamePoolState(quotedPoolState, getReadyPoolState(queryClient, selectPool.poolPath))
+      ) {
+        close();
+        return;
+      }
 
-    /**
-     * The selected price range is quoted in the compare token, but a pool always stores
-     * ticks based on the sorted token0. When the compare token is token1 (e.g. after flipping
-     * the token pair), the prices are inverted, so the ticks have to be inverted back.
-     */
-    const [firstSortedPath] = [checkGnotPath(tokenA.path), checkGnotPath(tokenB.path)].sort(sortTokenPaths);
-    const basePath = checkGnotPath(selectPool.compareToken?.path ?? tokenA.path);
-    if (basePath !== firstSortedPath) {
-      [minTick, maxTick] = [-maxTick, -minTick];
-    }
+      const minTickMod = Math.abs(MIN_TICK) % selectPool.tickSpacing;
+      const maxTickMod = Math.abs(MAX_TICK) % selectPool.tickSpacing;
+      let minTick = MIN_TICK + minTickMod;
+      let maxTick = MAX_TICK - maxTickMod;
 
-    broadcastLoading(
-      getMessage(DexEvent.ADD, "pending", {
-        tokenASymbol: tokenA?.displaySymbol,
-        tokenBSymbol: tokenB?.displaySymbol,
-        tokenAAmount: Number(tokenAAmount).toLocaleString("en-US", {
-          maximumFractionDigits: tokenA.decimals,
+      if (selectPool.minPrice != null && selectPool.maxPrice != null) {
+        if (!selectPool.selectedFullRange) {
+          minTick = priceToNearTick(selectPool.minPrice, selectPool.tickSpacing);
+          maxTick = priceToNearTick(selectPool.maxPrice, selectPool.tickSpacing);
+        }
+      }
+
+      /**
+       * The selected price range is quoted in the compare token, but a pool always stores
+       * ticks based on the sorted token0. When the compare token is token1 (e.g. after flipping
+       * the token pair), the prices are inverted, so the ticks have to be inverted back.
+       */
+      const [firstSortedPath] = [checkGnotPath(tokenA.path), checkGnotPath(tokenB.path)].sort(sortTokenPaths);
+      const basePath = checkGnotPath(selectPool.compareToken?.path ?? tokenA.path);
+      if (basePath !== firstSortedPath) {
+        [minTick, maxTick] = [-maxTick, -minTick];
+      }
+
+      broadcastLoading(
+        getMessage(DexEvent.ADD, "pending", {
+          tokenASymbol: tokenA?.displaySymbol,
+          tokenBSymbol: tokenB?.displaySymbol,
+          tokenAAmount: Number(tokenAAmount).toLocaleString("en-US", {
+            maximumFractionDigits: tokenA.decimals,
+          }),
+          tokenBAmount: Number(tokenBAmount).toLocaleString("en-US", {
+            maximumFractionDigits: tokenB.decimals,
+          }),
         }),
-        tokenBAmount: Number(tokenBAmount).toLocaleString("en-US", {
-          maximumFractionDigits: tokenB.decimals,
-        }),
-      }),
-    );
+      );
 
-    const transaction = selectPool.isCreate
-      ? createPool({
-          tokenAAmount,
-          tokenBAmount,
-          minTick,
-          maxTick,
-          slippage,
-          startPrice: `${selectPool.startPrice || 1}`,
-          swapFeeTier,
-        })
-      : addLiquidity({
-          tokenAAmount,
-          tokenBAmount,
-          minTick,
-          maxTick,
-          slippage,
-          swapFeeTier,
-        });
-    transaction.then(result => {
-      if (result) {
-        if (result.code === 0 || result.code === ERROR_VALUE.TRANSACTION_FAILED.status) {
-          enqueueEvent({
-            txHash: result.data?.hash,
-            action: DexEvent.ADD,
-            visibleEmitResult: true,
-            checkStakePosition: true,
-            formatData: response => {
-              if (!response) {
+      const transaction = selectPool.isCreate
+        ? createPool({
+            tokenAAmount,
+            tokenBAmount,
+            minTick,
+            maxTick,
+            slippage,
+            startPrice: `${selectPool.startPrice || 1}`,
+            swapFeeTier,
+          })
+        : addLiquidity({
+            tokenAAmount,
+            tokenBAmount,
+            minTick,
+            maxTick,
+            slippage,
+            swapFeeTier,
+          });
+      transaction.then(result => {
+        if (result) {
+          if (result.code === 0 || result.code === ERROR_VALUE.TRANSACTION_FAILED.status) {
+            enqueueEvent({
+              txHash: result.data?.hash,
+              action: DexEvent.ADD,
+              visibleEmitResult: true,
+              checkStakePosition: true,
+              formatData: response => {
+                if (!response) {
+                  return {
+                    tokenASymbol: tokenA?.displaySymbol,
+                    tokenBSymbol: tokenB?.displaySymbol,
+                    tokenAAmount: Number(tokenAAmount).toLocaleString("en-US", {
+                      maximumFractionDigits: tokenA.decimals,
+                    }),
+                    tokenBAmount: Number(tokenBAmount).toLocaleString("en-US", {
+                      maximumFractionDigits: tokenB.decimals,
+                    }),
+                  };
+                }
+
                 return {
                   tokenASymbol: tokenA?.displaySymbol,
                   tokenBSymbol: tokenB?.displaySymbol,
@@ -385,9 +408,44 @@ export const usePoolAddLiquidityConfirmModal = ({
                     maximumFractionDigits: tokenB.decimals,
                   }),
                 };
-              }
+              },
+              onUpdate: async () => {
+                updateBalances();
+              },
+              onEmit: async () => {
+                await delay(1000);
+                handleRefreshData();
+              },
+              onSuccess: handleRefreshData,
+            });
+          }
 
-              return {
+          if (result.code === 0) {
+            const resultData = result?.data as CreatePoolSuccessResponse;
+            broadcastSuccess(
+              getMessage(
+                DexEvent.ADD,
+                "success",
+                {
+                  tokenASymbol: tokenA?.displaySymbol || "",
+                  tokenBSymbol: tokenB?.displaySymbol || "",
+                  tokenAAmount: Number(tokenAAmount).toLocaleString("en-US", {
+                    maximumFractionDigits: tokenA.decimals,
+                  }),
+                  tokenBAmount: Number(tokenBAmount).toLocaleString("en-US", {
+                    maximumFractionDigits: tokenB.decimals,
+                  }),
+                },
+                resultData.hash,
+              ),
+              moveToBack,
+            );
+            removeReferrerFromLocalStorage();
+          } else if (
+            result.code === ERROR_VALUE.TRANSACTION_REJECTED.status // 4000
+          ) {
+            broadcastRejected(
+              getMessage(DexEvent.ADD, "error", {
                 tokenASymbol: tokenA?.displaySymbol,
                 tokenBSymbol: tokenB?.displaySymbol,
                 tokenAAmount: Number(tokenAAmount).toLocaleString("en-US", {
@@ -396,82 +454,42 @@ export const usePoolAddLiquidityConfirmModal = ({
                 tokenBAmount: Number(tokenBAmount).toLocaleString("en-US", {
                   maximumFractionDigits: tokenB.decimals,
                 }),
-              };
-            },
-            onUpdate: async () => {
-              updateBalances();
-            },
-            onEmit: async () => {
-              await delay(1000);
-              handleRefreshData();
-            },
-            onSuccess: handleRefreshData,
-          });
-        }
-
-        if (result.code === 0) {
-          const resultData = result?.data as CreatePoolSuccessResponse;
-          broadcastSuccess(
-            getMessage(
-              DexEvent.ADD,
-              "success",
-              {
-                tokenASymbol: tokenA?.displaySymbol || "",
-                tokenBSymbol: tokenB?.displaySymbol || "",
-                tokenAAmount: Number(tokenAAmount).toLocaleString("en-US", {
-                  maximumFractionDigits: tokenA.decimals,
-                }),
-                tokenBAmount: Number(tokenBAmount).toLocaleString("en-US", {
-                  maximumFractionDigits: tokenB.decimals,
-                }),
-              },
-              resultData.hash,
-            ),
-            moveToBack,
-          );
-          removeReferrerFromLocalStorage();
-        } else if (
-          result.code === ERROR_VALUE.TRANSACTION_REJECTED.status // 4000
-        ) {
-          broadcastRejected(
-            getMessage(DexEvent.ADD, "error", {
-              tokenASymbol: tokenA?.displaySymbol,
-              tokenBSymbol: tokenB?.displaySymbol,
-              tokenAAmount: Number(tokenAAmount).toLocaleString("en-US", {
-                maximumFractionDigits: tokenA.decimals,
               }),
-              tokenBAmount: Number(tokenBAmount).toLocaleString("en-US", {
-                maximumFractionDigits: tokenB.decimals,
-              }),
-            }),
-          );
-        } else {
-          broadcastError(BROADCAST_ERROR_VALUE.DEFAULT);
+            );
+          } else {
+            broadcastError(BROADCAST_ERROR_VALUE.DEFAULT);
+          }
         }
-      }
-    });
-  }, [
-    tokenA,
-    tokenB,
-    swapFeeTier,
-    selectPool.tickSpacing,
-    selectPool.minPrice,
-    selectPool.maxPrice,
-    selectPool.isCreate,
-    selectPool.selectedFullRange,
-    selectPool.startPrice,
-    selectPool.compareToken?.path,
-    addLiquidity,
-    tokenAAmount,
-    tokenBAmount,
-    slippage,
-    createPool,
-  ]);
+      });
+    },
+    [
+      tokenA,
+      tokenB,
+      swapFeeTier,
+      queryClient,
+      close,
+      selectPool.poolPath,
+      selectPool.tickSpacing,
+      selectPool.minPrice,
+      selectPool.maxPrice,
+      selectPool.isCreate,
+      selectPool.selectedFullRange,
+      selectPool.startPrice,
+      selectPool.compareToken?.path,
+      addLiquidity,
+      tokenAAmount,
+      tokenBAmount,
+      slippage,
+      createPool,
+    ],
+  );
 
   const openAddPositionModal = useCallback(() => {
     if (!amountInfo || !priceRangeInfo) {
       return;
     }
+    const quotedPoolState = getReadyPoolState(queryClient, selectPool.poolPath);
+    if (!selectPool.isCreate && !quotedPoolState) return;
     setOpenedModal(true);
     setModalContent(
       <PoolAddConfirmModal
@@ -479,11 +497,22 @@ export const usePoolAddLiquidityConfirmModal = ({
         amountInfo={amountInfo}
         priceRangeInfo={priceRangeInfo}
         feeInfo={feeInfo}
-        confirm={confirm}
+        confirm={() => confirm(quotedPoolState)}
         close={close}
       />,
     );
-  }, [amountInfo, close, confirm, feeInfo, priceRangeInfo, setModalContent, setOpenedModal, selectPool.isCreate]);
+  }, [
+    amountInfo,
+    close,
+    confirm,
+    feeInfo,
+    priceRangeInfo,
+    queryClient,
+    setModalContent,
+    setOpenedModal,
+    selectPool.isCreate,
+    selectPool.poolPath,
+  ]);
 
   useEffect(() => {
     if (openedModal) {

@@ -15,15 +15,12 @@ export const useGetPoolFromDb = (encryptedPoolPath: string | null, options?: Use
     queryKey: [QUERY_KEY.poolFromDb, encryptedPoolPath],
     queryFn: async (): Promise<PoolDetailModel | null> => {
       if (!encryptedPoolPath) return null;
-      try {
-        return await poolRepository.getPoolDetailByPoolPath(encryptedPoolPath);
-      } catch (error) {
-        console.error("Failed to get pool from DB:", error);
-        return null;
-      }
+      return await poolRepository.getPoolDetailByPoolPath(encryptedPoolPath);
     },
     enabled: !!encryptedPoolPath && (options?.enabled ?? true),
     staleTime: 5_000,
+    refetchOnMount: true,
+    refetchOnReconnect: true,
     refetchInterval: options?.refetchInterval,
   });
 };

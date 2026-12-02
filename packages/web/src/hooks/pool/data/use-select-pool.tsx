@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import BigNumber from "bignumber.js";
 import { useAtom } from "jotai";
 import { useRouter } from "next/router";
@@ -19,6 +20,7 @@ import { EarnState } from "@states/index";
 import { checkGnotPath, encryptId } from "@utils/common";
 import { invertSqrtPriceX96, isValidCurrentPrice } from "@utils/pool-utils";
 import { calculateEstimatedAPR } from "@utils/pool-apr-utils";
+import { getReadyPoolState } from "@utils/pool-state-utils";
 import { sortTokenPaths } from "@utils/sort-utils";
 import {
   feeBoostRateByPrices,
@@ -162,33 +164,45 @@ export const useSelectPool = ({
 
   const shouldRefetch = ["/earn/pool/add", "/earn/add"].includes(router.pathname);
 
-  const { data: poolFromDb, isLoading: isLoadingPoolFromDb } = useGetPoolFromDb(convertPath, {
+  const queryClient = useQueryClient();
+  const poolFromDbQuery = useGetPoolFromDb(convertPath, {
     enabled: !!convertPath && !isCreate,
     refetchInterval: shouldRefetch ? 5_000 : false,
   });
+  const { data: poolFromDb } = poolFromDbQuery;
 
-  const { data: liquidity, isLoading: isLoadingLiquidity } = useGetPoolLiquidity(calculatedPoolPath, {
+  const liquidityQuery = useGetPoolLiquidity(calculatedPoolPath, {
     enabled: !!calculatedPoolPath && !isCreate,
     refetchInterval: shouldRefetch ? 5_000 : false,
   });
+  const { data: liquidity } = liquidityQuery;
 
   const { data: tickSpacing, isLoading: isLoadingTickSpacing } = useGetPoolTickSpacing(calculatedPoolPath, {
     enabled: !!calculatedPoolPath,
     fallbackFeeTier: feeTier,
   });
 
-  const { data: sqrtPriceX96, isLoading: isLoadingSqrtPriceX96 } = useGetPoolSqrtPriceX96(calculatedPoolPath, {
+  const sqrtPriceQuery = useGetPoolSqrtPriceX96(calculatedPoolPath, {
     enabled: !!calculatedPoolPath && !isCreate,
     refetchInterval: shouldRefetch ? 5_000 : false,
   });
-
-  const isLoadingPoolInfo = isLoadingPoolFromDb || isLoadingLiquidity || isLoadingTickSpacing || isLoadingSqrtPriceX96;
+  const { data: sqrtPriceX96 } = sqrtPriceQuery;
+  const hasPoolStateError = !isCreate && (poolFromDbQuery.isError || liquidityQuery.isError || sqrtPriceQuery.isError);
+  const poolStateReady =
+    isCreate ||
+    (!poolFromDbQuery.isFetching &&
+      !liquidityQuery.isFetching &&
+      !sqrtPriceQuery.isFetching &&
+      getReadyPoolState(queryClient, calculatedPoolPath) !== null);
+  const isLoadingPoolInfo =
+    isLoadingTickSpacing || (!isCreate && !!calculatedPoolPath && !hasPoolStateError && !poolStateReady);
 
   const segmentCurrentPrice = useMemo(() => {
     if (isCreate) return startPrice || 0;
+    if (!poolStateReady) return 0;
     if (poolFromDb?.price == null) return 0;
     return poolFromDb.price || tickToPrice(poolFromDb.currentTick);
-  }, [isCreate, startPrice, poolFromDb]);
+  }, [isCreate, startPrice, poolFromDb, poolStateReady]);
 
   const price = useMemo(() => {
     if (segmentCurrentPrice === 0) return 0;
@@ -208,7 +222,7 @@ export const useSelectPool = ({
       binCount: LIQUIDITY_GRAPH_BIN_COUNT,
     },
     {
-      enabled: !!calculatedPoolPath && !isCreate,
+      enabled: !!calculatedPoolPath && !isCreate && poolStateReady,
       queryKey: [
         "useSelectPool/liquiditySegments",
         calculatedPoolPath,
@@ -221,10 +235,10 @@ export const useSelectPool = ({
   );
 
   const liquidityOfTickPoints: [number, number][] = useMemo(() => {
-    if (isCreate) return [];
+    if (isCreate || !poolStateReady) return [];
 
     return liquiditySegments.map(segment => [tickToPrice(segment.minTick), Number(segment.graphHeightRatio)]);
-  }, [isCreate, liquiditySegments]);
+  }, [isCreate, liquiditySegments, poolStateReady]);
 
   const poolPath = useMemo(() => {
     return latestPoolPath;
@@ -241,6 +255,7 @@ export const useSelectPool = ({
 
         return "DONE";
       } else {
+        if (hasPoolStateError) return "NONE";
         if (isLoadingPoolInfo || isLoadingLiquiditySegments || (isIgnoreDefaultLoading ? isLoading : null)) {
           return "LOADING";
         }
@@ -248,7 +263,17 @@ export const useSelectPool = ({
 
       return "DONE";
     },
-    [feeTier, isCreate, startPrice, tokenA, tokenB, isLoading, isLoadingPoolInfo, isLoadingLiquiditySegments],
+    [
+      feeTier,
+      isCreate,
+      startPrice,
+      tokenA,
+      tokenB,
+      isLoading,
+      isLoadingPoolInfo,
+      isLoadingLiquiditySegments,
+      hasPoolStateError,
+    ],
   );
 
   const minPrice = useMemo(() => {
@@ -285,7 +310,7 @@ export const useSelectPool = ({
   }, [isCreate, tokenA, tokenB, compareToken]);
 
   const depositRatio = useMemo(() => {
-    if (!tokenA || !tokenB || minPrice === null || maxPrice === null || !compareToken) {
+    if (!poolStateReady || !tokenA || !tokenB || minPrice === null || maxPrice === null || !compareToken) {
       return null;
     }
 
@@ -347,6 +372,7 @@ export const useSelectPool = ({
     isOrderedPrice,
     price,
     fullRange,
+    poolStateReady,
   ]);
 
   const feeBoost = useMemo(() => {
@@ -537,7 +563,7 @@ export const useSelectPool = ({
 
   return {
     startPrice,
-    liquiditySegments: isCreate ? [] : liquiditySegments,
+    liquiditySegments: isCreate || !poolStateReady ? [] : liquiditySegments,
     poolPath,
     renderState,
     feeTier,
@@ -551,13 +577,13 @@ export const useSelectPool = ({
       setCompareToken(token);
       setGlobalCompareToken(token);
     },
-    currentPrice: price,
+    currentPrice: poolStateReady ? price : null,
     minPrice,
     maxPrice,
     depositRatio,
     feeBoost,
-    feeApr: poolFromDb?.feeApr || null,
-    estimatedAPR,
+    feeApr: poolStateReady ? poolFromDb?.feeApr || null : null,
+    estimatedAPR: poolStateReady ? estimatedAPR : null,
     increaseMinTick,
     decreaseMinTick,
     increaseMaxTick,
@@ -579,8 +605,8 @@ export const useSelectPool = ({
     isOrderedPrice,
     isLoading: isLoading || isLoadingPoolInfo || isLoadingLiquiditySegments,
     currentPoolPath,
-    poolFromDb,
-    liquidity,
-    sqrtPriceX96,
+    poolFromDb: poolStateReady ? poolFromDb : undefined,
+    liquidity: poolStateReady ? liquidity : undefined,
+    sqrtPriceX96: poolStateReady ? sqrtPriceX96 : undefined,
   };
 };
