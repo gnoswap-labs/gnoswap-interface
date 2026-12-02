@@ -8,7 +8,7 @@ import { isNativeTokenByType, TokenModel } from "@models/token/token-model";
 import { useGetAllTokenPrices, useGetGrc20Balances, useGetSwapExtensionBalances, useGetTokens } from "@query/token";
 import { TokenState } from "@states/index";
 import { getOriginToken, swapExtensions } from "@resources/swap-extension";
-import { makeDisplayTokenAmount, makeDisplayTokenAmountString } from "@utils/token-utils";
+import { makeDisplayTokenAmountString } from "@utils/token-utils";
 
 export const useTokenData = (showUnverified = true) => {
   const {
@@ -82,52 +82,28 @@ export const useTokenData = (showUnverified = true) => {
     return balanceMap;
   }, [gnotBalanceRaw, grc20BalancesData, hasWallet, tokens]);
 
-  // Preserve the numeric price-ID keyed contract without retaining an unkeyed wallet snapshot.
   const balances = useMemo(() => {
-    const balanceMap: Record<string, number | null> = {};
+    const balanceMap: Record<string, string | null> = {};
     tokens.forEach(token => {
-      const balance = walletBalances[token.path];
-      balanceMap[token.priceID] = balance == null ? null : Number(balance);
+      balanceMap[token.priceID] = walletBalances[token.path];
     });
     return balanceMap;
   }, [tokens, walletBalances]);
 
-  const displayBalanceMap = useMemo(() => {
-    const tokenBalanceMap: { [key in string]: number | null } = {};
-    if (tokens.length === 0) return {};
-    Object.keys(balances).forEach(key => {
-      const token = tokens.find(token => token.priceID === key);
-      const balance = balances[key];
-      const exist = token && balance !== null && balance !== undefined;
-      tokenBalanceMap[key] = exist ? makeDisplayTokenAmount(token, balance) : null;
-    });
-    return tokenBalanceMap;
-  }, [balances, tokens]);
-
-  /**
-   * Display balances built from the raw balance strings without passing through a JS number.
-   * `displayBalanceMap` rounds raw balances above Number.MAX_SAFE_INTEGER (2^53), which can
-   * produce a balance slightly larger than the on-chain balance.
-   */
+  /** Display balances derived from the raw query values, including large integer amounts. */
   const displayBalanceStringMap = useMemo(() => {
     const balanceMap: { [key in string]: string | null } = {};
     if (tokens.length === 0) return {};
 
     tokens.forEach(token => {
-      if (!hasWallet) {
-        balanceMap[token.priceID] = null;
-        return;
-      }
-      if (isNativeTokenByType(token.type)) {
-        balanceMap[token.priceID] =
-          gnotBalanceRaw === null || gnotBalanceRaw === undefined
-            ? null
-            : makeDisplayTokenAmountString(token, gnotBalanceRaw);
-        return;
-      }
+      const rawBalance = walletBalances[token.path];
+      balanceMap[token.path] = rawBalance == null ? null : makeDisplayTokenAmountString(token, rawBalance);
+    });
 
-      const rawBalance = grc20BalancesData?.data?.find(balance => balance.path === token.path)?.amount;
-      balanceMap[token.priceID] = rawBalance === undefined ? null : makeDisplayTokenAmountString(token, rawBalance);
+    tokens.forEach(token => {
+      if (!Object.prototype.hasOwnProperty.call(walletBalances, token.priceID)) {
+        balanceMap[token.priceID] = balanceMap[token.path];
+      }
     });
 
     swapExtensionTokens.forEach(token => {
@@ -137,7 +113,7 @@ export const useTokenData = (showUnverified = true) => {
     });
 
     return balanceMap;
-  }, [gnotBalanceRaw, grc20BalancesData, hasWallet, swapExtensionBalances, swapExtensionTokens, tokens]);
+  }, [hasWallet, swapExtensionBalances, swapExtensionTokens, tokens, walletBalances]);
 
   const getTokenSymbol = useCallback(
     (tokenPath: string): string | null => {
@@ -202,7 +178,6 @@ export const useTokenData = (showUnverified = true) => {
     tokens,
     swapExtensionTokens,
     tokenPrices,
-    displayBalanceMap,
     displayBalanceStringMap,
     balances,
     walletBalances,

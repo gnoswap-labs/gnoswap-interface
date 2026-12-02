@@ -20,7 +20,6 @@ import { checkGnotPath } from "@utils/common";
 import { formatPoolPairAmount, formatPrice } from "@utils/new-number-utils";
 import { makeRawTokenAmount } from "@utils/token-utils";
 import { keepVerified } from "@utils/token-verification-filter";
-import { isEmptyObject } from "@utils/validation-utils";
 
 import useSendAsset from "@hooks/wallet/data/useSendAsset";
 import { ASSET_FILTER_TYPE } from "../../components/asset-list/asset-list-header/AssetListHeader";
@@ -80,9 +79,8 @@ const DEPOSIT_INFO: TokenModel = {
 interface SortedProps extends TokenModel {
   balance: string;
   price: string;
-  tokenPrice: number;
-  sortAmount: string;
-  sortPrice: string;
+  sortBalance: string | null;
+  sortPrice: string | null;
   transfersDisabled?: boolean;
 }
 
@@ -138,7 +136,6 @@ const AssetListContainer: React.FC = () => {
 
   const {
     displayBalanceStringMap,
-    balances,
     tokenPrices,
     rawGrc20Balances,
     isLoadingGrc20Balances,
@@ -154,6 +151,37 @@ const AssetListContainer: React.FC = () => {
     }, 60000);
     return () => clearInterval(interval);
   }, [tokens]);
+
+  const makeAsset = useCallback(
+    (item: TokenModel): SortedProps => {
+      const pathBalance = displayBalanceStringMap[item.path];
+      const displayBalance = pathBalance === undefined ? (displayBalanceStringMap[item.priceID] ?? null) : pathBalance;
+      const available = connected && !!account?.address && !isSwitchNetwork && hasBalanceData && displayBalance !== null;
+      const balance = available
+        ? formatPoolPairAmount(displayBalance, { isKMB: false, decimals: item.decimals })
+        : "-";
+      const value =
+        available && hasTokenPriceData
+          ? calculateUsdBalance(displayBalance, tokenPrices[checkGnotPath(item.path)]?.usd)
+          : null;
+      return {
+        ...item,
+        balance,
+        price: formatUsdBalance(value),
+        sortBalance: available ? displayBalance : null,
+        sortPrice: value?.toFixed() ?? null,
+      };
+    },
+    [
+      account?.address,
+      connected,
+      displayBalanceStringMap,
+      hasBalanceData,
+      hasTokenPriceData,
+      isSwitchNetwork,
+      tokenPrices,
+    ],
+  );
 
   const fixedTokens: SortedProps[] = useMemo(() => {
     let gnot = GNOT_TOKEN_DEFAULT as TokenModel;
@@ -199,60 +227,27 @@ const AssetListContainer: React.FC = () => {
               hasMinLimit: false,
             }),
       price: formatUsdBalance(usdValue),
-      tokenPrice: 0,
-      sortAmount: displayAmount ?? "-1",
-      sortPrice: usdValue?.toString() ?? "-1",
+      sortBalance: displayAmount ?? null,
+      sortPrice: usdValue?.toFixed() ?? null,
     };
 
-    return keepVerified(
-      [gnot, wugnot, gns].map(item => {
-        const tokenPrice = balances[item.priceID];
-        const displayAmount = displayBalanceStringMap[item.priceID];
-        const usdPrice = tokenPrices[checkGnotPath(item.path)]?.usd;
-        const usdValue =
-          connected && !isSwitchNetwork && hasBalanceData && hasTokenPriceData
-            ? calculateUsdBalance(displayAmount ?? (tokenPrice === 0 ? "0" : null), usdPrice)
-            : null;
-        const price = formatUsdBalance(usdValue);
-
-        const balance = (() => {
-          if (isSwitchNetwork || !hasBalanceData || displayAmount == null) return "-";
-
-          return formatPoolPairAmount(displayAmount, {
-            decimals: item.decimals,
-            isKMB: false,
-          });
-        })();
-
-        return {
-          ...item,
-          price,
-          balance,
-          tokenPrice: tokenPrice || 0,
-          sortAmount: balance === "-" ? "-1" : (displayAmount ?? "-1"),
-          sortPrice: usdValue?.toString() ?? "-1",
-        };
-      }),
-      showUnverifiedTokens,
-    )
+    return keepVerified([gnot, wugnot, gns].map(makeAsset), showUnverifiedTokens)
       .concat(receipt)
       .filter(asset => filterKeyword(asset, keyword))
       .filter(asset => filterType(asset, assetType));
   }, [
-    balances,
     account?.address,
     availNetwork,
+    connected,
     rawGrc20Balances,
     isLoadingGrc20Balances,
-    hasBalanceData,
     hasTokenPriceData,
-    displayBalanceStringMap,
     isSwitchNetwork,
     tokenPrices,
+    makeAsset,
     tokens,
     keyword,
     assetType,
-    connected,
     showUnverifiedTokens,
   ]);
 
@@ -266,34 +261,7 @@ const AssetListContainer: React.FC = () => {
           item.path !== WUGNOT_TOKEN.path &&
           item.path !== XGNS_TOKEN.path,
       )
-      .map(item => {
-        const tokenPrice = balances[item.priceID];
-        const displayAmount = displayBalanceStringMap[item.priceID];
-        const usdPrice = tokenPrices[checkGnotPath(item.path)]?.usd;
-        const usdValue =
-          connected && !isSwitchNetwork && hasBalanceData && hasTokenPriceData
-            ? calculateUsdBalance(displayAmount ?? (tokenPrice === 0 ? "0" : null), usdPrice)
-            : null;
-        const price = formatUsdBalance(usdValue);
-
-        const balance = (() => {
-          if (isSwitchNetwork || !hasBalanceData || displayAmount == null) return "-";
-
-          return formatPoolPairAmount(displayAmount, {
-            decimals: item.decimals,
-            isKMB: false,
-          });
-        })();
-
-        return {
-          ...item,
-          price: price,
-          balance: balance,
-          tokenPrice: tokenPrice || 0,
-          sortAmount: balance === "-" ? "-1" : (displayAmount ?? "-1"),
-          sortPrice: usdValue?.toString() ?? "-1",
-        };
-      });
+      .map(makeAsset);
 
     if (sortOption?.key === ASSET_HEAD.ASSET) {
       mappedTokens = mappedTokens.sort((x, y) => {
@@ -307,19 +275,25 @@ const AssetListContainer: React.FC = () => {
     }
 
     if (sortOption?.key === ASSET_HEAD.AMOUNT) {
-      mappedTokens = mappedTokens.sort((x, y) =>
-        sortOption?.direction === "desc"
-          ? (BigNumber(y.sortAmount).comparedTo(x.sortAmount) ?? 0)
-          : (BigNumber(x.sortAmount).comparedTo(y.sortAmount) ?? 0),
-      );
+      mappedTokens = mappedTokens.sort((x, y) => {
+        const xBalance = x.sortBalance ?? "-1";
+        const yBalance = y.sortBalance ?? "-1";
+
+        return (sortOption?.direction === "desc"
+          ? BigNumber(yBalance).comparedTo(xBalance)
+          : BigNumber(xBalance).comparedTo(yBalance)) ?? 0;
+      });
     }
 
     if (sortOption?.key === ASSET_HEAD.BALANCE) {
-      mappedTokens = mappedTokens.sort((x, y) =>
-        sortOption?.direction === "desc"
-          ? (BigNumber(y.sortPrice).comparedTo(x.sortPrice) ?? 0)
-          : (BigNumber(x.sortPrice).comparedTo(y.sortPrice) ?? 0),
-      );
+      mappedTokens = mappedTokens.sort((x, y) => {
+        const xPrice = x.sortPrice ?? "-1";
+        const yPrice = y.sortPrice ?? "-1";
+
+        return (sortOption?.direction === "desc"
+          ? BigNumber(yPrice).comparedTo(xPrice)
+          : BigNumber(xPrice).comparedTo(yPrice)) ?? 0;
+      });
     }
 
     mappedTokens = mappedTokens
@@ -336,15 +310,9 @@ const AssetListContainer: React.FC = () => {
     sortOption?.key,
     sortOption?.direction,
     extended,
-    balances,
-    hasBalanceData,
-    hasTokenPriceData,
-    tokenPrices,
-    displayBalanceStringMap,
+    makeAsset,
     assetType,
     keyword,
-    isSwitchNetwork,
-    connected,
   ]);
 
   const changeAssetType = useCallback((newType: string) => {
@@ -436,7 +404,7 @@ const AssetListContainer: React.FC = () => {
   }, []);
 
   const onSubmit = (amount: string, address: string) => {
-    if (!withdrawInfo || !isTokenTradable(withdrawInfo) || !account?.address) return;
+    if (!connected || isSwitchNetwork || !withdrawInfo || !isTokenTradable(withdrawInfo) || !account?.address) return;
     handleSubmit(
       {
         fromAddress: account.address,
@@ -453,7 +421,7 @@ const AssetListContainer: React.FC = () => {
     <>
       <AssetList
         assets={[...fixedTokens, ...filteredTokens]}
-        isFetched={isFetched && !isLoadingTokens && !(isEmptyObject(balances) && account?.address)}
+        isFetched={isFetched && !isLoadingTokens}
         assetType={assetType}
         showUnverifiedTokens={showUnverifiedTokens}
         keyword={keyword}
