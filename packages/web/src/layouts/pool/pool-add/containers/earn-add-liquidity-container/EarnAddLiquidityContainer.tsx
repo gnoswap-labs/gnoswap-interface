@@ -410,7 +410,7 @@ const EarnAddLiquidityContainer: React.FC = () => {
   const updateTokenBAmountByTokenA = useCallback(
     (amount: string) => {
       if (!selectPool.currentPrice || (!selectPool.isCreate && !sqrtPriceX96)) {
-        tokenBAmountInput.changeAmount("");
+        tokenBAmountInput.changeAmount("0");
         return;
       }
 
@@ -458,7 +458,7 @@ const EarnAddLiquidityContainer: React.FC = () => {
   const updateTokenAAmountByTokenB = useCallback(
     (amount: string) => {
       if (!selectPool.currentPrice || (!selectPool.isCreate && !sqrtPriceX96)) {
-        tokenAAmountInput.changeAmount("");
+        tokenAAmountInput.changeAmount("0");
         return;
       }
 

@@ -38,6 +38,7 @@ export interface IncreasePositionModal {
   tokenB: TokenModel | null;
   tokenAAmountInput: TokenAmountInputModel;
   tokenBAmountInput: TokenAmountInputModel;
+  quotedPoolState: ReadyPoolState | null;
   slippage: number;
   swapFeeTier: SwapFeeTierType | null;
   minPriceStr: string;
@@ -54,6 +55,7 @@ export const useIncreasePositionModal = ({
   tokenB,
   tokenAAmountInput,
   tokenBAmountInput,
+  quotedPoolState,
   slippage,
   swapFeeTier,
   minPriceStr,
@@ -251,9 +253,12 @@ export const useIncreasePositionModal = ({
     return true;
   };
 
-  const openModal = useCallback(() => {
-    const quotedPoolState = getReadyPoolState(queryClient, poolPath);
-    if (!amountInfo || !quotedPoolState) {
+  const openModal = () => {
+    if (
+      !amountInfo ||
+      !quotedPoolState ||
+      !isSamePoolState(quotedPoolState, getReadyPoolState(queryClient, poolPath))
+    ) {
       return;
     }
     setOpenedModal(true);
@@ -268,7 +273,7 @@ export const useIncreasePositionModal = ({
         confirm={() => increaseLiquidity(quotedPoolState)}
       />,
     );
-  }, [amountInfo, isDepositTokenA, isDepositTokenB, increaseLiquidity, poolPath, queryClient]);
+  };
 
   return {
     openModal,

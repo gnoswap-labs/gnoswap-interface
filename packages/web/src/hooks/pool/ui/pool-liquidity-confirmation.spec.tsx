@@ -3,7 +3,7 @@ import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { Provider, useAtomValue } from "jotai";
 import { ReactElement, ReactNode } from "react";
 
-import { RANGE_STATUS_OPTION } from "@constants/option.constant";
+import { useIncreaseHandle } from "@hooks/pool/data/use-increase-handle";
 import { useSelectPool } from "@hooks/pool/data/use-select-pool";
 import { TokenAmountInputModel } from "@hooks/token/data/use-token-amount-input";
 import { initialDetailPool } from "@models/pool/pool-detail-model";
@@ -41,7 +41,18 @@ jest.mock("@hooks/common/use-gnoswap-context", () => ({
 jest.mock("next/router", () => ({ useRouter: () => ({ pathname: "/earn/pool/add" }) }));
 jest.mock("@hooks/common/use-custom-router", () => ({
   __esModule: true,
-  default: () => ({ pathname: "/earn/pool/add", back: mockRouterBack }),
+  default: () => ({
+    pathname: "/earn/pool/add",
+    back: mockRouterBack,
+    getPoolPath: () => poolPath,
+    getPositionId: () => selectedPosition.lpTokenId,
+  }),
+}));
+jest.mock("@hooks/pool/data/use-position-data", () => ({
+  usePositionData: () => ({ positions: [selectedPosition] }),
+}));
+jest.mock("@hooks/token/data/use-gnot-wugnot", () => ({
+  useGnotToGnot: () => ({ getGnotPath: (token: TokenModel) => token }),
 }));
 jest.mock("@hooks/common/use-loading", () => ({ useLoading: () => ({ isLoading: false }) }));
 jest.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
@@ -79,7 +90,12 @@ jest.mock("@hooks/wallet/data/use-wallet", () => ({
   useWallet: () => ({ currentChainId: "test", walletClient: { getWalletType: () => "ADENA" } }),
 }));
 jest.mock("@hooks/token/data/use-token-data", () => ({
-  useTokenData: () => ({ tokens: [], isFetched: true, displayBalanceMap: {}, updateBalances: jest.fn() }),
+  useTokenData: () => ({
+    tokens: [],
+    isFetched: true,
+    displayBalanceMap: { [tokenA.path]: "100", [tokenB.path]: "100" },
+    updateBalances: jest.fn(),
+  }),
 }));
 jest.mock("@layouts/pool/pool-add/components/pool-add-confirm-modal/PoolAddConfirmModal", () => ({
   __esModule: true,
@@ -107,7 +123,7 @@ const tokenA: TokenModel = {
 };
 const tokenB: TokenModel = { ...tokenA, path: "gno.land/r/test/token_b", symbol: "B", priceID: "token_b" };
 const poolPath = `${tokenA.path}:${tokenB.path}:3000`;
-const pool = { ...initialDetailPool, tokenA, tokenB, price: 1, currentTick: 0 };
+const pool = { ...initialDetailPool, tokenA, tokenB, fee: "3000", price: 1, currentTick: 0 };
 const sqrtPriceKey = [QUERY_KEY.poolSqrtPriceX96, poolPath];
 const Q96 = 2n ** 96n;
 const selectedPosition: PoolPositionModel = {
@@ -180,7 +196,7 @@ describe.each(["add", "increase"] as const)("%s liquidity confirmation freshness
     );
   }
 
-  async function openConfirmation() {
+  async function openConfirmation(editedSide: "A" | "B" = "A") {
     const view = renderHook(
       () => {
         const selectPool = useSelectPool({ tokenA, tokenB, feeTier: "FEE_3000" });
@@ -195,23 +211,26 @@ describe.each(["add", "increase"] as const)("%s liquidity confirmation freshness
           createPool: mockCreatePool,
           addLiquidity: mockAddLiquidity,
         });
+        const increase = useIncreaseHandle();
         const { openModal } = useIncreasePositionModal({
-          selectedPosition,
-          tokenA,
-          tokenB,
-          tokenAAmountInput,
-          tokenBAmountInput,
+          selectedPosition: increase.selectedPosition,
+          tokenA: increase.tokenA,
+          tokenB: increase.tokenB,
+          tokenAAmountInput: increase.tokenAAmountInput,
+          tokenBAmountInput: increase.tokenBAmountInput,
+          quotedPoolState: increase.buttonType === "INCREASE_LIQUIDITY" ? increase.quotedPoolState : null,
           swapFeeTier: "FEE_3000",
           slippage: 0.5,
-          minPriceStr: "0.5",
-          maxPriceStr: "2",
-          rangeStatus: "IN_RANGE" as RANGE_STATUS_OPTION,
-          isDepositTokenA: true,
-          isDepositTokenB: true,
+          minPriceStr: increase.minPriceStr,
+          maxPriceStr: increase.maxPriceStr,
+          rangeStatus: increase.rangeStatus,
+          isDepositTokenA: increase.isDepositTokenA,
+          isDepositTokenB: increase.isDepositTokenB,
           refetchPositions: jest.fn(),
         });
         return {
           selectPool,
+          increase,
           open: kind === "add" ? openAddPositionModal : openModal,
           modal: useAtomValue(CommonState.modalContent),
           opened: useAtomValue(CommonState.openedModal),
@@ -224,6 +243,15 @@ describe.each(["add", "increase"] as const)("%s liquidity confirmation freshness
       view.result.current.selectPool.setMinPosition(0.5);
       view.result.current.selectPool.setMaxPosition(2);
     });
+    if (kind === "increase") {
+      await waitFor(() => expect(view.result.current.increase.loading).toBe(false));
+      act(() => {
+        const increase = view.result.current.increase;
+        if (editedSide === "A") increase.changeTokenAAmount("1");
+        else increase.changeTokenBAmount("1");
+      });
+      await waitFor(() => expect(view.result.current.increase.buttonType).toBe("INCREASE_LIQUIDITY"));
+    }
     act(() => view.result.current.open());
     expect(view.result.current.opened).toBe(true);
     const modal = view.result.current.modal as ReactElement<{ confirm: () => void | Promise<boolean> }>;
@@ -324,8 +352,71 @@ describe.each(["add", "increase"] as const)("%s liquidity confirmation freshness
       expect(mockAddLiquidity).toHaveBeenCalledWith(expect.objectContaining({ tokenAAmount: "1", tokenBAmount: "1" }));
     } else {
       expect(mockIncreaseLiquidity).toHaveBeenCalledWith(
-        expect.objectContaining({ lpTokenId: "1", tokenAAmount: 1, tokenBAmount: 1 }),
+        expect.objectContaining({
+          lpTokenId: "1",
+          tokenAAmount: 1,
+          tokenBAmount: Number(view.result.current.increase.tokenBAmountInput.amount),
+        }),
       );
     }
   });
+
+  if (kind === "increase") {
+    it("keeps the increase form and the edited input when the pool read fails", async () => {
+      const view = await openConfirmation("B");
+      mockPoolRepository.getPoolSqrtPriceX96.mockRejectedValueOnce(new Error("pool read failed"));
+      await act(async () => {
+        await client.refetchQueries({ queryKey: sqrtPriceKey, exact: true });
+        await view.confirm();
+      });
+      expectStaleQuoteRejected(view);
+      await waitFor(() => {
+        const increase = view.result.current.increase;
+        expect(increase.loading).toBe(false);
+        expect(increase.tokenAAmountInput.amount).toBe("0");
+        expect(increase.tokenBAmountInput.amount).toBe("1");
+        expect(increase.buttonType).toBe("ENTER_AMOUNT");
+      });
+      act(() => view.result.current.open());
+      expect(view.result.current.opened).toBe(false);
+    });
+
+    it.each(["A", "B"] as const)("reopens a fresh %s-side quote without another edit", async side => {
+      const view = await openConfirmation(side);
+      const opposite = side === "A" ? "B" : "A";
+      const previousPair = Number(view.result.current.increase[`token${opposite}AmountInput`].amount);
+
+      await act(async () => {
+        client.setQueryData(sqrtPriceKey, (Q96 * 9n) / 8n);
+        await view.confirm();
+      });
+      expectStaleQuoteRejected(view);
+      act(() => mockCloseTransactionModal?.());
+      expect(mockRouterBack).not.toHaveBeenCalled();
+
+      await waitFor(() => {
+        const paired = Number(view.result.current.increase[`token${opposite}AmountInput`].amount);
+        if (side === "A") expect(paired).toBeGreaterThan(previousPair);
+        else expect(paired).toBeLessThan(previousPair);
+        expect(view.result.current.increase.buttonType).toBe("INCREASE_LIQUIDITY");
+      });
+      expect(view.result.current.increase[`token${side}AmountInput`].amount).toBe("1");
+      const a = view.result.current.increase.tokenAAmountInput.amount;
+      const b = view.result.current.increase.tokenBAmountInput.amount;
+
+      act(() => view.result.current.open());
+      const modal = view.result.current.modal as ReactElement<{
+        amountInfo: { tokenA: { amount: string }; tokenB: { amount: string } };
+        confirm: () => Promise<boolean>;
+      }>;
+      expect(modal.props.amountInfo).toMatchObject({ tokenA: { amount: a }, tokenB: { amount: b } });
+      await act(async () => {
+        await modal.props.confirm();
+      });
+      expect(mockIncreaseLiquidity).toHaveBeenCalledTimes(1);
+      expect(mockIncreaseLiquidity).toHaveBeenCalledWith(
+        expect.objectContaining({ tokenAAmount: Number(a), tokenBAmount: Number(b) }),
+      );
+    });
+  }
 });

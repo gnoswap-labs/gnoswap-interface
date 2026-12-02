@@ -17,6 +17,7 @@ import { useWallet } from "@hooks/wallet/data/use-wallet";
 import { TokenModel } from "@models/token/token-model";
 import { IncreaseState } from "@states/index";
 import { makeDisplayPrice } from "@utils/pool-utils";
+import type { ReadyPoolState } from "@utils/pool-state-utils";
 import {
   getDepositAmountsByAmountA,
   getDepositAmountsByAmountB,
@@ -26,7 +27,12 @@ import {
   tickToPrice,
   tickToPriceStr,
 } from "@utils/swap-utils";
-import { makeDisplayTokenAmount, makeRawTokenAmount, withTokenRouteMetadata } from "@utils/token-utils";
+import {
+  makeDisplayTokenAmount,
+  makeDisplayTokenAmountString,
+  makeRawTokenAmount,
+  withTokenRouteMetadata,
+} from "@utils/token-utils";
 
 export interface IPriceRange {
   tokenARatioStr: string;
@@ -151,9 +157,7 @@ export const useIncreaseHandle = () => {
       : null,
   });
 
-  const sqrtPriceX96 = useMemo(() => {
-    return selectPool?.sqrtPriceX96 ?? null;
-  }, [selectPool]);
+  const { currentPrice, sqrtPriceX96, poolFromDb, liquidity } = selectPool;
 
   useEffect(() => {
     if (!selectedPosition?.tickLower || !selectedPosition?.tickUpper || !selectedPosition?.pool.fee || !selectPool)
@@ -174,12 +178,8 @@ export const useIncreaseHandle = () => {
   }, [selectedPosition?.tickLower, selectedPosition?.tickUpper, selectedPosition?.pool.fee, selectPool, tokenA]);
 
   const currentTick = useMemo(() => {
-    if (!selectPool.currentPrice) {
-      return null;
-    }
-
-    return priceToTick(selectPool.currentPrice);
-  }, [selectPool.currentPrice]);
+    return currentPrice ? priceToTick(currentPrice) : (selectedPosition?.pool.currentTick ?? null);
+  }, [currentPrice, selectedPosition?.pool.currentTick]);
 
   const isDepositTokenA = useMemo(() => {
     if (selectedPosition?.tickUpper === undefined || currentTick === null) {
@@ -217,6 +217,9 @@ export const useIncreaseHandle = () => {
 
   const tokenAAmountInput = useTokenAmountInput(tokenA);
   const tokenBAmountInput = useTokenAmountInput(tokenB);
+  const [editedSide, setEditedSide] = useState<"A" | "B">("A");
+  const { amount: amountA, changeAmount: setAmountA } = tokenAAmountInput;
+  const { amount: amountB, changeAmount: setAmountB } = tokenBAmountInput;
 
   const minPrice = useMemo(() => {
     if (selectPool.selectedFullRange || !selectPool.minPrice) {
@@ -236,58 +239,56 @@ export const useIncreaseHandle = () => {
 
   const changeTokenAAmount = useCallback(
     (amount: string) => {
-      tokenAAmountInput.changeAmount(amount);
-
-      if (!amount || amount === "0" || Number.isNaN(Number(amount)) || Number(amount) <= 0) {
-        tokenBAmountInput.changeAmount("0");
-        return;
-      }
-
-      if (!selectPool || !selectPool.currentPrice || !tokenA || !tokenB || !sqrtPriceX96) {
-        return;
-      }
-      const amountAAmountRaw = makeRawTokenAmount(tokenA, amount) || "0";
-      const { amountB } = getDepositAmountsByAmountA(
-        selectPool.currentPrice,
-        sqrtPriceX96,
-        minPrice,
-        maxPrice,
-        BigInt(amountAAmountRaw),
-      );
-
-      const tokenBAmount = makeDisplayTokenAmount(tokenB, amountB) || "0";
-      tokenBAmountInput.changeAmount(tokenBAmount.toString());
+      setEditedSide("A");
+      setAmountA(amount);
     },
-    [tokenAAmountInput, sqrtPriceX96, selectPool.currentPrice, tokenA, tokenB, minPrice, maxPrice],
+    [setAmountA],
   );
 
   const changeTokenBAmount = useCallback(
     (amount: string) => {
-      tokenBAmountInput.changeAmount(amount);
-
-      if (!amount || amount === "0" || Number.isNaN(Number(amount)) || Number(amount) <= 0) {
-        tokenAAmountInput.changeAmount("0");
-        return;
-      }
-
-      if (!selectPool || !selectPool.currentPrice || !tokenA || !tokenB || !sqrtPriceX96) {
-        return;
-      }
-
-      const amountBAmountRaw = makeRawTokenAmount(tokenB, amount) || "0";
-      const { amountA } = getDepositAmountsByAmountB(
-        selectPool.currentPrice,
-        sqrtPriceX96,
-        minPrice,
-        maxPrice,
-        BigInt(amountBAmountRaw),
-      );
-
-      const tokenAAmount = makeDisplayTokenAmount(tokenA, amountA) || "0";
-      tokenAAmountInput.changeAmount(tokenAAmount.toString());
+      setEditedSide("B");
+      setAmountB(amount);
     },
-    [tokenBAmountInput, sqrtPriceX96, selectPool.currentPrice, tokenA, tokenB, minPrice, maxPrice],
+    [setAmountB],
   );
+
+  const editedAmount = editedSide === "A" ? amountA : amountB;
+  const canDepositEditedSide = editedSide === "A" ? isDepositTokenA : isDepositTokenB;
+  const pairedAmount = useMemo(() => {
+    if (!canDepositEditedSide || !currentPrice || !sqrtPriceX96 || !tokenA || !tokenB || !(Number(editedAmount) > 0)) {
+      return "0";
+    }
+    if (editedSide === "A") {
+      const raw = BigInt(makeRawTokenAmount(tokenA, editedAmount) || "0");
+      const { amountB } = getDepositAmountsByAmountA(currentPrice, sqrtPriceX96, minPrice, maxPrice, raw);
+      return makeDisplayTokenAmountString(tokenB, amountB) || "0";
+    }
+    const raw = BigInt(makeRawTokenAmount(tokenB, editedAmount) || "0");
+    const { amountA } = getDepositAmountsByAmountB(currentPrice, sqrtPriceX96, minPrice, maxPrice, raw);
+    return makeDisplayTokenAmountString(tokenA, amountA) || "0";
+  }, [canDepositEditedSide, currentPrice, sqrtPriceX96, tokenA, tokenB, editedAmount, editedSide, minPrice, maxPrice]);
+
+  const displayedPair = editedSide === "A" ? amountB : amountA;
+  const setDisplayedPair = editedSide === "A" ? setAmountB : setAmountA;
+  useEffect(() => {
+    if (displayedPair !== pairedAmount) setDisplayedPair(pairedAmount);
+  }, [displayedPair, pairedAmount, setDisplayedPair]);
+
+  // Bind the visible amounts to the query values that produced them, not a new cache read.
+  const quotePoolPath = selectedPosition?.poolPath;
+  const pairIsReady =
+    !!currentPrice && canDepositEditedSide && Number(editedAmount) > 0 && displayedPair === pairedAmount;
+  const quotedPoolState = useMemo<ReadyPoolState | null>(() => {
+    if (!quotePoolPath || !poolFromDb || liquidity === undefined || !sqrtPriceX96 || !pairIsReady) return null;
+    return {
+      poolPath: quotePoolPath,
+      price: poolFromDb.price,
+      currentTick: poolFromDb.currentTick,
+      liquidity,
+      sqrtPriceX96,
+    };
+  }, [quotePoolPath, poolFromDb, liquidity, sqrtPriceX96, pairIsReady]);
 
   /**
    * Builds the messages an increase of `rawAmount` on one side would broadcast.
@@ -358,6 +359,7 @@ export const useIncreaseHandle = () => {
 
   const buttonType: INCREASE_BUTTON_TYPE = useMemo(() => {
     if (
+      !quotedPoolState ||
       (isDepositTokenA && !Number(tokenAAmountInput.amount)) ||
       (isDepositTokenB && !Number(tokenBAmountInput.amount))
     ) {
@@ -376,7 +378,7 @@ export const useIncreaseHandle = () => {
     }
 
     return "INCREASE_LIQUIDITY";
-  }, [tokenAAmountInput, tokenBAmountInput]);
+  }, [quotedPoolState, isDepositTokenA, isDepositTokenB, tokenA, tokenB, tokenAAmountInput, tokenBAmountInput]);
 
   const loading = useMemo(() => {
     return (
@@ -419,6 +421,7 @@ export const useIncreaseHandle = () => {
     slippage,
     changeSlippage,
     buttonType,
+    quotedPoolState,
     selectPool,
     priceRange,
     changePriceRange,

@@ -188,19 +188,10 @@ export const useSelectPool = ({
   });
   const { data: sqrtPriceX96 } = sqrtPriceQuery;
   const poolStateReady = isCreate || getReadyPoolState(queryClient, calculatedPoolPath) !== null;
-  const poolQueriesSettled =
-    poolFromDbQuery.isFetched &&
-    liquidityQuery.isFetched &&
-    sqrtPriceQuery.isFetched &&
-    !poolFromDbQuery.isFetching &&
-    !liquidityQuery.isFetching &&
-    !sqrtPriceQuery.isFetching;
+  const poolQueries = [poolFromDbQuery, liquidityQuery, sqrtPriceQuery];
+  const poolQueriesSettled = poolQueries.every(query => query.isFetched && !query.isFetching);
   const hasPoolStateError =
-    !isCreate &&
-    (poolFromDbQuery.isError ||
-      liquidityQuery.isError ||
-      sqrtPriceQuery.isError ||
-      (poolQueriesSettled && !poolStateReady));
+    !isCreate && (poolQueries.some(query => query.isError) || (poolQueriesSettled && !poolStateReady));
   const isLoadingPoolInfo =
     isLoadingTickSpacing || (!isCreate && !!calculatedPoolPath && !hasPoolStateError && !poolStateReady);
 
