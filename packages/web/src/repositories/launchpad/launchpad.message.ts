@@ -36,7 +36,7 @@ export function makeDepositGNSMessageWithApproves(
     caller: string;
     referrerAddress: string | null;
   },
-  fetchAllowance: (tokenKey: string, owner: string, spender: string) => Promise<number>,
+  fetchAllowance: (tokenKey: string, owner: string, spender: string) => Promise<bigint | null>,
 ): Promise<TransactionMessage[]> {
   const depositGNSMessage = makeTransactionMessage({
     packagePath: PACKAGE_LAUNCHPAD_PATH,

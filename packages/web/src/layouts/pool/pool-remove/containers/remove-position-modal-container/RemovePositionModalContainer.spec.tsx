@@ -90,7 +90,7 @@ jest.mock("@query/pools", () => ({
 function RemovePage() {
   const { openModal } = useRemovePositionModal({
     poolPath: "pool",
-    selectedIds: [42],
+    selectedIds: ["42"],
   });
   return <button onClick={openModal}>Remove</button>;
 }
@@ -211,7 +211,7 @@ it("waits for the URL position before opening remove confirmation", () => {
   expect(button).toBeDisabled();
   expect(button).toHaveAccessibleName("RemovePosition:btn.selectPosi");
 
-  getPositionData.mockReturnValue({ loading: false, isPositionDataAvailable: true, positions: [{ ...position, id: 7 }] });
+  getPositionData.mockReturnValue({ loading: false, isPositionDataAvailable: true, positions: [{ ...position, id: 7, lpTokenId: "7" }] });
   rerender(page());
   expect(button).toBeDisabled();
   fireEvent.click(button);
@@ -245,7 +245,7 @@ it("distinguishes a pending scan from failure and retries with a fresh confirmat
       ? { loading: false, isError: true, positions: [], isPositionDataAvailable: false }
       : { loading: true, isError: false, positions: [], isPositionDataAvailable: false };
   });
-  const modal = () => <RemovePositionModalContainer poolPath="pool" selectedIds={[42]} openedAddress="caller"
+  const modal = () => <RemovePositionModalContainer poolPath="pool" selectedIds={["42"]} openedAddress="caller"
     openedChainId={undefined as unknown as string} openedPositionId="42" />;
   mockPoolError = true;
   const { rerender } = render(modal(), { wrapper: Providers });
@@ -266,7 +266,7 @@ it("distinguishes a pending scan from failure and retries with a fresh confirmat
 
 it("does not let stale retry or submit callbacks bypass scope invalidation", () => {
   getPositionData.mockReturnValue({ loading: false, isError: true, isPositionDataAvailable: false, positions: [] });
-  const modal = () => <RemovePositionModalContainer poolPath="pool" selectedIds={[42]} openedAddress="caller"
+  const modal = () => <RemovePositionModalContainer poolPath="pool" selectedIds={["42"]} openedAddress="caller"
     openedChainId={undefined as unknown as string} openedPositionId="42" />;
   const { rerender, unmount } = render(modal(), { wrapper: Providers });
   const staleRetry = mockModalProps.mock.lastCall[0].onRetry;
@@ -294,7 +294,7 @@ it("does not let stale retry or submit callbacks bypass scope invalidation", () 
 
 it("keeps submission blocked when a retried scan no longer contains the selected position", () => {
   getPositionData.mockReturnValue({ loading: false, isError: true, isPositionDataAvailable: false, positions: [] });
-  const modal = () => <RemovePositionModalContainer poolPath="pool" selectedIds={[42]} openedAddress="caller"
+  const modal = () => <RemovePositionModalContainer poolPath="pool" selectedIds={["42"]} openedAddress="caller"
     openedChainId={undefined as unknown as string} openedPositionId="42" />;
   const { rerender } = render(modal(), { wrapper: Providers });
   getPositionData.mockReturnValue({ loading: true, isError: false, isPositionDataAvailable: false, positions: [] });

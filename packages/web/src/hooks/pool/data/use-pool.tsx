@@ -90,7 +90,7 @@ export const usePool = ({ compareToken, tokenA, tokenB, isReverted = false }: Pr
       if (!compareToken || !tokenA || !tokenB) {
         return null;
       }
-      const ordered = compareToken.path === tokenA.path;
+      const ordered = checkGnotPath(compareToken.path) === checkGnotPath(tokenA.path);
       if (ordered) {
         return {
           tokenA,
@@ -126,7 +126,7 @@ export const usePool = ({ compareToken, tokenA, tokenB, isReverted = false }: Pr
       tokenAAmount,
       tokenBAmount,
       swapFeeTier,
-      startPrice,
+      startTick,
       minTick,
       maxTick,
       slippage,
@@ -134,7 +134,7 @@ export const usePool = ({ compareToken, tokenA, tokenB, isReverted = false }: Pr
       tokenAAmount: string;
       tokenBAmount: string;
       swapFeeTier: SwapFeeTierType;
-      startPrice: string;
+      startTick: number;
       minTick: number;
       maxTick: number;
       slippage: number;
@@ -156,7 +156,7 @@ export const usePool = ({ compareToken, tokenA, tokenB, isReverted = false }: Pr
         tokenAAmount: currentTokenData.tokenAAmount,
         tokenBAmount: currentTokenData.tokenBAmount,
         feeTier: swapFeeTier,
-        startPrice,
+        startTick,
         minTick,
         maxTick,
         slippage,

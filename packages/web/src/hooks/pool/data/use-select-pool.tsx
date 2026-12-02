@@ -11,7 +11,7 @@ import {
   LIQUIDITY_GRAPH_VISIBLE_TICK_RANGES,
 } from "@constants/graph.constant";
 import { SwapFeeTierInfoMap, SwapFeeTierMaxPriceRangeMap, SwapFeeTierType } from "@constants/option.constant";
-import { MAX_PRICE, MAX_TICK, MIN_PRICE, MIN_TICK } from "@constants/swap.constant";
+import { MAX_TICK, MIN_TICK } from "@constants/swap.constant";
 import { useGnoswapContext } from "@hooks/common/use-gnoswap-context";
 import { useLoading } from "@hooks/common/use-loading";
 import { PoolLiquiditySegmentModel } from "@models/pool/pool-liquidity-model";
@@ -19,6 +19,7 @@ import { isNativeToken, TokenModel } from "@models/token/token-model";
 import { useGetPoolFromDb, useGetPoolLiquidity, useGetPoolSqrtPriceX96, useGetPoolTickSpacing } from "@query/pools";
 import { EarnState } from "@states/index";
 import { checkGnotPath, encryptId } from "@utils/common";
+import { tickToSqrtPriceX96 } from "@utils/math.utils";
 import { invertSqrtPriceX96, isValidCurrentPrice } from "@utils/pool-utils";
 import { calculateEstimatedAPR } from "@utils/pool-apr-utils";
 import { getReadyPoolState } from "@utils/pool-state-utils";
@@ -28,10 +29,10 @@ import {
   getDepositAmountsByAmountA,
   isEndTickBy,
   priceToNearTick,
-  priceToSqrtX96,
+  priceToTick,
   tickToPrice,
 } from "@utils/swap-utils";
-import { makeDisplayTokenAmount } from "@utils/token-utils";
+import { makeDisplayTokenAmountString } from "@utils/token-utils";
 import { usePoolLiquiditySegmentsByPath } from "./use-pool-liquidity-segments-by-path";
 
 type RenderState = "NONE" | "CREATE" | "LOADING" | "DONE";
@@ -42,6 +43,7 @@ interface Props {
   feeTier: SwapFeeTierType | null;
   isCreate?: boolean;
   startPrice?: number | null;
+  startTick?: number | null;
   defaultPriceRange?: [number | null, number | null];
   options?: {
     tickLower: number;
@@ -55,6 +57,7 @@ export interface SelectPool {
   isCreate: boolean;
   renderState: (isIgnoreDefaultLoading?: boolean) => RenderState;
   startPrice: number | null;
+  startTick?: number | null;
   feeTier: SwapFeeTierType | null;
   tickSpacing: number;
   minPosition: number | null;
@@ -67,6 +70,7 @@ export interface SelectPool {
   minPrice: number | null;
   maxPrice: number | null;
   depositRatio: number | null;
+  depositAvailability?: { base: boolean; quote: boolean } | null;
   feeBoost: string | null;
   feeApr: string | null;
   estimatedAPR: number | null;
@@ -97,6 +101,7 @@ export const useSelectPool = ({
   feeTier,
   isCreate = false,
   startPrice = null,
+  startTick = null,
   defaultPriceRange = [null, null],
   options,
 }: Props) => {
@@ -312,6 +317,23 @@ export const useSelectPool = ({
     return isOrderedTokenPath === isOrderedCompareTokenPath;
   }, [isCreate, tokenA, tokenB, compareToken]);
 
+  const orientedSqrtPriceX96 = useMemo(() => {
+    if (isCreate) {
+      if (startTick !== null) return tickToSqrtPriceX96(isReverse ? -startTick : startTick);
+      return isValidCurrentPrice(price) ? tickToSqrtPriceX96(priceToTick(price)) : null;
+    }
+    if (!sqrtPriceX96) return null;
+    return isOrderedPrice ? sqrtPriceX96 : invertSqrtPriceX96(sqrtPriceX96);
+  }, [isCreate, startTick, isReverse, price, sqrtPriceX96, isOrderedPrice]);
+
+  const depositAvailability = useMemo(() => {
+    if (!orientedSqrtPriceX96 || minPrice === null || maxPrice === null) return null;
+    return {
+      base: orientedSqrtPriceX96 < tickToSqrtPriceX96(priceToTick(maxPrice)),
+      quote: orientedSqrtPriceX96 > tickToSqrtPriceX96(priceToTick(minPrice)),
+    };
+  }, [orientedSqrtPriceX96, minPrice, maxPrice]);
+
   const depositRatio = useMemo(() => {
     if (!poolStateReady || !tokenA || !tokenB || minPrice === null || maxPrice === null || !compareToken) {
       return null;
@@ -322,30 +344,16 @@ export const useSelectPool = ({
       return null;
     }
 
-    if (maxPrice < currentPrice) {
-      return 0;
-    }
-
-    if (minPrice > currentPrice) {
-      return 100;
-    }
+    if (!depositAvailability) return null;
+    if (!depositAvailability.base) return 0;
+    if (!depositAvailability.quote) return 100;
 
     const currentMinPrice = fullRange ? swapFeeTierMaxPriceRangeMap.minPrice : minPrice;
     const currentMaxPrice = fullRange ? swapFeeTierMaxPriceRangeMap.maxPrice : maxPrice;
 
     const adjustAmountA = 1_000_000_000n;
 
-    const currentSqrtPriceX96 = (() => {
-      if (isCreate) {
-        return priceToSqrtX96(currentPrice);
-      }
-
-      if (!isOrderedPrice && sqrtPriceX96) {
-        return invertSqrtPriceX96(sqrtPriceX96);
-      }
-
-      return sqrtPriceX96;
-    })();
+    const currentSqrtPriceX96 = orientedSqrtPriceX96;
     if (!currentSqrtPriceX96) {
       return null;
     }
@@ -358,13 +366,16 @@ export const useSelectPool = ({
       adjustAmountA,
     );
 
-    const tokenAAmount = makeDisplayTokenAmount(tokenA, amountA) || 0;
-    const tokenBAmount = makeDisplayTokenAmount(tokenB, amountB) || 0;
-
-    const sumOfAmounts = tokenAAmount + tokenBAmount;
-    return BigNumber(tokenAAmount.toString()).dividedBy(sumOfAmounts.toString()).multipliedBy(100).toNumber();
+    const compareIsTokenA = checkGnotPath(compareToken.path) === checkGnotPath(tokenA.path);
+    const baseToken = compareIsTokenA ? tokenA : tokenB;
+    const quoteToken = compareIsTokenA ? tokenB : tokenA;
+    const baseAmount = BigNumber(makeDisplayTokenAmountString(baseToken, amountA) ?? "0");
+    const quoteAmount = BigNumber(makeDisplayTokenAmountString(quoteToken, amountB) ?? "0");
+    const sumOfAmounts = baseAmount.plus(quoteAmount);
+    return sumOfAmounts.isZero() ? null : baseAmount.dividedBy(sumOfAmounts).multipliedBy(100).toNumber();
   }, [
-    sqrtPriceX96,
+    orientedSqrtPriceX96,
+    depositAvailability,
     tokenA,
     tokenB,
     compareToken,
@@ -372,7 +383,6 @@ export const useSelectPool = ({
     maxPrice,
     swapFeeTierMaxPriceRangeMap,
     isCreate,
-    isOrderedPrice,
     price,
     fullRange,
     poolStateReady,
@@ -552,11 +562,11 @@ export const useSelectPool = ({
     const feeStr = `${SwapFeeTierInfoMap[feeTier].fee}`;
     const isEndMinTick = isEndTickBy(options.tickLower, feeStr);
     const isEndMaxTick = isEndTickBy(options.tickUpper, feeStr);
-    setMinPosition(isEndMinTick ? MIN_PRICE : tickToPrice(options.tickLower));
-    setMaxPosition(isEndMaxTick ? MAX_PRICE : tickToPrice(options.tickUpper));
+    setMinPosition(isEndMinTick ? swapFeeTierMaxPriceRangeMap.minPrice : tickToPrice(options.tickLower));
+    setMaxPosition(isEndMaxTick ? swapFeeTierMaxPriceRangeMap.maxPrice : tickToPrice(options.tickUpper));
 
     setFullRange(isEndMinTick && isEndMaxTick);
-  }, [options, feeTier]);
+  }, [options, feeTier, swapFeeTierMaxPriceRangeMap]);
 
   useEffect(() => {
     setCurrentPoolPath(latestPoolPath);
@@ -564,6 +574,8 @@ export const useSelectPool = ({
 
   return {
     startPrice,
+    startTick,
+    orientedSqrtPriceX96,
     liquiditySegments: isCreate || !poolStateReady ? [] : liquiditySegments,
     poolPath,
     renderState,
@@ -582,6 +594,7 @@ export const useSelectPool = ({
     minPrice,
     maxPrice,
     depositRatio,
+    depositAvailability,
     feeBoost,
     feeApr: poolStateReady ? poolFromDb?.feeApr || null : null,
     estimatedAPR: poolStateReady ? estimatedAPR : null,

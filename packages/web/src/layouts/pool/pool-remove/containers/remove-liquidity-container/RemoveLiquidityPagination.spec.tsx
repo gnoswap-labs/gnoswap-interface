@@ -172,8 +172,36 @@ it.each([1280, 375])("selects and submits later-page eligible positions at width
   await waitFor(() => expect(removeLiquidity).toHaveBeenCalledTimes(1));
   const request = removeLiquidity.mock.calls[0][0];
   expect(request.lpTokenIds).toEqual(["101", "102"]);
-  expect(request.positionLiquidities["101"].toString()).toBe("10100");
-  expect(request.positionLiquidities["102"].toString()).toBe("10200");
+  expect(request.positionLiquidities["101"]).toBe("10100");
+  expect(request.positionLiquidities["102"]).toBe("10200");
+});
+
+it("keeps adjacent large LP token IDs distinct when selecting and submitting positions", async () => {
+  const firstId = "9007199254740992";
+  const secondId = "9007199254740993";
+  positionId = secondId;
+  positions = [
+    { ...makePosition(1, false), lpTokenId: firstId, liquidity: "9007199254740993" },
+    { ...makePosition(2, false), lpTokenId: secondId, liquidity: "9007199254740995" },
+  ];
+  render(page(), { wrapper: Providers });
+
+  await screen.findByText("common:select_all (1/2)");
+  const first = document.getElementById(`checkbox-item-${firstId}`) as HTMLInputElement;
+  const second = document.getElementById(`checkbox-item-${secondId}`) as HTMLInputElement;
+  expect(first).not.toBeChecked();
+  expect(second).toBeChecked();
+  fireEvent.click(first);
+  expect(screen.getByText("common:select_all (2/2)")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "RemovePosition:title" }));
+  const confirm = screen.getByRole("button", { name: "RemovePosition:confRemoveModal.title" });
+  await waitFor(() => expect(confirm).toBeEnabled());
+  fireEvent.click(confirm);
+  await waitFor(() => expect(removeLiquidity).toHaveBeenCalledTimes(1));
+  expect(removeLiquidity.mock.calls[0][0]).toEqual(expect.objectContaining({
+    lpTokenIds: [firstId, secondId],
+    positionLiquidities: { [firstId]: "9007199254740993", [secondId]: "9007199254740995" },
+  }));
 });
 
 it("selects and submits every eligible page without including staked positions", async () => {
@@ -721,7 +749,7 @@ it.each(["account", "chain", "pool", "disconnect"])(
   async scope => {
     positions = [makePosition(1, false)];
     const modal = () => (
-      <RemovePositionModalContainer poolPath="pool" selectedIds={[1]} openedAddress="caller" openedChainId="chain" openedPositionId={null} />
+      <RemovePositionModalContainer poolPath="pool" selectedIds={["1"]} openedAddress="caller" openedChainId="chain" openedPositionId={null} />
     );
     const { rerender } = render(modal(), { wrapper: Providers });
     const confirm = screen.getByRole("button", { name: "RemovePosition:confRemoveModal.title" });

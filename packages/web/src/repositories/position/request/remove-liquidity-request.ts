@@ -1,9 +1,7 @@
-import BigNumber from "bignumber.js";
-
 export interface RemoveLiquidityRequest {
   lpTokenIds: string[];
 
-  positionLiquidities: Record<string, BigNumber>;
+  positionLiquidities: Record<string, string>;
 
   tokenPaths: string[];
 

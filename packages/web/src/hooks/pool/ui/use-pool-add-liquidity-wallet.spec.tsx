@@ -23,7 +23,7 @@ const wallet = {
   walletClient: { getWalletType: () => "SOCIAL_WALLET" } as WalletClient,
 };
 let balances: Record<string, string | null> = {};
-let creationFee = 0;
+let creationFee = "0";
 const addLiquidity = jest.fn();
 const createPool = jest.fn();
 const removeReferrerFromLocalStorage = jest.fn();
@@ -69,15 +69,9 @@ const props = {
   tokenAAmountInput: input(GNOT_TOKEN, "2"),
   tokenBAmountInput: input(GNS_TOKEN, "3"),
   selectPool: {
-    currentPrice: 1,
-    compareToken: GNOT_TOKEN,
-    selectedFullRange: true,
-    depositRatio: 50,
-    tickSpacing: 60,
-    minPrice: null,
-    maxPrice: null,
-    isCreate: false,
-    poolPath: "pool",
+    currentPrice: 1, compareToken: GNOT_TOKEN, selectedFullRange: true, depositRatio: 50,
+    depositAvailability: { base: true, quote: true }, startTick: 0,
+    tickSpacing: 60, minPrice: null, maxPrice: null, isCreate: false, poolPath: "pool",
   },
   slippage: 0.5,
   swapFeeTier: "FEE_3000",
@@ -85,7 +79,7 @@ const props = {
   createPool,
 } as unknown as EarnAddLiquidityConfirmModalProps;
 
-function openConfirmation() {
+function openConfirmation(confirmationProps = props) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const poolKey = [QUERY_KEY.poolFromDb, encryptId("pool")];
   const liquidityKey = [QUERY_KEY.poolLiquidity, "pool", "chain-a"];
@@ -105,7 +99,7 @@ function openConfirmation() {
       <Provider store={store}>{children}</Provider>
     </QueryClientProvider>
   );
-  const hook = renderHook(() => usePoolAddLiquidityConfirmModal(props), { wrapper });
+  const hook = renderHook(() => usePoolAddLiquidityConfirmModal(confirmationProps), { wrapper });
   act(() => hook.result.current.openAddPositionModal());
   return { client, store, hook, wrapper };
 }
@@ -116,7 +110,7 @@ beforeEach(() => {
   wallet.currentChainId = "chain-a";
   wallet.isSwitchNetwork = false;
   balances = { [GNOT_TOKEN.priceID]: "10", [GNS_TOKEN.priceID]: "10" };
-  creationFee = 0;
+  creationFee = "0";
   addLiquidity.mockReset().mockResolvedValue(null);
   createPool.mockReset().mockResolvedValue(null);
   removeReferrerFromLocalStorage.mockReset();
@@ -226,8 +220,22 @@ describe("pool confirmation wallet identity", () => {
     expect(addLiquidity).toHaveBeenCalledTimes(1);
   });
 
+  it("submits the exact large deposit amount without converting it to a number", async () => {
+    const amount = "9007199254.740993";
+    balances = { [GNOT_TOKEN.priceID]: "9007199255", [GNS_TOKEN.priceID]: "10" };
+    const { store, wrapper } = openConfirmation({
+      ...props,
+      tokenAAmountInput: input(GNOT_TOKEN, amount),
+    });
+    render(store.get(CommonState.modalContent), { wrapper });
+
+    fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
+    await waitFor(() => expect(addLiquidity).toHaveBeenCalledTimes(1));
+    expect(addLiquidity).toHaveBeenCalledWith(expect.objectContaining({ tokenAAmount: amount }));
+  });
+
   it("checks the latest creation fee together with the GNS deposit", async () => {
-    creationFee = 8_000_000;
+    creationFee = "8000000";
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const store = createStore();
     store.set(WalletState.account, wallet.account as AccountModel);
@@ -246,7 +254,7 @@ describe("pool confirmation wallet identity", () => {
       fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
     });
     expect(createPool).not.toHaveBeenCalled();
-    creationFee = 7_000_000;
+    creationFee = "7000000";
     hook.rerender();
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Confirm" }));

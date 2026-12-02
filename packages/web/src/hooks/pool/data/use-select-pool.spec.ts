@@ -111,6 +111,7 @@ describe("useSelectPool cache freshness", () => {
     await waitFor(() => expect(result.current.renderState()).toBe("DONE"));
     expect(result.current.currentPrice).toBe(1);
     expect(result.current.sqrtPriceX96).toBe(Q96);
+    expect(result.current.orientedSqrtPriceX96).toBe(Q96);
     expect(mockPoolRepository.getPoolDetailByPoolPath).not.toHaveBeenCalled();
     expect(mockPoolRepository.getPoolLiquidity).not.toHaveBeenCalled();
     expect(mockPoolRepository.getPoolSqrtPriceX96).not.toHaveBeenCalled();
@@ -130,10 +131,12 @@ describe("useSelectPool cache freshness", () => {
     expect(result.current.currentPrice).toBeNull();
     expect(result.current.depositRatio).toBeNull();
     expect(result.current.sqrtPriceX96).toBeUndefined();
+    expect(result.current.orientedSqrtPriceX96).toBeNull();
     expect(result.current.renderState()).toBe("LOADING");
 
     await waitFor(() => expect(result.current.currentPrice).toBe(4));
     expect(result.current.sqrtPriceX96).toBe(2n * Q96);
+    expect(result.current.orientedSqrtPriceX96).toBe(2n * Q96);
     expect(result.current.liquidity).toBe(2000n);
     expect(result.current.depositRatio).toBe(0);
     expect(result.current.renderState()).toBe("DONE");
@@ -158,6 +161,7 @@ describe("useSelectPool cache freshness", () => {
       expect(result.current.currentPrice).toBeNull();
       expect(result.current.depositRatio).toBeNull();
       expect(result.current.sqrtPriceX96).toBeUndefined();
+      expect(result.current.orientedSqrtPriceX96).toBeNull();
       expect(result.current.liquidity).toBeUndefined();
 
       mockPoolRepository[method].mockResolvedValue(value);
@@ -217,6 +221,7 @@ describe("useSelectPool cache freshness", () => {
       expect(result.current.pool.renderState()).toBe(invalidated ? "LOADING" : "DONE");
       expect(result.current.pool.currentPrice).toBe(invalidated ? null : 1);
       expect(result.current.pool.depositRatio).toBe(invalidated ? null : quotedRatio);
+      expect(result.current.pool.orientedSqrtPriceX96).toBe(invalidated ? null : Q96);
 
       await act(async () => {
         pending.resolve(Q96);
@@ -237,6 +242,7 @@ describe("useSelectPool cache freshness", () => {
     act(() => result.current.setCompareToken(tokenB));
     expect(result.current.currentPrice).toBe(0.25);
     expect(result.current.sqrtPriceX96).toBe(2n * Q96);
+    expect(result.current.orientedSqrtPriceX96).toBe(Q96 / 2n);
   });
 
   it("does not require existing pool state when creating a new pool", async () => {

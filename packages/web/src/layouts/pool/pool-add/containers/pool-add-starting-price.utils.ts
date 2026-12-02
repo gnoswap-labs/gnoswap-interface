@@ -2,53 +2,33 @@ import BigNumber from "bignumber.js";
 
 import type { TokenModel } from "@models/token/token-model";
 import { checkGnotPath } from "@utils/common";
-import { makeRawPrice } from "@utils/pool-utils";
 import { sortTokenPaths } from "@utils/sort-utils";
-import { priceToNearTick, tickToPrice } from "@utils/swap-utils";
+import { tickToSqrtPriceX96 } from "@utils/math.utils";
+import { priceToNearTick, priceX96ToNearTick } from "@utils/swap-utils";
 
-export const snapPoolAddRawStartingPrice = (rawPrice: number, tickSpacing: number): number | null => {
-  if (BigNumber(rawPrice).isNaN() || !Number.isFinite(rawPrice) || rawPrice <= 0) {
-    return null;
-  }
-
-  const tick = priceToNearTick(rawPrice, tickSpacing);
-  return tickToPrice(tick);
+export const snapPoolAddStartingTick = (tick: number, tickSpacing: number): number => {
+  return priceX96ToNearTick(tickToSqrtPriceX96(tick), tickSpacing);
 };
 
 const getPoolOrderPath = (token: TokenModel): string => {
   return token.wrappedPath || checkGnotPath(token.path) || token.path;
 };
 
-/**
- * The starting price is entered in the order shown on the screen, but a pool always
- * stores the price based on the sorted token0. Invert it when the base token is token1.
- */
-export const makePoolAddSortedRawPrice = (
-  displayPrice: number,
-  baseToken: TokenModel,
-  quoteToken: TokenModel,
-): number => {
-  const rawPriceInInputOrder = makeRawPrice(displayPrice, baseToken, quoteToken);
-  const [firstPath] = [getPoolOrderPath(baseToken), getPoolOrderPath(quoteToken)].sort(sortTokenPaths);
 
-  if (firstPath === getPoolOrderPath(baseToken)) {
-    return rawPriceInInputOrder;
-  }
-
-  return BigNumber(1).div(rawPriceInInputOrder).toNumber();
-};
-
-export const resolvePoolAddStartingPrice = (
+export const resolvePoolAddStartingTick = (
   displayPrice: string,
   tokenA: TokenModel,
   tokenB: TokenModel,
   tickSpacing: number,
 ): number | null => {
-  const priceNum = BigNumber(displayPrice).toNumber();
-  if (BigNumber(priceNum).isNaN() || !Number.isFinite(priceNum) || priceNum <= 0) {
+  const price = BigNumber(displayPrice);
+  if (!price.isFinite() || !price.isGreaterThan(0)) {
     return null;
   }
 
-  const rawPrice = makePoolAddSortedRawPrice(priceNum, tokenA, tokenB);
-  return snapPoolAddRawStartingPrice(rawPrice, tickSpacing);
+  const rawPrice = price.shiftedBy(tokenB.decimals - tokenA.decimals).toFixed();
+  const [firstPath] = [getPoolOrderPath(tokenA), getPoolOrderPath(tokenB)].sort(sortTokenPaths);
+  const tick = priceToNearTick(rawPrice, tickSpacing);
+  if (!Number.isFinite(tick)) return null;
+  return firstPath === getPoolOrderPath(tokenA) ? tick : -tick;
 };

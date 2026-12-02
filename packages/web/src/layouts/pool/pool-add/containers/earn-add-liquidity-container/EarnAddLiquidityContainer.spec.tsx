@@ -57,6 +57,7 @@ interface PoolState {
 const makeSelectPool = (state: PoolState) => ({
   ...mockSelectPoolFunctions,
   ...state,
+  orientedSqrtPriceX96: state.sqrtPriceX96,
   isCreate: false,
   isOrderedPrice: true,
   isChangeMinMax: false,

@@ -16,7 +16,7 @@ export function evaluateExpressionToNumber(evaluateExpression: string) {
   }
 }
 export function evaluateExpressionToIntegerString(evaluateExpression: string): string | null {
-  const match = evaluateExpression.match(/\((-?\d+)\s+u?int(?:8|16|32|64)?\)/);
+  const match = evaluateExpression.trim().match(/^\((-?\d+)\s+u?int(?:8|16|32|64)?\)$/);
   return match?.[1] ?? null;
 }
 

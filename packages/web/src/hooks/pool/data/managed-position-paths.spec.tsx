@@ -74,14 +74,14 @@ const position = (id: string): PoolPositionModel => ({
 });
 const mockSelectPool = {
   poolPath, feeTier: "FEE_3000", compareToken: pool.tokenA, currentPrice: 1, poolFromDb: pool,
-  liquidity: 1000n, sqrtPriceX96: 2n ** 96n, tickSpacing: 1,
+  liquidity: 1000n, sqrtPriceX96: 2n ** 96n, orientedSqrtPriceX96: 2n ** 96n, tickSpacing: 1,
   minPrice: tickToPrice(-100), maxPrice: tickToPrice(100), selectedFullRange: false,
   depositRatio: null, feeBoost: null, isLoading: false, isChangeMinMax: false,
   setMinPosition: jest.fn(), setMaxPosition: jest.fn(), setCompareToken: jest.fn(), selectFullRange: jest.fn(),
   setIsChangeMinMax: jest.fn(), setFullRange: jest.fn(), resetRange: jest.fn(),
 };
 const mockPositionRepository = { getPositionById: jest.fn(), makeIncreaseLiquidityMessages: jest.fn() };
-const mockPoolRepository = { getPoolDetailByPoolPath: jest.fn(), getPools: jest.fn() };
+const mockPoolRepository = { getPoolDetailByPoolPath: jest.fn(), getPoolSqrtPriceX96: jest.fn(), getPools: jest.fn() };
 const mockPush = jest.fn();
 let mockPoolPath: string | null;
 let mockPositionId: string | null;
@@ -104,6 +104,7 @@ beforeEach(() => {
   mockPositionRepository.getPositionById.mockReset().mockImplementation(async (id: string) => position(id));
   mockPositionRepository.makeIncreaseLiquidityMessages.mockReset().mockResolvedValue([]);
   mockPoolRepository.getPoolDetailByPoolPath.mockReset().mockResolvedValue(pool);
+  mockPoolRepository.getPoolSqrtPriceX96.mockReset().mockResolvedValue(2n ** 96n);
   mockPoolRepository.getPools.mockReset().mockRejectedValue(new Error("list must not be used"));
   client = new QueryClient({ defaultOptions: { queries: { retry: false, cacheTime: Infinity } } });
 });
@@ -262,7 +263,7 @@ it("keeps the full position ID in an increase quote", async () => {
   await act(async () => { await view.result.current.makeMaxAmountMessages("A")("1000000"); });
   expect(mockPositionRepository.makeIncreaseLiquidityMessages).toHaveBeenCalledWith(expect.objectContaining({
     lpTokenId: id,
-    tokenAAmount: 1,
+    tokenAAmount: "1",
   }));
   view.unmount();
 });

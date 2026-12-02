@@ -17,7 +17,7 @@ import { TokenModel } from "@models/token/token-model";
 import { useGetIncentiveCreationDeposit, useGetPoolDetailByPath, useGetPoolList } from "@query/pools";
 import PoolDetailData from "@repositories/pool/mock/pool-detail.json";
 import { EarnState } from "@states/index";
-import { makeDisplayTokenAmount } from "@utils/token-utils";
+import { makeDisplayTokenAmountString } from "@utils/token-utils";
 
 import PoolIncentivize from "../../components/pool-incentivize/PoolIncentivize";
 import { useIncentivizePoolModal } from "@hooks/pool/ui/use-incentivize-pool-modal";
@@ -41,7 +41,7 @@ const PoolAddIncentivizeContainer: React.FC = () => {
   const [poolDetail, setPoolDetail] = useState<PoolDetailModel | null>(null);
   const [token, setToken] = useState<TokenModel | null>(null);
   const tokenAmountInput = useTokenAmountInput(token);
-  const { updateTokenPrices, balances } = useTokenData(true);
+  const { updateTokenPrices, walletBalances } = useTokenData(true);
   const { data: pools = [] } = useGetPoolList();
   const { data: depositGnsAmount = DEFAULT_INCENTIVE_CREATION_DEPOSIT_GNS_AMOUNT } = useGetIncentiveCreationDeposit();
   const [currentPool, setCurrentPool] = useState(pools[0]);
@@ -135,7 +135,7 @@ const PoolAddIncentivizeContainer: React.FC = () => {
   }, [connected, connectAdenaClient, openModal]);
 
   const btnStatus: { text: string; disabled: boolean } = useMemo(() => {
-    const depositDisplayAmount = makeDisplayTokenAmount(GNS_TOKEN, depositGnsAmount) || 0;
+    const depositDisplayAmount = makeDisplayTokenAmountString(GNS_TOKEN, depositGnsAmount) ?? "0";
     const depositRawAmount = depositGnsAmount;
 
     if (!connected) {
@@ -156,19 +156,19 @@ const PoolAddIncentivizeContainer: React.FC = () => {
         disabled: true,
       };
     }
-    if (Number(tokenAmountInput.amount) === 0) {
+    if (!BigNumber(tokenAmountInput.amount || "0").isGreaterThan(0)) {
       return {
         text: t("IncentivizePool:submitBtn.enterAmt"),
         disabled: true,
       };
     }
-    if (Number(tokenAmountInput.amount) < 0.000001) {
+    if (BigNumber(tokenAmountInput.amount).isLessThan("0.000001")) {
       return {
         text: t("IncentivizePool:submitBtn.amtTooLow"),
         disabled: true,
       };
     }
-    if (Number(tokenAmountInput.amount) > Number(tokenAmountInput.balance.replace(/,/g, ""))) {
+    if (BigNumber(tokenAmountInput.amount).isGreaterThan(tokenAmountInput.balance.replace(/,/g, ""))) {
       return {
         text: t("common:btn.insuffiBal"),
         disabled: true,
@@ -176,8 +176,8 @@ const PoolAddIncentivizeContainer: React.FC = () => {
     }
     if (
       (token?.path === GNS_TOKEN_PATH &&
-        Number(tokenAmountInput.amount) + depositDisplayAmount > Number(tokenAmountInput.balance.replace(/,/g, ""))) ||
-      (token?.path !== GNS_TOKEN_PATH && BigNumber(depositRawAmount).isGreaterThan(balances[GNS_TOKEN_PATH] || 0))
+        BigNumber(tokenAmountInput.amount).plus(depositDisplayAmount).isGreaterThan(tokenAmountInput.balance.replace(/,/g, ""))) ||
+      (token?.path !== GNS_TOKEN_PATH && BigNumber(depositRawAmount).isGreaterThan(walletBalances[GNS_TOKEN_PATH] ?? "0"))
     )
       return {
         text: t("IncentivizePool:submitBtn.insuffiDep"),
@@ -194,7 +194,7 @@ const PoolAddIncentivizeContainer: React.FC = () => {
     tokenAmountInput.amount,
     tokenAmountInput.balance,
     token?.path,
-    balances,
+    walletBalances,
     depositGnsAmount,
     t,
   ]);
