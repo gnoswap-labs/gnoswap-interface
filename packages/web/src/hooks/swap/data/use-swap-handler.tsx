@@ -734,13 +734,12 @@ export const useSwapHandler = ({ resetSlippageOnMount = true }: UseSwapHandlerOp
     setTokenAAmount("0");
     setTokenBAmount("0");
     resetSwapAmount();
-    refetchGrc20Balances();
     updateBalances();
     refetchSwapExtensionBalances();
     queryClient.removeQueries({
       queryKey: [QUERY_KEY.router],
     });
-  }, [queryClient, refetchGrc20Balances, refetchSwapExtensionBalances, resetSwapAmount, updateBalances]);
+  }, [queryClient, refetchSwapExtensionBalances, resetSwapAmount, updateBalances]);
 
   useEffect(() => {
     if (!tokens.length) {
@@ -1061,7 +1060,6 @@ export const useSwapHandler = ({ resetSlippageOnMount = true }: UseSwapHandlerOp
                 };
               },
               onUpdate: async () => {
-                await refetchGrc20Balances();
                 await refetchSwapExtensionBalances();
                 await updateBalances();
               },
@@ -1117,7 +1115,6 @@ export const useSwapHandler = ({ resetSlippageOnMount = true }: UseSwapHandlerOp
               action: DexEvent.UNWRAP,
               formatData: () => messageData,
               onUpdate: async () => {
-                await refetchGrc20Balances();
                 await refetchSwapExtensionBalances();
                 await updateBalances();
               },
@@ -1221,7 +1218,6 @@ export const useSwapHandler = ({ resetSlippageOnMount = true }: UseSwapHandlerOp
               },
               onUpdate: async status => {
                 await Promise.all([
-                  refetchGrc20Balances(),
                   updateBalances(),
                   status === "SUCCESS" && invalidateSwapPools(queryClient, swappedPoolPaths),
                 ]);

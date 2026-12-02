@@ -44,6 +44,36 @@ export function getReadyPoolState(queryClient: QueryClient, poolPath: string | n
   };
 }
 
+export async function refreshReadyPoolState(
+  queryClient: QueryClient,
+  poolPath: string | null,
+): Promise<ReadyPoolState | null> {
+  if (!poolPath) return null;
+
+  const queryKeys = [
+    [QUERY_KEY.poolFromDb, encryptId(poolPath)],
+    [QUERY_KEY.poolLiquidity, poolPath],
+    [QUERY_KEY.poolSqrtPriceX96, poolPath],
+  ];
+  const cache = queryClient.getQueryCache();
+  if (queryKeys.some(queryKey => {
+    const query = cache.find(queryKey, { exact: true });
+    return !query || query.isDisabled();
+  })) return null;
+
+  try {
+    await Promise.all(
+      queryKeys.map(queryKey =>
+        queryClient.refetchQueries({ queryKey, exact: true, type: "all" }, { throwOnError: true, cancelRefetch: true }),
+      ),
+    );
+  } catch {
+    return null;
+  }
+
+  return getReadyPoolState(queryClient, poolPath);
+}
+
 export function isSamePoolState(expected: ReadyPoolState | null, current: ReadyPoolState | null): boolean {
   return (
     expected !== null &&

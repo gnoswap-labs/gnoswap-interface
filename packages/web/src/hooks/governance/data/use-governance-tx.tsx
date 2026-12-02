@@ -1,3 +1,4 @@
+import { useStore } from "jotai";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -15,6 +16,7 @@ import { useTransactionConfirmModal } from "@hooks/common/use-transaction-confir
 import { useTransactionEventStore } from "@hooks/common/use-transaction-event-store";
 import { useTokenData } from "@hooks/token/data/use-token-data";
 import { useWallet } from "@hooks/wallet/data/use-wallet";
+import { isCurrentWallet } from "@hooks/wallet/data/use-wallet.util";
 import { DexEvent, DexEventType } from "@repositories/common";
 import { ClaimableRewards } from "@repositories/governance";
 import { makeRawTokenAmount } from "@utils/token-utils";
@@ -23,7 +25,8 @@ export const useGovernanceTx = () => {
   const { getNextReferralAddress, removeReferrerFromLocalStorage } = useReferral();
 
   const { t } = useTranslation();
-  const { account } = useWallet();
+  const { account, walletClient, availNetwork } = useWallet();
+  const store = useStore();
   const { governanceRepository } = useGnoswapContext();
   const { tokens, isFetched: isFetchedTokens } = useTokenData(true);
   const gnsToken = useMemo(() => tokens.find(token => token.path === GNS_TOKEN_PATH) ?? GNS_TOKEN, [tokens]);
@@ -223,7 +226,7 @@ export const useGovernanceTx = () => {
   };
 
   const proposeTextProposal = (title: string, description: string, emitCallback: () => Promise<void>) => {
-    if (!account) {
+    if (!availNetwork || !isCurrentWallet(store, account, walletClient)) {
       return;
     }
 
@@ -252,7 +255,7 @@ export const useGovernanceTx = () => {
     amount: string,
     emitCallback: () => Promise<void>,
   ) => {
-    if (!account) {
+    if (!availNetwork || !isCurrentWallet(store, account, walletClient)) {
       return;
     }
 
@@ -287,7 +290,7 @@ export const useGovernanceTx = () => {
     }[],
     emitCallback: () => Promise<void>,
   ) => {
-    if (!account) {
+    if (!availNetwork || !isCurrentWallet(store, account, walletClient)) {
       return;
     }
 

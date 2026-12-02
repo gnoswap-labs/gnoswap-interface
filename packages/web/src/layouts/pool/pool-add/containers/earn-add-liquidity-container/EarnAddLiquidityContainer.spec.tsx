@@ -38,6 +38,7 @@ const mockTokenData = {
   tokens: [tokenA, tokenB],
   loading: false,
   displayBalanceMap: {},
+  displayBalanceStringMap: {},
   tokenPrices: {},
 };
 

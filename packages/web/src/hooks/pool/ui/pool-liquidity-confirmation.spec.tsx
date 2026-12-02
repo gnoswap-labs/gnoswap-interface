@@ -1,8 +1,10 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
-import { Provider, useAtomValue } from "jotai";
+import { createStore, Provider, useAtomValue } from "jotai";
 import { ReactElement, ReactNode } from "react";
 
+import type { WalletClient } from "@common/clients/wallet-client";
+import type { AccountModel } from "@models/account/account-model";
 import { useIncreaseHandle } from "@hooks/pool/data/use-increase-handle";
 import { useSelectPool } from "@hooks/pool/data/use-select-pool";
 import { TokenAmountInputModel } from "@hooks/token/data/use-token-amount-input";
@@ -11,7 +13,7 @@ import { PoolPositionModel } from "@models/position/pool-position-model";
 import { TokenModel } from "@models/token/token-model";
 import { BROADCAST_ERROR_VALUE } from "@common/errors/broadcast/broadcast-error";
 import { QUERY_KEY } from "@query/query-keys";
-import { CommonState } from "@states/index";
+import { CommonState, WalletState } from "@states/index";
 import { encryptId } from "@utils/common";
 import { useIncreasePositionModal } from "./use-increase-position-modal";
 import { usePoolAddLiquidityConfirmModal } from "./use-pool-add-liquidity-confirm-modal";
@@ -31,6 +33,9 @@ const mockBroadcastError = jest.fn();
 const mockOpenTransactionModal = jest.fn();
 const mockRouterBack = jest.fn();
 let mockCloseTransactionModal: (() => void) | undefined;
+const mockWalletClient = { getWalletType: () => "ADENA" } as WalletClient;
+let mockAccount = { address: "g1test", chainId: "test" };
+let mockBalances: Record<string, string | null> = {};
 
 jest.mock("@hooks/common/use-gnoswap-context", () => ({
   useGnoswapContext: () => ({
@@ -87,13 +92,20 @@ jest.mock("@hooks/common/use-broadcast-handler", () => ({
   }),
 }));
 jest.mock("@hooks/wallet/data/use-wallet", () => ({
-  useWallet: () => ({ currentChainId: "test", walletClient: { getWalletType: () => "ADENA" } }),
+  useWallet: () => ({
+    account: mockAccount,
+    connected: true,
+    currentChainId: mockAccount.chainId,
+    isSwitchNetwork: false,
+    walletClient: mockWalletClient,
+  }),
 }));
 jest.mock("@hooks/token/data/use-token-data", () => ({
   useTokenData: () => ({
-    tokens: [],
+    tokens: [tokenA, tokenB],
     isFetched: true,
-    displayBalanceMap: { [tokenA.path]: "100", [tokenB.path]: "100" },
+    displayBalanceMap: { [tokenA.priceID]: 100, [tokenB.priceID]: 100 },
+    displayBalanceStringMap: mockBalances,
     updateBalances: jest.fn(),
   }),
 }));
@@ -171,9 +183,18 @@ const tokenBAmountInput = amountInput(tokenB);
 
 describe.each(["add", "increase"] as const)("%s liquidity confirmation freshness", kind => {
   let client: QueryClient;
+  let store = createStore();
 
   beforeEach(() => {
     jest.clearAllMocks();
+    mockAccount = { address: "g1test", chainId: "test" };
+    mockBalances = { [tokenA.priceID]: "100", [tokenB.priceID]: "100" };
+    store = createStore();
+    store.set(WalletState.account, mockAccount as AccountModel);
+    store.set(WalletState.client, mockWalletClient);
+    mockPoolRepository.getPoolDetailByPoolPath.mockReset().mockResolvedValue(pool);
+    mockPoolRepository.getPoolLiquidity.mockReset().mockResolvedValue(1000n);
+    mockPoolRepository.getPoolSqrtPriceX96.mockReset().mockResolvedValue(Q96);
     client = new QueryClient({ defaultOptions: { queries: { retry: false, refetchOnMount: false } } });
     client.setQueryData([QUERY_KEY.poolFromDb, encryptId(poolPath)], pool);
     client.setQueryData([QUERY_KEY.poolLiquidity, poolPath], 1000n);
@@ -191,7 +212,7 @@ describe.each(["add", "increase"] as const)("%s liquidity confirmation freshness
   function wrapper({ children }: { children: ReactNode }) {
     return (
       <QueryClientProvider client={client}>
-        <Provider>{children}</Provider>
+        <Provider store={store}>{children}</Provider>
       </QueryClientProvider>
     );
   }
@@ -311,7 +332,101 @@ describe.each(["add", "increase"] as const)("%s liquidity confirmation freshness
     }
   });
 
-  it("submits a fresh unchanged quote while a background refetch is in flight", async () => {
+  it.each(["pool", "liquidity", "sqrtPrice"] as const)(
+    "blocks a %s change that has not yet been polled",
+    async changed => {
+      const view = await openConfirmation();
+      if (changed === "pool") mockPoolRepository.getPoolDetailByPoolPath.mockResolvedValueOnce({ ...pool, price: 2 });
+      if (changed === "liquidity") mockPoolRepository.getPoolLiquidity.mockResolvedValueOnce(2000n);
+      if (changed === "sqrtPrice") mockPoolRepository.getPoolSqrtPriceX96.mockResolvedValueOnce(2n * Q96);
+
+      await act(async () => {
+        await view.confirm();
+      });
+      expectStaleQuoteRejected(view);
+    },
+  );
+
+  it.each(["pool", "liquidity", "sqrtPrice"] as const)(
+    "blocks when the submit-time %s read fails",
+    async failed => {
+      const view = await openConfirmation();
+      const read = failed === "pool"
+        ? mockPoolRepository.getPoolDetailByPoolPath
+        : failed === "liquidity"
+          ? mockPoolRepository.getPoolLiquidity
+          : mockPoolRepository.getPoolSqrtPriceX96;
+      read.mockRejectedValueOnce(new Error("pool read failed"));
+
+      await act(async () => {
+        await view.confirm();
+      });
+      expectStaleQuoteRejected(view);
+    },
+  );
+
+  it("allows only one confirmation while the fresh read and transaction are in flight", async () => {
+    const view = await openConfirmation();
+    let finishRead!: (value: bigint) => void;
+    let finishTransaction!: (value: null) => void;
+    mockPoolRepository.getPoolSqrtPriceX96.mockReturnValueOnce(new Promise(resolve => { finishRead = resolve; }));
+    const submit = kind === "add" ? mockAddLiquidity : mockIncreaseLiquidity;
+    submit.mockReturnValueOnce(new Promise(resolve => { finishTransaction = resolve; }));
+
+    let first!: Promise<unknown>;
+    let second!: Promise<unknown>;
+    act(() => {
+      first = Promise.resolve(view.confirm());
+      second = Promise.resolve(view.confirm());
+    });
+    expect(submit).not.toHaveBeenCalled();
+    await act(async () => {
+      finishRead(Q96);
+      await second;
+    });
+    await waitFor(() => expect(submit).toHaveBeenCalledTimes(1));
+    act(() => { void view.confirm(); });
+    expect(submit).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      finishTransaction(null);
+      await first;
+    });
+  });
+
+  it.each(["account", "chain", "balance", "balance cache"] as const)(
+    "rechecks %s after the submit-time pool reads",
+    async changed => {
+      const view = await openConfirmation();
+      let finishRead!: (value: bigint) => void;
+      mockPoolRepository.getPoolSqrtPriceX96.mockReturnValueOnce(new Promise(resolve => { finishRead = resolve; }));
+      let confirmation!: Promise<unknown>;
+      act(() => { confirmation = Promise.resolve(view.confirm()); });
+
+      if (changed === "balance") {
+        mockBalances = { [tokenA.priceID]: "0", [tokenB.priceID]: "0" };
+        view.rerender();
+      } else if (changed === "account" || changed === "chain") {
+        mockAccount = changed === "account"
+          ? { address: "g1other", chainId: "test" }
+          : { address: "g1test", chainId: "other" };
+        act(() => store.set(WalletState.account, mockAccount as AccountModel));
+        view.rerender();
+      }
+      await act(async () => {
+        if (changed === "balance cache") {
+          client.setQueryData([QUERY_KEY.tokenBalancesByAddress, mockAccount.address, mockAccount.chainId], {
+            data: [{ path: tokenA.path, amount: "0" }],
+          });
+        }
+        finishRead(Q96);
+        await confirmation;
+      });
+      expect(mockAddLiquidity).not.toHaveBeenCalled();
+      expect(mockIncreaseLiquidity).not.toHaveBeenCalled();
+    },
+  );
+
+  it("refetches instead of trusting a background read that started before confirmation", async () => {
     const view = await openConfirmation();
     let finishRefetch!: (sqrtPriceX96: bigint) => void;
     mockPoolRepository.getPoolSqrtPriceX96.mockReturnValueOnce(
@@ -366,7 +481,6 @@ describe.each(["add", "increase"] as const)("%s liquidity confirmation freshness
       const view = await openConfirmation("B");
       mockPoolRepository.getPoolSqrtPriceX96.mockRejectedValueOnce(new Error("pool read failed"));
       await act(async () => {
-        await client.refetchQueries({ queryKey: sqrtPriceKey, exact: true });
         await view.confirm();
       });
       expectStaleQuoteRejected(view);
@@ -388,6 +502,7 @@ describe.each(["add", "increase"] as const)("%s liquidity confirmation freshness
 
       await act(async () => {
         client.setQueryData(sqrtPriceKey, (Q96 * 9n) / 8n);
+        mockPoolRepository.getPoolSqrtPriceX96.mockResolvedValue((Q96 * 9n) / 8n);
         await view.confirm();
       });
       expectStaleQuoteRejected(view);

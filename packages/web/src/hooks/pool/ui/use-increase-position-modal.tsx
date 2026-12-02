@@ -1,5 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useAtom } from "jotai";
+import BigNumber from "bignumber.js";
+import { useAtom, useStore } from "jotai";
 import { useCallback, useMemo, useRef } from "react";
 
 import { ERROR_VALUE } from "@common/errors/adena";
@@ -15,6 +16,7 @@ import { TokenAmountInputModel } from "@hooks/token/data/use-token-amount-input"
 import { PoolPositionModel } from "@models/position/pool-position-model";
 import { TokenModel } from "@models/token/token-model";
 import { DexEvent } from "@repositories/common";
+import { getWalletBalanceQuerySnapshot, isCurrentWallet } from "@hooks/wallet/data/use-wallet.util";
 import { CommonState } from "@states/index";
 
 import { BROADCAST_ERROR_VALUE } from "@common/errors/broadcast/broadcast-error";
@@ -25,7 +27,7 @@ import { QUERY_KEY } from "@query/query-keys";
 import { IncreaseLiquidityRequest } from "@repositories/position/request";
 import { delay } from "@utils/common";
 import { makeDisplayTokenAmount, withTokenRouteMetadata } from "@utils/token-utils";
-import { getReadyPoolState, isSamePoolState, ReadyPoolState } from "@utils/pool-state-utils";
+import { getReadyPoolState, isSamePoolState, ReadyPoolState, refreshReadyPoolState } from "@utils/pool-state-utils";
 import IncreasePositionModalContainer from "../../../layouts/pool/pool-increase-liquidity/containers/increase-position-modal-container/IncreasePositionModalContainer";
 
 export interface Props {
@@ -64,8 +66,9 @@ export const useIncreasePositionModal = ({
   isDepositTokenA,
   isDepositTokenB,
 }: IncreasePositionModal): Props => {
-  const { walletClient, currentChainId } = useWallet();
+  const { account, walletClient, currentChainId, isSwitchNetwork } = useWallet();
   const queryClient = useQueryClient();
+  const store = useStore();
   const { broadcastRejected, broadcastSuccess, broadcastLoading, broadcastError } = useBroadcastHandler();
   const { enqueueEvent } = useTransactionEventStore();
   const { invalidateQueryKey } = useInvalidateQueries();
@@ -79,7 +82,15 @@ export const useIncreasePositionModal = ({
   const poolPath = selectedPosition?.poolPath || "";
 
   // Refetch functions
-  const { tokens, isFetched: isFetchedTokens, updateBalances } = useTokenData(true);
+  const { tokens, isFetched: isFetchedTokens, updateBalances, displayBalanceStringMap } = useTokenData(true);
+  const balanceQuerySnapshot = getWalletBalanceQuerySnapshot(
+    queryClient,
+    account,
+    selectedPosition?.pool.tokenA.path,
+    selectedPosition?.pool.tokenB.path,
+  );
+  const currentWallet = useRef({ account, isSwitchNetwork, displayBalanceStringMap, balanceQuerySnapshot });
+  currentWallet.current = { account, isSwitchNetwork, displayBalanceStringMap, balanceQuerySnapshot };
 
   const handleRefreshData = useCallback(async () => {
     invalidateQueryKey("IncreasePosition", [
@@ -92,6 +103,7 @@ export const useIncreasePositionModal = ({
   }, [invalidateQueryKey, poolPath, currentChainId, address]);
 
   const stayOnPageAfterNoticeRef = useRef(false);
+  const confirmationInFlightRef = useRef(false);
 
   const onCloseConfirmTransactionModal = useCallback(() => {
     if (stayOnPageAfterNoticeRef.current) {
@@ -134,7 +146,12 @@ export const useIncreasePositionModal = ({
     if (!address || !selectedPosition || !isFetchedTokens) {
       return false;
     }
-    if (!isSamePoolState(quotedPoolState, getReadyPoolState(queryClient, poolPath))) {
+    const poolStateBeforeRefresh = getReadyPoolState(queryClient, poolPath);
+    const poolStateAfterRefresh = await refreshReadyPoolState(queryClient, poolPath);
+    if (
+      !isSamePoolState(quotedPoolState, poolStateBeforeRefresh) ||
+      !isSamePoolState(quotedPoolState, poolStateAfterRefresh)
+    ) {
       setOpenedModal(false);
       // Dismissing this notice keeps the user on the page to review the refreshed amounts.
       stayOnPageAfterNoticeRef.current = true;
@@ -146,6 +163,27 @@ export const useIncreasePositionModal = ({
 
     const tokenA = selectedPosition.pool.tokenA;
     const tokenB = selectedPosition.pool.tokenB;
+    const latest = currentWallet.current;
+    if (
+      !account?.address ||
+      latest.isSwitchNetwork ||
+      latest.account?.address !== account.address ||
+      latest.account?.chainId !== account.chainId ||
+      !isCurrentWallet(store, account, walletClient)
+    ) {
+      return false;
+    }
+    const latestBalanceQuerySnapshot = getWalletBalanceQuerySnapshot(queryClient, account, tokenA.path, tokenB.path);
+    if (latest.balanceQuerySnapshot.some((value, index) => value !== latestBalanceQuerySnapshot[index])) return false;
+    const hasBalance = (token: TokenModel, amount: string) => {
+      const required = BigNumber(amount);
+      const submitted = BigNumber(Number(amount));
+      if (!required.isFinite() || !submitted.isFinite() || required.isNegative()) return false;
+      if (required.isZero()) return true;
+      const balance = latest.displayBalanceStringMap[token.path] ?? latest.displayBalanceStringMap[token.priceID];
+      return balance != null && required.isLessThanOrEqualTo(balance) && submitted.isLessThanOrEqualTo(balance);
+    };
+    if (!hasBalance(tokenA, tokenAAmountInput.amount) || !hasBalance(tokenB, tokenBAmountInput.amount)) return false;
 
     const walletType = walletClient?.getWalletType();
 
@@ -253,6 +291,14 @@ export const useIncreasePositionModal = ({
     return true;
   };
 
+  const confirmIncreaseLiquidity = (quotedPoolState: ReadyPoolState) => {
+    if (confirmationInFlightRef.current) return Promise.resolve(false);
+    confirmationInFlightRef.current = true;
+    return increaseLiquidity(quotedPoolState).finally(() => {
+      confirmationInFlightRef.current = false;
+    });
+  };
+
   const openModal = () => {
     if (
       !amountInfo ||
@@ -270,7 +316,7 @@ export const useIncreasePositionModal = ({
         rangeStatus={rangeStatus}
         isDepositTokenA={isDepositTokenA}
         isDepositTokenB={isDepositTokenB}
-        confirm={() => increaseLiquidity(quotedPoolState)}
+        confirm={() => confirmIncreaseLiquidity(quotedPoolState)}
       />,
     );
   };

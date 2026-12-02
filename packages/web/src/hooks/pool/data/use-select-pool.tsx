@@ -169,13 +169,13 @@ export const useSelectPool = ({
     enabled: !!convertPath && !isCreate,
     refetchInterval: shouldRefetch ? 5_000 : false,
   });
-  const { data: poolFromDb } = poolFromDbQuery;
+  const { data: rawPoolFromDb } = poolFromDbQuery;
 
   const liquidityQuery = useGetPoolLiquidity(calculatedPoolPath, {
     enabled: !!calculatedPoolPath && !isCreate,
     refetchInterval: shouldRefetch ? 5_000 : false,
   });
-  const { data: liquidity } = liquidityQuery;
+  const { data: rawLiquidity } = liquidityQuery;
 
   const { data: tickSpacing, isLoading: isLoadingTickSpacing } = useGetPoolTickSpacing(calculatedPoolPath, {
     enabled: !!calculatedPoolPath,
@@ -186,8 +186,11 @@ export const useSelectPool = ({
     enabled: !!calculatedPoolPath && !isCreate,
     refetchInterval: shouldRefetch ? 5_000 : false,
   });
-  const { data: sqrtPriceX96 } = sqrtPriceQuery;
+  const { data: rawSqrtPriceX96 } = sqrtPriceQuery;
   const poolStateReady = isCreate || getReadyPoolState(queryClient, calculatedPoolPath) !== null;
+  const poolFromDb = poolStateReady ? rawPoolFromDb : undefined;
+  const liquidity = poolStateReady ? rawLiquidity : undefined;
+  const sqrtPriceX96 = poolStateReady ? rawSqrtPriceX96 : undefined;
   const poolQueries = [poolFromDbQuery, liquidityQuery, sqrtPriceQuery];
   const poolQueriesSettled = poolQueries.every(query => query.isFetched && !query.isFetching);
   const hasPoolStateError =
@@ -603,8 +606,8 @@ export const useSelectPool = ({
     isOrderedPrice,
     isLoading: isLoading || isLoadingPoolInfo || isLoadingLiquiditySegments,
     currentPoolPath,
-    poolFromDb: poolStateReady ? poolFromDb : undefined,
-    liquidity: poolStateReady ? liquidity : undefined,
-    sqrtPriceX96: poolStateReady ? sqrtPriceX96 : undefined,
+    poolFromDb,
+    liquidity,
+    sqrtPriceX96,
   };
 };

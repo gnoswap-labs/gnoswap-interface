@@ -150,14 +150,14 @@ function App() {
 it.each([false, true])("shows a stale-quote explanation even with a cached locale missing the new keys: %s", async missingKeys => {
   jest.clearAllMocks();
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  client.setQueryData([QUERY_KEY.poolFromDb, encryptId(poolPath)], {
-    ...initialDetailPool,
-    tokenA,
-    tokenB,
-    price: 1,
-    currentTick: 0,
-  });
-  client.setQueryData([QUERY_KEY.poolLiquidity, poolPath], 1000n);
+  const poolKey = [QUERY_KEY.poolFromDb, encryptId(poolPath)];
+  const liquidityKey = [QUERY_KEY.poolLiquidity, poolPath];
+  const pool = { ...initialDetailPool, tokenA, tokenB, price: 1, currentTick: 0 };
+  client.setQueryDefaults(poolKey, { queryFn: async () => pool });
+  client.setQueryDefaults(liquidityKey, { queryFn: async () => 1000n });
+  client.setQueryDefaults(sqrtPriceKey, { queryFn: async () => 2n * Q96 });
+  client.setQueryData(poolKey, pool);
+  client.setQueryData(liquidityKey, 1000n);
   client.setQueryData(sqrtPriceKey, Q96);
   const i18n = createInstance();
   await i18n.use(initReactI18next).init({
@@ -188,7 +188,7 @@ it.each([false, true])("shows a stale-quote explanation even with a cached local
   fireEvent.click(screen.getByRole("button", { name: "Open supply" }));
   expect(screen.getByRole("button", { name: "Supply" })).toBeInTheDocument();
   act(() => client.setQueryData(sqrtPriceKey, 2n * Q96));
-  fireEvent.click(screen.getByRole("button", { name: "Supply" }));
+  await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Supply" })); });
 
   expect(mockAddLiquidity).not.toHaveBeenCalled();
   expect(mockCreatePool).not.toHaveBeenCalled();

@@ -35,6 +35,7 @@ const mockPoolRepository = {
 const mockTokenData = {
   tokens: [mockTokenA, mockTokenB],
   displayBalanceMap: { [mockTokenA.path]: 10000, [mockTokenB.path]: 10000 },
+  displayBalanceStringMap: { [mockTokenA.path]: "10000", [mockTokenB.path]: "10000" },
   tokenPrices: {},
   loading: false,
   updateTokens: jest.fn(),

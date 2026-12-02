@@ -138,7 +138,7 @@ const MyLiquidityContainer: React.FC<MyLiquidityContainerProps> = ({ isStakable,
   const { claimAll, claim } = usePosition(loadedPositions.filter(item => !item.closed));
   const [loadingTransactionClaim, setLoadingTransactionClaim] = useState(false);
   const { openModal } = useTransactionConfirmModal();
-  const { tokens, tokenPrices, updateBalances, refetchGrc20Balances } = useTokenData(true);
+  const { tokens, tokenPrices, updateBalances } = useTokenData(true);
 
   const { getMessage } = useMessage();
 
@@ -294,7 +294,6 @@ const MyLiquidityContainer: React.FC<MyLiquidityContainerProps> = ({ isStakable,
               return messageData;
             },
             onUpdate: async () => {
-              await refetchGrc20Balances();
               await updateBalances();
             },
             onEmit: async () => {

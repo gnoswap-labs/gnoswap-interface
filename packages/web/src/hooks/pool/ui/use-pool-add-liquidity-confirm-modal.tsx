@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import BigNumber from "bignumber.js";
-import { useAtom } from "jotai";
-import { useCallback, useEffect, useMemo } from "react";
+import { useAtom, useStore } from "jotai";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 
 import { WalletResponse } from "@common/clients/wallet-client/protocols";
@@ -29,10 +29,11 @@ import {
   AddLiquiditySuccessResponse,
 } from "@repositories/pool/response/add-liquidity-response";
 import { CreatePoolFailedResponse, CreatePoolSuccessResponse } from "@repositories/pool/response/create-pool-response";
+import { getWalletBalanceQuerySnapshot, isCurrentWallet } from "@hooks/wallet/data/use-wallet.util";
 import { CommonState } from "@states/index";
 import { subscriptFormat } from "@utils/number-utils";
 import { makeDisplayPrice } from "@utils/pool-utils";
-import { getReadyPoolState, isSamePoolState, ReadyPoolState } from "@utils/pool-state-utils";
+import { getReadyPoolState, isSamePoolState, ReadyPoolState, refreshReadyPoolState } from "@utils/pool-state-utils";
 import { sortTokenPaths } from "@utils/sort-utils";
 import { formatTokenExchangeRate } from "@utils/stake-position-utils";
 import { priceToNearTick } from "@utils/swap-utils";
@@ -98,13 +99,18 @@ export const usePoolAddLiquidityConfirmModal = ({
   const { broadcastLoading, broadcastRejected, broadcastSuccess, broadcastError } = useBroadcastHandler();
   const { enqueueEvent } = useTransactionEventStore();
   const { removeReferrerFromLocalStorage } = useReferral();
-  const { currentChainId } = useWallet();
+  const { account, currentChainId, isSwitchNetwork, walletClient } = useWallet();
+  const store = useStore();
 
   const { getMessage } = useMessage();
 
   const router = useRouter();
-  const { displayBalanceMap } = useTokenData(true);
+  const { displayBalanceMap, displayBalanceStringMap } = useTokenData(true);
   const { data: creationFee, refetch: refetchGetPoolCreationFee } = useGetPoolCreationFee();
+  const balanceQuerySnapshot = getWalletBalanceQuerySnapshot(queryClient, account, tokenA?.path, tokenB?.path);
+  const currentWallet = useRef({ account, isSwitchNetwork, displayBalanceStringMap, creationFee, balanceQuerySnapshot });
+  currentWallet.current = { account, isSwitchNetwork, displayBalanceStringMap, creationFee, balanceQuerySnapshot };
+  const confirmationInFlightRef = useRef(false);
 
   // Refetch functions
   const { address } = useAddress();
@@ -311,13 +317,16 @@ export const usePoolAddLiquidityConfirmModal = ({
   }, [close, router]);
 
   const confirm = useCallback(
-    (quotedPoolState: ReadyPoolState | null) => {
+    async (quotedPoolState: ReadyPoolState | null) => {
       if (!tokenA || !tokenB || !swapFeeTier) {
         return;
       }
+      const poolStateBeforeRefresh = selectPool.isCreate ? null : getReadyPoolState(queryClient, selectPool.poolPath);
+      const poolStateAfterRefresh = selectPool.isCreate ? null : await refreshReadyPoolState(queryClient, selectPool.poolPath);
       if (
         !selectPool.isCreate &&
-        !isSamePoolState(quotedPoolState, getReadyPoolState(queryClient, selectPool.poolPath))
+        (!isSamePoolState(quotedPoolState, poolStateBeforeRefresh) ||
+          !isSamePoolState(quotedPoolState, poolStateAfterRefresh))
       ) {
         setOpenedModal(true);
         setModalContent(
@@ -334,6 +343,33 @@ export const usePoolAddLiquidityConfirmModal = ({
           />,
         );
         return;
+      }
+      const latest = currentWallet.current;
+      if (
+        !account?.address ||
+        latest.isSwitchNetwork ||
+        latest.account?.address !== account.address ||
+        latest.account?.chainId !== account.chainId ||
+        !isCurrentWallet(store, account, walletClient)
+      ) {
+        return;
+      }
+      const latestBalanceQuerySnapshot = getWalletBalanceQuerySnapshot(queryClient, account, tokenA.path, tokenB.path);
+      if (latest.balanceQuerySnapshot.some((value, index) => value !== latestBalanceQuerySnapshot[index])) return;
+      const hasBalance = (token: TokenModel, amount: string) => {
+        const required = BigNumber(amount);
+        if (!required.isFinite() || required.isNegative()) return false;
+        if (required.isZero()) return true;
+        const balance = latest.displayBalanceStringMap[token.path] ?? latest.displayBalanceStringMap[token.priceID];
+        return balance != null && required.isLessThanOrEqualTo(balance);
+      };
+      if (!hasBalance(tokenA, tokenAAmount) || !hasBalance(tokenB, tokenBAmount)) return;
+      if (selectPool.isCreate) {
+        if (latest.creationFee == null) return;
+        let requiredGns = BigNumber(latest.creationFee).shiftedBy(-GNS_TOKEN.decimals);
+        if (tokenA.path === GNS_TOKEN_PATH) requiredGns = requiredGns.plus(tokenAAmount);
+        if (tokenB.path === GNS_TOKEN_PATH) requiredGns = requiredGns.plus(tokenBAmount);
+        if (!hasBalance(GNS_TOKEN, requiredGns.toFixed())) return;
       }
 
       const minTickMod = Math.abs(MIN_TICK) % selectPool.tickSpacing;
@@ -390,7 +426,7 @@ export const usePoolAddLiquidityConfirmModal = ({
             slippage,
             swapFeeTier,
           });
-      transaction.then(result => {
+      await transaction.then(result => {
         if (result) {
           if (result.code === 0 || result.code === ERROR_VALUE.TRANSACTION_FAILED.status) {
             enqueueEvent({
@@ -477,6 +513,9 @@ export const usePoolAddLiquidityConfirmModal = ({
       });
     },
     [
+      account,
+      store,
+      walletClient,
       tokenA,
       tokenB,
       swapFeeTier,
@@ -501,6 +540,17 @@ export const usePoolAddLiquidityConfirmModal = ({
     ],
   );
 
+  const confirmOnce = useCallback(
+    (quotedPoolState: ReadyPoolState | null) => {
+      if (confirmationInFlightRef.current) return Promise.resolve();
+      confirmationInFlightRef.current = true;
+      return confirm(quotedPoolState).finally(() => {
+        confirmationInFlightRef.current = false;
+      });
+    },
+    [confirm],
+  );
+
   const openAddPositionModal = useCallback(() => {
     if (!amountInfo || !priceRangeInfo) {
       return;
@@ -514,14 +564,14 @@ export const usePoolAddLiquidityConfirmModal = ({
         amountInfo={amountInfo}
         priceRangeInfo={priceRangeInfo}
         feeInfo={feeInfo}
-        confirm={() => confirm(quotedPoolState)}
+        confirm={() => confirmOnce(quotedPoolState)}
         close={close}
       />,
     );
   }, [
     amountInfo,
     close,
-    confirm,
+    confirmOnce,
     feeInfo,
     priceRangeInfo,
     queryClient,
