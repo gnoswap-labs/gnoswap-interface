@@ -24,6 +24,13 @@ describe("AmountConverter", () => {
         expect(AmountConverter.convertSingle(gnsToken, "1000000000000")).toBe("1000000");
       });
 
+      it("retains all fractional digits and large raw integer units", () => {
+        expect(AmountConverter.convertSingle({ decimals: 24 } as TokenModel, "9007199254740993")).toBe(
+          "0.000000009007199254740993",
+        );
+        expect(AmountConverter.convertSingle({ decimals: 24 } as TokenModel, "1")).toBe("0.000000000000000000000001");
+      });
+
       it("Number conversion", () => {
         expect(AmountConverter.convertSingle(gnsToken, 1000000)).toBe("1");
         expect(AmountConverter.convertSingle(gnsToken, 500000)).toBe("0.5");

@@ -29,7 +29,7 @@ const SelectTokenContainer: React.FC<SelectTokenContainerProps> = ({
   additionalTokens = EMPTY_ADDITIONAL_TOKENS,
 }) => {
   const { breakpoint } = useWindowSize();
-  const { tokens, displayBalanceStringMap, getTokenUSDPrice } = useTokenData(true);
+  const { tokens, displayBalanceStringMap, tokenPrices } = useTokenData(true);
   const [keyword, setKeyword] = useState("");
   const [showUnverified, setShowUnverified] = useAtom(TokenState.showUnverifiedTokens);
   const clearModal = useClearModal();
@@ -78,13 +78,13 @@ const SelectTokenContainer: React.FC<SelectTokenContainerProps> = ({
       const tokenBalance = displayBalanceStringMap[item.path] ?? displayBalanceStringMap[item.priceID];
       const balance = BigNumber(tokenBalance ?? "");
       if (balance.isNaN() || balance.isLessThanOrEqualTo(0)) {
-        return { ...item, usdValue: 0, balance: 0 };
+        return { ...item, usdValue: "0", balance: "0" };
       }
-      const usdValue = getTokenUSDPrice(item.priceID, balance.toString());
-      return { ...item, usdValue: usdValue || 0, balance: balance.toNumber() };
+      const usdValue = balance.multipliedBy(tokenPrices[item.priceID]?.usd ?? "0");
+      return { ...item, usdValue: usdValue.toFixed(), balance: balance.toFixed() };
     });
     return temp.sort(compareSelectTokens);
-  }, [visibleTokens, displayBalanceStringMap, getTokenUSDPrice]);
+  }, [visibleTokens, displayBalanceStringMap, tokenPrices]);
 
   // Sorting is kept separate so typing a keyword only filters.
   const filteredTokens = useMemo(() => {

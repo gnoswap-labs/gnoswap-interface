@@ -12,7 +12,7 @@ import { TokenState } from "@states/index";
 import { getOriginToken, swapExtensions } from "@resources/swap-extension";
 import { checkPositivePrice } from "@utils/common";
 import { toUnitFormat } from "@utils/number-utils";
-import { makeDisplayTokenAmount, makeDisplayTokenAmountString } from "@utils/token-utils";
+import { makeDisplayTokenAmountString } from "@utils/token-utils";
 
 import { useGnotToGnot } from "./use-gnot-wugnot";
 
@@ -31,7 +31,7 @@ export const useTokenData = (showUnverified = true) => {
     refetch: refetchTokenPrices,
   } = useGetAllTokenPrices();
   const tokenPrices = tokenPricesData ?? EMPTY_TOKEN_PRICES;
-  const { account, availNetwork, refetchGnotBalance, gnotBalance, isInitialLoadingGnotBalance } = useWallet();
+  const { account, availNetwork, refetchGnotBalance, gnotBalanceRaw, isInitialLoadingGnotBalance } = useWallet();
   const hasWallet = !!account?.address && availNetwork;
   const {
     data: grc20BalancesData,
@@ -71,14 +71,14 @@ export const useTokenData = (showUnverified = true) => {
   );
   // Read from the current wallet queries, not the unkeyed atom updated after render.
   const walletBalances = useMemo(() => {
-    const balanceMap: Record<string, number | string | null> = {};
+    const balanceMap: Record<string, string | null> = {};
     tokens.forEach(token => {
       if (!hasWallet) {
         balanceMap[token.path] = null;
         return;
       }
       if (isNativeTokenByType(token.type)) {
-        balanceMap[token.path] = gnotBalance ?? null;
+        balanceMap[token.path] = gnotBalanceRaw ?? null;
         return;
       }
 
@@ -87,52 +87,30 @@ export const useTokenData = (showUnverified = true) => {
         : null;
     });
     return balanceMap;
-  }, [gnotBalance, grc20BalancesData, hasWallet, tokens]);
+  }, [gnotBalanceRaw, grc20BalancesData, hasWallet, tokens]);
 
-  // Preserve the numeric price-ID keyed contract without retaining an unkeyed wallet snapshot.
   const balances = useMemo(() => {
-    const balanceMap: Record<string, number | null> = {};
+    const balanceMap: Record<string, string | null> = {};
     tokens.forEach(token => {
-      const balance = walletBalances[token.path];
-      balanceMap[token.priceID] = balance == null ? null : Number(balance);
+      balanceMap[token.priceID] = walletBalances[token.path];
     });
     return balanceMap;
   }, [tokens, walletBalances]);
 
-  const displayBalanceMap = useMemo(() => {
-    const tokenBalanceMap: { [key in string]: number | null } = {};
-    if (tokens.length === 0) return {};
-    Object.keys(balances).forEach(key => {
-      const token = tokens.find(token => token.priceID === key);
-      const balance = balances[key];
-      const exist = token && balance !== null && balance !== undefined;
-      tokenBalanceMap[key] = exist ? makeDisplayTokenAmount(token, balance) : null;
-    });
-    return tokenBalanceMap;
-  }, [balances, tokens]);
-
-  /**
-   * Display balances built from the raw balance strings without passing through a JS number.
-   * `displayBalanceMap` rounds raw balances above Number.MAX_SAFE_INTEGER (2^53), which can
-   * produce a balance slightly larger than the on-chain balance.
-   */
+  /** Display balances derived from the raw query values, including large integer amounts. */
   const displayBalanceStringMap = useMemo(() => {
     const balanceMap: { [key in string]: string | null } = {};
     if (tokens.length === 0) return {};
 
     tokens.forEach(token => {
-      if (!hasWallet) {
-        balanceMap[token.priceID] = null;
-        return;
-      }
-      if (isNativeTokenByType(token.type)) {
-        balanceMap[token.priceID] =
-          gnotBalance === null || gnotBalance === undefined ? null : makeDisplayTokenAmountString(token, gnotBalance);
-        return;
-      }
+      const rawBalance = walletBalances[token.path];
+      balanceMap[token.path] = rawBalance == null ? null : makeDisplayTokenAmountString(token, rawBalance);
+    });
 
-      const rawBalance = grc20BalancesData?.data?.find(balance => balance.path === token.path)?.amount;
-      balanceMap[token.priceID] = rawBalance === undefined ? null : makeDisplayTokenAmountString(token, rawBalance);
+    tokens.forEach(token => {
+      if (!Object.prototype.hasOwnProperty.call(walletBalances, token.priceID)) {
+        balanceMap[token.priceID] = balanceMap[token.path];
+      }
     });
 
     swapExtensionTokens.forEach(token => {
@@ -142,13 +120,13 @@ export const useTokenData = (showUnverified = true) => {
     });
 
     return balanceMap;
-  }, [gnotBalance, grc20BalancesData, hasWallet, swapExtensionBalances, swapExtensionTokens, tokens]);
+  }, [hasWallet, swapExtensionBalances, swapExtensionTokens, tokens, walletBalances]);
 
   const trendingTokens: CardListTokenInfo[] = useMemo(() => {
-    const sortedTokens = tokens
+    const sortedTokens = [...tokens]
       .sort((t1: { path: string }, t2: { path: string }) => {
         if (tokenPrices[t1.path] && tokenPrices[t2.path]) {
-          return BigNumber(tokenPrices[t2.path].volume).toNumber() - BigNumber(tokenPrices[t1.path].volume).toNumber();
+          return BigNumber(tokenPrices[t2.path].volume).comparedTo(tokenPrices[t1.path].volume) ?? 0;
         }
         if (tokenPrices[t2.path]) {
           return 1;
@@ -195,7 +173,7 @@ export const useTokenData = (showUnverified = true) => {
   }, [tokens, tokenPrices]);
 
   const recentlyAddedTokens: CardListTokenInfo[] = useMemo(() => {
-    const sortedTokens = tokens
+    const sortedTokens = [...tokens]
       .sort((t1, t2) => {
         const createTimeOfToken1 = new Date(t1.createdAt).getTime();
         const createTimeOfToken2 = new Date(t2.createdAt).getTime();
@@ -295,12 +273,11 @@ export const useTokenData = (showUnverified = true) => {
     tokens,
     swapExtensionTokens,
     tokenPrices,
-    displayBalanceMap,
     displayBalanceStringMap,
     balances,
     walletBalances,
     trendingTokens,
-    hasBalanceData: hasWallet && gnotBalance != null && grc20BalancesData?.data != null,
+    hasBalanceData: hasWallet && gnotBalanceRaw != null && grc20BalancesData?.data != null,
     isLoadingBalanceData: isLoadingGrc20Balances || loading,
     hasTokenPriceData: tokenPricesData !== undefined,
     recentlyAddedTokens,

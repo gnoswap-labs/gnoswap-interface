@@ -84,7 +84,7 @@ describe("SelectTokenContainer unverified token filtering", () => {
     localStorage.clear();
     mockedUseTokenData.mockReturnValue({
       tokens: [verifiedToken, unverifiedToken],
-      getTokenUSDPrice: () => null,
+      tokenPrices: {},
       displayBalanceStringMap: {},
     });
   });
@@ -165,7 +165,7 @@ describe("SelectTokenContainer unverified token filtering", () => {
   it("hides held unverified tokens while the toggle is off", () => {
     mockedUseTokenData.mockReturnValue({
       tokens: [verifiedToken, unverifiedToken],
-      getTokenUSDPrice: () => null,
+      tokenPrices: {},
       displayBalanceStringMap: { [unverifiedToken.path]: "100" },
     });
     renderContainer();
@@ -207,7 +207,7 @@ describe("SelectTokenContainer token chips", () => {
     localStorage.clear();
     mockedUseTokenData.mockReturnValue({
       tokens: [tokenA, tokenB, tokenC, wugnot, gns, gnot, unverifiedToken],
-      getTokenUSDPrice: () => null,
+      tokenPrices: {},
       displayBalanceStringMap: {},
     });
   });

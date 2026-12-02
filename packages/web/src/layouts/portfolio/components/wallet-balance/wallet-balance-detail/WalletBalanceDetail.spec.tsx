@@ -165,6 +165,25 @@ describe("WalletBalanceDetail Component", () => {
     expect(screen.getByText("7.654321")).toBeInTheDocument();
   });
 
+  it("retains raw reward digits in claimed and claimable tooltips", () => {
+    const largeReward = { tokenPath: usdcToken.path, amount: "9007199254740993", usdValue: "9007199254740993.01" };
+    renderWalletBalanceDetail({
+      tokens: [usdcToken],
+      positionRewards: {
+        claimed: { swapFee: [largeReward], internalReward: [], externalReward: [] },
+        claimable: { swapFee: [], internalReward: [largeReward], externalReward: [] },
+        totalUsd: {
+          claimed: { swapFee: largeReward.usdValue, internalReward: "0", externalReward: "0", total: largeReward.usdValue },
+          claimable: { swapFee: "0", internalReward: largeReward.usdValue, externalReward: "0", total: largeReward.usdValue },
+        },
+        positionsWithSwapFee: [],
+        positionsWithStakingReward: [],
+      },
+    });
+    expect(screen.getAllByText("9,007,199,254.740993")).toHaveLength(2);
+    expect(screen.getAllByText("$9,007,199,254,740,993.01")).toHaveLength(2);
+  });
+
   it("preserves historical USD and the token row when current metadata is unavailable", () => {
     renderWalletBalanceDetail({
       balanceDetailInfo: { ...baseProps.balanceDetailInfo, totalClaimedRewards: "7" },

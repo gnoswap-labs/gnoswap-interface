@@ -130,8 +130,10 @@ const WalletBalanceDetail: React.FC<WalletBalanceDetailProps> = ({
         tooltipItems.push({
           rewardType: displayType,
           token,
-          amount: Number(AmountConverter.convertSingle(token, item.amount)),
-          usd: Number(item.usdValue),
+          amount: null,
+          usd: null,
+          amountExact: AmountConverter.convertSingle(token, item.amount),
+          usdExact: item.usdValue,
           accumulatedRewardOf1d: null,
           accumulatedRewardOf1dUsd: null,
         });

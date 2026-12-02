@@ -132,7 +132,7 @@ const WalletBalanceContainer: React.FC = () => {
   }, [positionRewards]);
 
   const claimAllReward = useCallback(() => {
-    const amount = Number(positionRewards?.totalUsd.claimable.total ?? "0");
+    const amount = positionRewards?.totalUsd.claimable.total ?? "0";
 
     const messageData = {
       tokenAAmount: toUnitFormat(amount, true, false),
@@ -203,24 +203,19 @@ const WalletBalanceContainer: React.FC = () => {
       const path = key === "ugnot" ? WRAPPED_GNOT_PATH : key;
       const token = tokens.find(token => token.priceID === key || token.path === key || token.path === path);
       const decimals = token?.decimals ?? GNOT_TOKEN.decimals;
-      const balance =
+      return acc.plus(
         BigNumber(value || 0)
           .multipliedBy(tokenPrices?.[path]?.pricesBefore?.latestPrice || 0)
-          .shiftedBy(-decimals)
-          .toNumber() || 0;
-      return BigNumber(acc).plus(balance).toNumber();
-    }, 0);
+          .shiftedBy(-decimals),
+      );
+    }, BigNumber(0));
   }, [balancesPrice, tokenPrices, tokens]);
-
-  const availableBalanceStr = useMemo(() => {
-    return availableBalance;
-  }, [availableBalance]);
 
   const stakedBalance = positionSummary?.stakedUsd;
   const unStakedBalance = positionSummary?.unstakedUsd;
 
-  const claimableRewards = Number(positionRewards?.totalUsd.claimable.total ?? "0");
-  const totalClaimedRewards = Number(positionRewards?.totalUsd.claimed.total ?? "0");
+  const claimableRewards = positionRewards?.totalUsd.claimable.total ?? "0";
+  const totalClaimedRewards = positionRewards?.totalUsd.claimed.total ?? "0";
 
   const sumTotalBalance = useMemo(() => {
     if (stakedBalance === undefined || unStakedBalance === undefined || !positionRewards) {
@@ -305,7 +300,7 @@ const WalletBalanceContainer: React.FC = () => {
       };
     }
     return {
-      availableBalance: hasAvailableBalance ? `${availableBalanceStr}` : "-",
+      availableBalance: hasAvailableBalance ? availableBalance.toFixed() : "-",
       claimableRewards: positionRewards ? `${claimableRewards}` : "-",
       stakedLP: isPositionDataAvailable ? `${stakedBalance}` : "-",
       unstakedLP: isPositionDataAvailable ? `${unStakedBalance}` : "-",
@@ -317,7 +312,7 @@ const WalletBalanceContainer: React.FC = () => {
   }, [
     connected,
     isSwitchNetwork,
-    availableBalanceStr,
+    availableBalance,
     claimableRewards,
     stakedBalance,
     unStakedBalance,

@@ -59,7 +59,7 @@ export const useLaunchpadHandler = () => {
   const selectPoolId = useAtomValue(LaunchpadState.selectLaunchpadPool);
 
   const { connected: connectedWallet, account, isSwitchNetwork, switchNetwork } = useWallet();
-  const { displayBalanceMap, tokens, isFetched: isFetchedTokens } = useTokenData(true);
+  const { displayBalanceStringMap, tokens, isFetched: isFetchedTokens } = useTokenData(true);
   const gnsToken = useMemo(() => tokens.find(token => token.path === GNS_TOKEN.path) ?? GNS_TOKEN, [tokens]);
 
   const { launchpadRepository } = useGnoswapContext();
@@ -98,8 +98,8 @@ export const useLaunchpadHandler = () => {
     } else {
       const token = getLaunchpadConditionToken(condition, tokens);
       const balance =
-        displayBalanceMap[token?.priceID ?? condition.tokenPath] ?? displayBalanceMap[condition.tokenPath] ?? 0;
-      return BigNumber(balance).isGreaterThanOrEqualTo(conditionAmount);
+        displayBalanceStringMap[token?.priceID ?? condition.tokenPath] ?? displayBalanceStringMap[condition.tokenPath];
+      return balance != null && BigNumber(balance).isGreaterThanOrEqualTo(conditionAmount);
     }
   });
 
@@ -116,7 +116,7 @@ export const useLaunchpadHandler = () => {
       return;
     }
 
-    const displayAmount = Number(depositAmount).toLocaleString("en");
+    const displayAmount = BigNumber(depositAmount).toFormat();
     const unitAmount = makeRawTokenAmount(GNS_TOKEN, depositAmount) || "0";
 
     const messageData = {
@@ -290,7 +290,8 @@ export const useLaunchpadHandler = () => {
     if (isSwitchNetwork) {
       return "SWITCH_NETWORK";
     }
-    if (!Number(gnsAmountInput.amount)) {
+    const amount = BigNumber(gnsAmountInput.amount);
+    if (!amount.isGreaterThan(0)) {
       return "ENTER_AMOUNT";
     }
     if (compareAmountFn(gnsAmountInput.amount, gnsAmountInput.balance) > 0) {
@@ -299,7 +300,7 @@ export const useLaunchpadHandler = () => {
     if (selectPoolId === null) {
       return "SELECT_POOL";
     }
-    if (Number(gnsAmountInput.amount) < DEPOSIT_MIN_AMOUNT) {
+    if (amount.isLessThan(DEPOSIT_MIN_AMOUNT)) {
       return "AMOUNT_TOO_LOW";
     }
     if (!isDepositAllowed) {

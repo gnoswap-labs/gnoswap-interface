@@ -71,7 +71,7 @@ export function formatOrderRate(
   if (value.isZero()) return "0";
 
   return trimFractionZeros(
-    formatTokenAmount(decimals === 0 ? value.integerValue(BigNumber.ROUND_DOWN) : value, {
+    formatTokenAmount(value, {
       decimals,
       minLimit: 10 ** -decimals,
       isKMB,

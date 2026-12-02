@@ -388,7 +388,6 @@ export const useWallet = () => {
     setLoadingConnect,
     resetWeb3authSession,
     gnotBalanceRaw: availNetwork ? balance : undefined,
-    gnotBalance: availNetwork && balance != null && Number.isSafeInteger(Number(balance)) ? Number(balance) : undefined,
     isLoadingGnotBalance: isLoadingBalance || isBalanceStale,
     isInitialLoadingGnotBalance,
     refetchGnotBalance: refetch,

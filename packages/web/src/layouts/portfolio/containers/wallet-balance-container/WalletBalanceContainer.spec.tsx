@@ -171,6 +171,18 @@ describe("WalletBalanceContainer independent principal and reward requests", () 
     expect(detailRow("Wallet:overral.stakedPosi.label")).toHaveTextContent("$120");
   });
 
+  it("adds large balances and rewards without rounding individual terms", async () => {
+    tokenData.walletBalances = { [token.path]: "9007199254740993010000" };
+    getPositionRewardsByAddress.mockResolvedValue({
+      ...rewards,
+      totalUsd: { ...rewards.totalUsd, claimable: { ...rewards.totalUsd.claimable, total: "0.02" } },
+    });
+    getPositionSummaryByAddress.mockResolvedValue({ ...summary, stakedUsd: "0", unstakedUsd: "0" });
+    const { container } = renderBalance();
+    await waitFor(() => expect(container.querySelector(".amount")).toHaveTextContent("$9,007,199,254,740,993.03"));
+    expect(detailRow("Wallet:overral.availBal.label")).toHaveTextContent("$9,007,199,254,740,993.01");
+  });
+
   it("keeps principal totals visible when the reward request fails, without showing a fake total", async () => {
     getPositionRewardsByAddress.mockRejectedValue(new Error("reward offline"));
     getPositionSummaryByAddress.mockResolvedValue(summary);

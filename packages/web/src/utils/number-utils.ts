@@ -98,23 +98,22 @@ export const toKMBFormat = (
     isIgnoreKFormat?: boolean;
   } = {},
 ) => {
-  const valueWithoutComma = value.toString().replace(/,/g, "");
-
-  if (!isNumber(valueWithoutComma)) {
+  const parsed = BigNumber(value.toString().replace(/,/g, ""));
+  if (!parsed.isFinite()) {
     return usd ? "$0" : "0";
   }
 
-  const bigNumber = BigNumber(valueWithoutComma).abs();
+  const bigNumber = parsed.abs();
   const prefix = usd ? "$" : "";
-  const negativeSign = BigNumber(value).isLessThan(0) ? "-" : "";
+  const negativeSign = parsed.isLessThan(0) ? "-" : "";
 
-  if (bigNumber.isGreaterThan(999.99 * 1e9)) return ">999.99B";
+  if (bigNumber.isGreaterThan("999990000000")) return ">999.99B";
 
   if (bigNumber.isGreaterThanOrEqualTo(1e9)) {
     return (
       negativeSign +
       prefix +
-      bigNumber.dividedBy(Math.pow(10, 9)).toFixed(2, BigNumber.ROUND_DOWN) +
+      bigNumber.shiftedBy(-9).toFixed(2, BigNumber.ROUND_DOWN) +
       unitsUpperCase.billion
     );
   }
@@ -123,7 +122,7 @@ export const toKMBFormat = (
     return (
       negativeSign +
       prefix +
-      bigNumber.dividedBy(Math.pow(10, 6)).toFixed(2, BigNumber.ROUND_DOWN) +
+      bigNumber.shiftedBy(-6).toFixed(2, BigNumber.ROUND_DOWN) +
       unitsUpperCase.million
     );
   }
@@ -132,7 +131,7 @@ export const toKMBFormat = (
     return (
       negativeSign +
       prefix +
-      bigNumber.dividedBy(Math.pow(10, 3)).toFixed(2, BigNumber.ROUND_DOWN) +
+      bigNumber.shiftedBy(-3).toFixed(2, BigNumber.ROUND_DOWN) +
       unitsUpperCase.thousand
     );
   }

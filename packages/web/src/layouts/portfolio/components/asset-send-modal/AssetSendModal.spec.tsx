@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Provider as JotaiProvider } from "jotai";
 
 import { TokenModel } from "@models/token/token-model";
@@ -61,13 +61,23 @@ const token: TokenModel = {
 };
 
 describe("AssetSendModal", () => {
-  const renderModal = ({ amount, handleSubmit = jest.fn() }: { amount: string; handleSubmit?: jest.Mock }) => {
+  const renderModal = ({
+    amount,
+    balance = "10",
+    withdrawInfo = token,
+    handleSubmit = jest.fn(),
+  }: {
+    amount: string;
+    balance?: string;
+    withdrawInfo?: TokenModel;
+    handleSubmit?: jest.Mock;
+  }) => {
     const setAmount = jest.fn();
 
     useTokenData.mockReturnValue({
       tokenPrices: {},
       displayBalanceStringMap: {
-        [token.path]: "10",
+        [withdrawInfo.path]: balance,
       },
     });
     useWallet.mockReturnValue({
@@ -84,7 +94,7 @@ describe("AssetSendModal", () => {
             setAmount={setAmount}
             isConfirm={false}
             breakpoint={DEVICE_TYPE.WEB}
-            withdrawInfo={token}
+            withdrawInfo={withdrawInfo}
             avgBlockTime={2.2}
             connected={true}
             close={jest.fn()}
@@ -149,6 +159,39 @@ describe("AssetSendModal", () => {
     expect(handleSubmit).toHaveBeenCalledWith("2", validAddress);
   });
 
+  it.each([
+    ["unsupported network", { account: { address: validAddress }, isSwitchNetwork: true }],
+    ["disconnected account", { account: null, isSwitchNetwork: true }],
+  ])("hides the balance and disables sending for %s", (_description, wallet) => {
+    const { handleSubmit, rerender } = renderModal({ amount: "2" });
+    expect(screen.getByRole("button", { name: "common:max" })).toBeInTheDocument();
+
+    useWallet.mockReturnValue(wallet);
+    rerender();
+
+    expect(screen.queryByRole("button", { name: "common:max" })).not.toBeInTheDocument();
+    const button = screen.getByRole("button", { name: "Wallet:assets.col.assetSend" });
+    expect(button).toBeDisabled();
+    fireEvent.click(button);
+    expect(handleSubmit).not.toHaveBeenCalled();
+  });
+
+  it("does not use an alias balance when the selected token's balance is unavailable", () => {
+    const selectedToken = { ...token, path: "selected", priceID: "shared" };
+    const { handleSubmit, rerender } = renderModal({ amount: "2", withdrawInfo: selectedToken });
+    useTokenData.mockReturnValue({
+      tokenPrices: {},
+      displayBalanceStringMap: { [selectedToken.path]: null, [selectedToken.priceID]: "100" },
+    });
+    rerender();
+
+    expect(screen.queryByRole("button", { name: "common:max" })).not.toBeInTheDocument();
+    const button = screen.getByRole("button", { name: "Wallet:assets.col.assetSend" });
+    expect(button).toBeDisabled();
+    fireEvent.click(button);
+    expect(handleSubmit).not.toHaveBeenCalled();
+  });
+
   it("does not round a large balance up when validating a send", () => {
     const { rerender } = renderModal({ amount: "900719925474.0994" });
     useTokenData.mockReturnValue({
@@ -157,5 +200,13 @@ describe("AssetSendModal", () => {
     });
     rerender();
     expect(screen.getByRole("button", { name: "common:btn.insuffiBal" })).toBeDisabled();
+  });
+
+  it("compares and fills MAX using the exact available balance", async () => {
+    const balance = "900719925474.0993";
+    const { setAmount } = renderModal({ amount: "900719925474.0994", balance });
+    expect(screen.getByRole("button", { name: "common:btn.insuffiBal" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "common:max" }));
+    await waitFor(() => expect(setAmount).toHaveBeenCalledWith(balance));
   });
 });
