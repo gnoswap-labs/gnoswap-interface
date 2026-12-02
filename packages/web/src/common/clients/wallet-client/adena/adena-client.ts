@@ -61,11 +61,18 @@ export class AdenaClient implements WalletClient {
 
   public async getAccount(): Promise<WalletResponse<AccountInfo>> {
     const accountInfo = await createTimeout(this.getAdena().GetAccount());
-    if (!!accountInfo.data.address) {
+    if (accountInfo.data?.address) {
       this.address = accountInfo.data.address;
     }
 
     return accountInfo;
+  }
+
+  public async getNetworkChainId(): Promise<string | null> {
+    const adena = this.getAdena();
+    if (!adena.GetNetwork) return null;
+    const response = await createTimeout(adena.GetNetwork());
+    return response.status === "success" ? response.data?.chainId ?? null : null;
   }
 
   public async sign(): Promise<{ signed: Tx; signature: TxSignature[] }> {

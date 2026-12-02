@@ -27,15 +27,25 @@ const mockGetPositionsByAddress = jest.fn();
 const mockGetAllPositionsByAddress = jest.fn();
 let mockQueryClient: QueryClient;
 let mockWalletType: "ADENA" | "SOCIAL_WALLET";
+const mockAccount = { address: "g1owner", chainId: "chain-1" };
+const mockWalletClient = { getWalletType: () => mockWalletType };
+const mockWalletStore = {
+  get: (key: string) => key === "walletAccount" ? mockAccount : key === "walletClient" ? mockWalletClient : undefined,
+};
 
 jest.mock("@tanstack/react-query", () => ({
   ...jest.requireActual("@tanstack/react-query"),
   useQueryClient: () => mockQueryClient,
 }));
 jest.mock("jotai", () => ({
+  ...jest.requireActual("jotai"),
   useAtom: (key: string) => key === "modalContent" ? [null, mockSetModalContent] : [false, jest.fn()],
+  useStore: () => mockWalletStore,
 }));
-jest.mock("@states/index", () => ({ CommonState: { openedModal: "openedModal", modalContent: "modalContent" } }));
+jest.mock("@states/index", () => ({
+  CommonState: { openedModal: "openedModal", modalContent: "modalContent" },
+  WalletState: { account: "walletAccount", client: "walletClient" },
+}));
 jest.mock("@hooks/common/use-address", () => ({ useAddress: () => ({ address: "g1owner" }) }));
 jest.mock("@hooks/common/use-custom-router", () => ({
   __esModule: true,
@@ -67,11 +77,15 @@ jest.mock("@hooks/common/use-gnoswap-context", () => ({
   }),
 }));
 jest.mock("@hooks/token/data/use-token-data", () => ({
-  useTokenData: () => ({ tokens: [], isFetched: true, displayBalanceMap: {}, updateBalances: mockUpdateBalances }),
+  useTokenData: () => ({
+    tokens: [], isFetched: true, displayBalanceMap: {},
+    displayBalanceStringMap: { "token-a": "10", "token-b": "10" }, updateBalances: mockUpdateBalances,
+  }),
 }));
 jest.mock("@hooks/wallet/data/use-wallet", () => ({
   useWallet: () => ({
-    account: { address: "g1owner" }, currentChainId: "chain-1", walletClient: { getWalletType: () => mockWalletType },
+    account: mockAccount, currentChainId: "chain-1", walletClient: mockWalletClient,
+    availNetwork: true, isSwitchNetwork: false,
   }),
 }));
 jest.mock("@hooks/pool/data/use-positions-rewards", () => ({

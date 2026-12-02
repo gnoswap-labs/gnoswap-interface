@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createStore, Provider } from "jotai";
 import React from "react";
 
+import type { WalletClient } from "@common/clients/wallet-client";
 import { TransactionEventStore } from "@common/modules/event-store/transaction-event-store";
 import { EventStatus } from "@common/modules/event-store/types";
 import { useAddress } from "@hooks/common/use-address";
@@ -11,12 +12,13 @@ import { usePositionData } from "@hooks/pool/data/use-position-data";
 import { useSelectPool } from "@hooks/pool/data/use-select-pool";
 import { useTokenData } from "@hooks/token/data/use-token-data";
 import { useWallet } from "@hooks/wallet/data/use-wallet";
+import type { AccountModel } from "@models/account/account-model";
 import { initialPool } from "@models/pool/pool-model";
 import { PoolPositionModel } from "@models/position/pool-position-model";
 import { TokenModel } from "@models/token/token-model";
 import { useGetRoutes } from "@query/router";
 import { QUERY_KEY } from "@query/query-keys";
-import { CommonState, IncreaseState } from "@states/index";
+import { CommonState, IncreaseState, WalletState } from "@states/index";
 import { tickToPrice } from "@utils/swap-utils";
 import { useRepositionHandle } from "./use-reposition-handle";
 
@@ -25,6 +27,7 @@ jest.mock("@states/index", () => {
   return {
     CommonState: jest.requireActual("@states/common"),
     IncreaseState: { selectedPosition: atom(null) },
+    WalletState: jest.requireActual("@states/wallet"),
   };
 });
 jest.mock("@hooks/common/use-custom-router", () => ({
@@ -153,6 +156,8 @@ let queryClient: QueryClient;
 let eventStore: TransactionEventStore;
 let rpcFailed: boolean;
 let rpcReceipt: string[] | null;
+const account = { address: "g1owner", chainId: "chain-1" } as AccountModel;
+const walletClient = { getWalletType: () => "ADENA" } as WalletClient;
 
 const walletResult = (hash: string, data: Record<string, unknown> = {}) => ({
   code: 0,
@@ -162,15 +167,20 @@ const walletResult = (hash: string, data: Record<string, unknown> = {}) => ({
   data: { hash, ...data },
 });
 
-function renderReposition(fallbackPosition: PoolPositionModel) {
+function renderReposition(fallbackPosition: PoolPositionModel, client: WalletClient = walletClient) {
   const store = createStore();
   store.set(IncreaseState.selectedPosition, fallbackPosition);
   store.set(CommonState.slippage, 1.25);
-  return renderHook(() => useRepositionHandle(), {
+  store.set(WalletState.account, account);
+  store.set(WalletState.client, client);
+  const hook = renderHook(() => useRepositionHandle(), {
     wrapper: ({ children }: React.PropsWithChildren) => (
-      <QueryClientProvider client={queryClient}><Provider store={store}>{children}</Provider></QueryClientProvider>
+      <QueryClientProvider client={queryClient}>
+        <Provider store={store}>{children}</Provider>
+      </QueryClientProvider>
     ),
   });
+  return { ...hook, store };
 }
 
 describe("useRepositionHandle raw position units", () => {
@@ -210,9 +220,10 @@ describe("useRepositionHandle raw position units", () => {
     (useTokenData as jest.Mock).mockReturnValue({ tokens: [], isFetched: true, updateBalances: mockUpdateBalances });
     (useWallet as jest.Mock).mockReturnValue({
       connected: true,
-      account: { address: "g1owner" },
+      availNetwork: true,
+      account,
       currentChainId: "chain-1",
-      walletClient: { getWalletType: () => "ADENA" },
+      walletClient,
     });
     (useGetRoutes as jest.Mock).mockReturnValue({ data: undefined, isLoading: false, isError: false });
     mockRepositionLiquidity.mockReset().mockResolvedValue(null);
@@ -355,15 +366,15 @@ describe("useRepositionHandle raw position units", () => {
   });
 
   it.each(["ADENA", "SOCIAL_WALLET"])("tracks the final %s transaction through RPC and indexing", async walletType => {
+    const activeClient = { getWalletType: () => walletType } as WalletClient;
     (useWallet as jest.Mock).mockReturnValue({
-      connected: true, account: { address: "g1owner" }, currentChainId: "chain-1",
-      walletClient: { getWalletType: () => walletType },
+      connected: true, availNetwork: true, account, currentChainId: "chain-1", walletClient: activeClient,
     });
     const rpcKey = [QUERY_KEY.poolLiquidity, poolPath];
     const dbKey = [QUERY_KEY.poolFromDb, poolPath];
     [rpcKey, dbKey].forEach(key => queryClient.setQueryData(key, "before"));
     mockRepositionLiquidity.mockResolvedValue(walletResult("add"));
-    const { result } = renderReposition(position);
+    const { result } = renderReposition(position, activeClient);
     const adding = result.current.reposition(null, null);
     let completed = false;
     void adding.then(() => { completed = true; });
@@ -397,5 +408,50 @@ describe("useRepositionHandle raw position units", () => {
     mockRemoveLiquidity.mockResolvedValue(walletResult(""));
     expect(await result.current.removePosition()).toBeNull();
     expect(mockEnqueueEvent).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not start or finish an old reposition after a wallet network change", async () => {
+    (useGetRoutes as jest.Mock).mockReturnValue({
+      data: { amount: "100000000000", estimatedRoutes: [{ pools: [{ poolPath }] }] },
+      isLoading: false,
+      isError: false,
+    });
+    (useSelectPool as jest.Mock).mockReturnValue({ ...poolState, maxPrice: tickToPrice(200) });
+    const { result, store } = renderReposition(position);
+    const { removePosition, swapRemainToken, reposition } = result.current;
+    act(() => store.set(WalletState.account, { ...account, chainId: "other" }));
+
+    await act(async () => {
+      await removePosition();
+      await swapRemainToken();
+      await reposition(null, null);
+    });
+
+    expect(mockRemoveLiquidity).not.toHaveBeenCalled();
+    expect(mockSendSwap).not.toHaveBeenCalled();
+    expect(mockRepositionLiquidity).not.toHaveBeenCalled();
+  });
+
+  it("does not submit reposition steps on an unavailable network", async () => {
+    (useWallet as jest.Mock).mockReturnValue({
+      connected: true, availNetwork: false, account, currentChainId: "chain-1", walletClient,
+    });
+    (useGetRoutes as jest.Mock).mockReturnValue({
+      data: { amount: "100000000000", estimatedRoutes: [{ pools: [{ poolPath }] }] },
+      isLoading: false,
+      isError: false,
+    });
+    (useSelectPool as jest.Mock).mockReturnValue({ ...poolState, maxPrice: tickToPrice(200) });
+    const { result } = renderReposition(position);
+
+    await act(async () => {
+      await result.current.removePosition();
+      await result.current.swapRemainToken();
+      await result.current.reposition(null, null);
+    });
+
+    expect(mockRemoveLiquidity).not.toHaveBeenCalled();
+    expect(mockSendSwap).not.toHaveBeenCalled();
+    expect(mockRepositionLiquidity).not.toHaveBeenCalled();
   });
 });

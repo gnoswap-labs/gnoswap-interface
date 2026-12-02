@@ -75,7 +75,6 @@ const EarnAddLiquidityContainer: React.FC = () => {
   const { connected: connectedWallet, account, switchNetwork, isSwitchNetwork } = useWallet();
   const { slippage, changeSlippage } = useSlippage();
   const {
-    refetchGrc20Balances,
     updateBalances,
     updateTokenPrices,
     tokens,
@@ -581,7 +580,6 @@ const EarnAddLiquidityContainer: React.FC = () => {
 
   useEffect(() => {
     if (account?.address) {
-      refetchGrc20Balances();
       updateBalances();
     }
   }, [account?.address]);

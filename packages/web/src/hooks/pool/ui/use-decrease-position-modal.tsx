@@ -1,12 +1,11 @@
 import { useQueryClient } from "@tanstack/react-query";
 import BigNumber from "bignumber.js";
-import { useAtom } from "jotai";
+import { useAtom, useStore } from "jotai";
 import { useCallback, useMemo } from "react";
 
 import { ERROR_VALUE } from "@common/errors/adena";
 import { GNOT_TOKEN, WUGNOT_TOKEN } from "@common/values/token-constant";
 import { RANGE_STATUS_OPTION, SwapFeeTierInfoMap, SwapFeeTierType } from "@constants/option.constant";
-import { useAddress } from "@hooks/common/use-address";
 import { useBroadcastHandler } from "@hooks/common/use-broadcast-handler";
 import { useClearModal } from "@hooks/common/use-clear-modal";
 import useRouter from "@hooks/common/use-custom-router";
@@ -15,6 +14,7 @@ import { useMessage } from "@hooks/common/use-message";
 import { useTransactionConfirmModal } from "@hooks/common/use-transaction-confirm-modal";
 import { useTransactionEventStore } from "@hooks/common/use-transaction-event-store";
 import { useWallet } from "@hooks/wallet/data/use-wallet";
+import { isCurrentWallet } from "@hooks/wallet/data/use-wallet.util";
 import { TokenModel } from "@models/token/token-model";
 import { DexEvent } from "@repositories/common";
 import { CommonState } from "@states/index";
@@ -58,9 +58,10 @@ export const useDecreasePositionModal = ({
   calculatedLiquidity,
   pooledTokenInfos,
 }: DecreasePositionModal): Props => {
-  const { walletClient, currentChainId } = useWallet();
+  const { account, walletClient, currentChainId, availNetwork } = useWallet();
+  const store = useStore();
   const router = useRouter();
-  const { address } = useAddress();
+  const address = account?.address;
   const clearModal = useClearModal();
 
   const { positionRepository } = useGnoswapContext();
@@ -109,7 +110,7 @@ export const useDecreasePositionModal = ({
   };
 
   const decreaseLiquidity = useCallback(async () => {
-    if (!address || !tokenA || !tokenB) {
+    if (!address || !tokenA || !tokenB || !availNetwork || !isCurrentWallet(store, account, walletClient)) {
       return false;
     }
 
@@ -209,6 +210,9 @@ export const useDecreasePositionModal = ({
     }
     return true;
   }, [
+    account,
+    availNetwork,
+    store,
     address,
     tokenA,
     tokenB,

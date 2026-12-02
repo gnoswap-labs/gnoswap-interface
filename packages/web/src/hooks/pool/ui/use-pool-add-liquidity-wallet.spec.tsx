@@ -1,0 +1,113 @@
+import { act, fireEvent, render, renderHook, screen } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createStore, Provider } from "jotai";
+import React from "react";
+
+import { GNOT_TOKEN, GNS_TOKEN } from "@common/values/token-constant";
+import type { WalletClient } from "@common/clients/wallet-client";
+import { AccountModel } from "@models/account/account-model";
+import { CommonState, WalletState } from "@states/index";
+import { EarnAddLiquidityConfirmModalProps, usePoolAddLiquidityConfirmModal } from "./use-pool-add-liquidity-confirm-modal";
+
+const wallet = {
+  account: { address: "g1first", chainId: "chain-a" },
+  currentChainId: "chain-a",
+  isSwitchNetwork: false,
+  walletClient: { getWalletType: () => "SOCIAL_WALLET" } as WalletClient,
+};
+let balances: Record<string, string | null> = {};
+const addLiquidity = jest.fn();
+const createPool = jest.fn();
+
+jest.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
+jest.mock("@hooks/wallet/data/use-wallet", () => ({ useWallet: () => wallet }));
+jest.mock("@hooks/token/data/use-token-data", () => ({
+  useTokenData: () => ({ displayBalanceMap: {}, displayBalanceStringMap: balances, updateBalances: jest.fn() }),
+}));
+jest.mock("@hooks/common/use-broadcast-handler", () => ({
+  useBroadcastHandler: () => ({ broadcastLoading: jest.fn(), broadcastRejected: jest.fn(), broadcastSuccess: jest.fn(), broadcastError: jest.fn() }),
+}));
+jest.mock("@hooks/common/use-transaction-event-store", () => ({ useTransactionEventStore: () => ({ enqueueEvent: jest.fn() }) }));
+jest.mock("@hooks/common/use-referral", () => ({ useReferral: () => ({ removeReferrerFromLocalStorage: jest.fn() }) }));
+jest.mock("@hooks/common/use-message", () => ({ useMessage: () => ({ getMessage: jest.fn() }) }));
+jest.mock("@hooks/common/use-invalidate-queries", () => ({ useInvalidateQueries: () => ({ invalidateQueryKey: jest.fn() }) }));
+jest.mock("@hooks/common/use-address", () => ({ useAddress: () => ({ address: wallet.account.address }) }));
+jest.mock("@hooks/common/use-custom-router", () => ({ __esModule: true, default: () => ({ pathname: "/earn/add", push: jest.fn() }) }));
+jest.mock("@query/pools", () => ({ useGetPoolCreationFee: () => ({ data: 0, refetch: jest.fn() }) }));
+jest.mock("@layouts/pool/pool-add/components/pool-add-confirm-modal/PoolAddConfirmModal", () => ({
+  __esModule: true,
+  default: ({ confirm }: { confirm: () => void }) => <button onClick={confirm}>Confirm</button>,
+}));
+
+const input = (token: typeof GNOT_TOKEN, amount: string) => ({
+  token, amount, balance: "10", usdValue: "-", changeAmount: jest.fn(),
+  delegateButtonState: "DELEGATE", delegateButtonText: "", isAvailableDelegate: true,
+});
+const props = {
+  tokenA: GNOT_TOKEN,
+  tokenB: GNS_TOKEN,
+  tokenAAmountInput: input(GNOT_TOKEN, "2"),
+  tokenBAmountInput: input(GNS_TOKEN, "3"),
+  selectPool: {
+    currentPrice: 1, compareToken: GNOT_TOKEN, selectedFullRange: true, depositRatio: 50,
+    tickSpacing: 60, minPrice: null, maxPrice: null, isCreate: false, poolPath: "pool",
+  },
+  slippage: 0.5,
+  swapFeeTier: "FEE_3000",
+  addLiquidity,
+  createPool,
+} as unknown as EarnAddLiquidityConfirmModalProps;
+
+describe("pool confirmation wallet identity", () => {
+  beforeEach(() => {
+    wallet.account = { address: "g1first", chainId: "chain-a" };
+    wallet.currentChainId = "chain-a";
+    wallet.isSwitchNetwork = false;
+    balances = { [GNOT_TOKEN.priceID]: "10", [GNS_TOKEN.priceID]: "10" };
+    addLiquidity.mockReset().mockResolvedValue(null);
+    createPool.mockReset().mockResolvedValue(null);
+  });
+
+  it.each(["account", "chain"])("rechecks a saved confirmation when the %s changes", identity => {
+    const store = createStore();
+    store.set(WalletState.account, wallet.account as AccountModel);
+    store.set(WalletState.client, wallet.walletClient);
+    const queryClient = new QueryClient();
+    const wrapper = ({ children }: { children: React.ReactNode }) => (
+      <QueryClientProvider client={queryClient}><Provider store={store}>{children}</Provider></QueryClientProvider>
+    );
+    const hook = renderHook(() => usePoolAddLiquidityConfirmModal(props), { wrapper });
+    act(() => hook.result.current.openAddPositionModal());
+    const modal = store.get(CommonState.modalContent);
+    const rendered = render(<Provider store={store}>{modal}</Provider>);
+
+    balances = { [GNOT_TOKEN.priceID]: null, [GNS_TOKEN.priceID]: null };
+    hook.rerender();
+    fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
+    expect(addLiquidity).not.toHaveBeenCalled();
+
+    wallet.account = identity === "account"
+      ? { address: "g1second", chainId: "chain-a" }
+      : { address: "g1first", chainId: "chain-b" };
+    wallet.currentChainId = wallet.account.chainId;
+    act(() => store.set(WalletState.account, wallet.account as AccountModel));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
+    expect(addLiquidity).not.toHaveBeenCalled();
+    balances = { [GNOT_TOKEN.priceID]: null, [GNS_TOKEN.priceID]: null };
+    hook.rerender();
+    fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
+    expect(addLiquidity).not.toHaveBeenCalled();
+
+    balances = { [GNOT_TOKEN.priceID]: "10", [GNS_TOKEN.priceID]: "10" };
+    hook.rerender();
+    fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
+    expect(addLiquidity).not.toHaveBeenCalled();
+
+    act(() => hook.result.current.openAddPositionModal());
+    const currentModal = store.get(CommonState.modalContent);
+    rendered.unmount();
+    render(<Provider store={store}>{currentModal}</Provider>);
+    fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
+    expect(addLiquidity).toHaveBeenCalledTimes(1);
+  });
+});
