@@ -24,7 +24,7 @@ import { useTokenData } from "@hooks/token/data/use-token-data";
 import { useWallet } from "@hooks/wallet/data/use-wallet";
 import { IncreaseLiquidityRequest } from "@repositories/position/request";
 import { createPoolMutationRefresh } from "@utils/pool-cache";
-import { makeDisplayTokenAmount, withTokenRouteMetadata } from "@utils/token-utils";
+import { makeDisplayTokenAmountString, withTokenRouteMetadata } from "@utils/token-utils";
 import { getReadyPoolState, isSamePoolState, ReadyPoolState, refreshReadyPoolState } from "@utils/pool-state-utils";
 import IncreasePositionModalContainer from "../../../layouts/pool/pool-increase-liquidity/containers/increase-position-modal-container/IncreasePositionModalContainer";
 
@@ -165,11 +165,10 @@ export const useIncreasePositionModal = ({
     if (latest.balanceQuerySnapshot.some((value, index) => value !== latestBalanceQuerySnapshot[index])) return false;
     const hasBalance = (token: TokenModel, amount: string) => {
       const required = BigNumber(amount);
-      const submitted = BigNumber(Number(amount));
-      if (!required.isFinite() || !submitted.isFinite() || required.isNegative()) return false;
+      if (!required.isFinite() || required.isNegative()) return false;
       if (required.isZero()) return true;
       const balance = latest.displayBalanceStringMap[token.path] ?? latest.displayBalanceStringMap[token.priceID];
-      return balance != null && required.isLessThanOrEqualTo(balance) && submitted.isLessThanOrEqualTo(balance);
+      return balance != null && required.isLessThanOrEqualTo(balance);
     };
     if (!hasBalance(tokenA, tokenAAmountInput.amount) || !hasBalance(tokenB, tokenBAmountInput.amount)) return false;
 
@@ -180,23 +179,19 @@ export const useIncreasePositionModal = ({
         getMessage(DexEvent.ADD, "pending", {
           tokenASymbol: tokenA.symbol,
           tokenBSymbol: tokenB.symbol,
-          tokenAAmount: Number(tokenAAmountInput.amount).toLocaleString("en-US", {
-            maximumFractionDigits: tokenA.decimals,
-          }),
-          tokenBAmount: Number(tokenBAmountInput.amount).toLocaleString("en-US", {
-            maximumFractionDigits: tokenB.decimals,
-          }),
+          tokenAAmount: BigNumber(tokenAAmountInput.amount).decimalPlaces(tokenA.decimals).toFormat(),
+          tokenBAmount: BigNumber(tokenBAmountInput.amount).decimalPlaces(tokenB.decimals).toFormat(),
         }),
       );
     }
 
     const deadline = (Math.floor(Date.now() / 1000) + 60 * 5).toString();
     const request: IncreaseLiquidityRequest = {
-      lpTokenId: selectedPosition.id.toString(),
+      lpTokenId: selectedPosition.lpTokenId,
       tokenA: withTokenRouteMetadata(tokenA, tokens),
       tokenB: withTokenRouteMetadata(tokenB, tokens),
-      tokenAAmount: Number(tokenAAmountInput.amount),
-      tokenBAmount: Number(tokenBAmountInput.amount),
+      tokenAAmount: tokenAAmountInput.amount,
+      tokenBAmount: tokenBAmountInput.amount,
       slippage: slippage,
       caller: address,
       deadline,
@@ -211,17 +206,13 @@ export const useIncreasePositionModal = ({
           action: DexEvent.ADD,
           visibleEmitResult: true,
           formatData: response => {
-            const tokenAAmount = response ? makeDisplayTokenAmount(tokenA, response[2]) : tokenAAmountInput.amount;
-            const tokenBAmount = response ? makeDisplayTokenAmount(tokenB, response[3]) : tokenBAmountInput.amount;
+            const tokenAAmount = response ? makeDisplayTokenAmountString(tokenA, response[2]) ?? "0" : tokenAAmountInput.amount;
+            const tokenBAmount = response ? makeDisplayTokenAmountString(tokenB, response[3]) ?? "0" : tokenBAmountInput.amount;
             return {
               tokenASymbol: tokenA.symbol,
               tokenBSymbol: tokenB.symbol,
-              tokenAAmount: Number(tokenAAmount).toLocaleString("en-US", {
-                maximumFractionDigits: tokenA.decimals,
-              }),
-              tokenBAmount: Number(tokenBAmount).toLocaleString("en-US", {
-                maximumFractionDigits: tokenB.decimals,
-              }),
+              tokenAAmount: BigNumber(tokenAAmount).decimalPlaces(tokenA.decimals).toFormat(),
+              tokenBAmount: BigNumber(tokenBAmount).decimalPlaces(tokenB.decimals).toFormat(),
             };
           },
           ...createPoolMutationRefresh(queryClient, {
@@ -235,12 +226,8 @@ export const useIncreasePositionModal = ({
 
       if (result.code === 0) {
         openTransactionConfirmModal();
-        const tokenAAmount = Number(tokenAAmountInput.amount).toLocaleString("en-US", {
-          maximumFractionDigits: tokenA.decimals,
-        });
-        const tokenBAmount = Number(tokenBAmountInput.amount).toLocaleString("en-US", {
-          maximumFractionDigits: tokenB.decimals,
-        });
+        const tokenAAmount = BigNumber(tokenAAmountInput.amount).decimalPlaces(tokenA.decimals).toFormat();
+        const tokenBAmount = BigNumber(tokenBAmountInput.amount).decimalPlaces(tokenB.decimals).toFormat();
 
         broadcastSuccess(
           getMessage(
@@ -262,12 +249,8 @@ export const useIncreasePositionModal = ({
           getMessage(DexEvent.ADD, "error", {
             tokenASymbol: tokenA.symbol,
             tokenBSymbol: tokenB.symbol,
-            tokenAAmount: Number(tokenAAmountInput.amount).toLocaleString("en-US", {
-              maximumFractionDigits: tokenA.decimals,
-            }),
-            tokenBAmount: Number(tokenBAmountInput.amount).toLocaleString("en-US", {
-              maximumFractionDigits: tokenB.decimals,
-            }),
+            tokenAAmount: BigNumber(tokenAAmountInput.amount).decimalPlaces(tokenA.decimals).toFormat(),
+            tokenBAmount: BigNumber(tokenBAmountInput.amount).decimalPlaces(tokenB.decimals).toFormat(),
           }),
         );
       } else {

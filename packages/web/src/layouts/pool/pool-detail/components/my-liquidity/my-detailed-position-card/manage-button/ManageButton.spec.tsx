@@ -33,6 +33,9 @@ jest.mock("@hooks/pool/data/use-pool-liquidity-segments-by-path", () => ({
   usePoolLiquiditySegmentsByPath: () => ({ liquiditySegments: [], isLoading: true }),
 }));
 jest.mock("@hooks/pool/data/use-position-data", () => ({ usePositionData: jest.fn() }));
+jest.mock("@query/pools", () => ({
+  useGetPoolSqrtPriceX96: () => ({ data: 2n ** 96n }),
+}));
 jest.mock("@query/positions/use-get-position-rewards-by-id", () => ({
   useGetPositionRewardsById: () => ({ data: undefined, isInitialLoading: false }),
 }));

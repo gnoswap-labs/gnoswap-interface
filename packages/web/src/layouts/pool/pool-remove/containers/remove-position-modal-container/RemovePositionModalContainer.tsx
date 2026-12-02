@@ -1,5 +1,4 @@
 import { useQueryClient } from "@tanstack/react-query";
-import BigNumber from "bignumber.js";
 import { useCallback } from "react";
 
 import { ERROR_VALUE } from "@common/errors/adena";
@@ -29,7 +28,7 @@ interface RemovePositionModalContainerProps {
   broadcast: BroadcastHandler;
   selectedPositions: PoolPositionModel[];
   allPosition: PoolPositionModel[];
-  positionLiquidities: Record<string, BigNumber>;
+  positionLiquidities: Record<string, string>;
   refetchPositions: () => Promise<void>;
 }
 
@@ -134,8 +133,7 @@ const RemovePositionModalContainer = ({
           updateBalances,
         });
         const fullyRemovedPositions = selectedPositions.filter(
-          position =>
-            position.liquidity > 0n && positionLiquidities[position.lpTokenId]?.eq(position.liquidity.toString()),
+          position => position.liquidity > 0n && positionLiquidities[position.lpTokenId] === position.liquidity.toString(),
         );
         enqueueEvent({
           txHash,

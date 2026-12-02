@@ -1,3 +1,5 @@
+import { getGRC20Allowance } from "@common/clients/gno-provider/methods/get-grc20-allowance";
+
 import {
   makeTokenApproveMessages,
   makeTransactionMessage,
@@ -29,8 +31,36 @@ describe("makeTransactionMessagesWithApproves", () => {
     },
   ];
 
+  it.each([
+    ["(999999999999999999 int64)", true],
+    ["(1000000000000000000 int64)", true],
+    ["(1000000000000000001 int64)", false],
+    ["(9223372036854775807 int64)", false],
+    ["(0 int64)", true],
+    ["invalid response", true],
+  ])("uses the exact RPC allowance %s when deciding whether to approve", async (response, shouldApprove) => {
+    const provider = { evaluateExpression: async () => response };
+    const messages = await makeTransactionMessagesWithApproves(
+      [transactionMessage],
+      approveInfos,
+      (path, owner, spender) => getGRC20Allowance(provider, path, owner, spender),
+    );
+
+    expect(messages).toEqual(
+      shouldApprove
+        ? [
+            makeExpectedApproveRunMessage({
+              caller,
+              approves: [{ tokenPath, spenderAddress: targetAddress, amount: "100" }],
+            }),
+            transactionMessage,
+          ]
+        : [transactionMessage],
+    );
+  });
+
   it("omits approve reset messages by default", async () => {
-    const fetchAllowance = jest.fn(async () => 0);
+    const fetchAllowance = jest.fn(async () => 0n);
 
     const messages = await makeTransactionMessagesWithApproves([transactionMessage], approveInfos, fetchAllowance);
 
@@ -44,7 +74,7 @@ describe("makeTransactionMessagesWithApproves", () => {
   });
 
   it("adds approve reset messages after transactions when reset is enabled", async () => {
-    const fetchAllowance = jest.fn(async () => 0);
+    const fetchAllowance = jest.fn(async () => 0n);
 
     const messages = await makeTransactionMessagesWithApproves(
       [transactionMessage],
@@ -65,13 +95,13 @@ describe("makeTransactionMessagesWithApproves", () => {
   });
 
   it("resets existing allowances even when a new approve message is skipped", async () => {
-    const fetchAllowance = jest.fn(async () => 2);
+    const fetchAllowance = jest.fn(async () => 2n);
 
     const messages = await makeTransactionMessagesWithApproves(
       [transactionMessage],
       approveInfos,
       fetchAllowance,
-      1,
+      1n,
       true,
     );
 
@@ -94,14 +124,14 @@ describe("makeTransactionMessagesWithApproves", () => {
     ];
     const fetchAllowance = jest.fn(async (...args: [string, string, string]) => {
       const spender = args[2];
-      return spender === skippedTargetAddress ? 2 : 0;
+      return spender === skippedTargetAddress ? 2n : 0n;
     });
 
     const messages = await makeTransactionMessagesWithApproves(
       [transactionMessage],
       approveInfosWithMixedAllowances,
       fetchAllowance,
-      1,
+      1n,
       true,
     );
 
@@ -122,13 +152,13 @@ describe("makeTransactionMessagesWithApproves", () => {
   });
 
   it("keeps reset messages disabled when explicitly requested", async () => {
-    const fetchAllowance = jest.fn(async () => 0);
+    const fetchAllowance = jest.fn(async () => 0n);
 
     const messages = await makeTransactionMessagesWithApproves(
       [transactionMessage],
       approveInfos,
       fetchAllowance,
-      1,
+      1n,
       false,
     );
 
@@ -144,7 +174,7 @@ describe("makeTransactionMessagesWithApproves", () => {
   it("uses common realm Approve for IBC token approve and reset messages", async () => {
     const ibcTokenPath =
       "gno.land/r/aib/ibc/apps/transfer.9C935EC805585DF5162725E2C857BF2F5E390F2418B3DB7595448A5485BC6F8A";
-    const fetchAllowance = jest.fn(async () => 0);
+    const fetchAllowance = jest.fn(async () => 0n);
 
     const messages = await makeTransactionMessagesWithApproves(
       [transactionMessage],
@@ -176,7 +206,7 @@ describe("makeTransactionMessagesWithApproves", () => {
 
   it("uses resource route metadata for approve and reset messages", async () => {
     const tokenPath = "gno.land/r/example/factory.FOO";
-    const fetchAllowance = jest.fn(async () => 0);
+    const fetchAllowance = jest.fn(async () => 0n);
     const routes = {
       funcs: {
         approve: { name: "SetAllowance", args: ["FOO", "$owner", "$spender", "$amount"] },

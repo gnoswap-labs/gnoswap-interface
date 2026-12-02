@@ -36,7 +36,7 @@ import { makeDisplayPrice, makePoolPath } from "@utils/pool-utils";
 import { sortTokenPaths } from "@utils/sort-utils";
 import { formatTokenExchangeRate } from "@utils/stake-position-utils";
 import { priceToNearTick } from "@utils/swap-utils";
-import { makeDisplayTokenAmount } from "@utils/token-utils";
+import { makeDisplayTokenAmountString } from "@utils/token-utils";
 
 import { BROADCAST_ERROR_VALUE } from "@common/errors/broadcast/broadcast-error";
 import { useAddress } from "@hooks/common/use-address";
@@ -63,7 +63,7 @@ export interface EarnAddLiquidityConfirmModalProps {
     tokenAAmount: string;
     tokenBAmount: string;
     swapFeeTier: SwapFeeTierType;
-    startPrice: string;
+    startTick: number;
     minTick: number;
     maxTick: number;
     slippage: number;
@@ -104,7 +104,7 @@ export const usePoolAddLiquidityConfirmModal = ({
   const { getMessage } = useMessage();
 
   const router = useRouter();
-  const { displayBalanceMap, displayBalanceStringMap } = useTokenData(true);
+  const { displayBalanceStringMap } = useTokenData(true);
   const { data: creationFee, refetch: refetchGetPoolCreationFee } = useGetPoolCreationFee();
   const balanceQuerySnapshot = getWalletBalanceQuerySnapshot(queryClient, account, tokenA?.path, tokenB?.path);
   const currentWallet = useRef({ account, isSwitchNetwork, displayBalanceStringMap, creationFee, balanceQuerySnapshot });
@@ -119,36 +119,20 @@ export const usePoolAddLiquidityConfirmModal = ({
   const [, setModalContent] = useAtom(CommonState.modalContent);
 
   const tokenAAmount = useMemo(() => {
-    const depositRatio = selectPool.depositRatio;
+    const availability = selectPool.depositAvailability;
     const compareTokenPath = selectPool.compareToken?.path;
-    if (depositRatio === null || compareTokenPath === undefined) {
-      return "0";
-    }
-    const ordered = compareTokenPath === tokenAAmountInput.token?.path;
-    if (ordered && depositRatio === 0) {
-      return "0";
-    }
-    if (!ordered && depositRatio === 100) {
-      return "0";
-    }
-    return tokenAAmountInput.amount;
-  }, [selectPool.depositRatio, selectPool.compareToken?.path, tokenAAmountInput.token?.path, tokenAAmountInput.amount]);
+    if (!availability || compareTokenPath === undefined) return "0";
+    const isBase = checkGnotPath(compareTokenPath) === checkGnotPath(tokenAAmountInput.token?.path ?? "");
+    return (isBase ? availability.base : availability.quote) ? tokenAAmountInput.amount : "0";
+  }, [selectPool.depositAvailability, selectPool.compareToken?.path, tokenAAmountInput.token?.path, tokenAAmountInput.amount]);
 
   const tokenBAmount = useMemo(() => {
-    const depositRatio = selectPool.depositRatio;
+    const availability = selectPool.depositAvailability;
     const compareTokenPath = selectPool.compareToken?.path;
-    if (depositRatio === null || compareTokenPath === undefined) {
-      return "0";
-    }
-    const ordered = compareTokenPath === tokenBAmountInput.token?.path;
-    if (ordered && depositRatio === 0) {
-      return "0";
-    }
-    if (!ordered && depositRatio === 100) {
-      return "0";
-    }
-    return tokenBAmountInput.amount;
-  }, [selectPool.depositRatio, selectPool.compareToken?.path, tokenBAmountInput.token?.path, tokenBAmountInput.amount]);
+    if (!availability || compareTokenPath === undefined) return "0";
+    const isBase = checkGnotPath(compareTokenPath) === checkGnotPath(tokenBAmountInput.token?.path ?? "");
+    return (isBase ? availability.base : availability.quote) ? tokenBAmountInput.amount : "0";
+  }, [selectPool.depositAvailability, selectPool.compareToken?.path, tokenBAmountInput.token?.path, tokenBAmountInput.amount]);
 
   const amountInfo = useMemo(() => {
     if (!tokenA || !tokenB || !swapFeeTier) {
@@ -267,25 +251,25 @@ export const usePoolAddLiquidityConfirmModal = ({
   } => {
     return {
       token: GNS_TOKEN,
-      fee: `${makeDisplayTokenAmount(GNS_TOKEN, creationFee || 0)}`,
+      fee: makeDisplayTokenAmountString(GNS_TOKEN, creationFee ?? "0") ?? "0",
       errorMsg: (() => {
-        let totalGnsAmount = makeDisplayTokenAmount(GNS_TOKEN, creationFee || 0) || 0;
-        const gnsBalance = displayBalanceMap[GNS_TOKEN.priceID] || 0;
+        let totalGnsAmount = BigNumber(makeDisplayTokenAmountString(GNS_TOKEN, creationFee ?? "0") ?? "0");
+        const gnsBalance = displayBalanceStringMap[GNS_TOKEN.priceID] ?? "0";
 
         if (tokenA?.priceID === GNS_TOKEN_PATH) {
-          totalGnsAmount += Number(tokenAAmount);
+          totalGnsAmount = totalGnsAmount.plus(tokenAAmount);
         }
 
         if (tokenB?.priceID === GNS_TOKEN_PATH) {
-          totalGnsAmount += Number(tokenBAmount);
+          totalGnsAmount = totalGnsAmount.plus(tokenBAmount);
         }
 
-        if (totalGnsAmount > gnsBalance) {
+        if (totalGnsAmount.isGreaterThan(gnsBalance)) {
           return t("AddPosition:confirmAddModal.info.feeError.InsufBal");
         }
       })(),
     };
-  }, [creationFee, displayBalanceMap, tokenA, tokenAAmount, tokenB, tokenBAmount, t]);
+  }, [creationFee, displayBalanceStringMap, tokenA, tokenAAmount, tokenB, tokenBAmount, t]);
 
   const close = useCallback(() => {
     setOpenedModal(false);
@@ -307,6 +291,7 @@ export const usePoolAddLiquidityConfirmModal = ({
       if (!tokenA || !tokenB || !swapFeeTier) {
         return;
       }
+      if (selectPool.isCreate && selectPool.startTick == null) return;
       const poolStateBeforeRefresh = selectPool.isCreate
         ? null
         : getReadyPoolState(queryClient, selectPool.poolPath, currentChainId);
@@ -390,12 +375,8 @@ export const usePoolAddLiquidityConfirmModal = ({
         getMessage(DexEvent.ADD, "pending", {
           tokenASymbol: tokenA?.displaySymbol,
           tokenBSymbol: tokenB?.displaySymbol,
-          tokenAAmount: Number(tokenAAmount).toLocaleString("en-US", {
-            maximumFractionDigits: tokenA.decimals,
-          }),
-          tokenBAmount: Number(tokenBAmount).toLocaleString("en-US", {
-            maximumFractionDigits: tokenB.decimals,
-          }),
+          tokenAAmount: BigNumber(tokenAAmount).decimalPlaces(tokenA.decimals).toFormat(),
+          tokenBAmount: BigNumber(tokenBAmount).decimalPlaces(tokenB.decimals).toFormat(),
         }),
       );
 
@@ -406,7 +387,7 @@ export const usePoolAddLiquidityConfirmModal = ({
             minTick,
             maxTick,
             slippage,
-            startPrice: `${selectPool.startPrice || 1}`,
+            startTick: selectPool.startTick!,
             swapFeeTier,
           })
         : addLiquidity({
@@ -425,29 +406,13 @@ export const usePoolAddLiquidityConfirmModal = ({
               action: DexEvent.ADD,
               visibleEmitResult: true,
               checkStakePosition: true,
-              formatData: response => {
-                if (!response) {
-                  return {
-                    tokenASymbol: tokenA?.displaySymbol,
-                    tokenBSymbol: tokenB?.displaySymbol,
-                    tokenAAmount: Number(tokenAAmount).toLocaleString("en-US", {
-                      maximumFractionDigits: tokenA.decimals,
-                    }),
-                    tokenBAmount: Number(tokenBAmount).toLocaleString("en-US", {
-                      maximumFractionDigits: tokenB.decimals,
-                    }),
-                  };
-                }
+              formatData: () => {
 
                 return {
                   tokenASymbol: tokenA?.displaySymbol,
                   tokenBSymbol: tokenB?.displaySymbol,
-                  tokenAAmount: Number(tokenAAmount).toLocaleString("en-US", {
-                    maximumFractionDigits: tokenA.decimals,
-                  }),
-                  tokenBAmount: Number(tokenBAmount).toLocaleString("en-US", {
-                    maximumFractionDigits: tokenB.decimals,
-                  }),
+                  tokenAAmount: BigNumber(tokenAAmount).decimalPlaces(tokenA.decimals).toFormat(),
+                  tokenBAmount: BigNumber(tokenBAmount).decimalPlaces(tokenB.decimals).toFormat(),
                 };
               },
               ...createPoolMutationRefresh(queryClient, {
@@ -469,12 +434,8 @@ export const usePoolAddLiquidityConfirmModal = ({
                 {
                   tokenASymbol: tokenA?.displaySymbol || "",
                   tokenBSymbol: tokenB?.displaySymbol || "",
-                  tokenAAmount: Number(tokenAAmount).toLocaleString("en-US", {
-                    maximumFractionDigits: tokenA.decimals,
-                  }),
-                  tokenBAmount: Number(tokenBAmount).toLocaleString("en-US", {
-                    maximumFractionDigits: tokenB.decimals,
-                  }),
+                  tokenAAmount: BigNumber(tokenAAmount).decimalPlaces(tokenA.decimals).toFormat(),
+                  tokenBAmount: BigNumber(tokenBAmount).decimalPlaces(tokenB.decimals).toFormat(),
                 },
                 resultData.hash,
               ),
@@ -488,12 +449,8 @@ export const usePoolAddLiquidityConfirmModal = ({
               getMessage(DexEvent.ADD, "error", {
                 tokenASymbol: tokenA?.displaySymbol,
                 tokenBSymbol: tokenB?.displaySymbol,
-                tokenAAmount: Number(tokenAAmount).toLocaleString("en-US", {
-                  maximumFractionDigits: tokenA.decimals,
-                }),
-                tokenBAmount: Number(tokenBAmount).toLocaleString("en-US", {
-                  maximumFractionDigits: tokenB.decimals,
-                }),
+                tokenAAmount: BigNumber(tokenAAmount).decimalPlaces(tokenA.decimals).toFormat(),
+                tokenBAmount: BigNumber(tokenBAmount).decimalPlaces(tokenB.decimals).toFormat(),
               }),
             );
           } else {
@@ -520,7 +477,7 @@ export const usePoolAddLiquidityConfirmModal = ({
       selectPool.maxPrice,
       selectPool.isCreate,
       selectPool.selectedFullRange,
-      selectPool.startPrice,
+      selectPool.startTick,
       selectPool.compareToken?.path,
       addLiquidity,
       tokenAAmount,

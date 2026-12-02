@@ -19,6 +19,7 @@ import {
   makeCreatePoolMessageWithApproves,
   makePositionMintMessageWithApproves,
 } from "@repositories/pool/pool.message";
+import { tickToSqrtPriceX96 } from "@utils/math.utils";
 import { withTokenRouteMetadata } from "@utils/token-utils";
 
 const createTokenModel = (
@@ -48,7 +49,7 @@ const routedNativeGnot = createTokenModel("ugnot", "Native", {
 describe("pool.message.ts", () => {
   it("approves mint tokens using exact desired raw amounts", async () => {
     const caller = "caller";
-    const fetchAllowance = jest.fn(async () => 0);
+    const fetchAllowance = jest.fn(async () => 0n);
 
     const messages = await makePositionMintMessageWithApproves(
       {
@@ -129,7 +130,7 @@ describe("pool.message.ts", () => {
         caller: "caller",
         referrerAddress: null,
       },
-      jest.fn(async () => 0),
+      jest.fn(async () => 0n),
     );
 
     expect(messages).toEqual(
@@ -146,12 +147,12 @@ describe("pool.message.ts", () => {
 
   it("uses the given start price as is, whichever order the token pair is passed in", async () => {
     const caller = "caller";
-    const fetchAllowance = jest.fn(async () => 0);
+    const fetchAllowance = jest.fn(async () => 0n);
     const request = {
       gnsToken: createTokenModel("gns_token_path"),
       feeTier: "FEE_3000" as const,
-      startPrice: "50",
-      createPoolFee: 0,
+      startTick: 1234,
+      createPoolFee: "0",
       caller,
     };
 
@@ -175,9 +176,35 @@ describe("pool.message.ts", () => {
     expect(reversedArgs).toEqual(orderedArgs);
   });
 
+  it("uses the exact starting tick and full raw creation fee", async () => {
+    const request = {
+      tokenA: createTokenModel("tokenA_path"),
+      tokenB: createTokenModel("tokenB_path"),
+      gnsToken: createTokenModel("gns_token_path", "GRC20", {
+        pkgPath: "gns_package",
+        routes: { funcs: { approve: { name: "Approve", args: ["$spender", "$amount"] } } },
+      }),
+      feeTier: "FEE_3000" as const,
+      startTick: 0,
+      createPoolFee: "9007199254740993",
+      caller: "caller",
+    };
+    const below = await makeCreatePoolMessageWithApproves(request, jest.fn(async () => 0n));
+    const above = await makeCreatePoolMessageWithApproves(
+      { ...request, startTick: 1 },
+      jest.fn(async () => 0n),
+    );
+    expect(below.filter(isTransactionCallMessage).find(message => message.func === "Approve")?.args)
+      .toEqual(["pool_address", "9007199254740993"]);
+    expect(below.filter(isTransactionCallMessage).find(message => message.func === "CreatePool")?.args?.[3])
+      .toBe(tickToSqrtPriceX96(0).toString());
+    expect(above.filter(isTransactionCallMessage).find(message => message.func === "CreatePool")?.args?.[3])
+      .toBe(tickToSqrtPriceX96(1).toString());
+  });
+
   it("reorders mint token paths and amounts by the sorted token pair", async () => {
     const caller = "caller";
-    const fetchAllowance = jest.fn(async () => 0);
+    const fetchAllowance = jest.fn(async () => 0n);
 
     const messages = await makePositionMintMessageWithApproves(
       {
@@ -210,6 +237,26 @@ describe("pool.message.ts", () => {
     ]);
   });
 
+  it("keeps exact mint amounts and floors the slippage minimum in raw units", async () => {
+    const messages = await makePositionMintMessageWithApproves(
+      {
+        tokenA: createTokenModel("tokenA_path"),
+        tokenB: createTokenModel("tokenB_path", "GRC20", { decimals: 18 }),
+        feeTier: "FEE_3000",
+        tokenAAmount: "9007199254.740993",
+        tokenBAmount: "0.000000000000000001",
+        minTick: -60,
+        maxTick: 60,
+        slippage: 0.5,
+        caller: "caller",
+        referrerAddress: null,
+      },
+      jest.fn(async () => 0n),
+    );
+    const mint = messages.filter(isTransactionCallMessage).find(message => message.func === "Mint");
+    expect(mint?.args?.slice(5, 9)).toEqual(["9007199254740993", "1", "8962163258467288", "0"]);
+  });
+
   it("sums GNS incentive reward and creation deposit approvals for the same spender", async () => {
     const caller = "caller";
     const gnsToken = {
@@ -217,7 +264,7 @@ describe("pool.message.ts", () => {
       pkgPath: "gns_package_path",
       routes: { funcs: { approve: { name: "Approve", args: ["$spender", "$amount"] } } },
     };
-    const fetchAllowance = jest.fn(async () => 0);
+    const fetchAllowance = jest.fn(async () => 0n);
 
     const messages = await makeCreateExternalIncentiveMessageWithApproves(
       {
@@ -260,7 +307,7 @@ describe("pool.message.ts", () => {
         caller: "caller",
         referrerAddress: null,
       },
-      jest.fn(async () => 0),
+      jest.fn(async () => 0n),
     );
 
     expect(messages).toEqual(
@@ -295,7 +342,7 @@ describe("pool.message.ts", () => {
         endTime: 200,
         caller: "caller",
       },
-      jest.fn(async () => 0),
+      jest.fn(async () => 0n),
     );
 
     expect(messages).toEqual(

@@ -39,7 +39,7 @@ jest.mock("@hooks/common/use-custom-router", () => ({
 }));
 jest.mock("@hooks/common/use-gnoscan-url", () => ({ useGnoscanUrl: () => ({ getTxUrl: jest.fn() }) }));
 jest.mock("@hooks/token/data/use-token-data", () => ({
-  useTokenData: () => ({ displayBalanceMap: {}, updateBalances: jest.fn() }),
+  useTokenData: () => ({ displayBalanceStringMap: {}, updateBalances: jest.fn() }),
 }));
 jest.mock("@hooks/wallet/data/use-wallet", () => ({
   useWallet: () => ({ account: null, currentChainId: "test" }),
@@ -82,6 +82,7 @@ const selectPool = {
   currentPrice: 1,
   compareToken: tokenA,
   depositRatio: 50,
+  depositAvailability: { base: true, quote: true },
   minPrice: 0.5,
   maxPrice: 2,
   tickSpacing: 60,

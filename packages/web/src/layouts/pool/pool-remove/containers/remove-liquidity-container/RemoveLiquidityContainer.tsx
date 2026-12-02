@@ -1,4 +1,3 @@
-import BigNumber from "bignumber.js";
 import React, { useCallback, useMemo, useState } from "react";
 
 import useCustomRouter from "@hooks/common/use-custom-router";
@@ -47,10 +46,10 @@ const RemoveLiquidityContainer: React.FC = () => {
   }, [checkedList, unstakedPositions]);
 
   const positionLiquidities = useMemo(() => {
-    const liquidityMap: { [key: string]: BigNumber } = {};
+    const liquidityMap: Record<string, string> = {};
 
     selectedPositions.forEach(position => {
-      liquidityMap[position.lpTokenId] = BigNumber(position.liquidity.toString());
+      liquidityMap[position.lpTokenId] = position.liquidity.toString();
     });
     return liquidityMap;
   }, [selectedPositions]);

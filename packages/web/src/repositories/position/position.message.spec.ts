@@ -4,7 +4,6 @@ import type { PoolPositionModel } from "@models/position/pool-position-model";
 import type { PositionModel } from "@models/position/position-model";
 import type { RewardModel } from "@models/position/reward-model";
 import type { TokenModel } from "@models/token/token-model";
-import BigNumber from "bignumber.js";
 
 jest.mock("@constants/environment.constant", () => ({
   PACKAGE_GRC20_REGISTRY_PATH: "grc20reg_path",
@@ -202,7 +201,7 @@ describe("position.message.ts", () => {
         createReward({ rewardType: "EXTERNAL_REWARD", rewardTokenPath: tokenStaking, claimableAmount: "0" }),
       ]);
 
-      const fetchAllowance = jest.fn(async () => 0);
+      const fetchAllowance = jest.fn(async () => 0n);
       const messages = await makeClaimMessageWithApproves({ position, caller }, fetchAllowance);
 
       const { approveMessages, txMessages, resetMessages } = splitMessagesByApproveReset(messages, 0, 0);
@@ -237,7 +236,7 @@ describe("position.message.ts", () => {
         createReward({ rewardType: "SWAP_FEE", rewardTokenPath: "fee_token", claimableAmount: "0" }),
       ]);
 
-      const fetchAllowance = jest.fn(async () => 0);
+      const fetchAllowance = jest.fn(async () => 0n);
       const messages = await makeClaimMessageWithApproves({ position, caller }, fetchAllowance);
       const { approveMessages, txMessages, resetMessages } = splitMessagesByApproveReset(messages, 0, 0);
 
@@ -268,7 +267,7 @@ describe("position.message.ts", () => {
         ]),
       ];
 
-      const fetchAllowance = jest.fn(async () => 0);
+      const fetchAllowance = jest.fn(async () => 0n);
       const messages = await makeClaimAllMessageWithApproves({ positions, caller }, fetchAllowance);
 
       const { approveMessages, txMessages, resetMessages } = splitMessagesByApproveReset(messages, 0, 0);
@@ -302,7 +301,7 @@ describe("position.message.ts", () => {
         ]),
       ];
 
-      const fetchAllowance = jest.fn(async () => 0);
+      const fetchAllowance = jest.fn(async () => 0n);
       const messages = await makeClaimAllMessageWithApproves({ positions, caller }, fetchAllowance);
 
       const { approveMessages, txMessages, resetMessages } = splitMessagesByApproveReset(messages, 0, 0);
@@ -345,7 +344,7 @@ describe("position.message.ts", () => {
         ]),
       ];
 
-      const fetchAllowance = jest.fn(async () => 0);
+      const fetchAllowance = jest.fn(async () => 0n);
       const messages = await makeUnStakePositionsMessagesWithApproves({ positions, caller }, fetchAllowance);
 
       const { approveMessages, txMessages, resetMessages } = splitMessagesByApproveReset(messages, 0, 0);
@@ -400,14 +399,14 @@ describe("position.message.ts", () => {
       const tokenA: TokenModel = createTokenModel("ugnot", "Native");
       const tokenB: TokenModel = createTokenModel("tokenB_path", "GRC20");
 
-      const fetchAllowance = jest.fn(async () => 0);
+      const fetchAllowance = jest.fn(async () => 0n);
       const messages = await makeIncreaseLiquidityMessagesWithApproves(
         {
           lpTokenId,
           tokenA,
           tokenB,
-          tokenAAmount: 0.0025,
-          tokenBAmount: 3,
+          tokenAAmount: "0.0025",
+          tokenBAmount: "3",
           caller,
           slippage: 0,
           deadline,
@@ -454,13 +453,13 @@ describe("position.message.ts", () => {
           lpTokenId: "lp1",
           tokenA: routedNativeGnot,
           tokenB: createTokenModel("tokenB_path"),
-          tokenAAmount: 1.25,
-          tokenBAmount: 0,
+          tokenAAmount: "1.25",
+          tokenBAmount: "0",
           caller: "caller",
           slippage: 0,
           deadline: "deadline",
         },
-        jest.fn(async () => 0),
+        jest.fn(async () => 0n),
       );
 
       expect(messages).toEqual(
@@ -482,6 +481,29 @@ describe("position.message.ts", () => {
         ]),
       );
     });
+
+    it("preserves raw amounts above 2^53 and rounds slippage down", async () => {
+      const messages = await makeIncreaseLiquidityMessagesWithApproves(
+        {
+          lpTokenId: "lp1",
+          tokenA: createTokenModel("tokenA_path"),
+          tokenB: createTokenModel("tokenB_path", "GRC20", { decimals: 18 }),
+          tokenAAmount: "9007199254.740993",
+          tokenBAmount: "0.000000000000000001",
+          caller: "caller",
+          slippage: 0.5,
+          deadline: "deadline",
+        },
+        jest.fn(async () => 0n),
+      );
+      const { txMessages } = splitMessagesByApproveReset(messages, 1, 0);
+      expect(txMessages).toEqual(expect.arrayContaining([
+        expect.objectContaining({
+          func: "IncreaseLiquidity",
+          args: ["lp1", "9007199254740993", "1", "8962163258467288", "0", "deadline"],
+        }),
+      ]));
+    });
   });
 
   describe("makeDecreaseLiquidityMessagesWithApproves", () => {
@@ -493,15 +515,15 @@ describe("position.message.ts", () => {
       const tokenA: TokenModel = createTokenModel("ugnot", "Native");
       const tokenB: TokenModel = createTokenModel("tokenB_path", "GRC20");
 
-      const fetchAllowance = jest.fn(async () => 0);
+      const fetchAllowance = jest.fn(async () => 0n);
       const messages = await makeDecreaseLiquidityMessagesWithApproves(
         {
           lpTokenId,
           calculatedLiquidity: "1234",
           tokenA,
           tokenB,
-          tokenAAmount: 1000,
-          tokenBAmount: 2000,
+          tokenAAmount: "0.001",
+          tokenBAmount: "0.002",
           slippage: 0,
           caller,
           deadline,
@@ -526,6 +548,29 @@ describe("position.message.ts", () => {
       expect(resetMessages).toHaveLength(0);
       expect(fetchAllowance).not.toHaveBeenCalled();
     });
+
+    it("converts decimal withdrawal amounts to raw units before applying slippage", async () => {
+      const messages = await makeDecreaseLiquidityMessagesWithApproves(
+        {
+          lpTokenId: "lp1",
+          calculatedLiquidity: "340282366920938463463374607431768211455",
+          tokenA: createTokenModel("tokenA_path"),
+          tokenB: createTokenModel("tokenB_path", "GRC20", { decimals: 18 }),
+          tokenAAmount: "9007199254.740993",
+          tokenBAmount: "0.000000000000000001",
+          slippage: 0.5,
+          caller: "caller",
+          deadline: "deadline",
+        },
+        jest.fn(async () => 0n),
+      );
+      expect(messages).toEqual(expect.arrayContaining([
+        expect.objectContaining({
+          func: "DecreaseLiquidity",
+          args: ["lp1", "340282366920938463463374607431768211455", "8962163258467288", "0", "deadline"],
+        }),
+      ]));
+    });
   });
 
   describe("makeRepositionLiquidityMessagesWithApproves", () => {
@@ -541,7 +586,7 @@ describe("position.message.ts", () => {
       const tokenA: TokenModel = createTokenModel("ugnot", "Native");
       const tokenB: TokenModel = createTokenModel("tokenB_path", "GRC20");
 
-      const fetchAllowance = jest.fn(async () => 0);
+      const fetchAllowance = jest.fn(async () => 0n);
       const messages = await makeRepositionLiquidityMessagesWithApproves(
         {
           lpTokenId,
@@ -605,7 +650,7 @@ describe("position.message.ts", () => {
           caller: "caller",
           deadline: "deadline",
         },
-        jest.fn(async () => 0),
+        jest.fn(async () => 0n),
       );
 
       expect(messages).toEqual(
@@ -636,13 +681,13 @@ describe("position.message.ts", () => {
       const lpTokenIds = ["lp1", "lp2"];
 
       const positionLiquidities = {
-        lp1: new BigNumber(123),
-        lp2: new BigNumber(456),
+        lp1: "123",
+        lp2: "456",
       };
 
       const tokenPaths = ["ugnot", "tokenB_path"];
 
-      const fetchAllowance = jest.fn(async () => 0);
+      const fetchAllowance = jest.fn(async () => 0n);
       const messages = await makeRemoveLiquidityMessagesWithApproves(
         {
           lpTokenIds,

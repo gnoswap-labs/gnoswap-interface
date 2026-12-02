@@ -131,7 +131,7 @@ describe("order.message.ts", () => {
 
     it("skips the approve when the allowance is already unlimited", async () => {
       // Allowances above the repo-wide approve threshold are treated as unlimited.
-      const fetchAllowance = jest.fn(async () => 2e18);
+      const fetchAllowance = jest.fn(async () => 2_000_000_000_000_000_000n);
 
       const messages = await makeCreateDcaOrderMessagesWithApproves(
         {
@@ -230,7 +230,7 @@ describe("order.message.ts", () => {
     });
 
     it("refuses a native GNOT amount below the wrap minimum instead of dropping the Deposit", async () => {
-      const fetchAllowance = jest.fn().mockResolvedValue(0);
+      const fetchAllowance = jest.fn().mockResolvedValue(0n);
 
       await expect(
         makeCreateLimitOrderMessagesWithApproves(

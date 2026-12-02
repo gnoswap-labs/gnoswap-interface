@@ -497,17 +497,56 @@ describe.each(["add", "increase"] as const)("%s liquidity confirmation freshness
       expect(mockIncreaseLiquidity).toHaveBeenCalledWith(
         expect.objectContaining({
           lpTokenId: "1",
-          tokenAAmount: 1,
-          tokenBAmount: Number(view.result.current.increase.tokenBAmountInput.amount),
+          tokenAAmount: "1",
+          tokenBAmount: view.result.current.increase.tokenBAmountInput.amount,
         }),
       );
     }
   });
 
   if (kind === "increase") {
-    it("keeps the increase form and the edited input when the pool read fails", async () => {
-      const view = await openConfirmation("B");
-      mockPoolRepository.getPoolSqrtPriceX96.mockRejectedValueOnce(new Error("pool read failed"));
+    it.each(["pool", "liquidity", "sqrtPrice"] as const)(
+      "shows the form if the initial %s read fails",
+      async failed => {
+        const queries = {
+          pool: { key: [QUERY_KEY.poolFromDb, encryptId(poolPath)], read: mockPoolRepository.getPoolDetailByPoolPath },
+          liquidity: { key: [QUERY_KEY.poolLiquidity, poolPath, "test"], read: mockPoolRepository.getPoolLiquidity },
+          sqrtPrice: { key: sqrtPriceKey, read: mockPoolRepository.getPoolSqrtPriceX96 },
+        };
+        const { key, read } = queries[failed];
+        client.removeQueries({ queryKey: key, exact: true });
+        read.mockRejectedValueOnce(new Error("pool read failed"));
+
+        const view = renderHook(() => useIncreaseHandle(), { wrapper });
+        await waitFor(() => {
+          expect(client.getQueryState(key)?.status).toBe("error");
+          const increase = view.result.current;
+          expect(increase.loading).toBe(false);
+          expect(increase.isDepositTokenA).toBe(true);
+          expect(increase.isDepositTokenB).toBe(true);
+          expect(increase.quotedPoolState).toBeNull();
+          expect(increase.buttonType).toBe("ENTER_AMOUNT");
+        });
+      },
+    );
+
+    it.each([
+      ["pool", "A"],
+      ["pool", "B"],
+      ["liquidity", "A"],
+      ["liquidity", "B"],
+      ["sqrtPrice", "A"],
+      ["sqrtPrice", "B"],
+    ] as const)("keeps the form and edited input after a %s read failure on side %s", async (failed, side) => {
+      const view = await openConfirmation(side);
+      const queries = {
+        pool: { key: [QUERY_KEY.poolFromDb, encryptId(poolPath)], read: mockPoolRepository.getPoolDetailByPoolPath },
+        liquidity: { key: [QUERY_KEY.poolLiquidity, poolPath, "test"], read: mockPoolRepository.getPoolLiquidity },
+        sqrtPrice: { key: sqrtPriceKey, read: mockPoolRepository.getPoolSqrtPriceX96 },
+      };
+      const { key, read } = queries[failed];
+      const opposite = side === "A" ? "B" : "A";
+      read.mockRejectedValueOnce(new Error("pool read failed"));
       await act(async () => {
         await view.confirm();
       });
@@ -515,12 +554,25 @@ describe.each(["add", "increase"] as const)("%s liquidity confirmation freshness
       await waitFor(() => {
         const increase = view.result.current.increase;
         expect(increase.loading).toBe(false);
-        expect(increase.tokenAAmountInput.amount).toBe("0");
-        expect(increase.tokenBAmountInput.amount).toBe("1");
+        expect(increase[`isDepositToken${side}`]).toBe(true);
+        expect(increase[`token${opposite}AmountInput`].amount).toBe("0");
+        expect(increase[`token${side}AmountInput`].amount).toBe("1");
+        expect(increase.quotedPoolState).toBeNull();
         expect(increase.buttonType).toBe("ENTER_AMOUNT");
       });
       act(() => view.result.current.open());
       expect(view.result.current.opened).toBe(false);
+
+      act(() => view.result.current.increase[`changeToken${side}Amount`]("2"));
+      await act(async () => {
+        await client.refetchQueries({ queryKey: key, exact: true });
+      });
+      await waitFor(() => {
+        const increase = view.result.current.increase;
+        expect(increase[`token${side}AmountInput`].amount).toBe("2");
+        expect(Number(increase[`token${opposite}AmountInput`].amount)).toBeGreaterThan(0);
+        expect(increase.buttonType).toBe("INCREASE_LIQUIDITY");
+      });
     });
 
     it.each(["A", "B"] as const)("reopens a fresh %s-side quote without another edit", async side => {
@@ -558,7 +610,7 @@ describe.each(["add", "increase"] as const)("%s liquidity confirmation freshness
       });
       expect(mockIncreaseLiquidity).toHaveBeenCalledTimes(1);
       expect(mockIncreaseLiquidity).toHaveBeenCalledWith(
-        expect.objectContaining({ tokenAAmount: Number(a), tokenBAmount: Number(b) }),
+        expect.objectContaining({ tokenAAmount: a, tokenBAmount: b }),
       );
     });
   }

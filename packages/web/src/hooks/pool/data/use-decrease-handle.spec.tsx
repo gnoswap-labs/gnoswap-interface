@@ -4,6 +4,10 @@ import React from "react";
 
 import { initialPool } from "@models/pool/pool-model";
 import { PoolPositionModel } from "@models/position/pool-position-model";
+import { useGetPoolSqrtPriceX96 } from "@query/pools";
+import { getAmountsForLiquidity } from "@utils/liquidity-utils";
+import { tickToSqrtPriceX96 } from "@utils/math.utils";
+import { makeDisplayTokenAmountString } from "@utils/token-utils";
 import { IncreaseState } from "@states/index";
 import { usePositionData } from "./use-position-data";
 import { useDecreaseHandle } from "./use-decrease-handle";
@@ -19,6 +23,9 @@ jest.mock("@hooks/common/use-custom-router", () => ({
 jest.mock("./use-position-data", () => ({ usePositionData: jest.fn() }));
 jest.mock("./use-select-pool", () => ({
   useSelectPool: () => ({ depositRatio: null, feeBoost: null }),
+}));
+jest.mock("@query/pools", () => ({
+  useGetPoolSqrtPriceX96: jest.fn(),
 }));
 jest.mock("@hooks/token/data/use-gnot-wugnot", () => ({
   useGnotToGnot: () => ({ getGnotPath: (token: unknown) => token }),
@@ -77,6 +84,23 @@ function renderDecrease(selected: PoolPositionModel, prefilled: boolean) {
 }
 
 describe("decrease position balance units", () => {
+  beforeEach(() => {
+    (useGetPoolSqrtPriceX96 as jest.Mock).mockReturnValue({ data: 79228162514264337593543950336n });
+  });
+
+  it("derives withdrawal minimums from the live sqrt price and rounded withdrawn liquidity", () => {
+    const currentSqrt = tickToSqrtPriceX96(50);
+    (useGetPoolSqrtPriceX96 as jest.Mock).mockReturnValue({ data: currentSqrt });
+    const { result } = renderDecrease(position, true);
+    const expected = getAmountsForLiquidity(
+      currentSqrt,
+      tickToSqrtPriceX96(position.tickLower),
+      tickToSqrtPriceX96(position.tickUpper),
+      position.liquidity / 2n,
+    );
+    expect(result.current.pooledTokenInfos?.poolAmountA).toBe(makeDisplayTokenAmountString(position.pool.tokenA, expected.amount0));
+    expect(result.current.pooledTokenInfos?.poolAmountB).toBe(makeDisplayTokenAmountString(position.pool.tokenB, expected.amount1));
+  });
   it.each([
     { source: "a query-loaded position", prefilled: false },
     { source: "the selected-position state", prefilled: true },
@@ -99,6 +123,13 @@ describe("decrease position balance units", () => {
     });
     expect(position.tokenABalance).toBe("196678919822");
     expect(position.tokenBBalance).toBe("813141175833");
+  });
+
+  it("retains every raw balance digit above 2^53", () => {
+    const large = { ...position, tokenABalance: "9007199254740993" };
+    const { result } = renderDecrease(large, true);
+    expect(result.current.pooledTokenInfos?.tokenABalance).toBe("9007199254.740993");
+    expect(result.current.pooledTokenInfos?.tokenARemainingAmount).toBe("4503599627.3704965");
   });
 
   it("uses each token's decimals and recomputes remaining balances when the withdrawal percentage changes", () => {

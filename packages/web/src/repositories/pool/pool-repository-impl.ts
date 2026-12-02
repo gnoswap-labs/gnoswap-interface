@@ -21,6 +21,7 @@ import { IncentivizePoolModel, PoolModel } from "@models/pool/pool-model";
 import { PoolStakingModel } from "@models/pool/pool-staking";
 import { PoolStakingSummaryModel } from "@models/pool/pool-staking-summary";
 import {
+  evaluateExpressionToIntegerString,
   evaluateExpressionToNumber,
   evaluateExpressionToObject,
   evaluateExpressionToStrings,
@@ -80,20 +81,17 @@ export class PoolRepositoryImpl implements PoolRepository {
     }
   };
 
-  getCreationFee = async (): Promise<number> => {
-    try {
-      if (!PACKAGE_POOL_PATH || !this.rpcProvider) {
-        throw new CommonError("FAILED_INITIALIZE_ENVIRONMENT");
-      }
-
-      const param = makeABCIParams("GetPoolCreationFee", []);
-      const response = await this.rpcProvider.evaluateExpression(PACKAGE_POOL_PATH, param);
-
-      return evaluateExpressionToNumber(response);
-    } catch (error) {
-      console.error(error);
-      return 0;
+  getCreationFee = async (): Promise<string> => {
+    if (!PACKAGE_POOL_PATH || !this.rpcProvider) {
+      throw new CommonError("FAILED_INITIALIZE_ENVIRONMENT");
     }
+    const param = makeABCIParams("GetPoolCreationFee", []);
+    const response = await this.rpcProvider.evaluateExpression(PACKAGE_POOL_PATH, param);
+    const fee = evaluateExpressionToIntegerString(response);
+    if (fee === null || fee.startsWith("-")) {
+      throw new Error("Invalid pool creation fee");
+    }
+    return fee;
   };
 
   getIncentiveCreationDeposit = async (): Promise<string> => {

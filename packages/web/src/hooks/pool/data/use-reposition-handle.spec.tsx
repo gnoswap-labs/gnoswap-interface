@@ -487,4 +487,21 @@ describe("useRepositionHandle raw position units", () => {
     expect(mockSendSwap).not.toHaveBeenCalled();
     expect(mockRepositionLiquidity).not.toHaveBeenCalled();
   });
+
+  it("submits pool-ordered ticks when the quote token is selected as the price base", async () => {
+    const asymmetric = { ...position, tickLower: -120, tickUpper: 250 };
+    (useSelectPool as jest.Mock).mockReturnValue({
+      ...poolState,
+      compareToken: tokenB,
+      minPrice: tickToPrice(-250),
+      maxPrice: tickToPrice(120),
+    });
+    const { result } = renderReposition(asymmetric);
+    await act(async () => { await result.current.reposition(null, null); });
+    expect(mockRepositionLiquidity).toHaveBeenCalledWith(expect.objectContaining({
+      minTick: -120,
+      maxTick: 250,
+      slippage: 1.25,
+    }));
+  });
 });

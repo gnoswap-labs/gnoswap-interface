@@ -1,4 +1,3 @@
-import BigNumber from "bignumber.js";
 import { useAtom } from "jotai";
 import { useCallback, useMemo } from "react";
 
@@ -11,7 +10,7 @@ import RemovePositionModalContainer from "../../../layouts/pool/pool-remove/cont
 export interface Props {
   positions: PoolPositionModel[];
   selectedIds: number[];
-  positionLiquidities: Record<string, BigNumber>;
+  positionLiquidities: Record<string, string>;
   refetchPositions: () => Promise<void>;
 }
 

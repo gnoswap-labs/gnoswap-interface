@@ -1,6 +1,5 @@
 import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import BigNumber from "bignumber.js";
 import React from "react";
 
 import { TransactionEventStore } from "@common/modules/event-store/transaction-event-store";
@@ -175,8 +174,8 @@ describe("liquidity mutation event refresh", () => {
       if (action === "create" || action === "add") {
         const selectPool = {
           poolPath, isCreate: action === "create", tickSpacing: 1, compareToken: mockTokenA,
-          depositRatio: 50, currentPrice: 1, minPrice: 0.9, maxPrice: 1.1,
-          selectedFullRange: false, feeTier: "FEE_3000", feeBoost: 1, startPrice: 1,
+          depositRatio: 50, depositAvailability: { base: true, quote: true }, currentPrice: 1, minPrice: 0.9, maxPrice: 1.1,
+          selectedFullRange: false, feeTier: "FEE_3000", feeBoost: 1, startPrice: 1, startTick: 0,
         };
         const props = {
           tokenA: mockTokenA, tokenB: mockTokenB, tokenAAmountInput: amountA, tokenBAmountInput: amountB,
@@ -207,7 +206,7 @@ describe("liquidity mutation event refresh", () => {
           broadcast={mockBroadcast}
           selectedPositions={[{ ...position, liquidity: 10n } as never, { ...position, id: 2, lpTokenId: "2", poolPath: secondPool, liquidity: 10n } as never]}
           allPosition={[{ ...position, liquidity: 10n } as never, { ...position, id: 2, lpTokenId: "2", poolPath: secondPool, liquidity: 10n } as never]}
-          positionLiquidities={{ "1": BigNumber(10), "2": BigNumber(10) }}
+          positionLiquidities={{ "1": "10", "2": "10" }}
           refetchPositions={jest.fn()}
         />);
         fireEvent.click(screen.getByText("remove"));
@@ -269,7 +268,7 @@ describe("liquidity mutation event refresh", () => {
       broadcast={mockBroadcast}
       selectedPositions={[removed as never]}
       allPosition={[removed as never, retained as never]}
-      positionLiquidities={{ "165": BigNumber("138854") }}
+      positionLiquidities={{ "165": "138854" }}
       refetchPositions={jest.fn()}
     />);
     fireEvent.click(screen.getByText("remove"));
@@ -354,7 +353,7 @@ describe("liquidity mutation event refresh", () => {
       broadcast={mockBroadcast}
       selectedPositions={[failedPosition as never]}
       allPosition={[failedPosition as never]}
-      positionLiquidities={{ "165": BigNumber(10) }}
+      positionLiquidities={{ "165": "10" }}
       refetchPositions={jest.fn()}
     />);
     fireEvent.click(screen.getByText("remove"));
@@ -379,7 +378,7 @@ describe("liquidity mutation event refresh", () => {
       broadcast={mockBroadcast}
       selectedPositions={[partialPosition as never]}
       allPosition={[partialPosition as never]}
-      positionLiquidities={{ "165": BigNumber(9) }}
+      positionLiquidities={{ "165": "9" }}
       refetchPositions={jest.fn()}
     />);
     fireEvent.click(screen.getByText("remove"));

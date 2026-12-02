@@ -1,5 +1,6 @@
 import React, { useCallback, useMemo } from "react";
 import { Trans, useTranslation } from "react-i18next";
+import BigNumber from "bignumber.js";
 
 import Badge, { BADGE_TYPE } from "@components/common/badge/Badge";
 import Button, { ButtonHierarchy } from "@components/common/button/Button";
@@ -75,7 +76,7 @@ const RemovePositionModal: React.FC<Props> = ({ selectedPositions, close, onSubm
   }, [selectedPositions]);
 
   const hasFee = unclaimedFees.reduce((exist, current) => {
-    return exist || current.amount !== 0;
+    return exist || (current.amount !== null && BigNumber(current.amount).isGreaterThan(0));
   }, false);
 
   return (

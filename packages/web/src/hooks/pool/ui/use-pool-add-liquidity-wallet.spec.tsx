@@ -53,6 +53,7 @@ const props = {
   tokenBAmountInput: input(GNS_TOKEN, "3"),
   selectPool: {
     currentPrice: 1, compareToken: GNOT_TOKEN, selectedFullRange: true, depositRatio: 50,
+    depositAvailability: { base: true, quote: true }, startTick: 0,
     tickSpacing: 60, minPrice: null, maxPrice: null, isCreate: false, poolPath: "pool",
   },
   slippage: 0.5,

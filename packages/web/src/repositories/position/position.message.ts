@@ -39,7 +39,7 @@ export function makeClaimMessageWithApproves(
     position: PositionModel;
     caller: string;
   },
-  fetchAllowance: (tokenKey: string, owner: string, spender: string) => Promise<number>,
+  fetchAllowance: (tokenKey: string, owner: string, spender: string) => Promise<bigint | null>,
 ): Promise<TransactionMessage[]> {
   const approveMessageInfos: TokenApproveMessageInfo[] = [];
   const messages: TransactionMessage[] = [];
@@ -92,7 +92,7 @@ export function makeClaimAllMessageWithApprovesByIds(
     positionsWithStakingReward: string[];
     caller: string;
   },
-  fetchAllowance: (tokenKey: string, owner: string, spender: string) => Promise<number>,
+  fetchAllowance: (tokenKey: string, owner: string, spender: string) => Promise<bigint | null>,
 ): Promise<TransactionMessage[]> {
   const approveMessageInfos: TokenApproveMessageInfo[] = [];
 
@@ -133,7 +133,7 @@ export function makeClaimAllMessageWithApproves(
     positions: PositionModel[];
     caller: string;
   },
-  fetchAllowance: (tokenKey: string, owner: string, spender: string) => Promise<number>,
+  fetchAllowance: (tokenKey: string, owner: string, spender: string) => Promise<bigint | null>,
 ): Promise<TransactionMessage[]> {
   const approveMessageInfos: TokenApproveMessageInfo[] = [];
   const messages: TransactionMessage[] = positions.flatMap(position => {
@@ -143,8 +143,7 @@ export function makeClaimAllMessageWithApproves(
 
     position.rewards.forEach(reward => {
       if (reward.rewardToken.rewardType === "SWAP_FEE") {
-        const claimableAmount = BigNumber(reward.claimableAmount).toNumber();
-        if (claimableAmount <= 0) {
+        if (!BigNumber(reward.claimableAmount).isGreaterThan(0)) {
           return;
         }
 
@@ -214,7 +213,7 @@ export function makeUnStakePositionsMessagesWithApproves(
     positions: PoolPositionModel[];
     caller: string;
   },
-  fetchAllowance: (tokenKey: string, owner: string, spender: string) => Promise<number>,
+  fetchAllowance: (tokenKey: string, owner: string, spender: string) => Promise<bigint | null>,
 ): Promise<TransactionMessage[]> {
   const approveMessageInfos: TokenApproveMessageInfo[] = [];
 
@@ -254,13 +253,13 @@ export function makeIncreaseLiquidityMessagesWithApproves(
     lpTokenId: string;
     tokenA: TokenModel;
     tokenB: TokenModel;
-    tokenAAmount: number;
-    tokenBAmount: number;
+    tokenAAmount: string;
+    tokenBAmount: string;
     caller: string;
     slippage: number;
     deadline?: string;
   },
-  fetchAllowance: (tokenKey: string, owner: string, spender: string) => Promise<number>,
+  fetchAllowance: (tokenKey: string, owner: string, spender: string) => Promise<bigint | null>,
 ): Promise<TransactionMessage[]> {
   const tokenAWrappedPath = tokenA.wrappedPath || wrapNativeTokenPath(tokenA.path);
   const tokenBWrappedPath = tokenB.wrappedPath || wrapNativeTokenPath(tokenB.path);
@@ -288,7 +287,7 @@ export function makeIncreaseLiquidityMessagesWithApproves(
     },
   ];
 
-  const slippageRatio = (100 - slippage) / 100;
+  const slippageMultiplier = BigNumber(100).minus(slippage);
 
   const messages: TransactionMessage[] = [];
 
@@ -308,8 +307,8 @@ export function makeIncreaseLiquidityMessagesWithApproves(
       lpTokenId, // LP Token ID
       tokenAAmountRaw, // Maximum amount of tokenA to offer
       tokenBAmountRaw, // Maximum amount of tokenB to offer
-      BigNumber(tokenAAmountRaw).multipliedBy(slippageRatio).toFixed(0), // Minimum amount of tokenA to provide
-      BigNumber(tokenBAmountRaw).multipliedBy(slippageRatio).toFixed(0), // Minimum amount of tokenB to provide
+      BigNumber(tokenAAmountRaw).multipliedBy(slippageMultiplier).shiftedBy(-2).toFixed(0, BigNumber.ROUND_DOWN),
+      BigNumber(tokenBAmountRaw).multipliedBy(slippageMultiplier).shiftedBy(-2).toFixed(0, BigNumber.ROUND_DOWN),
       deadline, // Deadline UTC time
     ],
     caller,
@@ -323,6 +322,8 @@ export function makeDecreaseLiquidityMessagesWithApproves(
   {
     lpTokenId,
     calculatedLiquidity,
+    tokenA,
+    tokenB,
     tokenAAmount,
     tokenBAmount,
     slippage,
@@ -333,17 +334,19 @@ export function makeDecreaseLiquidityMessagesWithApproves(
     calculatedLiquidity: string;
     tokenA: TokenModel;
     tokenB: TokenModel;
-    tokenAAmount: number;
-    tokenBAmount: number;
+    tokenAAmount: string;
+    tokenBAmount: string;
     slippage: number;
     deadline?: string;
     caller: string;
   },
-  fetchAllowance: (tokenKey: string, owner: string, spender: string) => Promise<number>,
+  fetchAllowance: (tokenKey: string, owner: string, spender: string) => Promise<bigint | null>,
 ): Promise<TransactionMessage[]> {
   const approveMessageInfos: TokenApproveMessageInfo[] = [];
 
-  const slippageRatio = (100 - slippage) / 100;
+  const slippageMultiplier = BigNumber(100).minus(slippage);
+  const tokenAAmountRaw = makeRawTokenAmount(tokenA, tokenAAmount) || "0";
+  const tokenBAmountRaw = makeRawTokenAmount(tokenB, tokenBAmount) || "0";
 
   const decreaseLiquidityMessage = makeTransactionMessage({
     send: "",
@@ -351,9 +354,9 @@ export function makeDecreaseLiquidityMessagesWithApproves(
     packagePath: PACKAGE_POSITION_PATH,
     args: [
       lpTokenId, // LP Token ID
-      BigNumber(calculatedLiquidity).toFixed(0), // liquidity to decrease value
-      BigNumber(tokenAAmount).multipliedBy(slippageRatio).toFixed(0), // Minimum quantity of tokenA to decrease liquidity
-      BigNumber(tokenBAmount).multipliedBy(slippageRatio).toFixed(0), // Minimum quantity of tokenB to decrease liquidity
+      calculatedLiquidity,
+      BigNumber(tokenAAmountRaw).multipliedBy(slippageMultiplier).shiftedBy(-2).toFixed(0, BigNumber.ROUND_DOWN),
+      BigNumber(tokenBAmountRaw).multipliedBy(slippageMultiplier).shiftedBy(-2).toFixed(0, BigNumber.ROUND_DOWN),
       deadline, // Deadline UTC time
     ],
     caller,
@@ -387,7 +390,7 @@ export function makeRepositionLiquidityMessagesWithApproves(
     deadline?: string;
     withStaking?: boolean;
   },
-  fetchAllowance: (tokenKey: string, owner: string, spender: string) => Promise<number>,
+  fetchAllowance: (tokenKey: string, owner: string, spender: string) => Promise<bigint | null>,
 ): Promise<TransactionMessage[]> {
   const tokenAWrappedPath = tokenA.wrappedPath || checkGnotPath(tokenA.path);
   const tokenBWrappedPath = tokenB.wrappedPath || checkGnotPath(tokenB.path);
@@ -456,24 +459,24 @@ export function makeRemoveLiquidityMessagesWithApproves(
     deadline = (Math.floor(Date.now() / 1000) + 60 * 5).toString(),
   }: {
     lpTokenIds: string[];
-    positionLiquidities: Record<string, BigNumber>;
+    positionLiquidities: Record<string, string>;
     tokenPaths: string[];
     caller: string;
     deadline?: string;
   },
-  fetchAllowance: (tokenKey: string, owner: string, spender: string) => Promise<number>,
+  fetchAllowance: (tokenKey: string, owner: string, spender: string) => Promise<bigint | null>,
 ): Promise<TransactionMessage[]> {
   const approveMessageInfos: TokenApproveMessageInfo[] = [];
 
   const removeLiquidityMessages = lpTokenIds.map(lpTokenId => {
-    const positionLiquidity = positionLiquidities[lpTokenId] || new BigNumber(0);
+    const positionLiquidity = positionLiquidities[lpTokenId] || "0";
     return makeTransactionMessage({
       send: "",
       func: TransactionMessageFunctionType.DecreaseLiquidity,
       packagePath: PACKAGE_POSITION_PATH,
       args: [
         lpTokenId, // LP Token ID
-        positionLiquidity.toString(), // Liquidity amount to remove (100%)
+        positionLiquidity, // Liquidity amount to remove (100%)
         "0", // Minimum quantity of tokenA to decrease liquidity
         "0", // Minimum quantity of tokenB to decrease liquidity
         deadline, // Deadline UTC time
