@@ -328,7 +328,7 @@ export const usePoolAddLiquidityConfirmModal = ({
               description: BROADCAST_ERROR_VALUE.POOL_STATE_CHANGED.description,
             }}
             defaultTitle="Pool Data Changed"
-            defaultDescription="The pool data changed after this quote was shown, so it needs to be refreshed.<br />No transaction was submitted. Review the refreshed amounts and confirm again."
+            defaultDescription="The pool data changed after this quote was shown, so it needs to be refreshed. No transaction was submitted. Review the refreshed amounts and confirm again."
             confirm={close}
             close={close}
           />,

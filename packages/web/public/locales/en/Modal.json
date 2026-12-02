@@ -169,7 +169,7 @@
       "title": "Limit Order"
     },
     "poolStateChanged": {
-      "desc": "The pool data changed after this quote was shown, so it needs to be refreshed.<br />No transaction was submitted. Review the refreshed amounts and confirm again.",
+      "desc": "The pool data changed after this quote was shown, so it needs to be refreshed. No transaction was submitted. Review the refreshed amounts and confirm again.",
       "title": "Pool Data Changed"
     },
     "propose": {

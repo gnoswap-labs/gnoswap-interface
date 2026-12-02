@@ -194,7 +194,7 @@ it.each([false, true])("shows a stale-quote explanation even with a cached local
   expect(mockCreatePool).not.toHaveBeenCalled();
   expect(screen.queryByRole("button", { name: "Supply" })).not.toBeInTheDocument();
   expect(screen.getByText("Pool Data Changed")).toBeInTheDocument();
-  expect(screen.getByText(/No transaction was submitted/)).toBeInTheDocument();
+  expect(screen.getByText(/needs to be refreshed\. No transaction was submitted\./)).toBeInTheDocument();
 
   fireEvent.click(screen.getByRole("button", { name: "Unmount other transaction owner" }));
   expect(screen.getByText(/No transaction was submitted/)).toBeInTheDocument();

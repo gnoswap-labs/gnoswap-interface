@@ -169,7 +169,7 @@
       "title": "Orden limitada"
     },
     "poolStateChanged": {
-      "desc": "Los datos del pool cambiaron después de mostrar esta cotización, por lo que deben actualizarse.<br />No se envió ninguna transacción. Revisa los importes actualizados y confirma de nuevo.",
+      "desc": "Los datos del pool cambiaron después de mostrar esta cotización, por lo que deben actualizarse. No se envió ninguna transacción. Revisa los importes actualizados y confirma de nuevo.",
       "title": "Los datos del pool cambiaron"
     },
     "propose": {
