@@ -30,6 +30,26 @@ module.exports = {
     "@typescript-eslint/no-empty-function": "warn",
     "@typescript-eslint/no-empty-interface": "warn",
   },
+  overrides: [
+    {
+      files: [
+        "src/common/clients/gno-provider/methods/get-grc20-allowance.ts",
+        "src/common/clients/wallet-client/transaction-messages/common.ts",
+        "src/repositories/**/*.message.ts",
+      ],
+      rules: {
+        "no-restricted-syntax": [
+          "error",
+          {
+            selector:
+              "CallExpression[callee.name=/^(Number|parseInt|parseFloat)$/], " +
+              "CallExpression[callee.property.name=/^(toNumber|parseInt|parseFloat)$/]",
+            message: "Keep transaction quantities exact. Convert only at a checked external adapter.",
+          },
+        ],
+      },
+    },
+  ],
   settings: {
     "import/external-module-folders": [".yarn"],
     react: {
