@@ -6,6 +6,11 @@ import { DEFAULT_DASHBOARD_TOKEN_INFO } from "@common/values/default-object/expl
 import { ActivityData, emptyToken } from "@repositories/activity/responses/activity-responses";
 import { DEFAULT_GOVERNANCE_OVERVIEW_INFO } from "@common/values/default-object/explore-dashboard/governance-overview-info";
 
+type ConvertedGovernanceOverview = Omit<GovernanceOverviewResponse, "totalDelegated" | "xgnsTotalSupply"> & {
+  totalDelegated: string | null;
+  xgnsTotalSupply: string | null;
+};
+
 /**
  * Utility class responsible for converting dashboard token data
  * Converts raw GNS token amounts from API responses to display format
@@ -33,21 +38,18 @@ export class ExploreDashboardConverter {
   }
 
   /**
-   * Convert raw governance overview data to display format
-   * Converts XGNS token amounts to safe number format while preserving other fields
-   *
-   * @param data - raw governance overview response from API (can be null)
-   * @returns governance overview data with converted XGNS amounts as numbers (default values if input is invalid)
+   * Convert raw governance token amounts without rounding through a number.
+   * An unsafe JSON number has already lost precision and cannot be recovered.
    */
-  static convertGovernanceOverview(data: GovernanceOverviewResponse | null): GovernanceOverviewResponse {
+  static convertGovernanceOverview(data: GovernanceOverviewResponse | null): ConvertedGovernanceOverview {
     if (!data) {
-      return DEFAULT_GOVERNANCE_OVERVIEW_INFO;
+      data = DEFAULT_GOVERNANCE_OVERVIEW_INFO;
     }
 
     return {
       ...data,
-      totalDelegated: this.safeConvertToNumber(AmountConverter.convertSingle(XGNS_TOKEN, data.totalDelegated)),
-      xgnsTotalSupply: this.safeConvertToNumber(AmountConverter.convertSingle(XGNS_TOKEN, data.xgnsTotalSupply)),
+      totalDelegated: this.convertGovernanceAmount(data.totalDelegated),
+      xgnsTotalSupply: this.convertGovernanceAmount(data.xgnsTotalSupply),
     };
   }
 
@@ -70,24 +72,8 @@ export class ExploreDashboardConverter {
     });
   }
 
-  /**
-   * Safely convert a value to number type with fallback to 0
-   * Handles null, undefined, and invalid number conversions (NaN)
-   *
-   * @param value - value to convert (string, number, null, or undefined)
-   * @returns converted number value, or 0 if conversion fails or value is null/undefined
-   *
-   * @example
-   * safeConvertToNumber("123") // returns 123
-   * safeConvertToNumber(null) // returns 0
-   * safeConvertToNumber("invalid") // returns 0
-   */
-  private static safeConvertToNumber(value: string | number | null | undefined): number {
-    if (value == null) {
-      return 0;
-    }
-
-    const converted = Number(value);
-    return Number.isNaN(converted) ? 0 : converted;
+  private static convertGovernanceAmount(value: string | number): string | null {
+    if (typeof value === "number" && !Number.isSafeInteger(value)) return null;
+    return AmountConverter.convertSingle(XGNS_TOKEN, value);
   }
 }

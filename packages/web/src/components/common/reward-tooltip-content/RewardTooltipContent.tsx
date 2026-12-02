@@ -15,6 +15,8 @@ export interface PositionRewardForTooltip {
   token: TokenModel;
   amount: number | null;
   usd: number | null;
+  amountExact?: string | null;
+  usdExact?: string | null;
   accumulatedRewardOf1d: number | null;
   accumulatedRewardOf1dUsd: number | null;
 }
@@ -37,7 +39,9 @@ const RewardTooltipContent: React.FC<RewardTooltipContentProps> = ({ rewardInfo,
   const sortByUsdFn = React.useCallback(
     (rewards: PositionRewardForTooltip[]) => {
       if (sortByUsd) {
-        return [...rewards].sort((a, b) => (b.usd ?? 0) - (a.usd ?? 0));
+        return [...rewards].sort(
+          (a, b) => BigNumber(b.usdExact ?? b.usd ?? 0).comparedTo(a.usdExact ?? a.usd ?? 0) ?? 0,
+        );
       }
       return rewards;
     },
@@ -48,11 +52,11 @@ const RewardTooltipContent: React.FC<RewardTooltipContentProps> = ({ rewardInfo,
     if (!rewards || rewards.length === 0) return "-";
 
     const sumUSD = rewards.reduce(
-      (accum, current) => (current.usd !== null ? accum.plus(current.usd) : accum),
+      (accum, current) => accum.plus(current.usdExact ?? current.usd ?? 0),
       new BigNumber(0),
     );
 
-    return formatOtherPrice(sumUSD.toNumber(), { isKMB: false });
+    return formatOtherPrice(sumUSD, { isKMB: false });
   }, []);
 
   const processRewardsByType = React.useCallback(
@@ -104,7 +108,7 @@ const RewardTooltipContent: React.FC<RewardTooltipContentProps> = ({ rewardInfo,
                     <span className="position">{getGnotPath(reward.token).displaySymbol}</span>
                   </div>
                   <span className="position">
-                    {formatPoolPairAmount(reward.amount, {
+                    {formatPoolPairAmount(reward.amountExact ?? reward.amount, {
                       decimals: reward.token.decimals,
                       isKMB: false,
                     })}

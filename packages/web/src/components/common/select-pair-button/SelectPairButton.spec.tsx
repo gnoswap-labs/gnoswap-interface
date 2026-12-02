@@ -71,7 +71,7 @@ describe("SelectPairButton token selector", () => {
     localStorage.clear();
     (useTokenData as jest.Mock).mockReturnValue({
       tokens: [tradableToken, nonTradableToken],
-      getTokenUSDPrice: () => null,
+      tokenPrices: {},
       displayBalanceStringMap: {},
     });
     (useGetTradableTokens as jest.Mock).mockReturnValue({ data: { tokens: [tradableToken] }, isFetched: true });

@@ -5,6 +5,7 @@ import { TokenModel } from "@models/token/token-model";
 import { useTokenData } from "./use-token-data";
 
 const useGetGrc20Balances = jest.fn();
+const mockRefetchGnotBalance = jest.fn();
 const token: TokenModel = {
   ...GNOT_TOKEN,
   path: "gno.land/r/demo/usdc",
@@ -37,11 +38,7 @@ jest.mock("@query/token", () => ({
 }));
 
 jest.mock("@hooks/wallet/data/use-wallet", () => ({
-  useWallet: () => wallet,
-}));
-
-jest.mock("@hooks/common/use-gnoswap-context", () => ({
-  useGnoswapContext: () => ({ rpcProvider: null }),
+  useWallet: () => ({ ...wallet, refetchGnotBalance: mockRefetchGnotBalance }),
 }));
 
 jest.mock("./use-gnot-wugnot", () => ({
@@ -112,5 +109,64 @@ describe("useTokenData balance availability", () => {
     rerender();
     expect(result.current.isLoadingBalanceData).toBe(true);
     expect(result.current.walletBalances).toEqual({});
+  });
+
+  it("preserves raw native and GRC20 units above the safe integer limit and known zero balances", () => {
+    tokenQuery.data.tokens = [GNOT_TOKEN, token];
+    wallet.gnotBalanceRaw = "9007199254740993";
+    useGetGrc20Balances.mockReturnValue({
+      data: { data: [{ path: token.path, amount: "9007199254740993" }] },
+      isLoading: false,
+    });
+    const { result, rerender } = renderHook(() => useTokenData());
+    expect(result.current.walletBalances[GNOT_TOKEN.path]).toBe("9007199254740993");
+    expect(result.current.displayBalanceStringMap[token.priceID]).toBe("9007199254.740993");
+    expect(result.current.displayBalanceStringMap[token.path]).toBe("9007199254.740993");
+    expect(result.current.hasBalanceData).toBe(true);
+
+    useGetGrc20Balances.mockReturnValue({ data: { data: [] }, isLoading: false });
+    rerender();
+    expect(result.current.displayBalanceStringMap[token.priceID]).toBe("0");
+    expect(result.current.displayBalanceStringMap[token.path]).toBe("0");
+  });
+
+  it("keeps path balances distinct when price IDs collide", () => {
+    const secondToken = { ...token, path: "gno.land/r/demo/usdt" };
+    const collidingPathToken = { ...token, path: token.priceID, priceID: "OTHER" };
+    tokenQuery.data.tokens = [token, secondToken, collidingPathToken];
+    useGetGrc20Balances.mockReturnValue({
+      data: {
+        data: [
+          { path: token.path, amount: "1000000" },
+          { path: secondToken.path, amount: "2000000" },
+          { path: collidingPathToken.path, amount: "3000000" },
+        ],
+      },
+      isLoading: false,
+    });
+    const { result, rerender } = renderHook(() => useTokenData());
+    expect(result.current.displayBalanceStringMap[token.path]).toBe("1");
+    expect(result.current.displayBalanceStringMap[secondToken.path]).toBe("2");
+    expect(result.current.displayBalanceStringMap[collidingPathToken.path]).toBe("3");
+    expect(result.current.displayBalanceStringMap[collidingPathToken.priceID]).toBe("3");
+
+    tokenQuery.data.tokens = [token, secondToken];
+    rerender();
+    expect(result.current.displayBalanceStringMap[token.priceID]).toBe("2");
+  });
+
+  it("exposes large raw balances exactly by price ID", () => {
+    tokenQuery.data.tokens = [GNOT_TOKEN, token];
+    wallet.gnotBalanceRaw = "9007199254740993";
+    useGetGrc20Balances.mockReturnValue({
+      data: { data: [{ path: token.path, amount: "9007199254740995" }] },
+      isLoading: false,
+      refetch: jest.fn(),
+    });
+    const { result } = renderHook(() => useTokenData());
+    expect(result.current.balances).toEqual({
+      [GNOT_TOKEN.priceID]: "9007199254740993",
+      [token.priceID]: "9007199254740995",
+    });
   });
 });
