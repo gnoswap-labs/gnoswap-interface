@@ -230,14 +230,31 @@ describe.each(["add", "increase"] as const)("%s liquidity confirmation freshness
     return { ...view, confirm: modal.props.confirm };
   }
 
-  function expectStaleQuoteRejected(view: { result: { current: { opened: boolean } } }) {
+  function expectStaleQuoteRejected(view: { result: { current: { opened: boolean; modal: ReactNode } } }) {
     expect(mockAddLiquidity).not.toHaveBeenCalled();
     expect(mockIncreaseLiquidity).not.toHaveBeenCalled();
     expect(mockBroadcastLoading).not.toHaveBeenCalled();
-    expect(view.result.current.opened).toBe(false);
-    expect(mockBroadcastError).toHaveBeenCalledTimes(1);
-    expect(mockBroadcastError).toHaveBeenCalledWith(BROADCAST_ERROR_VALUE.POOL_STATE_CHANGED);
-    expect(mockOpenTransactionModal).toHaveBeenCalledTimes(1);
+    if (kind === "add") {
+      expect(view.result.current.opened).toBe(true);
+      const notice = view.result.current.modal as ReactElement<{
+        data: { title: string; description: string };
+        close: () => void;
+      }>;
+      expect(notice.props.data).toMatchObject({
+        status: "error",
+        title: BROADCAST_ERROR_VALUE.POOL_STATE_CHANGED.title,
+        description: BROADCAST_ERROR_VALUE.POOL_STATE_CHANGED.description,
+      });
+      expect(mockBroadcastError).not.toHaveBeenCalled();
+      expect(mockOpenTransactionModal).not.toHaveBeenCalled();
+      act(() => notice.props.close());
+      expect(view.result.current.opened).toBe(false);
+    } else {
+      expect(view.result.current.opened).toBe(false);
+      expect(mockBroadcastError).toHaveBeenCalledTimes(1);
+      expect(mockBroadcastError).toHaveBeenCalledWith(BROADCAST_ERROR_VALUE.POOL_STATE_CHANGED);
+      expect(mockOpenTransactionModal).toHaveBeenCalledTimes(1);
+    }
   }
 
   it("rejects a saved modal callback after the pool is invalidated and tells the user", async () => {

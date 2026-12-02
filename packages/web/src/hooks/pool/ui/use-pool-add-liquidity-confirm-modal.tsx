@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 
 import { WalletResponse } from "@common/clients/wallet-client/protocols";
+import TransactionConfirmModal from "@components/common/transaction-confirm-modal/TransactionConfirmModal";
 import { ERROR_VALUE } from "@common/errors/adena";
 import { GNS_TOKEN } from "@common/values/token-constant";
 import { GNS_TOKEN_PATH } from "@constants/environment.constant";
@@ -40,7 +41,6 @@ import { makeDisplayTokenAmount } from "@utils/token-utils";
 import { BROADCAST_ERROR_VALUE } from "@common/errors/broadcast/broadcast-error";
 import { useAddress } from "@hooks/common/use-address";
 import { useTransactionEventStore } from "@hooks/common/use-transaction-event-store";
-import { useTransactionConfirmModal } from "@hooks/common/use-transaction-confirm-modal";
 import PoolAddConfirmModal from "@layouts/pool/pool-add/components/pool-add-confirm-modal/PoolAddConfirmModal";
 import { checkGnotPath, delay } from "@utils/common";
 
@@ -96,7 +96,6 @@ export const usePoolAddLiquidityConfirmModal = ({
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const { broadcastLoading, broadcastRejected, broadcastSuccess, broadcastError } = useBroadcastHandler();
-  const { openModal: openTransactionConfirmModal } = useTransactionConfirmModal();
   const { enqueueEvent } = useTransactionEventStore();
   const { removeReferrerFromLocalStorage } = useReferral();
   const { currentChainId } = useWallet();
@@ -320,9 +319,20 @@ export const usePoolAddLiquidityConfirmModal = ({
         !selectPool.isCreate &&
         !isSamePoolState(quotedPoolState, getReadyPoolState(queryClient, selectPool.poolPath))
       ) {
-        close();
-        broadcastError(BROADCAST_ERROR_VALUE.POOL_STATE_CHANGED);
-        openTransactionConfirmModal();
+        setOpenedModal(true);
+        setModalContent(
+          <TransactionConfirmModal
+            data={{
+              status: "error",
+              title: BROADCAST_ERROR_VALUE.POOL_STATE_CHANGED.title,
+              description: BROADCAST_ERROR_VALUE.POOL_STATE_CHANGED.description,
+            }}
+            defaultTitle="Pool Data Changed"
+            defaultDescription="The pool data changed after this quote was shown, so it needs to be refreshed.<br />No transaction was submitted. Review the refreshed amounts and confirm again."
+            confirm={close}
+            close={close}
+          />,
+        );
         return;
       }
 
@@ -486,7 +496,8 @@ export const usePoolAddLiquidityConfirmModal = ({
       slippage,
       createPool,
       broadcastError,
-      openTransactionConfirmModal,
+      setModalContent,
+      setOpenedModal,
     ],
   );
 
