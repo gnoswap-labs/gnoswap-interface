@@ -23,7 +23,8 @@ import {
 } from "@query/pools";
 import { useGetPoolStakingListByAddress } from "@query/pools/use-get-pool-staking-list-by-address";
 import { DexEvent } from "@repositories/common";
-import { EarnState, WalletState } from "@states/index";
+import { isCurrentWallet } from "@hooks/wallet/data/use-wallet.util";
+import { EarnState } from "@states/index";
 
 import IncentivizePoolModal from "../../components/incentivize-pool-modal/IncentivizePoolModal";
 import { useTokenData } from "@hooks/token/data/use-token-data";
@@ -117,16 +118,13 @@ const IncentivizePoolModalContainer: React.FC<IncentivizePoolModalContainerProps
   };
 
   const createExternalIncentive = useCallback(async () => {
-    const liveAccount = store.get(WalletState.account);
     if (
       !canSubmit ||
       !pool ||
       !dataModal?.token ||
       !address ||
       !isFetchedTokens ||
-      liveAccount?.address !== account?.address ||
-      liveAccount?.chainId !== account?.chainId ||
-      store.get(WalletState.client) !== walletClient
+      !isCurrentWallet(store, account, walletClient)
     ) {
       return null;
     }

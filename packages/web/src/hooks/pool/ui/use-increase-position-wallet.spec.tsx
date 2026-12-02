@@ -2,6 +2,7 @@ import { act, fireEvent, render, renderHook, screen } from "@testing-library/rea
 import { createStore, Provider } from "jotai";
 import React from "react";
 
+import type { WalletClient } from "@common/clients/wallet-client";
 import { GNOT_TOKEN, GNS_TOKEN } from "@common/values/token-constant";
 import { AccountModel } from "@models/account/account-model";
 import { CommonState, WalletState } from "@states/index";
@@ -11,7 +12,7 @@ const wallet = {
   account: { address: "g1first", chainId: "chain-a" },
   currentChainId: "chain-a",
   isSwitchNetwork: false,
-  walletClient: null,
+  walletClient: { getWalletType: () => "SOCIAL_WALLET" } as WalletClient,
 };
 let balances: Record<string, string | null> = {};
 const increaseLiquidity = jest.fn();
@@ -59,6 +60,7 @@ describe("increase position confirmation wallet identity", () => {
     increaseLiquidity.mockReset().mockResolvedValue(null);
     const store = createStore();
     store.set(WalletState.account, wallet.account as AccountModel);
+    store.set(WalletState.client, wallet.walletClient);
     const wrapper = ({ children }: { children: React.ReactNode }) => <Provider store={store}>{children}</Provider>;
     const hook = renderHook(() => useIncreasePositionModal(props), { wrapper });
     act(() => hook.result.current.openModal());

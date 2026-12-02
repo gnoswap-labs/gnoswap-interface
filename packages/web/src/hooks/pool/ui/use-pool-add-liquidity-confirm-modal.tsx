@@ -27,7 +27,8 @@ import {
   AddLiquiditySuccessResponse,
 } from "@repositories/pool/response/add-liquidity-response";
 import { CreatePoolFailedResponse, CreatePoolSuccessResponse } from "@repositories/pool/response/create-pool-response";
-import { CommonState, WalletState } from "@states/index";
+import { isCurrentWallet } from "@hooks/wallet/data/use-wallet.util";
+import { CommonState } from "@states/index";
 import { subscriptFormat } from "@utils/number-utils";
 import { makeDisplayPrice } from "@utils/pool-utils";
 import { sortTokenPaths } from "@utils/sort-utils";
@@ -314,15 +315,12 @@ export const usePoolAddLiquidityConfirmModal = ({
       return;
     }
     const latest = currentWallet.current;
-    const liveAccount = store.get(WalletState.account);
     if (
       !account?.address ||
       latest.isSwitchNetwork ||
       latest.account?.address !== account.address ||
       latest.account?.chainId !== account.chainId ||
-      liveAccount?.address !== account.address ||
-      liveAccount?.chainId !== account.chainId ||
-      store.get(WalletState.client) !== walletClient
+      !isCurrentWallet(store, account, walletClient)
     ) {
       return;
     }

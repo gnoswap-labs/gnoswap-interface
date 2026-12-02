@@ -2,17 +2,19 @@ import { act, renderHook } from "@testing-library/react";
 import { createStore, Provider } from "jotai";
 import React from "react";
 
+import type { WalletClient } from "@common/clients/wallet-client";
 import { useAddress } from "@hooks/common/use-address";
 import { useGnoswapContext } from "@hooks/common/use-gnoswap-context";
 import { usePositionData } from "@hooks/pool/data/use-position-data";
 import { useSelectPool } from "@hooks/pool/data/use-select-pool";
 import { useTokenData } from "@hooks/token/data/use-token-data";
 import { useWallet } from "@hooks/wallet/data/use-wallet";
+import type { AccountModel } from "@models/account/account-model";
 import { initialPool } from "@models/pool/pool-model";
 import { PoolPositionModel } from "@models/position/pool-position-model";
 import { TokenModel } from "@models/token/token-model";
 import { useGetRoutes } from "@query/router";
-import { CommonState, IncreaseState } from "@states/index";
+import { CommonState, IncreaseState, WalletState } from "@states/index";
 import { tickToPrice } from "@utils/swap-utils";
 import { useRepositionHandle } from "./use-reposition-handle";
 
@@ -21,6 +23,7 @@ jest.mock("@states/index", () => {
   return {
     CommonState: jest.requireActual("@states/common"),
     IncreaseState: { selectedPosition: atom(null) },
+    WalletState: jest.requireActual("@states/wallet"),
   };
 });
 jest.mock("@hooks/common/use-custom-router", () => ({
@@ -141,21 +144,27 @@ const poolState = {
   setFullRange: jest.fn(),
 };
 const mockRepositionLiquidity = jest.fn();
+const mockRemoveLiquidity = jest.fn();
+const account = { address: "g1owner", chainId: "dev" } as AccountModel;
+const walletClient = { getWalletType: () => "ADENA" } as WalletClient;
 
 function renderReposition(fallbackPosition: PoolPositionModel) {
   const store = createStore();
   store.set(IncreaseState.selectedPosition, fallbackPosition);
   store.set(CommonState.slippage, 1.25);
-  return renderHook(() => useRepositionHandle(), {
+  store.set(WalletState.account, account);
+  store.set(WalletState.client, walletClient);
+  const hook = renderHook(() => useRepositionHandle(), {
     wrapper: ({ children }: React.PropsWithChildren) => <Provider store={store}>{children}</Provider>,
   });
+  return { ...hook, store };
 }
 
 describe("useRepositionHandle raw position units", () => {
   beforeEach(() => {
     (useAddress as jest.Mock).mockReturnValue({ address: "g1owner" });
     (useGnoswapContext as jest.Mock).mockReturnValue({
-      positionRepository: { repositionLiquidity: mockRepositionLiquidity },
+      positionRepository: { repositionLiquidity: mockRepositionLiquidity, removeLiquidity: mockRemoveLiquidity },
       swapRouterRepository: { sendExactInSwapRoute: jest.fn(), sendExactOutSwapRoute: jest.fn() },
     });
     (usePositionData as jest.Mock).mockReset().mockReturnValue({ positions: [], loading: true, refetch: jest.fn() });
@@ -163,11 +172,13 @@ describe("useRepositionHandle raw position units", () => {
     (useTokenData as jest.Mock).mockReturnValue({ tokens: [], isFetched: true, updateBalances: jest.fn() });
     (useWallet as jest.Mock).mockReturnValue({
       connected: true,
-      account: { address: "g1owner" },
-      walletClient: { getWalletType: () => "ADENA" },
+      availNetwork: true,
+      account,
+      walletClient,
     });
     (useGetRoutes as jest.Mock).mockReturnValue({ data: undefined, isLoading: false, isError: false });
     mockRepositionLiquidity.mockReset().mockResolvedValue(null);
+    mockRemoveLiquidity.mockReset().mockResolvedValue(null);
   });
 
   it("preserves the selected slippage on entry and submits it with the display quantities", async () => {
@@ -198,5 +209,19 @@ describe("useRepositionHandle raw position units", () => {
     expect(result.current.selectedPosition).toBe(position);
     expect(result.current.currentAmounts).toEqual({ amountA: "196678.919822", amountB: "813141.175833" });
     expect(result.current.repositionAmounts).toEqual({ amountA: "196678.919822", amountB: "813141.175833" });
+  });
+
+  it("does not start or finish an old reposition after a wallet network change", async () => {
+    const { result, store } = renderReposition(position);
+    const { removePosition, reposition } = result.current;
+    act(() => store.set(WalletState.account, { ...account, chainId: "other" }));
+
+    await act(async () => {
+      await removePosition();
+      await reposition(null, null);
+    });
+
+    expect(mockRemoveLiquidity).not.toHaveBeenCalled();
+    expect(mockRepositionLiquidity).not.toHaveBeenCalled();
   });
 });

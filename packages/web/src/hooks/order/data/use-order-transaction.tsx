@@ -1,4 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
+import { useAtomValue, useStore } from "jotai";
 import { useCallback } from "react";
 
 import { WalletResponse } from "@common/clients/wallet-client/protocols";
@@ -9,8 +10,10 @@ import { useMessage } from "@hooks/common/use-message";
 import { useTransactionConfirmModal } from "@hooks/common/use-transaction-confirm-modal";
 import { useTransactionEventStore } from "@hooks/common/use-transaction-event-store";
 import { useTokenData } from "@hooks/token/data/use-token-data";
+import { isCurrentWallet } from "@hooks/wallet/data/use-wallet.util";
 import { QUERY_KEY } from "@query/query-keys";
 import { DexEvent, DexEventType } from "@repositories/common";
+import { WalletState } from "@states/index";
 
 export interface OrderMessageData {
   tokenASymbol: string;
@@ -55,6 +58,9 @@ const ORDER_QUERY_KEYS = [
  * the transaction lands.
  */
 export const useOrderTransaction = () => {
+  const store = useStore();
+  const account = useAtomValue(WalletState.account);
+  const walletClient = useAtomValue(WalletState.client);
   const queryClient = useQueryClient();
   const { getMessage } = useMessage();
   const { enqueueEvent } = useTransactionEventStore();
@@ -69,6 +75,8 @@ export const useOrderTransaction = () => {
 
   const submit = useCallback(
     ({ action, messageData, send, onBroadcast }: SubmitOrderTransactionParams) => {
+      if (!isCurrentWallet(store, account, walletClient)) return;
+
       broadcastLoading(getMessage(action, "pending", messageData));
       openTransactionConfirmModal();
 
@@ -110,6 +118,9 @@ export const useOrderTransaction = () => {
         });
     },
     [
+      account,
+      store,
+      walletClient,
       broadcastError,
       broadcastLoading,
       broadcastRejected,

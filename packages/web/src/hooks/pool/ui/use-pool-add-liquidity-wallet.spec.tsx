@@ -3,11 +3,17 @@ import { createStore, Provider } from "jotai";
 import React from "react";
 
 import { GNOT_TOKEN, GNS_TOKEN } from "@common/values/token-constant";
+import type { WalletClient } from "@common/clients/wallet-client";
 import { AccountModel } from "@models/account/account-model";
 import { CommonState, WalletState } from "@states/index";
 import { EarnAddLiquidityConfirmModalProps, usePoolAddLiquidityConfirmModal } from "./use-pool-add-liquidity-confirm-modal";
 
-const wallet = { account: { address: "g1first", chainId: "chain-a" }, currentChainId: "chain-a", isSwitchNetwork: false, walletClient: null };
+const wallet = {
+  account: { address: "g1first", chainId: "chain-a" },
+  currentChainId: "chain-a",
+  isSwitchNetwork: false,
+  walletClient: { getWalletType: () => "SOCIAL_WALLET" } as WalletClient,
+};
 let balances: Record<string, string | null> = {};
 const addLiquidity = jest.fn();
 const createPool = jest.fn();
@@ -64,6 +70,7 @@ describe("pool confirmation wallet identity", () => {
   it.each(["account", "chain"])("rechecks a saved confirmation when the %s changes", identity => {
     const store = createStore();
     store.set(WalletState.account, wallet.account as AccountModel);
+    store.set(WalletState.client, wallet.walletClient);
     const wrapper = ({ children }: { children: React.ReactNode }) => <Provider store={store}>{children}</Provider>;
     const hook = renderHook(() => usePoolAddLiquidityConfirmModal(props), { wrapper });
     act(() => hook.result.current.openAddPositionModal());

@@ -4,12 +4,17 @@ import React from "react";
 
 import { GNS_TOKEN } from "@common/values/token-constant";
 import { TokenAmountInputModel } from "@hooks/token/data/use-token-amount-input";
+import type { WalletClient } from "@common/clients/wallet-client";
 import { AccountModel } from "@models/account/account-model";
 import { PoolModel } from "@models/pool/pool-model";
 import { EarnState, WalletState } from "@states/index";
 import IncentivizePoolModalContainer from "./IncentivizePoolModalContainer";
 
-const wallet = { account: { address: "g1first", chainId: "chain-a" }, isSwitchNetwork: false, walletClient: null };
+const wallet = {
+  account: { address: "g1first", chainId: "chain-a" },
+  isSwitchNetwork: false,
+  walletClient: { getWalletType: () => "SOCIAL_WALLET" } as WalletClient,
+};
 let balances: Record<string, string | null> = {};
 const createExternalIncentive = jest.fn();
 const refetch = jest.fn();
@@ -54,6 +59,7 @@ describe("incentive confirmation wallet balance", () => {
     createExternalIncentive.mockReset().mockResolvedValue(null);
     const store = createStore();
     store.set(WalletState.account, wallet.account as AccountModel);
+    store.set(WalletState.client, wallet.walletClient);
     store.set(EarnState.pool, { poolPath: "pool" } as PoolModel);
     store.set(EarnState.dataModal, { token: GNS_TOKEN, amount: "3" } as TokenAmountInputModel);
     const view = () => <Provider store={store}><IncentivizePoolModalContainer /></Provider>;

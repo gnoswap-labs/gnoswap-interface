@@ -1,7 +1,10 @@
 import { useAtom, useSetAtom, useStore } from "jotai";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { CommonState } from "@states/index";
+import type { WalletClient } from "@common/clients/wallet-client";
+import { isCurrentWallet } from "@hooks/wallet/data/use-wallet.util";
+import type { AccountModel } from "@models/account/account-model";
+import { CommonState, WalletState } from "@states/index";
 
 /**
  * Shows an order confirm modal in the shared modal slot and keeps its content
@@ -16,6 +19,7 @@ export const useConfirmOrderModal = (renderContent: () => JSX.Element) => {
   const [opened, setOpened] = useState(false);
   // The content this hook last put in the shared slot, to tell it from another flow's modal.
   const ownContent = useRef<JSX.Element | null>(null);
+  const openingWallet = useRef<{ account: AccountModel | null; client: WalletClient | null } | null>(null);
 
   const showContent = useCallback(
     (content: JSX.Element | null) => {
@@ -26,10 +30,14 @@ export const useConfirmOrderModal = (renderContent: () => JSX.Element) => {
   );
 
   const openModal = useCallback(() => {
+    openingWallet.current = {
+      account: store.get(WalletState.account),
+      client: store.get(WalletState.client),
+    };
     setOpened(true);
     setOpenedModal(true);
     showContent(renderContent());
-  }, [renderContent, setOpenedModal, showContent]);
+  }, [renderContent, setOpenedModal, showContent, store]);
 
   const closeModal = useCallback(() => {
     setOpened(false);
@@ -44,8 +52,31 @@ export const useConfirmOrderModal = (renderContent: () => JSX.Element) => {
 
   useEffect(() => {
     if (!opened) return;
+    const closeOnWalletChange = () => {
+      const wallet = openingWallet.current;
+      if (
+        wallet?.account &&
+        wallet.client &&
+        ownContent.current !== null &&
+        store.get(CommonState.modalContent) === ownContent.current &&
+        !isCurrentWallet(store, wallet.account, wallet.client)
+      ) {
+        closeModal();
+      }
+    };
+    const unsubscribeAccount = store.sub(WalletState.account, closeOnWalletChange);
+    const unsubscribeClient = store.sub(WalletState.client, closeOnWalletChange);
+    closeOnWalletChange();
+    return () => {
+      unsubscribeAccount();
+      unsubscribeClient();
+    };
+  }, [closeModal, opened, store]);
+
+  useEffect(() => {
+    if (!opened || ownContent.current === null) return;
     // Another flow took the shared slot; stop refreshing it with this confirmation.
-    if (ownContent.current !== null && store.get(CommonState.modalContent) !== ownContent.current) {
+    if (store.get(CommonState.modalContent) !== ownContent.current) {
       ownContent.current = null;
       setOpened(false);
       return;

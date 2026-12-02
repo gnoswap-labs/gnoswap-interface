@@ -15,7 +15,8 @@ import { TokenAmountInputModel } from "@hooks/token/data/use-token-amount-input"
 import { PoolPositionModel } from "@models/position/pool-position-model";
 import { TokenModel } from "@models/token/token-model";
 import { DexEvent } from "@repositories/common";
-import { CommonState, WalletState } from "@states/index";
+import { isCurrentWallet } from "@hooks/wallet/data/use-wallet.util";
+import { CommonState } from "@states/index";
 
 import { BROADCAST_ERROR_VALUE } from "@common/errors/broadcast/broadcast-error";
 import { useTransactionEventStore } from "@hooks/common/use-transaction-event-store";
@@ -131,15 +132,12 @@ export const useIncreasePositionModal = ({
     const tokenA = selectedPosition.pool.tokenA;
     const tokenB = selectedPosition.pool.tokenB;
     const latest = currentWallet.current;
-    const liveAccount = store.get(WalletState.account);
     if (
       !account?.address ||
       latest.isSwitchNetwork ||
       latest.account?.address !== account.address ||
       latest.account?.chainId !== account.chainId ||
-      liveAccount?.address !== account.address ||
-      liveAccount?.chainId !== account.chainId ||
-      store.get(WalletState.client) !== walletClient
+      !isCurrentWallet(store, account, walletClient)
     ) {
       return false;
     }
