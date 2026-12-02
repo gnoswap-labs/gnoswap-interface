@@ -27,7 +27,7 @@ import { isWalletLockedError, isWalletLockedResponse } from "./use-wallet.util";
 
 const GNOT_BALANCE_REFETCH_INTERVAL = 5_000;
 const defaultGnoswapMemo = "Executed through gnoswap.io";
-let connectingAdenaAccount = false;
+let connectingAdenaAccount: { generation: number; client: WalletClient | null } | null = null;
 let adenaConnectionGeneration = 0;
 let pendingAdenaClient: WalletClient | null = null;
 
@@ -240,13 +240,20 @@ export const useWallet = () => {
   }, [sessionId, loadingConnect]);
 
   const connectAccount = async (targetWalletClient?: WalletClient | null) => {
+    const generation = adenaConnectionGeneration;
+    const currentWalletClient = targetWalletClient ?? walletClient;
     if (connectingAdenaAccount) {
+      if (
+        currentWalletClient &&
+        store.get(WalletState.client) === currentWalletClient &&
+        (connectingAdenaAccount.generation !== generation || connectingAdenaAccount.client !== currentWalletClient)
+      ) {
+        pendingAdenaClient = currentWalletClient;
+      }
       return;
     }
 
-    connectingAdenaAccount = true;
-    const generation = adenaConnectionGeneration;
-    const currentWalletClient = targetWalletClient ?? walletClient;
+    connectingAdenaAccount = { generation, client: currentWalletClient };
     const isCurrent = () =>
       generation === adenaConnectionGeneration && store.get(WalletState.client) === currentWalletClient;
 
@@ -306,7 +313,7 @@ export const useWallet = () => {
       setLoadingConnect("error");
       console.error(error);
     } finally {
-      connectingAdenaAccount = false;
+      connectingAdenaAccount = null;
       const pendingClient = pendingAdenaClient;
       pendingAdenaClient = null;
       if (pendingClient && store.get(WalletState.client) === pendingClient) void connectAccount(pendingClient);

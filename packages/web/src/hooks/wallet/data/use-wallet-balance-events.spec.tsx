@@ -26,6 +26,7 @@ const walletClient = {
   getAccount: jest.Mock;
   switchNetwork: jest.Mock;
 };
+const mockCreateAdenaClient = jest.fn(() => walletClient);
 
 jest.mock("@hooks/common/use-gnoswap-context", () => ({
   useGnoswapContext: () => ({ accountRepository: { getBalanceByKey, setConnectedWallet: jest.fn() } }),
@@ -34,11 +35,12 @@ jest.mock("@hooks/common/use-social-wallet-context", () => ({
   useSocialWalletContext: () => ({ disconnect: jest.fn(), connectSocialWalletClient: jest.fn() }),
 }));
 jest.mock("@common/clients/wallet-client/adena", () => ({
-  AdenaClient: { createAdenaClient: () => walletClient },
+  AdenaClient: { createAdenaClient: () => mockCreateAdenaClient() },
 }));
 
 describe("native balance wallet events", () => {
   beforeEach(() => {
+    mockCreateAdenaClient.mockReset().mockReturnValue(walletClient);
     walletClient.addEventChangedAccount.mockClear();
     walletClient.addEventChangedNetwork.mockClear();
     walletClient.addEstablishedSite.mockReset().mockResolvedValue({ code: 0 });
@@ -166,6 +168,38 @@ describe("native balance wallet events", () => {
     await act(async () => resolveOld({ code: 0, data: { address: "g1first", chainId: chain } }));
     expect(result.current.account).toBeNull();
     expect(walletClient.getAccount).toHaveBeenCalledTimes(1);
+  });
+
+  it("connects the new Adena client after disconnecting with an account lookup pending", async () => {
+    const chainId = SUPPORT_CHAIN_IDS[0];
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const store = createStore();
+    store.set(WalletState.client, walletClient);
+    const wrapper = ({ children }: { children: React.ReactNode }) => (
+      <Provider store={store}><QueryClientProvider client={client}>{children}</QueryClientProvider></Provider>
+    );
+    let resolveOld!: (value: object) => void;
+    let resolveNew!: (value: object) => void;
+    walletClient.getAccount.mockReturnValue(new Promise(resolve => { resolveOld = resolve; }));
+    const newWalletClient = {
+      ...walletClient,
+      getAccount: jest.fn().mockReturnValue(new Promise(resolve => { resolveNew = resolve; })),
+    };
+    mockCreateAdenaClient.mockReturnValueOnce(newWalletClient);
+    const { result } = renderHook(() => useWallet(), { wrapper });
+    await act(async () => { void result.current.connectAccount(); });
+    expect(walletClient.getAccount).toHaveBeenCalledTimes(1);
+
+    await act(async () => { await result.current.disconnectWallet(); });
+    act(() => { result.current.connectAdenaClient(); });
+    await act(async () => { await result.current.connectAccount(); });
+    expect(result.current.account).toBeNull();
+
+    await act(async () => resolveOld({ code: 0, data: { address: "g1old", chainId } }));
+    expect(result.current.account).toBeNull();
+    expect(newWalletClient.getAccount).toHaveBeenCalledTimes(1);
+    await act(async () => resolveNew({ code: 0, data: { address: "g1new", chainId } }));
+    expect(result.current.account?.address).toBe("g1new");
   });
 
   it("does not let a pending Adena lookup or stale event replace a social wallet", async () => {
