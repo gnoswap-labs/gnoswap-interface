@@ -5,7 +5,6 @@ import React from "react";
 import { SwapExtension } from "@resources/swap-extension";
 import { useGetSwapExtensionBalances } from "./use-get-swap-extension-balance";
 
-const wallet = { currentChainId: "chain-a" };
 const evaluateExpression = jest.fn();
 const extension = {
   originTokenPath: "gno.land/r/example/token",
@@ -13,7 +12,6 @@ const extension = {
 } as SwapExtension;
 const extensions = [extension];
 
-jest.mock("@hooks/wallet/data/use-wallet", () => ({ useWallet: () => wallet }));
 jest.mock("@hooks/common/use-gnoswap-context", () => ({
   useGnoswapContext: () => ({ rpcProvider: { evaluateExpression } }),
 }));
@@ -24,18 +22,19 @@ jest.mock("@utils/rpc-utils", () => ({
 
 describe("swap extension wallet balances", () => {
   it("never carries a same-address balance across chains", async () => {
-    wallet.currentChainId = "chain-a";
     evaluateExpression.mockReset().mockResolvedValueOnce("100");
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const wrapper = ({ children }: { children: React.ReactNode }) => (
       <QueryClientProvider client={client}>{children}</QueryClientProvider>
     );
-    const { result, rerender } = renderHook(() => useGetSwapExtensionBalances(extensions, "g1same"), { wrapper });
+    const { result, rerender } = renderHook(
+      ({ chainId }) => useGetSwapExtensionBalances(extensions, "g1same", chainId),
+      { wrapper, initialProps: { chainId: "chain-a" } },
+    );
     await waitFor(() => expect(result.current.data[extension.originTokenPath]).toBe("100"));
     let resolveBalance: (value: string) => void = () => undefined;
     evaluateExpression.mockReturnValue(new Promise(resolve => { resolveBalance = resolve; }));
-    wallet.currentChainId = "chain-b";
-    rerender();
+    rerender({ chainId: "chain-b" });
     expect(result.current.data[extension.originTokenPath]).toBeUndefined();
     await act(async () => resolveBalance("7"));
     await waitFor(() => expect(result.current.data[extension.originTokenPath]).toBe("7"));

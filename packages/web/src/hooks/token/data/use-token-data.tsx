@@ -48,7 +48,7 @@ export const useTokenData = (showUnverified = true) => {
     errors: swapExtensionBalanceErrors,
     loading: swapExtensionBalanceLoading,
     refetch: refetchSwapExtensionBalances,
-  } = useGetSwapExtensionBalances(enabledSwapExtensions, account?.address || null, {
+  } = useGetSwapExtensionBalances(enabledSwapExtensions, account?.address || null, account?.chainId, {
     enabled: hasWallet && enabledSwapExtensions.length > 0,
   });
   const loadingBalance = hasWallet && (isLoadingGrc20Balances || !!isInitialLoadingGnotBalance);

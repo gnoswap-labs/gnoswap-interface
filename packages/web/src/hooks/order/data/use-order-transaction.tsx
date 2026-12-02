@@ -81,7 +81,7 @@ export const useOrderTransaction = () => {
               checkWugnotTransfer: ORDER_PAYOUT_ACTIONS.includes(action),
               formatData: () => messageData,
               onUpdate: async () => {
-                await Promise.all([refetchGrc20Balances(), updateBalances(), invalidateOrders()]);
+                await Promise.all([updateBalances(), invalidateOrders()]);
               },
               onEmit: async () => {
                 await Promise.all([refetchGrc20Balances(), invalidateOrders()]);
