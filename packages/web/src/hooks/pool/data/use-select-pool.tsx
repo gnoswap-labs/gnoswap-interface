@@ -187,13 +187,20 @@ export const useSelectPool = ({
     refetchInterval: shouldRefetch ? 5_000 : false,
   });
   const { data: sqrtPriceX96 } = sqrtPriceQuery;
-  const hasPoolStateError = !isCreate && (poolFromDbQuery.isError || liquidityQuery.isError || sqrtPriceQuery.isError);
-  const poolStateReady =
-    isCreate ||
-    (!poolFromDbQuery.isFetching &&
-      !liquidityQuery.isFetching &&
-      !sqrtPriceQuery.isFetching &&
-      getReadyPoolState(queryClient, calculatedPoolPath) !== null);
+  const poolStateReady = isCreate || getReadyPoolState(queryClient, calculatedPoolPath) !== null;
+  const poolQueriesSettled =
+    poolFromDbQuery.isFetched &&
+    liquidityQuery.isFetched &&
+    sqrtPriceQuery.isFetched &&
+    !poolFromDbQuery.isFetching &&
+    !liquidityQuery.isFetching &&
+    !sqrtPriceQuery.isFetching;
+  const hasPoolStateError =
+    !isCreate &&
+    (poolFromDbQuery.isError ||
+      liquidityQuery.isError ||
+      sqrtPriceQuery.isError ||
+      (poolQueriesSettled && !poolStateReady));
   const isLoadingPoolInfo =
     isLoadingTickSpacing || (!isCreate && !!calculatedPoolPath && !hasPoolStateError && !poolStateReady);
 

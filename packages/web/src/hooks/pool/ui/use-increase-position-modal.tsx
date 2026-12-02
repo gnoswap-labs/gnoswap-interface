@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useAtom } from "jotai";
-import { useCallback, useMemo } from "react";
+import { useCallback, useMemo, useRef } from "react";
 
 import { ERROR_VALUE } from "@common/errors/adena";
 import { RANGE_STATUS_OPTION, SwapFeeTierInfoMap, SwapFeeTierType } from "@constants/option.constant";
@@ -89,7 +89,13 @@ export const useIncreasePositionModal = ({
     ]);
   }, [invalidateQueryKey, poolPath, currentChainId, address]);
 
+  const stayOnPageAfterNoticeRef = useRef(false);
+
   const onCloseConfirmTransactionModal = useCallback(() => {
+    if (stayOnPageAfterNoticeRef.current) {
+      stayOnPageAfterNoticeRef.current = false;
+      return;
+    }
     router.back();
   }, [router]);
 
@@ -128,8 +134,13 @@ export const useIncreasePositionModal = ({
     }
     if (!isSamePoolState(quotedPoolState, getReadyPoolState(queryClient, poolPath))) {
       setOpenedModal(false);
+      // Dismissing this notice keeps the user on the page to review the refreshed amounts.
+      stayOnPageAfterNoticeRef.current = true;
+      broadcastError(BROADCAST_ERROR_VALUE.POOL_STATE_CHANGED);
+      openTransactionConfirmModal();
       return false;
     }
+    stayOnPageAfterNoticeRef.current = false;
 
     const tokenA = selectedPosition.pool.tokenA;
     const tokenB = selectedPosition.pool.tokenB;

@@ -40,6 +40,7 @@ import { makeDisplayTokenAmount } from "@utils/token-utils";
 import { BROADCAST_ERROR_VALUE } from "@common/errors/broadcast/broadcast-error";
 import { useAddress } from "@hooks/common/use-address";
 import { useTransactionEventStore } from "@hooks/common/use-transaction-event-store";
+import { useTransactionConfirmModal } from "@hooks/common/use-transaction-confirm-modal";
 import PoolAddConfirmModal from "@layouts/pool/pool-add/components/pool-add-confirm-modal/PoolAddConfirmModal";
 import { checkGnotPath, delay } from "@utils/common";
 
@@ -95,6 +96,7 @@ export const usePoolAddLiquidityConfirmModal = ({
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const { broadcastLoading, broadcastRejected, broadcastSuccess, broadcastError } = useBroadcastHandler();
+  const { openModal: openTransactionConfirmModal } = useTransactionConfirmModal();
   const { enqueueEvent } = useTransactionEventStore();
   const { removeReferrerFromLocalStorage } = useReferral();
   const { currentChainId } = useWallet();
@@ -319,6 +321,8 @@ export const usePoolAddLiquidityConfirmModal = ({
         !isSamePoolState(quotedPoolState, getReadyPoolState(queryClient, selectPool.poolPath))
       ) {
         close();
+        broadcastError(BROADCAST_ERROR_VALUE.POOL_STATE_CHANGED);
+        openTransactionConfirmModal();
         return;
       }
 
@@ -481,6 +485,8 @@ export const usePoolAddLiquidityConfirmModal = ({
       tokenBAmount,
       slippage,
       createPool,
+      broadcastError,
+      openTransactionConfirmModal,
     ],
   );
 

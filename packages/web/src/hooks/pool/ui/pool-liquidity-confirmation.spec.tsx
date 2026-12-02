@@ -9,6 +9,7 @@ import { TokenAmountInputModel } from "@hooks/token/data/use-token-amount-input"
 import { initialDetailPool } from "@models/pool/pool-detail-model";
 import { PoolPositionModel } from "@models/position/pool-position-model";
 import { TokenModel } from "@models/token/token-model";
+import { BROADCAST_ERROR_VALUE } from "@common/errors/broadcast/broadcast-error";
 import { QUERY_KEY } from "@query/query-keys";
 import { CommonState } from "@states/index";
 import { encryptId } from "@utils/common";
@@ -25,6 +26,11 @@ const mockAddLiquidity = jest.fn();
 const mockCreatePool = jest.fn();
 const mockRefetchCreationFee = jest.fn();
 const mockBroadcast = jest.fn();
+const mockBroadcastLoading = jest.fn();
+const mockBroadcastError = jest.fn();
+const mockOpenTransactionModal = jest.fn();
+const mockRouterBack = jest.fn();
+let mockCloseTransactionModal: (() => void) | undefined;
 
 jest.mock("@hooks/common/use-gnoswap-context", () => ({
   useGnoswapContext: () => ({
@@ -35,7 +41,7 @@ jest.mock("@hooks/common/use-gnoswap-context", () => ({
 jest.mock("next/router", () => ({ useRouter: () => ({ pathname: "/earn/pool/add" }) }));
 jest.mock("@hooks/common/use-custom-router", () => ({
   __esModule: true,
-  default: () => ({ pathname: "/earn/pool/add" }),
+  default: () => ({ pathname: "/earn/pool/add", back: mockRouterBack }),
 }));
 jest.mock("@hooks/common/use-loading", () => ({ useLoading: () => ({ isLoading: false }) }));
 jest.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
@@ -55,15 +61,18 @@ jest.mock("@hooks/common/use-transaction-event-store", () => ({
   useTransactionEventStore: () => ({ enqueueEvent: jest.fn() }),
 }));
 jest.mock("@hooks/common/use-transaction-confirm-modal", () => ({
-  useTransactionConfirmModal: () => ({ openModal: jest.fn() }),
+  useTransactionConfirmModal: (props?: { closeCallback?: () => void }) => {
+    if (props?.closeCallback) mockCloseTransactionModal = props.closeCallback;
+    return { openModal: mockOpenTransactionModal };
+  },
 }));
 jest.mock("@hooks/common/use-message", () => ({ useMessage: () => ({ getMessage: () => "Transaction pending" }) }));
 jest.mock("@hooks/common/use-broadcast-handler", () => ({
   useBroadcastHandler: () => ({
-    broadcastLoading: mockBroadcast,
+    broadcastLoading: mockBroadcastLoading,
     broadcastSuccess: mockBroadcast,
     broadcastRejected: mockBroadcast,
-    broadcastError: mockBroadcast,
+    broadcastError: mockBroadcastError,
   }),
 }));
 jest.mock("@hooks/wallet/data/use-wallet", () => ({
@@ -221,26 +230,72 @@ describe.each(["add", "increase"] as const)("%s liquidity confirmation freshness
     return { ...view, confirm: modal.props.confirm };
   }
 
-  it("rejects a saved modal callback after the pool is invalidated", async () => {
+  function expectStaleQuoteRejected(view: { result: { current: { opened: boolean } } }) {
+    expect(mockAddLiquidity).not.toHaveBeenCalled();
+    expect(mockIncreaseLiquidity).not.toHaveBeenCalled();
+    expect(mockBroadcastLoading).not.toHaveBeenCalled();
+    expect(view.result.current.opened).toBe(false);
+    expect(mockBroadcastError).toHaveBeenCalledTimes(1);
+    expect(mockBroadcastError).toHaveBeenCalledWith(BROADCAST_ERROR_VALUE.POOL_STATE_CHANGED);
+    expect(mockOpenTransactionModal).toHaveBeenCalledTimes(1);
+  }
+
+  it("rejects a saved modal callback after the pool is invalidated and tells the user", async () => {
     const view = await openConfirmation();
     await act(async () => {
       await client.invalidateQueries({ queryKey: sqrtPriceKey, exact: true, refetchType: "none" });
       await view.confirm();
     });
-    expect(mockAddLiquidity).not.toHaveBeenCalled();
-    expect(mockIncreaseLiquidity).not.toHaveBeenCalled();
-    expect(view.result.current.opened).toBe(false);
+    expectStaleQuoteRejected(view);
   });
 
-  it("rejects the old quote even after a changed pool has finished refreshing", async () => {
+  it("rejects the old quote even after a changed pool has finished refreshing and tells the user", async () => {
     const view = await openConfirmation();
     act(() => client.setQueryData(sqrtPriceKey, 2n * Q96));
     await act(async () => {
       await view.confirm();
     });
-    expect(mockAddLiquidity).not.toHaveBeenCalled();
-    expect(mockIncreaseLiquidity).not.toHaveBeenCalled();
-    expect(view.result.current.opened).toBe(false);
+    expectStaleQuoteRejected(view);
+
+    if (kind === "increase") {
+      // Dismissing the notice keeps the user on the page, while a later confirmation modal still navigates back.
+      act(() => mockCloseTransactionModal?.());
+      expect(mockRouterBack).not.toHaveBeenCalled();
+      act(() => mockCloseTransactionModal?.());
+      expect(mockRouterBack).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it("submits a fresh unchanged quote while a background refetch is in flight", async () => {
+    const view = await openConfirmation();
+    let finishRefetch!: (sqrtPriceX96: bigint) => void;
+    mockPoolRepository.getPoolSqrtPriceX96.mockReturnValueOnce(
+      new Promise<bigint>(resolve => {
+        finishRefetch = resolve;
+      }),
+    );
+    let refetch!: Promise<void>;
+    act(() => {
+      refetch = client.refetchQueries({ queryKey: sqrtPriceKey, exact: true });
+    });
+    expect(client.getQueryState(sqrtPriceKey)?.fetchStatus).toBe("fetching");
+
+    await act(async () => {
+      await view.confirm();
+    });
+
+    if (kind === "add") {
+      expect(mockAddLiquidity).toHaveBeenCalledTimes(1);
+    } else {
+      expect(mockIncreaseLiquidity).toHaveBeenCalledTimes(1);
+    }
+    expect(mockBroadcastError).not.toHaveBeenCalled();
+    expect(mockOpenTransactionModal).not.toHaveBeenCalled();
+
+    await act(async () => {
+      finishRefetch(Q96);
+      await refetch;
+    });
   });
 
   it("submits a quote whose pool state remains current", async () => {

@@ -23,9 +23,7 @@ export function getReadyPoolState(queryClient: QueryClient, poolPath: string | n
     !pool ||
     !liquidity ||
     !sqrtPrice ||
-    [pool, liquidity, sqrtPrice].some(
-      state => state.status !== "success" || state.fetchStatus !== "idle" || state.isInvalidated,
-    ) ||
+    [pool, liquidity, sqrtPrice].some(state => state.status !== "success" || state.isInvalidated) ||
     !pool.data ||
     !Number.isFinite(pool.data.price) ||
     !Number.isFinite(pool.data.currentTick) ||

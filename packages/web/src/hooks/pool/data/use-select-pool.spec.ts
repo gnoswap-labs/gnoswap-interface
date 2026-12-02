@@ -1,4 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, useIsFetching } from "@tanstack/react-query";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { Provider } from "jotai";
 import { createElement, ReactNode } from "react";
@@ -150,6 +150,65 @@ describe("useSelectPool cache freshness", () => {
       await waitFor(() => expect(result.current.renderState()).toBe("DONE"));
       expect(result.current.currentPrice).toBe(4);
       expect(result.current.depositRatio).toBe(0);
+    },
+  );
+
+  it.each([
+    ["missing pool", "getPoolDetailByPoolPath", null],
+    ["invalid pool price", "getPoolDetailByPoolPath", { ...updatedPool, price: NaN }],
+    ["zero square-root price", "getPoolSqrtPriceX96", 0n],
+    ["negative square-root price", "getPoolSqrtPriceX96", -Q96],
+  ] as const)("stops loading when a successful response contains %s", async (_, method, value) => {
+    await invalidateInactivePool();
+    mockPoolRepository[method].mockResolvedValue(value);
+    const { result } = mountPool();
+
+    await waitFor(() => expect(result.current.renderState()).toBe("NONE"));
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current.currentPrice).toBeNull();
+    expect(result.current.depositRatio).toBeNull();
+  });
+
+  it.each([false, true])(
+    "keeps usable quotes visible only for non-invalidated background fetches (invalidated=%s)",
+    async invalidated => {
+      const pending = Promise.withResolvers<bigint>();
+      const { result } = renderHook(
+        () => ({
+          pool: useSelectPool({ tokenA, tokenB, feeTier: "FEE_3000" }),
+          fetching: useIsFetching({ queryKey: sqrtPriceKey, exact: true }),
+        }),
+        { wrapper },
+      );
+      await waitFor(() => expect(result.current.pool.renderState()).toBe("DONE"));
+      act(() => {
+        result.current.pool.setMinPosition(0.5);
+        result.current.pool.setMaxPosition(2);
+      });
+      const quotedRatio = result.current.pool.depositRatio;
+      expect(quotedRatio).not.toBeNull();
+      mockPoolRepository.getPoolSqrtPriceX96.mockReturnValue(pending.promise);
+
+      let request: Promise<void>;
+      act(() => {
+        request = invalidated
+          ? client.invalidateQueries({ queryKey: sqrtPriceKey, exact: true })
+          : client.refetchQueries({ queryKey: sqrtPriceKey, exact: true });
+      });
+      await waitFor(() => expect(result.current.fetching).toBe(1));
+
+      expect(result.current.pool.renderState()).toBe(invalidated ? "LOADING" : "DONE");
+      expect(result.current.pool.currentPrice).toBe(invalidated ? null : 1);
+      expect(result.current.pool.depositRatio).toBe(invalidated ? null : quotedRatio);
+
+      await act(async () => {
+        pending.resolve(Q96);
+        await request;
+      });
+      await waitFor(() => expect(result.current.fetching).toBe(0));
+      expect(result.current.pool.renderState()).toBe("DONE");
+      expect(result.current.pool.currentPrice).toBe(1);
+      expect(result.current.pool.depositRatio).toBe(quotedRatio);
     },
   );
 

@@ -409,11 +409,13 @@ const EarnAddLiquidityContainer: React.FC = () => {
 
   const updateTokenBAmountByTokenA = useCallback(
     (amount: string) => {
-      if (BigNumber(amount).isNaN() || !BigNumber(amount).isFinite()) {
+      // Do not keep a paired quote derived from a previous pool state while the price is unavailable.
+      if (!selectPool.currentPrice) {
+        tokenBAmountInput.changeAmount("");
         return;
       }
 
-      if (!selectPool.currentPrice) {
+      if (BigNumber(amount).isNaN() || !BigNumber(amount).isFinite()) {
         return;
       }
 
@@ -455,11 +457,13 @@ const EarnAddLiquidityContainer: React.FC = () => {
 
   const updateTokenAAmountByTokenB = useCallback(
     (amount: string) => {
-      if (BigNumber(amount).isNaN() || !BigNumber(amount).isFinite()) {
+      // Do not keep a paired quote derived from a previous pool state while the price is unavailable.
+      if (!selectPool.currentPrice) {
+        tokenAAmountInput.changeAmount("");
         return;
       }
 
-      if (!selectPool.currentPrice) {
+      if (BigNumber(amount).isNaN() || !BigNumber(amount).isFinite()) {
         return;
       }
 
