@@ -4,7 +4,6 @@ import { useCallback, useEffect, useMemo } from "react";
 
 import { EMPTY_TOKEN_PRICES, GNOT_TOKEN, XGNS_TOKEN } from "@common/values/token-constant";
 import { MATH_NEGATIVE_TYPE } from "@constants/option.constant";
-import { useGnoswapContext } from "@hooks/common/use-gnoswap-context";
 import { useWallet } from "@hooks/wallet/data/use-wallet";
 import { CardListTokenInfo, UpDownType } from "@models/common/card-list-item-info";
 import { isNativeTokenByType, TokenModel } from "@models/token/token-model";
@@ -14,7 +13,6 @@ import { getOriginToken, swapExtensions } from "@resources/swap-extension";
 import { checkPositivePrice } from "@utils/common";
 import { toUnitFormat } from "@utils/number-utils";
 import { makeDisplayTokenAmount, makeDisplayTokenAmountString } from "@utils/token-utils";
-import { isEmptyObject } from "@utils/validation-utils";
 
 import { useGnotToGnot } from "./use-gnot-wugnot";
 
@@ -33,12 +31,13 @@ export const useTokenData = (showUnverified = true) => {
     refetch: refetchTokenPrices,
   } = useGetAllTokenPrices();
   const tokenPrices = tokenPricesData ?? EMPTY_TOKEN_PRICES;
-  const { account, availNetwork, refetchGnotBalance, gnotBalance } = useWallet();
+  const { account, availNetwork, refetchGnotBalance, gnotBalance, isInitialLoadingGnotBalance } = useWallet();
+  const hasWallet = !!account?.address && availNetwork;
   const {
     data: grc20BalancesData,
     isLoading: isLoadingGrc20Balances,
     refetch: refetchGrc20Balances,
-  } = useGetGrc20Balances(account?.address || "", { enabled: !!account?.address });
+  } = useGetGrc20Balances(account?.address || "", { enabled: hasWallet });
 
   const enabledSwapExtensions = useMemo(
     () => swapExtensions.filter(extension => tokens.some(token => token.path === extension.grc20WrappedTokenPath)),
@@ -50,11 +49,9 @@ export const useTokenData = (showUnverified = true) => {
     loading: swapExtensionBalanceLoading,
     refetch: refetchSwapExtensionBalances,
   } = useGetSwapExtensionBalances(enabledSwapExtensions, account?.address || null, {
-    enabled: !!account?.address && enabledSwapExtensions.length > 0,
+    enabled: hasWallet && enabledSwapExtensions.length > 0,
   });
-  const { rpcProvider } = useGnoswapContext();
-  const [balances, setBalances] = useAtom(TokenState.balances);
-  const [loadingBalance, setLoadingBalance] = useAtom(TokenState.isLoadingBalances);
+  const loadingBalance = hasWallet && (isLoadingGrc20Balances || !!isInitialLoadingGnotBalance);
   const [isChangeBalancesToken, setIsChangeBalancesToken] = useAtom(TokenState.isChangeBalancesToken);
   const { getGnotPath } = useGnotToGnot();
 
@@ -76,6 +73,10 @@ export const useTokenData = (showUnverified = true) => {
   const walletBalances = useMemo(() => {
     const balanceMap: Record<string, number | string | null> = {};
     tokens.forEach(token => {
+      if (!hasWallet) {
+        balanceMap[token.path] = null;
+        return;
+      }
       if (isNativeTokenByType(token.type)) {
         balanceMap[token.path] = gnotBalance ?? null;
         return;
@@ -86,7 +87,17 @@ export const useTokenData = (showUnverified = true) => {
         : null;
     });
     return balanceMap;
-  }, [gnotBalance, grc20BalancesData, tokens]);
+  }, [gnotBalance, grc20BalancesData, hasWallet, tokens]);
+
+  // Preserve the numeric price-ID keyed contract without retaining an unkeyed wallet snapshot.
+  const balances = useMemo(() => {
+    const balanceMap: Record<string, number | null> = {};
+    tokens.forEach(token => {
+      const balance = walletBalances[token.path];
+      balanceMap[token.priceID] = balance == null ? null : Number(balance);
+    });
+    return balanceMap;
+  }, [tokens, walletBalances]);
 
   const displayBalanceMap = useMemo(() => {
     const tokenBalanceMap: { [key in string]: number | null } = {};
@@ -110,6 +121,10 @@ export const useTokenData = (showUnverified = true) => {
     if (tokens.length === 0) return {};
 
     tokens.forEach(token => {
+      if (!hasWallet) {
+        balanceMap[token.priceID] = null;
+        return;
+      }
       if (isNativeTokenByType(token.type)) {
         balanceMap[token.priceID] =
           gnotBalance === null || gnotBalance === undefined ? null : makeDisplayTokenAmountString(token, gnotBalance);
@@ -121,13 +136,13 @@ export const useTokenData = (showUnverified = true) => {
     });
 
     swapExtensionTokens.forEach(token => {
-      const rawBalance = swapExtensionBalances[token.path];
+      const rawBalance = hasWallet ? swapExtensionBalances[token.path] : null;
       balanceMap[token.path] =
         rawBalance === null || rawBalance === undefined ? null : makeDisplayTokenAmountString(token, rawBalance);
     });
 
     return balanceMap;
-  }, [gnotBalance, grc20BalancesData, swapExtensionBalances, swapExtensionTokens, tokens]);
+  }, [gnotBalance, grc20BalancesData, hasWallet, swapExtensionBalances, swapExtensionTokens, tokens]);
 
   const trendingTokens: CardListTokenInfo[] = useMemo(() => {
     const sortedTokens = tokens
@@ -264,99 +279,16 @@ export const useTokenData = (showUnverified = true) => {
     refetchTokenPrices();
   }
 
-  // Reuses the shared native balance query instead of one RPC call per hook instance.
-  const fetchNativeTokenBalance = useCallback(() => {
-    if (!rpcProvider || !account || !availNetwork) {
-      return null;
-    }
+  const updateBalances = useCallback(async () => {
+    if (!hasWallet) return;
+    await Promise.all([refetchGnotBalance(), refetchGrc20Balances()]);
+  }, [hasWallet, refetchGnotBalance, refetchGrc20Balances]);
 
-    return gnotBalance ?? null;
-  }, [account, availNetwork, gnotBalance, rpcProvider]);
-
-  const getGrc20Balance = useCallback(
-    (token: TokenModel) => {
-      if (!grc20BalancesData?.data) {
-        return null;
-      }
-      const balance = grc20BalancesData.data.find(balance => balance.path === token.path);
-      return balance ? Number(balance.amount) : 0;
-    },
-    [grc20BalancesData],
-  );
-
-  const fetchTokenBalance = async (token: TokenModel) => {
-    try {
-      if (!rpcProvider || !account || !availNetwork) {
-        return null;
-      }
-
-      if (isNativeTokenByType(token.type)) {
-        return fetchNativeTokenBalance();
-      }
-
-      return getGrc20Balance(token);
-    } catch (error) {
-      console.log(`Failed to fetch balance for token ${token.symbol}: `, error);
-      return null;
-    }
-  };
-
-  const updateBalances = async () => {
-    if (!rpcProvider || !account) {
-      return;
-    }
-
-    if ((isEmptyObject(balances) && loadingBalance) || isLoadingGrc20Balances) {
-      setLoadingBalance(true);
-    }
-
-    if (tokens.length === 0) return;
-    if (!grc20BalancesData?.data || gnotBalance == null) {
-      setLoadingBalance(false);
-      return;
-    }
-
-    const fetchResults = await Promise.all(
-      tokens.map(async token => {
-        const result = await fetchTokenBalance(token);
-        return {
-          priceID: token.priceID,
-          balance: result,
-        };
-      }),
-    );
-
-    const balancesData: Record<string, number | null> = {};
-    fetchResults.forEach(result => {
-      balancesData[result.priceID] = result.balance;
-    });
-
-    if (JSON.stringify(balancesData) !== JSON.stringify(balances) && !isEmptyObject(balancesData)) {
-      refetchGnotBalance();
-      refetchGrc20Balances();
-      setIsChangeBalancesToken(true);
-      setBalances(balancesData);
-    }
-
-    setLoadingBalance(false);
-  };
-
-  /**
-   * Update the overall balance whenever GRC20 token balance data changes
-   *
-   *  * Key trigger situations:
-   * 1. after completion of a transaction (SWAP, ADD LIQUIDITY, etc.)
-   * 2. automatic refetch of useGetGrc20Balances (every 5 seconds)
-   * 3. when calling refetchGrc20Balances manually
-   *.
-   * Update process:
-   * 1. Get Native Token (GNOT) balance.
-   * 2. Get all GRC20 token balances
-   * 3. compare with previous balance and update status only if there are changes
-   */
   useEffect(() => {
-    updateBalances();
-  }, [grc20BalancesData, gnotBalance]);
+    if (Object.values(balances).some(balance => balance !== null)) {
+      setIsChangeBalancesToken(true);
+    }
+  }, [balances, setIsChangeBalancesToken]);
 
   return {
     gnotToken,
@@ -368,7 +300,7 @@ export const useTokenData = (showUnverified = true) => {
     balances,
     walletBalances,
     trendingTokens,
-    hasBalanceData: gnotBalance != null && grc20BalancesData?.data != null,
+    hasBalanceData: hasWallet && gnotBalance != null && grc20BalancesData?.data != null,
     isLoadingBalanceData: isLoadingGrc20Balances || loading,
     hasTokenPriceData: tokenPricesData !== undefined,
     recentlyAddedTokens,

@@ -2,6 +2,7 @@ import { useQueries } from "@tanstack/react-query";
 import { useCallback, useMemo } from "react";
 
 import { useGnoswapContext } from "@hooks/common/use-gnoswap-context";
+import { useWallet } from "@hooks/wallet/data/use-wallet";
 import { SwapExtension } from "@resources/swap-extension";
 import { evaluateExpressionToIntegerString, makeABCIParams } from "@utils/rpc-utils";
 
@@ -15,9 +16,10 @@ export const useGetSwapExtensionBalances = (
   options?: { enabled?: boolean },
 ) => {
   const { rpcProvider } = useGnoswapContext();
+  const { currentChainId } = useWallet();
   const queries = useQueries({
     queries: extensions.map(extension => ({
-      queryKey: [QUERY_KEY.swapExtensionBalance, extension.originTokenPath, address || ""],
+      queryKey: [QUERY_KEY.swapExtensionBalance, extension.originTokenPath, address || "", currentChainId],
       queryFn: async () => {
         if (!address || !rpcProvider) {
           throw new Error("Swap extension balance query is unavailable");
@@ -40,6 +42,7 @@ export const useGetSwapExtensionBalances = (
         return balance;
       },
       refetchInterval: REFETCH_INTERVAL,
+      keepPreviousData: false,
       enabled: !!address && !!rpcProvider && options?.enabled !== false,
     })),
   });

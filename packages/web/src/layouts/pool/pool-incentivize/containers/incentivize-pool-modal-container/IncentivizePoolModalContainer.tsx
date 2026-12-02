@@ -1,6 +1,6 @@
 import BigNumber from "bignumber.js";
-import { useAtom } from "jotai";
-import { useCallback, useMemo } from "react";
+import { useAtom, useStore } from "jotai";
+import { useCallback, useMemo, useRef } from "react";
 
 import { ERROR_VALUE } from "@common/errors/adena";
 import { DEFAULT_INCENTIVE_CREATION_DEPOSIT_GNS_AMOUNT } from "@common/values";
@@ -23,14 +23,14 @@ import {
 } from "@query/pools";
 import { useGetPoolStakingListByAddress } from "@query/pools/use-get-pool-staking-list-by-address";
 import { DexEvent } from "@repositories/common";
-import { EarnState } from "@states/index";
+import { EarnState, WalletState } from "@states/index";
 
 import IncentivizePoolModal from "../../components/incentivize-pool-modal/IncentivizePoolModal";
 import { useTokenData } from "@hooks/token/data/use-token-data";
 import { BROADCAST_ERROR_VALUE } from "@common/errors/broadcast/broadcast-error";
 import { useWallet } from "@hooks/wallet/data/use-wallet";
 import { CreateExternalIncentiveRequest } from "@repositories/pool/request/create-external-incentive-request";
-import { withTokenRouteMetadata } from "@utils/token-utils";
+import { makeDisplayTokenAmountString, withTokenRouteMetadata } from "@utils/token-utils";
 
 const DAY_TIME = 24 * 60 * 60;
 const MILLISECONDS = 1000;
@@ -50,11 +50,13 @@ const IncentivizePoolModalContainer: React.FC<IncentivizePoolModalContainerProps
   const [dataModal] = useAtom(EarnState.dataModal);
   const [pool] = useAtom(EarnState.pool);
 
-  const { walletClient } = useWallet();
+  const { walletClient, account, isSwitchNetwork } = useWallet();
+  const initialWallet = useRef({ address: account?.address, chainId: account?.chainId });
+  const store = useStore();
   const { address } = useAddress();
 
   // refetch functions
-  const { tokens, isFetched: isFetchedTokens, updateBalances } = useTokenData(true);
+  const { tokens, isFetched: isFetchedTokens, updateBalances, displayBalanceStringMap } = useTokenData(true);
   const gnsToken = useMemo(() => tokens.find(token => token.path === GNS_TOKEN_PATH) ?? GNS_TOKEN, [tokens]);
   const { refetch: refetchPositions } = usePositionData({ address, scopeId: "IncentivizePoolModalContainer" });
 
@@ -64,6 +66,34 @@ const IncentivizePoolModalContainer: React.FC<IncentivizePoolModalContainerProps
   const { refetch: refetchStakingList } = useGetPoolStakingListByAddress(address || "");
   const { data: incentiveCreationDepositGnsAmount = DEFAULT_INCENTIVE_CREATION_DEPOSIT_GNS_AMOUNT } =
     useGetIncentiveCreationDeposit();
+
+  const canSubmit = useMemo(() => {
+    if (
+      !account?.address ||
+      isSwitchNetwork ||
+      account.address !== initialWallet.current.address ||
+      account.chainId !== initialWallet.current.chainId ||
+      !dataModal?.token
+    ) {
+      return false;
+    }
+    const token = dataModal.token;
+    const rewardBalance = displayBalanceStringMap[token.path] ?? displayBalanceStringMap[token.priceID];
+    const gnsBalance = displayBalanceStringMap[GNS_TOKEN.path] ?? displayBalanceStringMap[GNS_TOKEN.priceID];
+    const amount = BigNumber(dataModal.amount);
+    const deposit = makeDisplayTokenAmountString(GNS_TOKEN, incentiveCreationDepositGnsAmount);
+    if (
+      rewardBalance == null ||
+      gnsBalance == null ||
+      deposit == null ||
+      !amount.isFinite() ||
+      !amount.isGreaterThan(0)
+    ) {
+      return false;
+    }
+    const requiredReward = token.path === GNS_TOKEN_PATH ? amount.plus(deposit) : amount;
+    return requiredReward.isLessThanOrEqualTo(rewardBalance) && BigNumber(deposit).isLessThanOrEqualTo(gnsBalance);
+  }, [account, dataModal, displayBalanceStringMap, incentiveCreationDepositGnsAmount, isSwitchNetwork]);
 
   const { getMessage } = useMessage();
 
@@ -87,7 +117,17 @@ const IncentivizePoolModalContainer: React.FC<IncentivizePoolModalContainerProps
   };
 
   const createExternalIncentive = useCallback(async () => {
-    if (!pool || !dataModal?.token || !address || !isFetchedTokens) {
+    const liveAccount = store.get(WalletState.account);
+    if (
+      !canSubmit ||
+      !pool ||
+      !dataModal?.token ||
+      !address ||
+      !isFetchedTokens ||
+      liveAccount?.address !== account?.address ||
+      liveAccount?.chainId !== account?.chainId ||
+      store.get(WalletState.client) !== walletClient
+    ) {
       return null;
     }
     const startUTCDate = Date.UTC(startDate.year, startDate.month - 1, startDate.date, 0, 0, 0, 0);
@@ -174,6 +214,10 @@ const IncentivizePoolModalContainer: React.FC<IncentivizePoolModalContainerProps
     return result;
   }, [
     address,
+    canSubmit,
+    account,
+    store,
+    walletClient,
     poolRepository,
     dataModal,
     incentiveCreationDepositGnsAmount,
@@ -192,6 +236,7 @@ const IncentivizePoolModalContainer: React.FC<IncentivizePoolModalContainerProps
     <IncentivizePoolModal
       close={clearModal}
       onSubmit={createExternalIncentive}
+      disabled={!canSubmit}
       data={dataModal}
       date={startDate}
       period={period}

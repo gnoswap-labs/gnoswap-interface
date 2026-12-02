@@ -8,6 +8,7 @@ import { useSocialWalletContext } from "@hooks/common/use-social-wallet-context"
 import { AdenaError } from "@common/errors/adena";
 import { AccountMapper } from "@models/account/mapper/account-mapper";
 import { useGetTokenBalancesFromChain } from "@query/address";
+import { QUERY_KEY } from "@query/query-keys";
 import {
   ACCOUNT_SESSION_INFO_KEY,
   ADENA_SDK_CONNECTION_STATE_KEY,
@@ -18,16 +19,17 @@ import {
 } from "@states/common";
 import { CommonState, WalletState } from "@states/index";
 import { useQueryClient } from "@tanstack/react-query";
-import { useAtom } from "jotai";
+import { useAtom, useStore } from "jotai";
 import { useCallback, useEffect, useMemo } from "react";
 import { AdenaSdkConnectionState, SocialLoginType, WalletType } from "src/types/wallet.types";
 import * as uuid from "uuid";
 import { isWalletLockedError, isWalletLockedResponse } from "./use-wallet.util";
 
-const balanceQueryKey = ["token-balance", "ugnot"];
 const GNOT_BALANCE_REFETCH_INTERVAL = 5_000;
 const defaultGnoswapMemo = "Executed through gnoswap.io";
 let connectingAdenaAccount = false;
+let adenaConnectionGeneration = 0;
+let pendingAdenaClient: WalletClient | null = null;
 
 export const useWallet = () => {
   const { accountRepository } = useGnoswapContext();
@@ -40,6 +42,7 @@ export const useWallet = () => {
   const [loadingConnect, setLoadingConnect] = useAtom(WalletState.loadingConnect);
   const { connectSocialWalletClient } = useSocialWalletContext();
   const queryClient = useQueryClient();
+  const store = useStore();
 
   const connected = useMemo(() => {
     return walletAccount !== null && walletAccount.address.length > 0;
@@ -86,15 +89,18 @@ export const useWallet = () => {
     return !availNetwork;
   }, [availNetwork, walletAccount]);
 
-  const { data: balance, isLoading: isLoadingBalance, isStale: isBalanceStale, refetch } = useGetTokenBalancesFromChain(
-    currentChainId,
-    walletAccount?.address,
-    "ugnot",
-    {
-      enabled: !!walletAccount?.address && availNetwork,
-      refetchInterval: GNOT_BALANCE_REFETCH_INTERVAL,
-    },
-  );
+  const {
+    data: balance,
+    isLoading: isLoadingBalance,
+    isInitialLoading: isInitialLoadingGnotBalance,
+    isStale: isBalanceStale,
+    refetch,
+  } = useGetTokenBalancesFromChain(currentChainId, walletAccount?.address, "ugnot", {
+    enabled: !!walletAccount?.address && availNetwork,
+    refetchInterval: GNOT_BALANCE_REFETCH_INTERVAL,
+    refetchOnMount: true,
+    keepPreviousData: false,
+  });
 
   useEffect(() => {
     if (walletClient) {
@@ -112,6 +118,8 @@ export const useWallet = () => {
   }, [setNetwork, walletAccount]);
 
   const disconnectWallet = useCallback(async () => {
+    adenaConnectionGeneration++;
+    pendingAdenaClient = null;
     setWalletClient(null);
     setWalletAccount(null);
     setSessionId("");
@@ -155,6 +163,9 @@ export const useWallet = () => {
   }
 
   const switchNetwork = async (targetWalletClient?: WalletClient | null) => {
+    const generation = adenaConnectionGeneration;
+    const originClient = store.get(WalletState.client);
+    const isCurrent = () => generation === adenaConnectionGeneration && store.get(WalletState.client) === originClient;
     try {
       setLoadingConnect("loading");
       const adena = targetWalletClient ?? AdenaClient.createAdenaClient(defaultGnoswapMemo);
@@ -164,9 +175,11 @@ export const useWallet = () => {
       }
 
       const res = await adena?.switchNetwork(DEFAULT_CHAIN_ID);
+      if (!isCurrent()) return;
 
       if (res.code === 0) {
         const accountResponse = await adena.getAccount();
+        if (!isCurrent()) return;
         AdenaError.validate(accountResponse);
         const account = AccountMapper.fromResponse(accountResponse);
         sessionStorage.setItem(ACCOUNT_SESSION_INFO_KEY, JSON.stringify(account));
@@ -176,6 +189,7 @@ export const useWallet = () => {
       }
       setLoadingConnect("done");
     } catch {
+      if (!isCurrent()) return;
       const currentWalletType = sessionStorage.getItem(GNOSWAP_WALLET_TYPE_KEY);
       const savedSocialLoginType = sessionStorage.getItem(GNOSWAP_SOCIAL_LOGIN_TYPE_KEY);
 
@@ -210,11 +224,13 @@ export const useWallet = () => {
     }
 
     connectingAdenaAccount = true;
+    const generation = adenaConnectionGeneration;
+    const currentWalletClient = targetWalletClient ?? walletClient;
+    const isCurrent = () =>
+      generation === adenaConnectionGeneration && store.get(WalletState.client) === currentWalletClient;
 
     try {
       setLoadingConnect("loading");
-
-      const currentWalletClient = targetWalletClient ?? walletClient;
 
       if (currentWalletClient === null) {
         const adena = AdenaClient.createAdenaClient(defaultGnoswapMemo);
@@ -224,6 +240,7 @@ export const useWallet = () => {
       }
 
       const established = await currentWalletClient.addEstablishedSite("Gnoswap");
+      if (!isCurrent()) return;
 
       if (isWalletLockedResponse(established)) {
         setLoadingConnect("initial");
@@ -236,6 +253,7 @@ export const useWallet = () => {
 
       if (established.code === 0 || established.code === 4001) {
         const accountResponse = await currentWalletClient.getAccount();
+        if (!isCurrent()) return;
         AdenaError.validate(accountResponse);
         const account = AccountMapper.fromResponse(accountResponse);
         const availNetwork = SUPPORT_CHAIN_IDS.includes(account.chainId);
@@ -253,6 +271,7 @@ export const useWallet = () => {
         setLoadingConnect("error");
       }
     } catch (error) {
+      if (!isCurrent()) return;
       if (isWalletLockedError(error)) {
         setLoadingConnect("initial");
         return;
@@ -262,25 +281,32 @@ export const useWallet = () => {
       console.error(error);
     } finally {
       connectingAdenaAccount = false;
+      const pendingClient = pendingAdenaClient;
+      pendingAdenaClient = null;
+      if (pendingClient && store.get(WalletState.client) === pendingClient) void connectAccount(pendingClient);
     }
   };
 
   const resyncAdenaAccount = () => {
+    adenaConnectionGeneration++;
     queryClient.invalidateQueries({
-      queryKey: balanceQueryKey,
+      queryKey: [QUERY_KEY.accountGnotTokenBalance],
     });
-    connectAdenaClient();
+    setWalletAccount(null);
+    const client = connectAdenaClient();
+    if (connectingAdenaAccount) pendingAdenaClient = client;
   };
 
   function updateWalletEvents(walletClient: WalletClient | null) {
     if (!walletClient) {
       return;
     }
+    const resyncIfActive = () => {
+      if (store.get(WalletState.client) === walletClient) resyncAdenaAccount();
+    };
     try {
-      walletClient.addEventChangedAccount(resyncAdenaAccount);
-      walletClient.addEventChangedNetwork(() => {
-        connectAdenaClient();
-      });
+      walletClient.addEventChangedAccount(resyncIfActive);
+      walletClient.addEventChangedNetwork(resyncIfActive);
     } catch {}
   }
 
@@ -333,6 +359,7 @@ export const useWallet = () => {
     resetWeb3authSession,
     gnotBalance: balance,
     isLoadingGnotBalance: isLoadingBalance || isBalanceStale,
+    isInitialLoadingGnotBalance,
     refetchGnotBalance: refetch,
   };
 };

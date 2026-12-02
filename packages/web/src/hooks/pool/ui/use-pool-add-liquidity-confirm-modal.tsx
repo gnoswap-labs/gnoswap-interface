@@ -1,6 +1,6 @@
 import BigNumber from "bignumber.js";
-import { useAtom } from "jotai";
-import { useCallback, useEffect, useMemo } from "react";
+import { useAtom, useStore } from "jotai";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 
 import { WalletResponse } from "@common/clients/wallet-client/protocols";
@@ -27,7 +27,7 @@ import {
   AddLiquiditySuccessResponse,
 } from "@repositories/pool/response/add-liquidity-response";
 import { CreatePoolFailedResponse, CreatePoolSuccessResponse } from "@repositories/pool/response/create-pool-response";
-import { CommonState } from "@states/index";
+import { CommonState, WalletState } from "@states/index";
 import { subscriptFormat } from "@utils/number-utils";
 import { makeDisplayPrice } from "@utils/pool-utils";
 import { sortTokenPaths } from "@utils/sort-utils";
@@ -94,13 +94,16 @@ export const usePoolAddLiquidityConfirmModal = ({
   const { broadcastLoading, broadcastRejected, broadcastSuccess, broadcastError } = useBroadcastHandler();
   const { enqueueEvent } = useTransactionEventStore();
   const { removeReferrerFromLocalStorage } = useReferral();
-  const { currentChainId } = useWallet();
+  const { account, currentChainId, isSwitchNetwork, walletClient } = useWallet();
+  const store = useStore();
 
   const { getMessage } = useMessage();
 
   const router = useRouter();
-  const { displayBalanceMap } = useTokenData(true);
+  const { displayBalanceMap, displayBalanceStringMap } = useTokenData(true);
   const { data: creationFee, refetch: refetchGetPoolCreationFee } = useGetPoolCreationFee();
+  const currentWallet = useRef({ account, isSwitchNetwork, displayBalanceStringMap, creationFee });
+  currentWallet.current = { account, isSwitchNetwork, displayBalanceStringMap, creationFee };
 
   // Refetch functions
   const { address } = useAddress();
@@ -310,6 +313,34 @@ export const usePoolAddLiquidityConfirmModal = ({
     if (!tokenA || !tokenB || !swapFeeTier) {
       return;
     }
+    const latest = currentWallet.current;
+    const liveAccount = store.get(WalletState.account);
+    if (
+      !account?.address ||
+      latest.isSwitchNetwork ||
+      latest.account?.address !== account.address ||
+      latest.account?.chainId !== account.chainId ||
+      liveAccount?.address !== account.address ||
+      liveAccount?.chainId !== account.chainId ||
+      store.get(WalletState.client) !== walletClient
+    ) {
+      return;
+    }
+    const hasBalance = (token: TokenModel, amount: string) => {
+      const required = BigNumber(amount);
+      if (!required.isFinite() || required.isNegative()) return false;
+      if (required.isZero()) return true;
+      const balance = latest.displayBalanceStringMap[token.path] ?? latest.displayBalanceStringMap[token.priceID];
+      return balance != null && required.isLessThanOrEqualTo(balance);
+    };
+    if (!hasBalance(tokenA, tokenAAmount) || !hasBalance(tokenB, tokenBAmount)) return;
+    if (selectPool.isCreate) {
+      if (latest.creationFee == null) return;
+      let requiredGns = BigNumber(latest.creationFee).shiftedBy(-GNS_TOKEN.decimals);
+      if (tokenA.path === GNS_TOKEN_PATH) requiredGns = requiredGns.plus(tokenAAmount);
+      if (tokenB.path === GNS_TOKEN_PATH) requiredGns = requiredGns.plus(tokenBAmount);
+      if (!hasBalance(GNS_TOKEN, requiredGns.toFixed())) return;
+    }
 
     const minTickMod = Math.abs(MIN_TICK) % selectPool.tickSpacing;
     const maxTickMod = Math.abs(MAX_TICK) % selectPool.tickSpacing;
@@ -451,6 +482,9 @@ export const usePoolAddLiquidityConfirmModal = ({
       }
     });
   }, [
+    account,
+    store,
+    walletClient,
     tokenA,
     tokenB,
     swapFeeTier,
