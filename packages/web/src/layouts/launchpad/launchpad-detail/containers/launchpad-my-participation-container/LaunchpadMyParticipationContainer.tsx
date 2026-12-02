@@ -11,7 +11,6 @@ interface LaunchpadMyParticipationContainerProps {
   poolInfos: LaunchpadPoolModel[];
   data: LaunchpadParticipationModel[];
   rewardInfo: ProjectRewardInfoModel;
-  isFetched: boolean;
   isLoading: boolean;
 
   refetch: () => Promise<void>;
@@ -21,7 +20,6 @@ const LaunchpadMyParticipationContainer = ({
   poolInfos,
   data,
   rewardInfo,
-  isFetched,
   isLoading,
   refetch,
 }: LaunchpadMyParticipationContainerProps) => {
@@ -34,7 +32,6 @@ const LaunchpadMyParticipationContainer = ({
       data={data}
       rewardInfo={rewardInfo}
       isWalletConnected={connected}
-      isFetched={isFetched}
       isLoading={isLoading}
       refetch={refetch}
       isSwitchNetwork={isSwitchNetwork}

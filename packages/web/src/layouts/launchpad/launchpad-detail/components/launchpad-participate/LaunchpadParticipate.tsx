@@ -58,8 +58,9 @@ const LaunchpadParticipate: React.FC<LaunchpadParticipateProps> = ({
 
   const isShowConditionTooltip = useAtomValue(LaunchpadState.isShowConditionTooltip);
 
-  // Modal
-  const [isOpenDepositConfirmModal, setIsOpenDepositConfirmModal] = React.useState(false);
+  // Modal: bound to the pool it was opened for, so it closes once that pool is no longer this project's
+  // selected, depositable pool.
+  const [depositConfirmPoolId, setDepositConfirmPoolId] = React.useState<number | null>(null);
 
   const {
     gnsAmountInput,
@@ -75,6 +76,12 @@ const LaunchpadParticipate: React.FC<LaunchpadParticipateProps> = ({
 
   const claimableTimeStamp = getClaimableTime(poolInfo?.claimableThreshold, poolInfo?.startTime, poolInfo?.endTime);
   const isPoolDepositable = !!poolInfo && isLaunchpadPoolDepositable(poolInfo);
+  const selectedPoolId = poolInfo?.id ?? null;
+  const setIsOpenDepositConfirmModal = React.useCallback(
+    (isOpen: boolean) => setDepositConfirmPoolId(isOpen ? selectedPoolId : null),
+    [selectedPoolId],
+  );
+  const depositConfirmPool = isPoolDepositable && poolInfo?.id === depositConfirmPoolId ? poolInfo : undefined;
   const claimableTimeFormat = claimableTimeStamp ? getDateUtcToLocal(claimableTimeStamp).value : "-";
 
   // Initialize Page State
@@ -87,35 +94,6 @@ const LaunchpadParticipate: React.FC<LaunchpadParticipateProps> = ({
 
     gnsAmountInput.changeAmount("");
   }, [showConditionTooltip, hideConditionTooltip, depositConditions.length]);
-
-  const buttonRender = React.useCallback(() => {
-    if (isLoading) {
-      return (
-        <div className="participate-button-wrapper">
-          <Button style={{ ...defaultStyle, hierarchy: ButtonHierarchy.Gray }} text={t("Launchpad:common.upcoming")} />
-        </div>
-      );
-    }
-
-    return (
-      <div className="participate-button-wrapper">
-        <DepositButton
-          isAvailableDeposit={isAvailableDeposit}
-          isSwitchNetwork={isSwitchNetwork}
-          isWalletConnected={isWalletConnected}
-          status={status}
-          isPoolDepositable={isPoolDepositable}
-          isDepositAllowed={isDepositAllowed}
-          text={depositButtonText}
-          openConnectWallet={openConnectWallet}
-          switchNetwork={switchNetwork}
-          openLaunchpadDepositAction={() => {
-            setIsOpenDepositConfirmModal(true);
-          }}
-        />
-      </div>
-    );
-  }, [status, isLoading, depositButtonText, isPoolDepositable]);
 
   return (
     <LaunchpadParticipateWrapper>
@@ -187,12 +165,29 @@ const LaunchpadParticipate: React.FC<LaunchpadParticipateProps> = ({
         </div>
       </div>
 
-      {buttonRender()}
+      <div className="participate-button-wrapper">
+        {isLoading ? (
+          <Button style={{ ...defaultStyle, hierarchy: ButtonHierarchy.Gray }} text={t("Launchpad:common.upcoming")} />
+        ) : (
+          <DepositButton
+            isAvailableDeposit={isAvailableDeposit}
+            isSwitchNetwork={isSwitchNetwork}
+            isWalletConnected={isWalletConnected}
+            status={status}
+            isPoolDepositable={isPoolDepositable}
+            isDepositAllowed={isDepositAllowed}
+            text={depositButtonText}
+            openConnectWallet={openConnectWallet}
+            switchNetwork={switchNetwork}
+            openLaunchpadDepositAction={() => setIsOpenDepositConfirmModal(true)}
+          />
+        )}
+      </div>
 
-      {isOpenDepositConfirmModal && (
+      {depositConfirmPool && (
         <LaunchpadDepositModal
           depositAmount={gnsAmountInput.amount}
-          poolInfo={poolInfo}
+          poolInfo={depositConfirmPool}
           rewardInfo={rewardInfo}
           projectPath={projectPath}
           isWalletConnected={isWalletConnected}

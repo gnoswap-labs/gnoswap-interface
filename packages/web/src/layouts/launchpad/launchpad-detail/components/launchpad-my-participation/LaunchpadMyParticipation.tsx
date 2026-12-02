@@ -22,7 +22,7 @@ interface LaunchpadMyParticipationProps {
   rewardInfo: ProjectRewardInfoModel;
   isWalletConnected: boolean;
   isSwitchNetwork: boolean;
-  isFetched: boolean;
+  /** True until the connected account's participation and the project's reward decimals have both loaded. */
   isLoading: boolean;
 
   claimAll: (participationInfos: LaunchpadParticipationModel[]) => void;
@@ -35,7 +35,6 @@ const LaunchpadMyParticipation = ({
   rewardInfo,
   isWalletConnected,
   isSwitchNetwork,
-  isFetched,
   isLoading,
   claimAll,
   refetch,
@@ -77,17 +76,6 @@ const LaunchpadMyParticipation = ({
   }, [data, rewardInfo.rewardTokenDecimals]);
 
   // Conditional rendering
-  if (isLoading || !isFetched) {
-    return (
-      <MyParticipationWrapper>
-        <div className="my-participation-header">
-          <h3 className="my-participation-title">{t("Launchpad:myParticipation.title")}</h3>
-        </div>
-        <LaunchpadMyParticipationSkeleton />
-      </MyParticipationWrapper>
-    );
-  }
-
   if (!isWalletConnected || isSwitchNetwork) {
     return (
       <MyParticipationWrapper>
@@ -99,7 +87,18 @@ const LaunchpadMyParticipation = ({
     );
   }
 
-  if (isWalletConnected && isFetched && data.length > 0) {
+  if (isLoading) {
+    return (
+      <MyParticipationWrapper>
+        <div className="my-participation-header">
+          <h3 className="my-participation-title">{t("Launchpad:myParticipation.title")}</h3>
+        </div>
+        <LaunchpadMyParticipationSkeleton />
+      </MyParticipationWrapper>
+    );
+  }
+
+  if (data.length > 0) {
     return (
       <MyParticipationWrapper>
         <div className="my-participation-header">
