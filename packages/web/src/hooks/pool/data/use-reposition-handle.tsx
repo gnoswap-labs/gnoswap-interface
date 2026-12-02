@@ -1,8 +1,10 @@
+import { useQueryClient } from "@tanstack/react-query";
 import BigNumber from "bignumber.js";
 import { useAtom } from "jotai";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { WalletResponse } from "@common/clients/wallet-client/protocols";
+import type { Event } from "@common/modules/event-store/types";
 import { ERROR_VALUE } from "@common/errors/adena";
 import { BROADCAST_ERROR_VALUE } from "@common/errors/broadcast/broadcast-error";
 import {
@@ -16,7 +18,6 @@ import { useAddress } from "@hooks/common/use-address";
 import { useBroadcastHandler } from "@hooks/common/use-broadcast-handler";
 import useRouter from "@hooks/common/use-custom-router";
 import { useGnoswapContext } from "@hooks/common/use-gnoswap-context";
-import { useInvalidateQueries } from "@hooks/common/use-invalidate-queries";
 import { useMessage } from "@hooks/common/use-message";
 import { useReferral } from "@hooks/common/use-referral";
 import { useSlippage } from "@hooks/common/use-slippage";
@@ -29,19 +30,15 @@ import { useTokenAmountInput } from "@hooks/token/data/use-token-amount-input";
 import { useTokenData } from "@hooks/token/data/use-token-data";
 import { useWallet } from "@hooks/wallet/data/use-wallet";
 import { TokenModel } from "@models/token/token-model";
-import { QUERY_KEY } from "@query/query-keys";
 import { useGetRoutes } from "@query/router";
-import { DexEvent } from "@repositories/common";
+import { DexEvent, DexEventType } from "@repositories/common";
 import { RemoveLiquidityRequest, RepositionLiquidityRequest } from "@repositories/position/request";
 import { RepositionLiquidityFailedResponse, RepositionLiquiditySuccessResponse } from "@repositories/position/response";
 import { SwapRouteRequest } from "@repositories/swap-router/request/swap-route-request";
-import {
-  SwapRouteFailedResponse,
-  SwapRouteSuccessResponse,
-} from "@repositories/swap-router/response/swap-route-response";
 import { IncreaseState } from "@states/index";
-import { checkGnotPath, delay } from "@utils/common";
+import { checkGnotPath } from "@utils/common";
 import { subscriptFormat } from "@utils/number-utils";
+import { createPoolMutationRefresh } from "@utils/pool-cache";
 import { makeDisplayPrice } from "@utils/pool-utils";
 import {
   getRepositionAmountsByPriceRange,
@@ -51,13 +48,19 @@ import {
 } from "@utils/reposition-utils";
 import { formatTokenExchangeRate } from "@utils/stake-position-utils";
 import { priceToNearTick, tickToPrice } from "@utils/swap-utils";
-import { makeDisplayTokenAmount, makeDisplayTokenAmountString, withTokenRouteMetadata } from "@utils/token-utils";
+import { makeDisplayTokenAmountString, withTokenRouteMetadata } from "@utils/token-utils";
 
 export interface IPriceRange {
   tokenARatioStr: string;
   tokenBRatioStr: string;
   feeBoost: string;
 }
+
+export type RepositionSwapResponse = WalletResponse<{
+  hash: string;
+  resultToken?: TokenModel;
+  resultAmount?: string | null;
+}>;
 
 export type REPOSITION_BUTTON_TYPE = "REPOSITION" | "LOADING" | "NON_SELECTED_RANGE" | "INSUFFICIENT_LIQUIDITY";
 
@@ -77,16 +80,15 @@ export const useRepositionHandle = () => {
   const { swapRouterRepository, positionRepository } = useGnoswapContext();
   const { getGnotPath } = useGnotToGnot();
   const { slippage, changeSlippage } = useSlippage({ resetOnMount: false });
-  const { connected, account, walletClient } = useWallet();
+  const { connected, account, walletClient, currentChainId } = useWallet();
   const [initialized, setInitialized] = useState(false);
   const {
     positions,
     loading: isLoadingPosition,
-    refetch: refetchPositions,
   } = usePositionData({
     poolPath,
   });
-  const { invalidateQueryKey } = useInvalidateQueries();
+  const queryClient = useQueryClient();
 
   const selectedPosition = useMemo(
     () => positions.find(item => item.id.toString() === positionId) || defaultPosition,
@@ -181,16 +183,6 @@ export const useRepositionHandle = () => {
     selectPool.setMinPosition(defaultPositionMinPrice);
     selectPool.setMaxPosition(defaultPositionMaxPrice);
   }, [defaultPositionMaxPrice, defaultPositionMinPrice, selectPool]);
-
-  const handleRefreshData = useCallback(async () => {
-    invalidateQueryKey("Reposition", [
-      [QUERY_KEY.pools],
-      [QUERY_KEY.positions],
-      [QUERY_KEY.positionSummary],
-      [QUERY_KEY.poolDetail],
-      [QUERY_KEY.poolLiquidityTicks],
-    ]);
-  }, [invalidateQueryKey]);
 
   useEffect(() => {
     if (initialized || selectPool.isLoading || !selectPool.poolPath) {
@@ -447,11 +439,53 @@ export const useRepositionHandle = () => {
     [selectPool],
   );
 
-  const buildAdenaWalletRemovePositionAction = useCallback(
-    async (request: RemoveLiquidityRequest) => {
-      return positionRepository.removeLiquidity(request).catch(() => null);
+  const trackRepositionTransaction = useCallback(
+    async <T extends { hash?: string }>(
+      result: WalletResponse<T> | null,
+      action: DexEventType,
+      poolPaths: string[],
+      priceChanged: boolean,
+      formatData: (receipt: Event<string[]>["data"]) => {
+        tokenASymbol?: string;
+        tokenBSymbol?: string;
+        tokenAAmount?: string;
+        tokenBAmount?: string;
+      },
+    ): Promise<{ response: WalletResponse<T> | null; receipt: Event<string[]>["data"] }> => {
+      if (!result || (result.code !== 0 && result.code !== ERROR_VALUE.TRANSACTION_FAILED.status)) {
+        return { response: result, receipt: null };
+      }
+      if (!result.data?.hash) return { response: result.code === 0 ? null : result, receipt: null };
+
+      const refresh = createPoolMutationRefresh(queryClient, {
+        poolPaths,
+        chainId: currentChainId,
+        address,
+        priceChanged,
+        updateBalances,
+      });
+      const { promise, resolve } = Promise.withResolvers<{
+        response: WalletResponse<T> | null;
+        receipt: Event<string[]>["data"];
+      }>();
+      enqueueEvent({
+        txHash: result.data.hash,
+        action,
+        visibleEmitResult: true,
+        checkWugnotTransfer: true,
+        formatData,
+        ...refresh,
+        onUpdate: async (status, receipt) => {
+          resolve({
+            response: status === "SUCCESS" ? { ...result, code: 0, status: "success" } : null,
+            receipt,
+          });
+          await refresh.onUpdate(status);
+        },
+      });
+      return promise;
     },
-    [positionRepository],
+    [address, currentChainId, enqueueEvent, queryClient, updateBalances],
   );
 
   const removePosition = useCallback(async (): Promise<WalletResponse | null> => {
@@ -473,8 +507,21 @@ export const useRepositionHandle = () => {
       deadline,
     };
 
-    return await buildAdenaWalletRemovePositionAction(request);
-  }, [address, buildAdenaWalletRemovePositionAction, calculatedLiquidity, selectedPosition]);
+    const result = await positionRepository.removeLiquidity(request).catch(() => null);
+    const { response } = await trackRepositionTransaction(
+      result,
+      DexEvent.REMOVE,
+      [selectedPosition.poolPath],
+      false,
+      () => ({
+        tokenASymbol: selectedPosition.pool.tokenA.symbol,
+        tokenBSymbol: selectedPosition.pool.tokenB.symbol,
+        tokenAAmount: currentAmounts?.amountA,
+        tokenBAmount: currentAmounts?.amountB,
+      }),
+    );
+    return response;
+  }, [address, calculatedLiquidity, currentAmounts, positionRepository, selectedPosition, trackRepositionTransaction]);
 
   const buildAdenaWalletExactInAction = useCallback(
     async (request: SwapRouteRequest) => {
@@ -489,9 +536,7 @@ export const useRepositionHandle = () => {
     [swapRouterRepository],
   );
 
-  const swapRemainToken = useCallback(async (): Promise<WalletResponse<
-    SwapRouteSuccessResponse | SwapRouteFailedResponse
-  > | null> => {
+  const swapRemainToken = useCallback(async (): Promise<RepositionSwapResponse | null> => {
     if (!address || !estimatedSwapResult || !estimateSwapRequest || !isFetchedTokens) {
       return null;
     }
@@ -521,12 +566,29 @@ export const useRepositionHandle = () => {
       referrerAddress: currentReferralAddress,
     };
 
-    return await (isExactIn ? buildAdenaWalletExactInAction(request) : buildAdenaWalletExactOutAction(request)).catch(
-      () => {
+    const poolPaths = request.estimatedRoutes.flatMap(route => route.pools.map(pool => pool.poolPath));
+    const result = await (isExactIn ? buildAdenaWalletExactInAction(request) : buildAdenaWalletExactOutAction(request))
+      .catch(() => {
         broadcastError(BROADCAST_ERROR_VALUE.DEFAULT);
         return null;
-      },
-    );
+      });
+    const { response, receipt } = await trackRepositionTransaction(result, DexEvent.SWAP, poolPaths, true, data => ({
+      tokenASymbol: request.inputToken.symbol,
+      tokenBSymbol: request.outputToken.symbol,
+      tokenAAmount: data?.[0] == null
+        ? undefined
+        : makeDisplayTokenAmountString(request.inputToken, BigNumber(data[0]).abs().toFixed()) ?? undefined,
+      tokenBAmount: data?.[1] == null
+        ? undefined
+        : makeDisplayTokenAmountString(request.outputToken, BigNumber(data[1]).abs().toFixed()) ?? undefined,
+    }));
+    if (!response || response.code !== 0 || !response.data) return response;
+
+    const output = BigNumber(receipt?.[1] ?? NaN).abs();
+    const resultAmount = output.isFinite() && output.gt(0)
+      ? makeDisplayTokenAmountString(request.outputToken, output.toFixed())
+      : null;
+    return { ...response, data: { ...response.data, resultToken: request.outputToken, resultAmount } };
   }, [
     address,
     estimateSwapRequest,
@@ -541,127 +603,8 @@ export const useRepositionHandle = () => {
     getNextReferralAddress,
     slippage,
     tokens,
+    trackRepositionTransaction,
   ]);
-
-  const buildAdenaWalletRepositionAction = useCallback(
-    async (request: RepositionLiquidityRequest) => {
-      return positionRepository
-        .repositionLiquidity(request)
-        .then(async result => {
-          const defaultMessageData = {
-            tokenASymbol: request.tokenA.symbol,
-            tokenBSymbol: request.tokenB.symbol,
-            tokenAAmount: Number(request.tokenAAmount).toLocaleString("en-US", {
-              maximumFractionDigits: request.tokenA.decimals,
-            }),
-            tokenBAmount: Number(request.tokenBAmount).toLocaleString("en-US", {
-              maximumFractionDigits: request.tokenB.decimals,
-            }),
-          };
-
-          if (result) {
-            if (result.code === 0 || result.code === ERROR_VALUE.TRANSACTION_FAILED.status) {
-              enqueueEvent({
-                txHash: result.data?.hash,
-                action: DexEvent.REPOSITION,
-                visibleEmitResult: true,
-                checkWugnotTransfer: true,
-                formatData: response => {
-                  if (!response) {
-                    return defaultMessageData;
-                  }
-                  return {
-                    ...defaultMessageData,
-                    tokenAAmount: Number(makeDisplayTokenAmount(request.tokenA, response[3])).toLocaleString("en-US", {
-                      maximumFractionDigits: request.tokenA.decimals,
-                    }),
-                    tokenBAmount: Number(makeDisplayTokenAmount(request.tokenB, response[4])).toLocaleString("en-US", {
-                      maximumFractionDigits: request.tokenB.decimals,
-                    }),
-                  };
-                },
-                onUpdate: async () => {
-                  updateBalances();
-                },
-                onEmit: async () => {
-                  await delay(1000);
-                  handleRefreshData();
-                },
-                onSuccess: handleRefreshData,
-              });
-            }
-
-            if (result.code === 0) {
-              broadcastSuccess(
-                getMessage(
-                  DexEvent.REPOSITION,
-                  "success",
-                  {
-                    tokenASymbol: request.tokenA.symbol || "",
-                    tokenBSymbol: request.tokenB.symbol || "",
-                    tokenAAmount: Number(request.tokenAAmount).toLocaleString("en-US", {
-                      maximumFractionDigits: request.tokenA.decimals,
-                    }),
-                    tokenBAmount: Number(request.tokenBAmount).toLocaleString("en-US", {
-                      maximumFractionDigits: request.tokenB.decimals,
-                    }),
-                  },
-                  result.data?.hash,
-                ),
-                () => router.back(),
-              );
-              openConfirmModal();
-            } else if (result.code === ERROR_VALUE.TRANSACTION_REJECTED.status) {
-              broadcastRejected(
-                getMessage(DexEvent.REPOSITION, "error", {
-                  tokenASymbol: request.tokenA.symbol,
-                  tokenBSymbol: request.tokenB.symbol,
-                  tokenAAmount: Number(request.tokenAAmount).toLocaleString("en-US", {
-                    maximumFractionDigits: request.tokenA.decimals,
-                  }),
-                  tokenBAmount: Number(request.tokenBAmount).toLocaleString("en-US", {
-                    maximumFractionDigits: request.tokenB.decimals,
-                  }),
-                }),
-              );
-            } else {
-              broadcastError(BROADCAST_ERROR_VALUE.DEFAULT);
-            }
-          }
-
-          return result;
-        })
-        .catch(() => null);
-    },
-    [
-      broadcastError,
-      broadcastRejected,
-      broadcastSuccess,
-      enqueueEvent,
-      getMessage,
-      handleRefreshData,
-      openConfirmModal,
-      positionRepository,
-      router,
-      updateBalances,
-    ],
-  );
-
-  const buildSocialWalletRepositionAction = useCallback(
-    async (request: RepositionLiquidityRequest) => {
-      return positionRepository
-        .repositionLiquidity(request)
-        .then(result => {
-          if (result.code === 0) {
-            broadcastSuccess({ title: "Reposition Complete", txHash: result.data?.hash }, () => router.back());
-            openConfirmModal();
-          }
-          return result;
-        })
-        .catch(() => null);
-    },
-    [broadcastSuccess, openConfirmModal, positionRepository, router],
-  );
 
   const reposition = useCallback(
     async (
@@ -715,9 +658,36 @@ export const useRepositionHandle = () => {
         caller: address,
       };
 
-      return walletType === "ADENA"
-        ? buildAdenaWalletRepositionAction(request)
-        : buildSocialWalletRepositionAction(request);
+      const submitted = await positionRepository.repositionLiquidity(request).catch(() => null);
+      const messageData = {
+        tokenASymbol: request.tokenA.symbol,
+        tokenBSymbol: request.tokenB.symbol,
+        tokenAAmount: Number(request.tokenAAmount).toLocaleString("en-US", {
+          maximumFractionDigits: request.tokenA.decimals,
+        }),
+        tokenBAmount: Number(request.tokenBAmount).toLocaleString("en-US", {
+          maximumFractionDigits: request.tokenB.decimals,
+        }),
+      };
+      const { response: result } = await trackRepositionTransaction(
+        submitted,
+        DexEvent.REPOSITION,
+        [selectedPosition.poolPath],
+        false,
+        () => messageData,
+      );
+      if (result?.code === 0) {
+        const message = walletType === "ADENA"
+          ? getMessage(DexEvent.REPOSITION, "success", messageData, result.data?.hash)
+          : { title: "Reposition Complete", txHash: result.data?.hash };
+        broadcastSuccess(message, () => router.back());
+        openConfirmModal();
+      } else if (result?.code === ERROR_VALUE.TRANSACTION_REJECTED.status) {
+        broadcastRejected(getMessage(DexEvent.REPOSITION, "error", messageData));
+      } else if (!result || result.code !== 0) {
+        broadcastError(BROADCAST_ERROR_VALUE.DEFAULT);
+      }
+      return result;
     },
     [
       address,
@@ -732,8 +702,14 @@ export const useRepositionHandle = () => {
       currentAmounts,
       estimatedRepositionAmounts,
       slippage,
-      buildAdenaWalletRepositionAction,
-      buildSocialWalletRepositionAction,
+      positionRepository,
+      trackRepositionTransaction,
+      getMessage,
+      broadcastSuccess,
+      broadcastRejected,
+      broadcastError,
+      router,
+      openConfirmModal,
       walletClient,
       tokens,
     ],
@@ -781,6 +757,5 @@ export const useRepositionHandle = () => {
     selectedPosition,
     isLoadingPosition,
     isErrorLiquidity,
-    refetchPositions,
   };
 };

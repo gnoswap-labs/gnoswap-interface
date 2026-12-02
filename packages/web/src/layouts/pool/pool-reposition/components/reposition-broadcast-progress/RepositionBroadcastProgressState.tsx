@@ -15,12 +15,13 @@ export type ProgressStateType =
   | "SUCCESS"
   | "FAIL"
   | "REJECTED"
+  | "CONFIRMED_NO_RECEIPT"
   | "INSUFFICIENT_LIQUIDITY";
 
 const loadingStates: ProgressStateType[] = ["WAIT"];
 const broadCastStates: ProgressStateType[] = ["BROADCAST"];
 const successStates: ProgressStateType[] = ["SUCCESS"];
-const failStates: ProgressStateType[] = ["FAIL", "REJECTED", "INSUFFICIENT_LIQUIDITY"];
+const failStates: ProgressStateType[] = ["FAIL", "REJECTED", "INSUFFICIENT_LIQUIDITY", "CONFIRMED_NO_RECEIPT"];
 
 export interface RepositionBroadcastProgressStateProps {
   state: ProgressStateType;
@@ -54,6 +55,11 @@ const RepositionBroadcastProgressState: React.FC<RepositionBroadcastProgressStat
         return {
           text: t("Reposition:repos.status.failed"),
           type: "RETRY" as const,
+        };
+      case "CONFIRMED_NO_RECEIPT":
+        return {
+          text: t("Reposition:repos.status.failed"),
+          type: "EXIT" as const,
         };
       case "INSUFFICIENT_LIQUIDITY":
         return {

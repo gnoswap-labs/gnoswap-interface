@@ -1,0 +1,98 @@
+import { act, render, screen, waitFor } from "@testing-library/react";
+import React from "react";
+
+import { initialPool } from "@models/pool/pool-model";
+import RepositionBroadcastProgress from "./RepositionBroadcastProgress";
+
+jest.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
+jest.mock("./RepositionBroadcastProgressState", () => ({ state }: { state: string }) => <span>{state}</span>);
+jest.mock("./RepositionBroadcastProgress.styles", () => ({
+  RepositionBroadcastProgressWrapper: ({ children }: React.PropsWithChildren) => <div>{children}</div>,
+}));
+
+const tokenA = { ...initialPool.tokenA, symbol: "A" };
+const tokenB = { ...initialPool.tokenB, symbol: "B" };
+const response = { code: 0, status: "success", type: "success", message: "", data: { hash: "tx" } };
+
+describe("RepositionBroadcastProgress", () => {
+  it("waits for the previous confirmed transaction and stops when the swap is rejected", async () => {
+    const removal = Promise.withResolvers<typeof response | null>();
+    const removePosition = jest.fn(() => removal.promise);
+    const swapRemainToken = jest.fn().mockResolvedValue({ ...response, code: 4000, data: null });
+    const reposition = jest.fn();
+    render(<RepositionBroadcastProgress
+      tokenA={tokenA}
+      tokenB={tokenB}
+      swapAtoB
+      isSkipSwap={false}
+      closeModal={jest.fn()}
+      removePosition={removePosition}
+      swapRemainToken={swapRemainToken}
+      reposition={reposition}
+    />);
+    await waitFor(() => expect(removePosition).toHaveBeenCalledTimes(1));
+    expect(swapRemainToken).not.toHaveBeenCalled();
+    await act(async () => { removal.resolve(response); });
+    await waitFor(() => expect(screen.getByText("REJECTED")).toBeInTheDocument());
+    expect(swapRemainToken).toHaveBeenCalledTimes(1);
+    expect(reposition).not.toHaveBeenCalled();
+  });
+
+  it("passes the confirmed swap amount to the add leg", async () => {
+    const reposition = jest.fn().mockResolvedValue(response);
+    render(<RepositionBroadcastProgress
+      tokenA={tokenA}
+      tokenB={tokenB}
+      swapAtoB
+      isSkipSwap={false}
+      closeModal={jest.fn()}
+      removePosition={jest.fn().mockResolvedValue(response)}
+      swapRemainToken={jest.fn().mockResolvedValue({
+        ...response,
+        data: { hash: "swap", resultToken: tokenB, resultAmount: "2.345678" },
+      })}
+      reposition={reposition}
+    />);
+    await waitFor(() => expect(reposition).toHaveBeenCalledWith(tokenB, "2.345678"));
+  });
+
+  it("does not retry or add after a confirmed swap with an unavailable receipt", async () => {
+    const reposition = jest.fn();
+    const swapRemainToken = jest.fn().mockResolvedValue({
+      ...response,
+      data: { hash: "swap", resultToken: tokenB, resultAmount: null },
+    });
+    render(<RepositionBroadcastProgress
+      tokenA={tokenA}
+      tokenB={tokenB}
+      swapAtoB
+      isSkipSwap={false}
+      closeModal={jest.fn()}
+      removePosition={jest.fn().mockResolvedValue(response)}
+      swapRemainToken={swapRemainToken}
+      reposition={reposition}
+    />);
+    await waitFor(() => expect(screen.getByText("CONFIRMED_NO_RECEIPT")).toBeInTheDocument());
+    expect(swapRemainToken).toHaveBeenCalledTimes(1);
+    expect(reposition).not.toHaveBeenCalled();
+  });
+
+  it("does not start an add when confirmation of a skipped-swap removal fails", async () => {
+    const removePosition = jest.fn().mockResolvedValue(null);
+    const swapRemainToken = jest.fn();
+    const reposition = jest.fn();
+    render(<RepositionBroadcastProgress
+      tokenA={tokenA}
+      tokenB={tokenB}
+      swapAtoB
+      isSkipSwap
+      closeModal={jest.fn()}
+      removePosition={removePosition}
+      swapRemainToken={swapRemainToken}
+      reposition={reposition}
+    />);
+    await waitFor(() => expect(screen.getByText("FAIL")).toBeInTheDocument());
+    expect(swapRemainToken).not.toHaveBeenCalled();
+    expect(reposition).not.toHaveBeenCalled();
+  });
+});

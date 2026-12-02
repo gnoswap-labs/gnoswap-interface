@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import BigNumber from "bignumber.js";
 import { useAtom } from "jotai";
 import { useCallback, useMemo } from "react";
@@ -10,16 +11,14 @@ import { useBroadcastHandler } from "@hooks/common/use-broadcast-handler";
 import { useClearModal } from "@hooks/common/use-clear-modal";
 import useRouter from "@hooks/common/use-custom-router";
 import { useGnoswapContext } from "@hooks/common/use-gnoswap-context";
-import { useInvalidateQueries } from "@hooks/common/use-invalidate-queries";
 import { useMessage } from "@hooks/common/use-message";
 import { useTransactionConfirmModal } from "@hooks/common/use-transaction-confirm-modal";
 import { useTransactionEventStore } from "@hooks/common/use-transaction-event-store";
 import { useWallet } from "@hooks/wallet/data/use-wallet";
 import { TokenModel } from "@models/token/token-model";
-import { QUERY_KEY } from "@query/query-keys";
 import { DexEvent } from "@repositories/common";
 import { CommonState } from "@states/index";
-import { delay } from "@utils/common";
+import { createPoolMutationRefresh } from "@utils/pool-cache";
 import { makeDisplayTokenAmount } from "@utils/token-utils";
 
 import { BROADCAST_ERROR_VALUE } from "@common/errors/broadcast/broadcast-error";
@@ -65,7 +64,7 @@ export const useDecreasePositionModal = ({
   const clearModal = useClearModal();
 
   const { positionRepository } = useGnoswapContext();
-  const { invalidateQueryKey } = useInvalidateQueries();
+  const queryClient = useQueryClient();
 
   const onSuccessClose = useCallback(() => {
     clearModal();
@@ -83,17 +82,6 @@ export const useDecreasePositionModal = ({
 
   const [, setOpenedModal] = useAtom(CommonState.openedModal);
   const [, setModalContent] = useAtom(CommonState.modalContent);
-
-  const handleRefreshData = useCallback(async () => {
-    invalidateQueryKey("DecreasePosition", [
-      [QUERY_KEY.pools],
-      [QUERY_KEY.positions, currentChainId, address],
-      [QUERY_KEY.positionSummary, currentChainId, address],
-      [QUERY_KEY.positionRewards, currentChainId, address],
-      [QUERY_KEY.poolDetail, poolPath],
-      [QUERY_KEY.poolLiquidityTicks],
-    ]);
-  }, [invalidateQueryKey, poolPath, currentChainId, address]);
 
   const { getMessage } = useMessage();
 
@@ -199,14 +187,12 @@ export const useDecreasePositionModal = ({
               ),
             };
           },
-          onUpdate: async () => {
-            updateBalances();
-          },
-          onEmit: async () => {
-            await delay(1000);
-            handleRefreshData();
-          },
-          onSuccess: handleRefreshData,
+          ...createPoolMutationRefresh(queryClient, {
+            poolPaths: [poolPath],
+            chainId: currentChainId,
+            address,
+            updateBalances,
+          }),
         });
       }
 
@@ -235,7 +221,9 @@ export const useDecreasePositionModal = ({
     tokenTransform,
     enqueueEvent,
     updateBalances,
-    handleRefreshData,
+    queryClient,
+    currentChainId,
+    poolPath,
     onSuccessClose,
     openTransactionConfirmModal,
     broadcastLoading,
