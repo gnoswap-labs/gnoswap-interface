@@ -57,7 +57,7 @@ describe("useSwap quotes and amount precision", () => {
     useGetRoutesMock.mockReset();
     useGetRoutesMock.mockReturnValue({
       data: {
-        estimatedRoutes: [{ quote: 100, amountIn: 0n, amountOut: 0n, pools: [] }],
+        estimatedRoutes: [{ quote: 100, amountIn: "0", amountOut: "0", pools: [] }],
         amount: "1000000",
         feeAmount: "1500",
         status: "SUCCESS",
@@ -70,7 +70,7 @@ describe("useSwap quotes and amount precision", () => {
     sendExactOutSwapRoute.mockClear();
     getRoutes.mockReset();
     getRoutes.mockResolvedValue({
-      estimatedRoutes: [{ quote: 100, amountIn: 0n, amountOut: 0n, pools: [] }],
+      estimatedRoutes: [{ quote: 100, amountIn: "0", amountOut: "0", pools: [] }],
       amount: "2000000",
       feeAmount: "3000",
       status: "SUCCESS",
@@ -111,6 +111,55 @@ describe("useSwap quotes and amount precision", () => {
     );
   });
 
+  it.each([
+    ["EXACT_IN", "62354110696.583154"],
+    ["EXACT_OUT", "62980785175.9458"],
+  ] as const)("keeps a large %s API estimate exact through the signed limit", async (direction, expectedLimit) => {
+    useGetRoutesMock.mockReturnValue({
+      data: {
+        estimatedRoutes: [{ quote: 100, amountIn: "62667447936264477", amountOut: "62667447936264477", pools: [] }],
+        amount: "62667447936264477",
+        status: "SUCCESS",
+      },
+      isLoading: false,
+      isRefetching: false,
+      error: null,
+    });
+    const { result } = renderHook(() =>
+      useSwap({ tokenA: createToken("USDC"), tokenB: createToken("ATOM"), direction, slippage: 0.5 }),
+    );
+    act(() => result.current.updateSwapAmount("1"));
+    act(() => jest.advanceTimersByTime(1_000));
+
+    expect(result.current.estimatedAmount).toBe(LARGE_AMOUNT);
+    expect(result.current.tokenAmountLimit).toBe(expectedLimit);
+    await act(async () => {
+      await result.current.swap(result.current.estimatedRoutes || [], "1");
+    });
+    const send = direction === "EXACT_IN" ? sendExactInSwapRoute : sendExactOutSwapRoute;
+    expect(send).toHaveBeenCalledWith(expect.objectContaining({ tokenAmountLimit: expectedLimit }));
+  });
+
+  it("keeps fractional slippage exact before applying the atomic-unit limit", () => {
+    useGetRoutesMock.mockReturnValue({
+      data: {
+        estimatedRoutes: [{ quote: 100, amountIn: "1", amountOut: "1000000000000000000000000", pools: [] }],
+        amount: "1000000000000000000000000",
+        status: "SUCCESS",
+      },
+      isLoading: false,
+      isRefetching: false,
+      error: null,
+    });
+    const { result } = renderHook(() =>
+      useSwap({ tokenA: createToken("USDC"), tokenB: createToken("ATOM"), direction: "EXACT_IN", slippage: 1e-14 }),
+    );
+    act(() => result.current.updateSwapAmount("1"));
+    act(() => jest.advanceTimersByTime(1_000));
+
+    expect(result.current.tokenAmountLimit).toBe("999999999999999900");
+  });
+
   it("does not request or submit a swap when both token paths are identical", async () => {
     const token = createToken("USDC");
     const { result } = renderHook(() =>
@@ -134,7 +183,7 @@ describe("useSwap quotes and amount precision", () => {
   it("keeps the previous quote unavailable while a new input is debouncing", () => {
     useGetRoutesMock.mockImplementation(({ tokenAmount }) => ({
       data: {
-        estimatedRoutes: [{ quote: 100, amountIn: 0n, amountOut: 0n, pools: [] }],
+        estimatedRoutes: [{ quote: 100, amountIn: "0", amountOut: "0", pools: [] }],
         amount: tokenAmount === "111" ? "200158845" : "1898308",
         feeAmount: tokenAmount === "111" ? "300689" : "2851",
         status: "SUCCESS",
@@ -169,7 +218,7 @@ describe("useSwap quotes and amount precision", () => {
     // Estimated input of 1 raw unit (0.000001) with 0.5% slippage must allow 2 raw units
     useGetRoutesMock.mockReturnValue({
       data: {
-        estimatedRoutes: [{ quote: 100, amountIn: 0n, amountOut: 0n, pools: [] }],
+        estimatedRoutes: [{ quote: 100, amountIn: "0", amountOut: "0", pools: [] }],
         amount: "1",
         feeAmount: "0",
         status: "SUCCESS",
@@ -205,7 +254,7 @@ describe("useSwap quotes and amount precision", () => {
   it("applies slippage to the final exact-in quote without taking the router fee off it again", () => {
     useGetRoutesMock.mockReturnValue({
       data: {
-        estimatedRoutes: [{ quote: 100, amountIn: 0n, amountOut: 0n, pools: [] }],
+        estimatedRoutes: [{ quote: 100, amountIn: "0", amountOut: "0", pools: [] }],
         amount: "2000000",
         feeAmount: "3000",
         status: "SUCCESS",
@@ -231,7 +280,7 @@ describe("useSwap quotes and amount precision", () => {
   it("keeps the router fee in output units for an exact-out quote, which is the input to pay", () => {
     useGetRoutesMock.mockReturnValue({
       data: {
-        estimatedRoutes: [{ quote: 100, amountIn: 0n, amountOut: 0n, pools: [] }],
+        estimatedRoutes: [{ quote: 100, amountIn: "0", amountOut: "0", pools: [] }],
         amount: "1500000",
         feeAmount: "4500",
         status: "SUCCESS",
@@ -261,7 +310,7 @@ describe("useSwap quotes and amount precision", () => {
   ])("%s", (_name, feeAmount, expected) => {
     useGetRoutesMock.mockReturnValue({
       data: {
-        estimatedRoutes: [{ quote: 100, amountIn: 0n, amountOut: 0n, pools: [] }],
+        estimatedRoutes: [{ quote: 100, amountIn: "0", amountOut: "0", pools: [] }],
         amount: "2000000",
         feeAmount,
         status: "SUCCESS",

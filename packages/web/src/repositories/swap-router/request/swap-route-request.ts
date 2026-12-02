@@ -10,8 +10,6 @@ export interface SwapRouteRequest {
 
   estimatedRoutes: EstimatedRoute[];
 
-  slippage: number;
-
   tokenAmountLimit: string;
 
   deadline: number;
