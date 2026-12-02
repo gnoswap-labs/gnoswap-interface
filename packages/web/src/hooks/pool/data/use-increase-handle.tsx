@@ -243,7 +243,7 @@ export const useIncreaseHandle = () => {
         return;
       }
 
-      if (!selectPool || !tokenA || !tokenB || !sqrtPriceX96) {
+      if (!selectPool || !selectPool.currentPrice || !tokenA || !tokenB || !sqrtPriceX96) {
         return;
       }
       const amountAAmountRaw = makeRawTokenAmount(tokenA, amount) || "0";
@@ -270,7 +270,7 @@ export const useIncreaseHandle = () => {
         return;
       }
 
-      if (!selectPool || !tokenA || !tokenB || !sqrtPriceX96) {
+      if (!selectPool || !selectPool.currentPrice || !tokenA || !tokenB || !sqrtPriceX96) {
         return;
       }
 
@@ -299,7 +299,17 @@ export const useIncreaseHandle = () => {
   const makeMaxAmountMessages = useCallback(
     (deposited: "A" | "B") =>
       async (rawAmount: string): Promise<TransactionMessage[]> => {
-        if (!selectedPosition || !tokenA || !tokenB || !sqrtPriceX96 || !account?.address || !isFetchedTokens) return [];
+        if (
+          !selectedPosition ||
+          !selectPool.currentPrice ||
+          !tokenA ||
+          !tokenB ||
+          !sqrtPriceX96 ||
+          !account?.address ||
+          !isFetchedTokens
+        ) {
+          return [];
+        }
 
         const pairAmounts =
           deposited === "A"

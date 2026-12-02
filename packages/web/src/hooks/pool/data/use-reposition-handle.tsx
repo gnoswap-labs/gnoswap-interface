@@ -281,6 +281,7 @@ export const useRepositionHandle = () => {
   const initialEstimatedRepositionAmounts = useMemo(() => {
     if (
       !selectedPosition ||
+      !selectPool.currentPrice ||
       !selectPool.minPrice ||
       !selectPool.maxPrice ||
       !sqrtPriceX96 ||
@@ -353,6 +354,7 @@ export const useRepositionHandle = () => {
       !currentAmounts ||
       !initialEstimatedRepositionAmounts ||
       !selectedPosition ||
+      !selectPool.currentPrice ||
       selectPool.minPrice === null ||
       selectPool.maxPrice === null ||
       !sqrtPriceX96

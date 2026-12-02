@@ -413,7 +413,7 @@ const EarnAddLiquidityContainer: React.FC = () => {
         return;
       }
 
-      if (!selectPool.currentPrice && !sqrtPriceX96) {
+      if (!selectPool.currentPrice) {
         return;
       }
 
@@ -459,7 +459,7 @@ const EarnAddLiquidityContainer: React.FC = () => {
         return;
       }
 
-      if (!selectPool.currentPrice && !sqrtPriceX96) {
+      if (!selectPool.currentPrice) {
         return;
       }
 
