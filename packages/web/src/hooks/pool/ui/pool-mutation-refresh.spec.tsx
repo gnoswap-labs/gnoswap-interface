@@ -1,5 +1,5 @@
 import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
-import { QueryClient } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import BigNumber from "bignumber.js";
 import React from "react";
 
@@ -8,6 +8,7 @@ import { EventStatus } from "@common/modules/event-store/types";
 import { RANGE_STATUS_OPTION } from "@constants/option.constant";
 import { initialPool } from "@models/pool/pool-model";
 import { QUERY_KEY } from "@query/query-keys";
+import { useGetPositionsByAddress } from "@query/positions/use-get-positions-by-address";
 import RemovePositionModalContainer from "@layouts/pool/pool-remove/containers/remove-position-modal-container/RemovePositionModalContainer";
 import { useDecreasePositionModal } from "./use-decrease-position-modal";
 import { useIncreasePositionModal } from "./use-increase-position-modal";
@@ -21,6 +22,7 @@ const mockAdd = jest.fn();
 const mockIncrease = jest.fn();
 const mockDecrease = jest.fn();
 const mockRemove = jest.fn();
+const mockGetPositionsByAddress = jest.fn();
 let mockQueryClient: QueryClient;
 let mockWalletType: "ADENA" | "SOCIAL_WALLET";
 
@@ -53,7 +55,12 @@ jest.mock("@hooks/common/use-transaction-event-store", () => ({
 }));
 jest.mock("@hooks/common/use-gnoswap-context", () => ({
   useGnoswapContext: () => ({
-    positionRepository: { increaseLiquidity: mockIncrease, decreaseLiquidity: mockDecrease, removeLiquidity: mockRemove },
+    positionRepository: {
+      increaseLiquidity: mockIncrease,
+      decreaseLiquidity: mockDecrease,
+      removeLiquidity: mockRemove,
+      getPositionsByAddress: mockGetPositionsByAddress,
+    },
   }),
 }));
 jest.mock("@hooks/token/data/use-token-data", () => ({
@@ -96,6 +103,7 @@ describe("liquidity mutation event refresh", () => {
     events = new TransactionEventStore({ get: async () => ({
       data: { result: { height: "41", tx_result: { ResponseBase: { Error: null } } } },
     }) });
+    mockGetPositionsByAddress.mockReset();
     mockEnqueueEvent.mockReset().mockImplementation((options: {
       txHash: string;
       onUpdate: (status: EventStatus, data: string[] | null) => Promise<void>;
@@ -157,8 +165,8 @@ describe("liquidity mutation event refresh", () => {
         act(() => result.current.openModal());
       } else {
         render(<RemovePositionModalContainer
-          selectedPositions={[position as never, { ...position, id: 2, poolPath: secondPool } as never]}
-          allPosition={[position as never, { ...position, id: 2, poolPath: secondPool } as never]}
+          selectedPositions={[{ ...position, liquidity: 10n } as never, { ...position, id: 2, lpTokenId: "2", poolPath: secondPool, liquidity: 10n } as never]}
+          allPosition={[{ ...position, liquidity: 10n } as never, { ...position, id: 2, lpTokenId: "2", poolPath: secondPool, liquidity: 10n } as never]}
           positionLiquidities={{ "1": BigNumber(10), "2": BigNumber(10) }}
           refetchPositions={jest.fn()}
         />);
@@ -184,4 +192,127 @@ describe("liquidity mutation event refresh", () => {
       expect(mockQueryClient.getQueryState(unrelated)?.isInvalidated).toBe(false);
     },
   );
+
+  it("hides a confirmed full removal across active list identities until the indexed position catches up", async () => {
+    const removed = { ...position, id: 999, lpTokenId: "165", liquidity: 138854n, closed: false };
+    const retained = { ...position, id: 164, lpTokenId: "164", liquidity: 10n, closed: false };
+    let indexed = false;
+    let openIndexed = false;
+    let reopened = false;
+    mockGetPositionsByAddress.mockImplementation(async (address: string, options: { withClosed?: boolean; poolPath?: string }) => {
+      if (address === "g1other") return { positions: [removed], totalCount: 1 };
+      if (options.poolPath === encodeURIComponent(secondPool)) return { positions: [], totalCount: 0 };
+      if (reopened) return { positions: [{ ...removed, liquidity: 200000n }, retained], totalCount: 2 };
+      if (!options.withClosed && openIndexed) return { positions: [retained], totalCount: 1 };
+      return {
+        positions: [
+          indexed && options.withClosed ? { ...removed, closed: true, liquidity: 0n } : removed,
+          retained,
+        ],
+        totalCount: 2,
+      };
+    });
+    const wrapper = ({ children }: React.PropsWithChildren) => (
+      <QueryClientProvider client={mockQueryClient}>{children}</QueryClientProvider>
+    );
+    const { result } = renderHook(() => ({
+      open: useGetPositionsByAddress({ address: "g1owner", poolPath, page: 1, limit: 20, withClosed: false }, { refetchInterval: false }),
+      all: useGetPositionsByAddress({ address: "g1owner", poolPath, page: 1, limit: 20, withClosed: true }, { refetchInterval: false }),
+      other: useGetPositionsByAddress({ address: "g1other", poolPath, withClosed: false }, { refetchInterval: false }),
+      unrelated: useGetPositionsByAddress({ address: "g1owner", poolPath: secondPool, withClosed: false }, { refetchInterval: false }),
+    }), { wrapper });
+    await waitFor(() => expect(result.current.open.data?.positions).toHaveLength(2));
+    await waitFor(() => expect(result.current.other.data?.positions).toHaveLength(1));
+    await waitFor(() => expect(result.current.all.data?.positions).toHaveLength(2));
+
+    render(<RemovePositionModalContainer
+      selectedPositions={[removed as never]}
+      allPosition={[removed as never, retained as never]}
+      positionLiquidities={{ "165": BigNumber("138854") }}
+      refetchPositions={jest.fn()}
+    />);
+    fireEvent.click(screen.getByText("remove"));
+    await waitFor(() => expect(mockEnqueueEvent).toHaveBeenCalledTimes(1));
+    expect(mockRemove).toHaveBeenCalledWith(expect.objectContaining({ lpTokenIds: ["165"] }));
+    expect(result.current.open.data?.positions).toHaveLength(2);
+
+    await act(async () => { await events.updatePendingEvents(); });
+    await waitFor(() => expect(result.current.open.data?.positions.map(item => item.lpTokenId)).toEqual(["164"]));
+    expect(result.current.open.data?.totalCount).toBe(1);
+    expect(result.current.all.data?.positions[0]).toEqual(expect.objectContaining({ lpTokenId: "165", closed: true, liquidity: 0n }));
+    expect(result.current.other.data?.positions).toHaveLength(1);
+
+    await act(async () => { await result.current.open.refetch(); });
+    expect(result.current.open.data?.positions.map(item => item.lpTokenId)).toEqual(["164"]);
+    await act(async () => { await events.emitAllEvents(41); });
+    await act(async () => { await result.current.open.refetch(); });
+    expect(result.current.open.data?.positions.map(item => item.lpTokenId)).toEqual(["164"]);
+    await act(async () => { await result.current.unrelated.refetch(); });
+    expect(mockQueryClient.getQueryData([QUERY_KEY.confirmedPositionRemovals, "chain-1", "g1owner"])).toHaveLength(1);
+
+    indexed = true;
+    await act(async () => { await result.current.all.refetch(); });
+    expect(result.current.open.data?.positions.map(item => item.lpTokenId)).toEqual(["164"]);
+    expect(mockQueryClient.getQueryData([QUERY_KEY.confirmedPositionRemovals, "chain-1", "g1owner"])).toHaveLength(1);
+    openIndexed = true;
+    await act(async () => { await result.current.open.refetch(); });
+    await waitFor(() => expect(mockQueryClient.getQueryData([QUERY_KEY.confirmedPositionRemovals, "chain-1", "g1owner"])).toEqual([]));
+    expect(result.current.open.data?.positions.map(item => item.lpTokenId)).toEqual(["164"]);
+    expect(result.current.all.data?.positions[0]).toEqual(expect.objectContaining({ lpTokenId: "165", closed: true }));
+    expect(result.current.other.data?.positions).toHaveLength(1);
+    reopened = true;
+    await act(async () => { await result.current.open.refetch(); });
+    await waitFor(() => expect(result.current.open.data?.positions.map(item => item.lpTokenId)).toEqual(["165", "164"]));
+  });
+
+  it("does not hide a position when the removal fails on chain", async () => {
+    const failedPosition = { ...position, lpTokenId: "165", liquidity: 10n, closed: false };
+    mockGetPositionsByAddress.mockResolvedValue({ positions: [failedPosition], totalCount: 1 });
+    events = new TransactionEventStore({ get: async () => ({
+      data: { result: { height: "41", tx_result: { ResponseBase: { Error: "failed" } } } },
+    }) });
+    const wrapper = ({ children }: React.PropsWithChildren) => (
+      <QueryClientProvider client={mockQueryClient}>{children}</QueryClientProvider>
+    );
+    const { result } = renderHook(
+      () => useGetPositionsByAddress({ address: "g1owner", poolPath, withClosed: false }, { refetchInterval: false }),
+      { wrapper },
+    );
+    await waitFor(() => expect(result.current.data?.positions).toHaveLength(1));
+    render(<RemovePositionModalContainer
+      selectedPositions={[failedPosition as never]}
+      allPosition={[failedPosition as never]}
+      positionLiquidities={{ "165": BigNumber(10) }}
+      refetchPositions={jest.fn()}
+    />);
+    fireEvent.click(screen.getByText("remove"));
+    await waitFor(() => expect(mockEnqueueEvent).toHaveBeenCalledTimes(1));
+    await act(async () => { await events.updatePendingEvents(); await events.emitAllEvents(41); });
+    expect(result.current.data?.positions.map(item => item.lpTokenId)).toEqual(["165"]);
+    expect(mockQueryClient.getQueryData([QUERY_KEY.confirmedPositionRemovals, "chain-1", "g1owner"])).toEqual([]);
+  });
+
+  it("keeps a position visible when the confirmed request removes only part of its liquidity", async () => {
+    const partialPosition = { ...position, lpTokenId: "165", liquidity: 10n, closed: false };
+    mockGetPositionsByAddress.mockResolvedValue({ positions: [partialPosition], totalCount: 1 });
+    const wrapper = ({ children }: React.PropsWithChildren) => (
+      <QueryClientProvider client={mockQueryClient}>{children}</QueryClientProvider>
+    );
+    const { result } = renderHook(
+      () => useGetPositionsByAddress({ address: "g1owner", poolPath, withClosed: false }, { refetchInterval: false }),
+      { wrapper },
+    );
+    await waitFor(() => expect(result.current.data?.positions).toHaveLength(1));
+    render(<RemovePositionModalContainer
+      selectedPositions={[partialPosition as never]}
+      allPosition={[partialPosition as never]}
+      positionLiquidities={{ "165": BigNumber(9) }}
+      refetchPositions={jest.fn()}
+    />);
+    fireEvent.click(screen.getByText("remove"));
+    await waitFor(() => expect(mockEnqueueEvent).toHaveBeenCalledTimes(1));
+    await act(async () => { await events.updatePendingEvents(); });
+    expect(result.current.data?.positions.map(item => item.lpTokenId)).toEqual(["165"]);
+    expect(mockQueryClient.getQueryData([QUERY_KEY.confirmedPositionRemovals, "chain-1", "g1owner"])).toEqual([]);
+  });
 });

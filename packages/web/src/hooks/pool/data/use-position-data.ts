@@ -3,8 +3,8 @@ import { useWallet } from "@hooks/wallet/data/use-wallet";
 import { useCallback, useMemo } from "react";
 import { useGetPositionsByAddress, useMakePoolPositions } from "@query/positions";
 import { useLoading } from "@hooks/common/use-loading";
-import { QueryKey, UseQueryOptions } from "@tanstack/react-query";
-import { PositionModel } from "@models/position/position-model";
+import { UseQueryOptions } from "@tanstack/react-query";
+import { GetPositionsByAddressResult } from "@repositories/position/response";
 
 export interface UsePositionDataOption {
   address?: string;
@@ -19,7 +19,7 @@ export interface UsePositionDataOption {
   /** When true, fetch every page instead of a single `page` / `limit` window. */
   fetchAll?: boolean;
   scopeId?: string;
-  queryOption?: UseQueryOptions<PositionModel[], Error, PositionModel[], QueryKey>;
+  queryOption?: Omit<UseQueryOptions<GetPositionsByAddressResult, Error>, "queryKey" | "queryFn">;
 }
 
 export const usePositionData = (options?: UsePositionDataOption) => {
@@ -46,7 +46,7 @@ export const usePositionData = (options?: UsePositionDataOption) => {
     withAvailableStake: options?.withAvailableStake,
     stakedOnly: options?.stakedOnly,
     fetchAll: options?.fetchAll,
-  });
+  }, options?.queryOption);
 
   const { totalCount: totalPositionCount = 0, positions: rawPositions = [] } = data ?? {};
   // Never treat a completed failed request as an empty result.

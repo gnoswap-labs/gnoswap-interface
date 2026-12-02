@@ -4,7 +4,6 @@ import { useCallback } from "react";
 
 import { ERROR_VALUE } from "@common/errors/adena";
 import { GNOT_TOKEN, WUGNOT_TOKEN } from "@common/values/token-constant";
-import { useAddress } from "@hooks/common/use-address";
 import { useBroadcastHandler } from "@hooks/common/use-broadcast-handler";
 import { useClearModal } from "@hooks/common/use-clear-modal";
 import useRouter from "@hooks/common/use-custom-router";
@@ -20,6 +19,7 @@ import { RemoveLiquidityRequest } from "@repositories/position/request";
 import { checkGnotPath } from "@utils/common";
 import { formatPoolPairAmount } from "@utils/new-number-utils";
 import { createPoolMutationRefresh } from "@utils/pool-cache";
+import { markPositionRemovalsIndexed, recordConfirmedPositionRemovals } from "@utils/position-removal-cache";
 
 import { BROADCAST_ERROR_VALUE } from "@common/errors/broadcast/broadcast-error";
 import { usePositionsRewards } from "@hooks/pool/data/use-positions-rewards";
@@ -39,7 +39,6 @@ const RemovePositionModalContainer = ({
   positionLiquidities,
 }: RemovePositionModalContainerProps) => {
   const { account, walletClient, currentChainId } = useWallet();
-  const { address } = useAddress();
   const { positionRepository } = useGnoswapContext();
   const queryClient = useQueryClient();
 
@@ -83,7 +82,7 @@ const RemovePositionModalContainer = ({
       return null;
     }
 
-    const lpTokenIds = selectedPositions.map(position => position.id.toString());
+    const lpTokenIds = selectedPositions.map(position => position.lpTokenId);
     const approveTokenPaths = [
       ...new Set(
         selectedPositions.flatMap(position => [
@@ -125,8 +124,18 @@ const RemovePositionModalContainer = ({
 
       if (result) {
         if (result.code === 0 || result.code === ERROR_VALUE.TRANSACTION_FAILED.status) {
+          const txHash = result.data?.hash;
+          const refresh = createPoolMutationRefresh(queryClient, {
+            poolPaths: selectedPositions.map(position => position.poolPath),
+            chainId: currentChainId,
+            address,
+            updateBalances,
+          });
+          const fullyRemovedPositions = selectedPositions.filter(position =>
+            position.liquidity > 0n && positionLiquidities[position.lpTokenId]?.eq(position.liquidity.toString()),
+          );
           enqueueEvent({
-            txHash: result.data?.hash,
+            txHash,
             action: DexEvent.REMOVE,
             visibleEmitResult: true,
             checkWugnotTransfer: true,
@@ -136,12 +145,21 @@ const RemovePositionModalContainer = ({
               }
               return broadcastMessageData;
             },
-            ...createPoolMutationRefresh(queryClient, {
-              poolPaths: selectedPositions.map(position => position.poolPath),
-              chainId: currentChainId,
-              address,
-              updateBalances,
-            }),
+            onUpdate: async status => {
+              if (status === "SUCCESS" && txHash) {
+                recordConfirmedPositionRemovals(queryClient, currentChainId, address, txHash, fullyRemovedPositions);
+              }
+              await refresh.onUpdate(status);
+            },
+            onEmit: async status => {
+              try {
+                await refresh.onEmit(status);
+              } finally {
+                if (status === "SUCCESS" && txHash) {
+                  markPositionRemovalsIndexed(queryClient, currentChainId, address, txHash);
+                }
+              }
+            },
           });
         }
         if (result.code === 0) {
@@ -178,7 +196,6 @@ const RemovePositionModalContainer = ({
     enqueueEvent,
     queryClient,
     currentChainId,
-    address,
     updateBalances,
     openTransactionConfirmModal,
     buildWalletAction,

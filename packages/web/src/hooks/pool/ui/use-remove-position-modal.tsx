@@ -32,7 +32,7 @@ export const useRemovePositionModal = ({ positions, selectedIds, positionLiquidi
         refetchPositions={refetchPositions}
       />,
     );
-  }, [positions, selectedPositions, setModalContent, setOpenedModal, refetchPositions]);
+  }, [positions, selectedPositions, positionLiquidities, setModalContent, setOpenedModal, refetchPositions]);
 
   return {
     openModal,

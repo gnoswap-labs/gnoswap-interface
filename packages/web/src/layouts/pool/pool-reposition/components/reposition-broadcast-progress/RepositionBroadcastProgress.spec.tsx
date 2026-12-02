@@ -1,11 +1,16 @@
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import React from "react";
 
 import { initialPool } from "@models/pool/pool-model";
 import RepositionBroadcastProgress from "./RepositionBroadcastProgress";
 
 jest.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
-jest.mock("./RepositionBroadcastProgressState", () => ({ state }: { state: string }) => <span>{state}</span>);
+jest.mock("./RepositionBroadcastProgressState", () => ({ state, retry }: { state: string; retry: () => void }) => (
+  <div>
+    <span>{state}</span>
+    {(state === "FAIL" || state === "REJECTED") && <button onClick={retry}>Retry</button>}
+  </div>
+));
 jest.mock("./RepositionBroadcastProgress.styles", () => ({
   RepositionBroadcastProgressWrapper: ({ children }: React.PropsWithChildren) => <div>{children}</div>,
 }));
@@ -94,5 +99,36 @@ describe("RepositionBroadcastProgress", () => {
     await waitFor(() => expect(screen.getByText("FAIL")).toBeInTheDocument());
     expect(swapRemainToken).not.toHaveBeenCalled();
     expect(reposition).not.toHaveBeenCalled();
+  });
+
+  it.each([true, false])("retries only a failed add after confirmed removal (skip swap: %s)", async isSkipSwap => {
+    const removePosition = jest.fn().mockResolvedValue(response);
+    const swapRemainToken = jest.fn().mockResolvedValue({
+      ...response,
+      data: { hash: "swap", resultToken: tokenB, resultAmount: "2.345678" },
+    });
+    const reposition = jest.fn().mockResolvedValueOnce(null).mockResolvedValueOnce(response);
+    render(<RepositionBroadcastProgress
+      tokenA={tokenA}
+      tokenB={tokenB}
+      swapAtoB
+      isSkipSwap={isSkipSwap}
+      closeModal={jest.fn()}
+      removePosition={removePosition}
+      swapRemainToken={swapRemainToken}
+      reposition={reposition}
+    />);
+
+    await waitFor(() => expect(screen.getByText("FAIL")).toBeInTheDocument());
+    expect(reposition).toHaveBeenCalledTimes(1);
+    expect(removePosition).toHaveBeenCalledTimes(1);
+    expect(swapRemainToken).toHaveBeenCalledTimes(isSkipSwap ? 0 : 1);
+
+    fireEvent.click(screen.getByText("Retry"));
+    await waitFor(() => expect(reposition).toHaveBeenCalledTimes(2));
+    expect(removePosition).toHaveBeenCalledTimes(1);
+    expect(swapRemainToken).toHaveBeenCalledTimes(isSkipSwap ? 0 : 1);
+    expect(reposition).toHaveBeenNthCalledWith(1, isSkipSwap ? null : tokenB, isSkipSwap ? null : "2.345678");
+    expect(reposition).toHaveBeenNthCalledWith(2, isSkipSwap ? null : tokenB, isSkipSwap ? null : "2.345678");
   });
 });
