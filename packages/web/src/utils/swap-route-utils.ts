@@ -1,5 +1,3 @@
-import BigNumber from "bignumber.js";
-
 import { EstimatedRoute } from "@models/swap/swap-route-info";
 import { TokenModel } from "@models/token/token-model";
 import { checkGnotPath } from "@utils/common";
@@ -26,11 +24,3 @@ export function makeRoutesQuery(routes: EstimatedRoute[], fromPath: string) {
     })
     .join(",");
 }
-
-export const calculateTotalAmountOut = (routes: EstimatedRoute[]): number => {
-  return routes
-    .reduce((acc, route) => {
-      return acc.plus(new BigNumber(route.amountOut.toString()));
-    }, new BigNumber(0))
-    .toNumber();
-};

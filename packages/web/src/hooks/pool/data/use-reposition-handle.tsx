@@ -584,7 +584,6 @@ export const useRepositionHandle = () => {
       outputToken: estimateSwapRequest.outputToken,
       estimatedRoutes: estimatedSwapResult.estimatedRoutes,
       ...swapAmounts,
-      slippage,
       deadline,
       referrerAddress: currentReferralAddress,
     };

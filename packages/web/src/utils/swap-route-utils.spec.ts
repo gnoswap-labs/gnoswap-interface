@@ -10,8 +10,6 @@ const estimatedRoutes: EstimatedRoute[] = [
         tokenB: "gno.land/r/baz",
         fee: 100,
         price: 1,
-        tokenABalance: 0,
-        tokenBBalance: 0,
       },
       {
         poolPath: "gno.land/r/baz:gno.land/r/qux:500",
@@ -19,13 +17,11 @@ const estimatedRoutes: EstimatedRoute[] = [
         tokenB: "gno.land/r/qux",
         fee: 100,
         price: 1,
-        tokenABalance: 0,
-        tokenBBalance: 0,
       },
     ],
     quote: 95,
-    amountIn: 9500n,
-    amountOut: 36480n,
+    amountIn: "9500",
+    amountOut: "36480",
   },
   {
     pools: [
@@ -35,8 +31,6 @@ const estimatedRoutes: EstimatedRoute[] = [
         tokenB: "gno.land/r/foo",
         fee: 100,
         price: 1,
-        tokenABalance: 0,
-        tokenBBalance: 0,
       },
       {
         poolPath: "gno.land/r/foo:gno.land/r/qux:500",
@@ -44,13 +38,11 @@ const estimatedRoutes: EstimatedRoute[] = [
         tokenB: "gno.land/r/qux",
         fee: 100,
         price: 1,
-        tokenABalance: 0,
-        tokenBBalance: 0,
       },
     ],
     quote: 5,
-    amountIn: 500n,
-    amountOut: 3360n,
+    amountIn: "500",
+    amountOut: "3360",
   },
 ];
 

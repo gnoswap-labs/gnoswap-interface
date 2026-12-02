@@ -7,7 +7,7 @@ import { TokenModel } from "@models/token/token-model";
 import { useGetRoutes } from "./use-get-routes";
 
 const getRoutes = jest.fn(async () => ({
-  estimatedRoutes: [{ quote: 100, amountIn: 0n, amountOut: 0n, pools: [] }],
+  estimatedRoutes: [{ quote: 100, amountIn: "0", amountOut: "0", pools: [] }],
   amount: "1",
   feeAmount: "0",
 }));

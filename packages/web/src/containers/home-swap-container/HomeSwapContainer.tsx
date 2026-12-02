@@ -21,7 +21,7 @@ const TOKEN_ROTATION_INTERVAL = 2000 as const;
 
 const HomeSwapContainer: React.FC = () => {
   const router = useRouter();
-  const { tokenPrices, displayBalanceMap, tokens } = useTokenData(true);
+  const { tokenPrices, displayBalanceStringMap, tokens } = useTokenData(true);
   const [tokenA] = useState<TokenModel | null>(GNOT_TOKEN);
   const [tokenAAmount] = useState<string>(DEFAULT_TOKEN_A_AMOUNT);
   const [tokenB, setTokenB] = useState<TokenModel | null>(GNS_TOKEN);
@@ -36,21 +36,21 @@ const HomeSwapContainer: React.FC = () => {
     if (!connected || isSwitchNetwork || !tokenA) return "-";
 
     // Only the balance in the swap card should be formatted the same with price
-    return formatPrice(displayBalanceMap?.[tokenA.priceID], {
+    return formatPrice(displayBalanceStringMap[tokenA.path] ?? displayBalanceStringMap[tokenA.priceID], {
       usd: false,
       isKMB: false,
     });
-  }, [isSwitchNetwork, connected, displayBalanceMap, tokenA]);
+  }, [isSwitchNetwork, connected, displayBalanceStringMap, tokenA]);
 
   const tokenBBalance = useMemo(() => {
     if (!connected || isSwitchNetwork || !tokenB) return "-";
 
     // Only the balance in the swap card should be formatted the same with price
-    return formatPrice(displayBalanceMap?.[tokenB.priceID], {
+    return formatPrice(displayBalanceStringMap[tokenB.path] ?? displayBalanceStringMap[tokenB.priceID], {
       usd: false,
       isKMB: false,
     });
-  }, [isSwitchNetwork, connected, displayBalanceMap, tokenB]);
+  }, [isSwitchNetwork, connected, displayBalanceStringMap, tokenB]);
 
   const tokenAUSD = useMemo(() => {
     if (!Number(DEFAULT_TOKEN_A_AMOUNT) || !tokenA || !tokenPrices[checkGnotPath(tokenA.priceID)]) {

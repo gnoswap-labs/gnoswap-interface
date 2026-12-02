@@ -53,7 +53,7 @@ const swapSummaryInfo: SwapSummaryInfo = {
   swapRate: 0.526785,
   swapRateUSD: 38,
   priceImpact: 0,
-  guaranteedAmount: { amount: 1.888816, currency: "GNS" },
+  guaranteedAmount: { amount: "1.888816", currency: "GNS" },
   swapRateAction: SwapRateAction.BTOA,
   swapRate1USD: 20,
   protocolFee: "0.15%",
@@ -122,5 +122,14 @@ describe("ConfirmSwapModal details", () => {
 
     expect(container.querySelector(".protocol .white-text")).toHaveTextContent(/^-$/);
     expect(container.querySelector(".protocol")).toHaveTextContent("(0.15%)");
+  });
+
+  it("formats the exact guaranteed amount without rounding its raw digits", () => {
+    renderModal(false, {
+      ...swapSummaryInfo,
+      guaranteedAmount: { amount: "62354110696.583154", currency: "GNS" },
+    });
+
+    expect(screen.getByText("62,354,110,696.583154 GNS")).toBeInTheDocument();
   });
 });
