@@ -4,6 +4,8 @@ import { PositionModel } from "@models/position/position-model";
 import { QUERY_KEY } from "@query/query-keys";
 import { GetPositionsByAddressResult } from "@repositories/position/response";
 
+type PositionSnapshot = GetPositionsByAddressResult & { completePositions?: readonly PositionModel[] };
+
 export interface ConfirmedPositionRemoval {
   txHash: string;
   lpTokenId: string;
@@ -17,6 +19,19 @@ export const confirmedPositionRemovalsKey = (chainId: string | null | undefined,
 
 const samePosition = (position: PositionModel, removal: ConfirmedPositionRemoval) =>
   position.lpTokenId === removal.lpTokenId && position.poolPath === removal.poolPath;
+
+const asClosed = (position: PositionModel): PositionModel => ({
+  ...position,
+  closed: true,
+  liquidity: 0n,
+  tokenABalance: "0",
+  tokenBBalance: "0",
+  positionUsdValue: "0",
+  usdValue: 0,
+});
+
+const reflectsRemoval = (position: PositionModel, removal: ConfirmedPositionRemoval) =>
+  position.closed || (position.liquidity > 0n && position.liquidity.toString() !== removal.liquidity);
 
 export function recordConfirmedPositionRemovals(
   client: QueryClient,
@@ -54,29 +69,27 @@ export function markPositionRemovalsIndexed(
 }
 
 export function projectConfirmedPositionRemovals(
-  data: GetPositionsByAddressResult | undefined,
+  data: PositionSnapshot | undefined,
   removals: readonly ConfirmedPositionRemoval[],
   withClosed: boolean | undefined,
 ): GetPositionsByAddressResult | undefined {
   if (!data || removals.length === 0) return data;
 
-  let changed = 0;
+  let changed = false;
   const positions = data.positions.flatMap(position => {
+    if (withClosed && position.closed) return [position];
     if (!removals.some(removal => samePosition(position, removal))) return [position];
-    changed += 1;
-    if (!withClosed) return [];
-    return [{
-      ...position,
-      closed: true,
-      liquidity: 0n,
-      tokenABalance: "0",
-      tokenBBalance: "0",
-      positionUsdValue: "0",
-      usdValue: 0,
-    }];
+    changed = true;
+    return withClosed ? [asClosed(position)] : [];
   });
-  if (!changed) return data;
-  return { positions, totalCount: withClosed ? data.totalCount : Math.max(0, data.totalCount - changed) };
+  let removed = 0;
+  if (!withClosed) {
+    for (const position of data.completePositions ?? data.positions) {
+      if (removals.some(removal => samePosition(position, removal))) removed += 1;
+    }
+  }
+  if (!changed && !removed) return data;
+  return { positions: changed ? positions : data.positions, totalCount: Math.max(0, data.totalCount - removed) };
 }
 
 export function reconcileConfirmedPositionRemovals(
@@ -84,61 +97,68 @@ export function reconcileConfirmedPositionRemovals(
   chainId: string | null | undefined,
   address: string,
   removals: readonly ConfirmedPositionRemoval[],
-  data: GetPositionsByAddressResult,
-  dataUpdatedAt: number,
-  options: { withClosed?: boolean; fetchAll?: boolean; poolPath: string; stakedOnly?: boolean; withAvailableStake?: boolean },
 ) {
-  const queries = client.getQueryCache().findAll({ queryKey: [QUERY_KEY.positions, chainId, address] });
-  const reconciled: { removal: ConfirmedPositionRemoval; current: PositionModel | undefined }[] = removals.flatMap(removal => {
+  const queries = client.getQueryCache().findAll({
+    queryKey: [QUERY_KEY.positions, chainId, address],
+    predicate: query => query.queryKey[3] !== "staked-infinite",
+  });
+  const reconciled = removals.flatMap(removal => {
+    if (removal.indexedAt === null) return [];
     const indexedAt = removal.indexedAt;
-    if (indexedAt === null || dataUpdatedAt < indexedAt) return [];
-    if (options.poolPath && options.poolPath !== removal.poolPath) return [];
-    const current = data.positions.find(position => samePosition(position, removal));
-    const changedPosition = current && (current.closed ||
-      (current.liquidity > 0n && current.liquidity.toString() !== removal.liquidity));
-    const completeAbsence = !current && !options.stakedOnly && !options.withAvailableStake &&
-      (!options.withClosed || options.fetchAll);
-    if (!changedPosition && !completeAbsence) return [];
-
-    const relevant = queries.filter(query => {
-      const path = query.queryKey[3];
-      return query.isActive() && (!path || path === removal.poolPath);
-    });
-    const caughtUp = relevant.every(query => {
-      const snapshot = query.state.data as GetPositionsByAddressResult | undefined;
-      if (!snapshot || !Array.isArray(snapshot.positions) || query.state.dataUpdatedAt < indexedAt) return false;
-      const position = snapshot.positions.find(item => samePosition(item, removal));
-      return !position || position.closed || (position.liquidity > 0n && position.liquidity.toString() !== removal.liquidity);
-    });
-    if (!caughtUp) return [];
-
-    const latest = current ?? relevant.flatMap(query => {
-      const snapshot = query.state.data as GetPositionsByAddressResult;
-      return snapshot.positions.filter(position => samePosition(position, removal));
-    })[0];
-    return [{ removal, current: latest }];
+    let evidence: { at: number; position?: PositionModel } | undefined;
+    for (const query of queries) {
+      const [, , , path, page, , , withAvailableStake, stakedOnly, fetchAll] = query.queryKey;
+      if (!query.isActive() || (path && path !== removal.poolPath)) continue;
+      const snapshot = query.state.data as PositionSnapshot | undefined;
+      const at = query.state.dataUpdatedAt;
+      if (!snapshot || at < indexedAt) return [];
+      const rows = snapshot.completePositions ?? snapshot.positions;
+      const position = rows.find(row => samePosition(row, removal));
+      const complete = rows.length === snapshot.totalCount &&
+        (snapshot.completePositions !== undefined || fetchAll === true || page === undefined || page === 1);
+      if (position ? !reflectsRemoval(position, removal) : !complete) return [];
+      // A filtered list can catch up without proving what happened to the position.
+      if (!position && (stakedOnly || withAvailableStake)) continue;
+      if (!evidence || at > evidence.at || (at === evidence.at && position && !evidence.position)) {
+        evidence = { at, position };
+      }
+    }
+    return evidence ? [{ removal, current: evidence.position }] : [];
   });
   if (!reconciled.length) return;
 
   // Other pages may still have the pre-removal response cached. Reconcile those
   // before removing the overlay so an inactive page cannot resurrect the position.
-  for (const [key] of client.getQueriesData<GetPositionsByAddressResult>([QUERY_KEY.positions, chainId, address])) {
-    client.setQueryData<GetPositionsByAddressResult>(key, previous => {
-      if (!previous || !Array.isArray(previous.positions)) return previous;
-      let removed = 0;
+  for (const query of queries) {
+    const { queryKey: key, state: { data, dataUpdatedAt } } = query;
+    const snapshot = data as PositionSnapshot | undefined;
+    if (!snapshot) continue;
+    function patchRows(rows: readonly PositionModel[]) {
       let changed = false;
-      const positions = previous.positions.flatMap(position => {
+      let removed = 0;
+      const positions = rows.flatMap(position => {
         const match = reconciled.find(({ removal }) => samePosition(position, removal));
-        if (!match) return [position];
+        // Patch stale pre-removal rows only; never copy a different page's state
+        // over a row that already reflects a close or a later liquidity change.
+        if (!match || reflectsRemoval(position, match.removal)) return [position];
         changed = true;
-        if (!match.current || (match.current.closed && key[6] !== true) || (key[8] === true && !match.current.staked)) {
+        const replacement = match.current ?? asClosed(position);
+        if ((replacement.closed && key[6] !== true) || (key[8] === true && !replacement.staked)) {
           removed += 1;
           return [];
         }
-        return [match.current];
+        return [replacement];
       });
-      return changed ? { positions, totalCount: Math.max(0, previous.totalCount - removed) } : previous;
-    });
+      return { positions, changed, removed };
+    }
+    const window = patchRows(snapshot.positions);
+    const complete = snapshot.completePositions && patchRows(snapshot.completePositions);
+    if (!window.changed && !complete?.changed) continue;
+    client.setQueryData<PositionSnapshot>(key, {
+      positions: window.positions,
+      totalCount: Math.max(0, snapshot.totalCount - (complete?.removed ?? window.removed)),
+      completePositions: complete?.positions,
+    }, { updatedAt: dataUpdatedAt });
   }
 
   client.setQueryData<ConfirmedPositionRemoval[]>(confirmedPositionRemovalsKey(chainId, address), previous =>

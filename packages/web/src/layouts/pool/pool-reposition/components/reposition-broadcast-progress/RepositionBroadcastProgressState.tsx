@@ -20,8 +20,8 @@ export type ProgressStateType =
 
 const loadingStates: ProgressStateType[] = ["WAIT"];
 const broadCastStates: ProgressStateType[] = ["BROADCAST"];
-const successStates: ProgressStateType[] = ["SUCCESS"];
-const failStates: ProgressStateType[] = ["FAIL", "REJECTED", "INSUFFICIENT_LIQUIDITY", "CONFIRMED_NO_RECEIPT"];
+const successStates: ProgressStateType[] = ["SUCCESS", "CONFIRMED_NO_RECEIPT"];
+const failStates: ProgressStateType[] = ["FAIL", "REJECTED", "INSUFFICIENT_LIQUIDITY"];
 
 export interface RepositionBroadcastProgressStateProps {
   state: ProgressStateType;
@@ -58,7 +58,9 @@ const RepositionBroadcastProgressState: React.FC<RepositionBroadcastProgressStat
         };
       case "CONFIRMED_NO_RECEIPT":
         return {
-          text: t("Reposition:repos.status.failed"),
+          text: t("Reposition:repos.status.swapConfirmedNoReceipt", {
+            defaultValue: "Swap confirmed, but the received amount could not be read. No position was added. Your tokens remain in your wallet.",
+          }),
           type: "EXIT" as const,
         };
       case "INSUFFICIENT_LIQUIDITY":

@@ -87,11 +87,29 @@ export const useGetPositionsByAddress = (
         if (props?.fetchAll) {
           return await positionRepository.getAllPositionsByAddress(address, filterOptions);
         }
-        return await positionRepository.getPositionsByAddress(address, {
+        const window = await positionRepository.getPositionsByAddress(address, {
           ...filterOptions,
           page: props?.page,
           limit: props?.limit,
         });
+        if ((props?.page ?? 1) === 1 && window.positions.length === window.totalCount) return window;
+        const pending = queryClient.getQueryData<ConfirmedPositionRemoval[]>(confirmedPositionRemovalsKey(currentChainId, address));
+        const missing = pending?.some(removal =>
+          (!poolPath || poolPath === removal.poolPath) &&
+          !window.positions.some(position => position.lpTokenId === removal.lpTokenId && position.poolPath === removal.poolPath),
+        );
+        if (!missing) return window;
+
+        // A partial page cannot tell whether an off-page position is still in
+        // the server total. Read the full result only while that is ambiguous.
+        const full = await positionRepository.getAllPositionsByAddress(address, filterOptions);
+        if (full.positions.length !== full.totalCount) return window;
+        const start = ((props?.page ?? 1) - 1) * (props?.limit ?? 0);
+        return {
+          positions: props?.limit ? full.positions.slice(start, start + props.limit) : window.positions,
+          totalCount: full.totalCount,
+          completePositions: full.positions,
+        };
       } catch (error) {
         console.error("Failed to fetch positions:", error);
         throw error;
@@ -108,21 +126,10 @@ export const useGetPositionsByAddress = (
 
   useEffect(() => {
     if (!query.data || !removals.length) return;
-    reconcileConfirmedPositionRemovals(queryClient, currentChainId, address, removals, query.data, query.dataUpdatedAt, {
-      poolPath,
-      withClosed: props?.withClosed,
-      fetchAll: props?.fetchAll,
-      stakedOnly: props?.stakedOnly,
-      withAvailableStake: props?.withAvailableStake,
-    });
+    reconcileConfirmedPositionRemovals(queryClient, currentChainId, address, removals);
   }, [
     address,
     currentChainId,
-    poolPath,
-    props?.fetchAll,
-    props?.stakedOnly,
-    props?.withAvailableStake,
-    props?.withClosed,
     query.data,
     query.dataUpdatedAt,
     queryClient,
