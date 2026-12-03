@@ -36,7 +36,6 @@ import RpcConnectionFailed from "./RpcConnectionFailed";
 
 interface GnoswapContextProps {
   initialized: boolean;
-  currentChainId: string;
   rpcProvider: GnoProvider | null;
   eventStore: EventStore<string[]>;
   gnoswapApiClient: NetworkClient | null;
@@ -84,11 +83,13 @@ const getStatus = () => {
   return null;
 };
 
-type RpcConnectionState =
-  | { status: "connecting"; chainId: string }
-  | { status: "retrying"; chainId: string }
-  | { status: "ready"; chainId: string; provider: GnoProvider }
-  | { status: "failed"; chainId: string };
+/** The set of clients that belong to one chain and are swapped as a unit. */
+interface ChainClients {
+  chainId: string;
+  gnoswapApiClient: NetworkClient;
+  routerApiClient: NetworkClient;
+  rpcProvider: GnoProvider;
+}
 
 export const GnoswapContext = createContext<GnoswapContextProps | null>(null);
 
@@ -104,10 +105,10 @@ const GnoswapServiceProvider: React.FC<React.PropsWithChildren> = ({ children })
 
   const [walletClient] = useAtom(WalletState.client);
 
-  // The RPC connection state is tagged with the chain it was created for so that a
-  // chain switch never pairs the new chain's API clients with the previous
-  // chain's RPC node or failure screen while the new connection is in flight.
-  const [rpcState, setRpcState] = useState<RpcConnectionState | null>(null);
+  // API clients and the RPC provider are published together per chain so a chain
+  // switch never pairs one chain's API with another chain's RPC node.
+  const [chainClients, setChainClients] = useState<ChainClients | null>(null);
+  const [failedChainId, setFailedChainId] = useState<string | null>(null);
   const [retryCount, setRetryCount] = useState(0);
 
   const currentChainId = SUPPORT_CHAIN_IDS.includes(walletAccount?.chainId || "")
@@ -119,25 +120,17 @@ const GnoswapServiceProvider: React.FC<React.PropsWithChildren> = ({ children })
     [currentChainId],
   );
 
-  const { gnoswapApiClient, routerApiClient } = useMemo(
-    () => ({
-      gnoswapApiClient: new AxiosClient(network.apiUrl),
-      routerApiClient: new AxiosClient(network.routerUrl),
-    }),
-    [network.apiUrl, network.routerUrl],
-  );
+  const gnoswapApiClient = chainClients?.gnoswapApiClient ?? null;
+  const routerApiClient = chainClients?.routerApiClient ?? null;
+  const rpcProvider = chainClients?.rpcProvider ?? null;
 
-  const isCurrentChain = rpcState !== null && rpcState.chainId === network.chainId;
-  const rpcProvider = isCurrentChain && rpcState.status === "ready" ? rpcState.provider : null;
-  const isConnectionFailed = isCurrentChain && (rpcState.status === "failed" || rpcState.status === "retrying");
+  const isConnectionFailed = failedChainId === network.chainId;
   const initialized = rpcProvider !== null && typeof window !== "undefined";
-
-  const loadedProviders = isSessionHydrated && !isConnectionFailed;
+  const loadedProviders = isSessionHydrated && chainClients?.chainId === network.chainId && !isConnectionFailed;
 
   const retryConnection = useCallback(() => {
-    setRpcState({ status: "retrying", chainId: network.chainId });
     setRetryCount(count => count + 1);
-  }, [network.chainId]);
+  }, []);
 
   useEffect(() => {
     const sessionId = getSessionId();
@@ -161,40 +154,57 @@ const GnoswapServiceProvider: React.FC<React.PropsWithChildren> = ({ children })
       return;
     }
 
-    // Creating a provider requires a round trip to the node since gno-js-client v3,
-    // so ignore the result once the effect has been superseded.
     let stale = false;
+    const isRetryingFailedChain = failedChainId === network.chainId;
 
-    setRpcState(prev =>
-      prev?.chainId === network.chainId && prev.status === "retrying"
-        ? prev
-        : { status: "connecting", chainId: network.chainId },
-    );
-
-    GnoProvider.create(network.rpcUrl || "", { fallbackRpcUrl: network.fallbackRpcUrl })
-      .then(provider => {
+    const connectChain = async () => {
+      try {
+        const provider = await GnoProvider.create(network.rpcUrl || "", {
+          fallbackRpcUrl: network.fallbackRpcUrl,
+        });
         if (stale) {
           return;
         }
-        setRpcState({
-          status: "ready",
+
+        const nextClients: ChainClients = {
           chainId: network.chainId,
-          provider,
-        });
-      })
-      .catch(error => {
+          gnoswapApiClient: new AxiosClient(network.apiUrl),
+          routerApiClient: new AxiosClient(network.routerUrl),
+          rpcProvider: provider,
+        };
+
+        // Publish clients immediately on initial load / chain switch so children
+        // mount without waiting on the RPC status() round trip. During a retry
+        // from the error screen, wait for verifyConnection() to avoid flickering.
+        if (!isRetryingFailedChain) {
+          setChainClients(nextClients);
+        }
+
+        await provider.verifyConnection();
+        if (stale) {
+          return;
+        }
+
+        if (isRetryingFailedChain) {
+          setChainClients(nextClients);
+          setFailedChainId(null);
+        }
+      } catch (error) {
         console.error("Failed to connect to the RPC provider", error);
         if (!stale) {
-          setRpcState({
-            status: "failed",
-            chainId: network.chainId,
-          });
+          setFailedChainId(network.chainId);
         }
-      });
+      }
+    };
+
+    connectChain();
 
     return () => {
       stale = true;
     };
+    // failedChainId is read only to distinguish initial mount from a manual retry
+    // triggered by retryCount; reacting to failedChainId changes would loop.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isSessionHydrated, network, retryCount]);
 
   const eventStore = useMemo(() => {
@@ -300,7 +310,6 @@ const GnoswapServiceProvider: React.FC<React.PropsWithChildren> = ({ children })
     <GnoswapContext.Provider
       value={{
         initialized,
-        currentChainId: network.chainId,
         rpcProvider,
         eventStore,
         gnoswapApiClient,

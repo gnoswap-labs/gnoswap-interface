@@ -48,7 +48,12 @@ const createDeferred = <T,>(): Deferred<T> => {
   return { promise, resolve, reject };
 };
 
-const createFakeProvider = () => ({ getStatus: jest.fn() } as unknown as GnoProvider);
+const createFakeProvider = (verifyDeferred: Deferred<void> = createDeferred<void>()) => {
+  const provider = {
+    verifyConnection: jest.fn(() => verifyDeferred.promise),
+  } as unknown as GnoProvider;
+  return { provider, verifyDeferred };
+};
 
 const createAccount = (chainId: string): AccountModel => ({
   status: "ACTIVE",
@@ -81,188 +86,112 @@ const ContextProbe: React.FC<{ onSnapshot: (snapshot: ContextSnapshot) => void }
 };
 
 const renderProvider = (store = createStore()) => {
-  const snapshots: ContextSnapshot[] = [];
-
-  const result = render(
+  let latestSnapshot: ContextSnapshot | null = null;
+  const utils = render(
     <JotaiProvider store={store}>
       <GnoswapServiceProvider>
-        <ContextProbe onSnapshot={snapshot => snapshots.push(snapshot)} />
+        <ContextProbe
+          onSnapshot={snapshot => {
+            latestSnapshot = snapshot;
+          }}
+        />
       </GnoswapServiceProvider>
     </JotaiProvider>,
   );
-
   return {
-    ...result,
+    ...utils,
     store,
-    snapshots,
-    latestSnapshot: () => snapshots[snapshots.length - 1],
+    getLatestSnapshot: () => latestSnapshot,
   };
 };
 
 describe("GnoswapServiceProvider", () => {
   beforeEach(() => {
-    jest.clearAllMocks();
     sessionStorage.clear();
     localStorage.clear();
+    mockCreateProvider.mockReset();
   });
 
   afterEach(() => {
     jest.restoreAllMocks();
   });
 
-  it("renders children immediately with gnoswapApiClient while RPC is pending, then injects rpcProvider on resolve", async () => {
-    const deferred = createDeferred<GnoProvider>();
-    const fakeProvider = createFakeProvider();
-    mockCreateProvider.mockReturnValue(deferred.promise);
+  it("mounts children with non-null API and RPC clients without waiting on verifyConnection", async () => {
+    const { provider, verifyDeferred } = createFakeProvider();
+    mockCreateProvider.mockResolvedValueOnce(provider);
 
-    const { latestSnapshot } = renderProvider();
-
-    expect(screen.getByTestId("probe")).toBeInTheDocument();
-    expect(latestSnapshot()).toEqual({
-      hasApiClient: true,
-      rpcProvider: null,
-      initialized: false,
-    });
-    expect(mockCreateProvider).toHaveBeenCalledTimes(1);
-    expect(mockCreateProvider).toHaveBeenCalledWith("https://rpc.test4.gno.land", { fallbackRpcUrl: undefined });
-
-    await act(async () => {
-      deferred.resolve(fakeProvider);
-      await deferred.promise;
-    });
+    const { getLatestSnapshot } = renderProvider();
 
     await waitFor(() => {
-      expect(latestSnapshot()).toEqual({
-        hasApiClient: true,
-        rpcProvider: fakeProvider,
-        initialized: true,
-      });
+      expect(screen.getByTestId("probe")).toBeTruthy();
     });
-    expect(mockCreateProvider).toHaveBeenCalledTimes(1);
+
+    expect(getLatestSnapshot()).toEqual({
+      initialized: true,
+      hasApiClient: true,
+      rpcProvider: provider,
+    });
+    expect(provider.verifyConnection).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      verifyDeferred.resolve();
+      await verifyDeferred.promise;
+    });
+
+    expect(screen.getByTestId("probe")).toBeTruthy();
   });
 
-  it("isolates the previous chain rpcProvider immediately on chain switch and injects the new provider on resolve", async () => {
-    const chain1Attempt = createDeferred<GnoProvider>();
-    const chain2Attempt = createDeferred<GnoProvider>();
-    const chain1Provider = createFakeProvider();
-    const chain2Provider = createFakeProvider();
+  it("swaps clients atomically on chain switch and ignores stale verifyConnection failures", async () => {
+    const consoleErrorSpy = jest.spyOn(console, "error").mockImplementation(() => undefined);
+    const first = createFakeProvider();
+    const second = createFakeProvider();
+    mockCreateProvider.mockResolvedValueOnce(first.provider).mockResolvedValueOnce(second.provider);
 
-    mockCreateProvider.mockReturnValueOnce(chain1Attempt.promise).mockReturnValueOnce(chain2Attempt.promise);
-
-    const { store, latestSnapshot } = renderProvider();
-
-    await act(async () => {
-      chain1Attempt.resolve(chain1Provider);
-      await chain1Attempt.promise;
-    });
+    const store = createStore();
+    const { getLatestSnapshot } = renderProvider(store);
 
     await waitFor(() => {
-      expect(latestSnapshot().rpcProvider).toBe(chain1Provider);
-      expect(latestSnapshot().initialized).toBe(true);
+      expect(getLatestSnapshot()?.rpcProvider).toBe(first.provider);
     });
 
     act(() => {
       store.set(WalletState.account, createAccount("test3"));
     });
 
-    expect(screen.getByTestId("probe")).toBeInTheDocument();
-    expect(latestSnapshot()).toEqual({
-      hasApiClient: true,
-      rpcProvider: null,
-      initialized: false,
+    await waitFor(() => {
+      expect(getLatestSnapshot()?.rpcProvider).toBe(second.provider);
     });
-    expect(mockCreateProvider).toHaveBeenCalledTimes(2);
-    expect(mockCreateProvider).toHaveBeenLastCalledWith("https://rpc.test3.gno.land", { fallbackRpcUrl: undefined });
 
     await act(async () => {
-      chain2Attempt.resolve(chain2Provider);
-      await chain2Attempt.promise;
+      first.verifyDeferred.reject(new Error("stale chain failure"));
+      await Promise.resolve();
     });
 
-    await waitFor(() => {
-      expect(latestSnapshot()).toEqual({
-        hasApiClient: true,
-        rpcProvider: chain2Provider,
-        initialized: true,
-      });
+    expect(screen.getByTestId("probe")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /retry/i })).toBeNull();
+    expect(consoleErrorSpy).toHaveBeenCalled();
+
+    await act(async () => {
+      second.verifyDeferred.resolve();
+      await second.verifyDeferred.promise;
     });
+
+    expect(getLatestSnapshot()?.rpcProvider).toBe(second.provider);
   });
 
-  it("ignores stale resolve and reject from the previous chain after switching chains", async () => {
-    jest.spyOn(console, "error").mockImplementation(() => undefined);
-
-    const chain1Attempt = createDeferred<GnoProvider>();
-    const chain2Attempt = createDeferred<GnoProvider>();
-    const chain3Attempt = createDeferred<GnoProvider>();
-    const staleProvider = createFakeProvider();
-    const chain3Provider = createFakeProvider();
-
-    mockCreateProvider
-      .mockReturnValueOnce(chain1Attempt.promise)
-      .mockReturnValueOnce(chain2Attempt.promise)
-      .mockReturnValueOnce(chain3Attempt.promise);
-
-    const { store, latestSnapshot } = renderProvider();
-
-    // Switch from test4 to test3 while test4 is still pending.
-    act(() => {
-      store.set(WalletState.account, createAccount("test3"));
-    });
-
-    // Late resolve from test4 must be ignored.
-    await act(async () => {
-      chain1Attempt.resolve(staleProvider);
-      await chain1Attempt.promise;
-    });
-
-    expect(latestSnapshot().rpcProvider).toBeNull();
-    expect(latestSnapshot().initialized).toBe(false);
-    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-
-    // Switch back to test4 while test3 is still pending.
-    act(() => {
-      store.set(WalletState.account, createAccount("test4"));
-    });
-
-    // Late reject from test3 must be ignored and must not show the error screen.
-    await act(async () => {
-      chain2Attempt.reject(new Error("stale chain failure"));
-      await chain2Attempt.promise.catch(() => undefined);
-    });
-
-    expect(screen.getByTestId("probe")).toBeInTheDocument();
-    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-    expect(latestSnapshot().rpcProvider).toBeNull();
-
-    // Current chain attempt resolves normally.
-    await act(async () => {
-      chain3Attempt.resolve(chain3Provider);
-      await chain3Attempt.promise;
-    });
-
-    await waitFor(() => {
-      expect(latestSnapshot().rpcProvider).toBe(chain3Provider);
-      expect(latestSnapshot().initialized).toBe(true);
-    });
-  });
-
-  it("does not re-create GnoProvider or unmount children when walletAccount becomes null on the same chain", async () => {
-    const deferred = createDeferred<GnoProvider>();
-    const fakeProvider = createFakeProvider();
-    mockCreateProvider.mockReturnValue(deferred.promise);
+  it("keeps children mounted without recreating provider when wallet disconnects on the same chain", async () => {
+    const { provider, verifyDeferred } = createFakeProvider();
+    verifyDeferred.resolve();
+    mockCreateProvider.mockResolvedValueOnce(provider);
 
     sessionStorage.setItem("connected-wallet", "connected");
     sessionStorage.setItem("account_info", JSON.stringify(createAccount("test4")));
 
-    const { store, latestSnapshot } = renderProvider();
-
-    await act(async () => {
-      deferred.resolve(fakeProvider);
-      await deferred.promise;
-    });
+    const store = createStore();
+    const { getLatestSnapshot } = renderProvider(store);
 
     await waitFor(() => {
-      expect(latestSnapshot().rpcProvider).toBe(fakeProvider);
+      expect(getLatestSnapshot()?.rpcProvider).toBe(provider);
     });
     expect(mockCreateProvider).toHaveBeenCalledTimes(1);
 
@@ -270,55 +199,53 @@ describe("GnoswapServiceProvider", () => {
       store.set(WalletState.account, null);
     });
 
-    expect(screen.getByTestId("probe")).toBeInTheDocument();
+    expect(screen.getByTestId("probe")).toBeTruthy();
     expect(mockCreateProvider).toHaveBeenCalledTimes(1);
-    expect(latestSnapshot().rpcProvider).toBe(fakeProvider);
-    expect(latestSnapshot().initialized).toBe(true);
   });
 
-  it("shows RpcConnectionFailed on RPC failure, avoids children flicker during Retry, and recovers on success", async () => {
-    jest.spyOn(console, "error").mockImplementation(() => undefined);
+  it("shows RpcConnectionFailed when verifyConnection fails and recovers after retry succeeds without flicker", async () => {
+    const consoleErrorSpy = jest.spyOn(console, "error").mockImplementation(() => undefined);
+    const first = createFakeProvider();
+    const second = createFakeProvider();
+    mockCreateProvider.mockResolvedValueOnce(first.provider).mockResolvedValueOnce(second.provider);
 
-    const firstAttempt = createDeferred<GnoProvider>();
-    const secondAttempt = createDeferred<GnoProvider>();
-    const recoveredProvider = createFakeProvider();
+    const { getLatestSnapshot } = renderProvider();
 
-    mockCreateProvider.mockReturnValueOnce(firstAttempt.promise).mockReturnValueOnce(secondAttempt.promise);
-
-    const { latestSnapshot } = renderProvider();
-
-    expect(screen.getByTestId("probe")).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByTestId("probe")).toBeTruthy();
+    });
 
     await act(async () => {
-      firstAttempt.reject(new Error("RPC unreachable"));
-      await firstAttempt.promise.catch(() => undefined);
+      first.verifyDeferred.reject(new Error("RPC unreachable"));
+      await Promise.resolve();
+    });
+
+    const retryButton = await screen.findByRole("button", { name: /retry/i });
+    expect(screen.queryByTestId("probe")).toBeNull();
+    expect(consoleErrorSpy).toHaveBeenCalled();
+
+    fireEvent.click(retryButton);
+
+    await waitFor(() => {
+      expect(mockCreateProvider).toHaveBeenCalledTimes(2);
+    });
+
+    // While retry verifyConnection is still pending, keep the error screen without flickering children.
+    expect(screen.queryByTestId("probe")).toBeNull();
+    expect(screen.getByRole("button", { name: /retry/i })).toBeTruthy();
+
+    await act(async () => {
+      second.verifyDeferred.resolve();
+      await second.verifyDeferred.promise;
     });
 
     await waitFor(() => {
-      expect(screen.getByRole("alert")).toBeInTheDocument();
-      expect(screen.getByText("Unable to reach the network")).toBeInTheDocument();
+      expect(screen.getByTestId("probe")).toBeTruthy();
     });
-    expect(screen.queryByTestId("probe")).not.toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
-
-    expect(mockCreateProvider).toHaveBeenCalledTimes(2);
-    expect(screen.getByRole("alert")).toBeInTheDocument();
-    expect(screen.queryByTestId("probe")).not.toBeInTheDocument();
-
-    await act(async () => {
-      secondAttempt.resolve(recoveredProvider);
-      await secondAttempt.promise;
+    expect(getLatestSnapshot()).toEqual({
+      initialized: true,
+      hasApiClient: true,
+      rpcProvider: second.provider,
     });
-
-    await waitFor(() => {
-      expect(screen.getByTestId("probe")).toBeInTheDocument();
-      expect(latestSnapshot()).toEqual({
-        hasApiClient: true,
-        rpcProvider: recoveredProvider,
-        initialized: true,
-      });
-    });
-    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 });

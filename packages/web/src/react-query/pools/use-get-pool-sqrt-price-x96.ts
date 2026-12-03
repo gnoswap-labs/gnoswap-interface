@@ -1,5 +1,5 @@
+import { useQuery } from "@tanstack/react-query";
 import { useGnoswapContext } from "@hooks/common/use-gnoswap-context";
-import { useRpcQuery } from "@query/common";
 import { QUERY_KEY } from "@query/query-keys";
 
 interface UseGetPoolSqrtPriceX96Options {
@@ -10,7 +10,7 @@ interface UseGetPoolSqrtPriceX96Options {
 export const useGetPoolSqrtPriceX96 = (poolPath: string | null, options?: UseGetPoolSqrtPriceX96Options) => {
   const { poolRepository } = useGnoswapContext();
 
-  return useRpcQuery({
+  return useQuery({
     queryKey: [QUERY_KEY.poolSqrtPriceX96, poolPath],
     queryFn: async (): Promise<bigint | null> => {
       if (!poolPath) return null;

@@ -1,5 +1,5 @@
+import { useQuery } from "@tanstack/react-query";
 import { useGnoswapContext } from "@hooks/common/use-gnoswap-context";
-import { useRpcQuery } from "@query/common";
 import { QUERY_KEY } from "@query/query-keys";
 
 interface UseGetPoolLiquidityOptions {
@@ -10,7 +10,7 @@ interface UseGetPoolLiquidityOptions {
 export const useGetPoolLiquidity = (poolPath: string | null, options?: UseGetPoolLiquidityOptions) => {
   const { poolRepository } = useGnoswapContext();
 
-  return useRpcQuery({
+  return useQuery({
     queryKey: [QUERY_KEY.poolLiquidity, poolPath],
     queryFn: async (): Promise<bigint> => {
       if (!poolPath) return 0n;

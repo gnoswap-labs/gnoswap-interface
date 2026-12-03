@@ -1,5 +1,5 @@
+import { useQuery } from "@tanstack/react-query";
 import { useGnoswapContext } from "@hooks/common/use-gnoswap-context";
-import { useRpcQuery } from "@query/common";
 import { QUERY_KEY } from "@query/query-keys";
 
 interface UseGetPoolTicksOptions {
@@ -13,7 +13,7 @@ export const useGetPoolTicks = (poolPath: string | null, options?: UseGetPoolTic
   const { poolRepository } = useGnoswapContext();
   const { enabled = true, isReverse = false, tickLower, tickUpper } = options || {};
 
-  return useRpcQuery({
+  return useQuery({
     queryKey: [QUERY_KEY.poolTicks, poolPath, isReverse, tickLower, tickUpper],
     queryFn: async (): Promise<number[]> => {
       if (!poolPath) return [];

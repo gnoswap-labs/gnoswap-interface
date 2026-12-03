@@ -16,14 +16,11 @@ const tickSpacingMap: Record<string, number> = {
 };
 
 export const useGetPoolTickSpacing = (poolPath: string | null, options?: UseGetPoolTickSpacingOptions) => {
-  const { poolRepository, rpcProvider, currentChainId } = useGnoswapContext();
+  const { poolRepository } = useGnoswapContext();
   const { enabled = true, fallbackFeeTier } = options || {};
-  const hasFeeInPath = poolPath?.split(":").length === 3;
 
   return useQuery({
-    queryKey: currentChainId
-      ? [QUERY_KEY.poolTickSpacing, poolPath, currentChainId]
-      : [QUERY_KEY.poolTickSpacing, poolPath],
+    queryKey: [QUERY_KEY.poolTickSpacing, poolPath],
     queryFn: async (): Promise<number> => {
       if (!poolPath) {
         return fallbackFeeTier ? SwapFeeTierInfoMap[fallbackFeeTier].tickSpacing : 1;
@@ -42,7 +39,7 @@ export const useGetPoolTickSpacing = (poolPath: string | null, options?: UseGetP
         return fallbackFeeTier ? SwapFeeTierInfoMap[fallbackFeeTier].tickSpacing : 1;
       }
     },
-    enabled: !!poolPath && (hasFeeInPath || !!rpcProvider) && enabled,
+    enabled: !!poolPath && enabled,
     staleTime: 5_000,
   });
 };
