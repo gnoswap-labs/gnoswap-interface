@@ -36,6 +36,7 @@ import RpcConnectionFailed from "./RpcConnectionFailed";
 
 interface GnoswapContextProps {
   initialized: boolean;
+  currentChainId: string;
   rpcProvider: GnoProvider | null;
   eventStore: EventStore<string[]>;
   gnoswapApiClient: NetworkClient | null;
@@ -299,6 +300,7 @@ const GnoswapServiceProvider: React.FC<React.PropsWithChildren> = ({ children })
     <GnoswapContext.Provider
       value={{
         initialized,
+        currentChainId: network.chainId,
         rpcProvider,
         eventStore,
         gnoswapApiClient,

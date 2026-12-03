@@ -99,4 +99,102 @@ describe("useRpcQuery", () => {
     expect(queryFn).toHaveBeenCalledTimes(1);
     expect(result.current.data).toBe("rpc-data");
   });
+
+  it("isolates cached data on chain switch and fetches new chain data once rpcProvider is ready", async () => {
+    mockUseGnoswapContext.mockReturnValue({ rpcProvider: { id: "provider-a" }, currentChainId: "chain-a" });
+    const queryFn = jest.fn().mockResolvedValueOnce("chain-a-data").mockResolvedValueOnce("chain-b-data");
+
+    const { result, rerender } = renderHook(
+      () =>
+        useRpcQuery({
+          queryKey: ["rpc-test-chain-switch", "pool-path"],
+          queryFn,
+          staleTime: 60_000,
+        }),
+      { wrapper: createWrapper() },
+    );
+
+    await waitFor(() => {
+      expect(result.current.data).toBe("chain-a-data");
+    });
+    expect(queryFn).toHaveBeenCalledTimes(1);
+
+    mockUseGnoswapContext.mockReturnValue({ rpcProvider: null, currentChainId: "chain-b" });
+    rerender();
+
+    expect(result.current.data).toBeUndefined();
+    expect(result.current.fetchStatus).toBe("idle");
+    expect(queryFn).toHaveBeenCalledTimes(1);
+
+    // chain-b rpcProvider becomes ready — must fetch chain-b data despite staleTime.
+    mockUseGnoswapContext.mockReturnValue({ rpcProvider: { id: "provider-b" }, currentChainId: "chain-b" });
+    rerender();
+
+    await waitFor(() => {
+      expect(result.current.data).toBe("chain-b-data");
+    });
+    expect(queryFn).toHaveBeenCalledTimes(2);
+  });
+
+  it("blocks imperative refetch when rpcProvider is null and runs refetch once rpcProvider is ready", async () => {
+    mockUseGnoswapContext.mockReturnValue({ rpcProvider: null, currentChainId: "chain-a" });
+    const queryFn = jest.fn().mockResolvedValueOnce("first").mockResolvedValueOnce("second");
+
+    const { result, rerender } = renderHook(
+      () =>
+        useRpcQuery({
+          queryKey: ["rpc-test-refetch"],
+          queryFn,
+        }),
+      { wrapper: createWrapper() },
+    );
+
+    const skipped = await result.current.refetch();
+    expect(queryFn).not.toHaveBeenCalled();
+    expect(skipped.data).toBeUndefined();
+
+    mockUseGnoswapContext.mockReturnValue({ rpcProvider: { id: "provider-a" }, currentChainId: "chain-a" });
+    rerender();
+
+    await waitFor(() => {
+      expect(result.current.data).toBe("first");
+    });
+    expect(queryFn).toHaveBeenCalledTimes(1);
+
+    const refetched = await result.current.refetch();
+    expect(queryFn).toHaveBeenCalledTimes(2);
+    expect(refetched.data).toBe("second");
+  });
+
+  it("does not duplicate currentChainId when queryKey already contains it", async () => {
+    const queryClient = new QueryClient({
+      defaultOptions: {
+        queries: {
+          retry: false,
+        },
+      },
+    });
+    const wrapper = ({ children }: { children: React.ReactNode }) => (
+      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+    );
+
+    mockUseGnoswapContext.mockReturnValue({ rpcProvider: { id: "provider-a" }, currentChainId: "chain-a" });
+    const queryFn = jest.fn().mockResolvedValue("balance-10");
+
+    const { result } = renderHook(
+      () =>
+        useRpcQuery({
+          queryKey: ["account-balance", "chain-a", "g1addr", "ugnot"],
+          queryFn,
+        }),
+      { wrapper },
+    );
+
+    await waitFor(() => {
+      expect(result.current.data).toBe("balance-10");
+    });
+
+    expect(queryClient.getQueryData(["account-balance", "chain-a", "g1addr", "ugnot"])).toBe("balance-10");
+    expect(queryClient.getQueryData(["account-balance", "chain-a", "g1addr", "ugnot", "chain-a"])).toBeUndefined();
+  });
 });
