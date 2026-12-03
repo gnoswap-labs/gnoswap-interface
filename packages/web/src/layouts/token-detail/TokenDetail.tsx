@@ -25,7 +25,7 @@ const TokenDetail: React.FC = () => {
   const { isLoading } = useLoading();
   const { t } = useTranslation();
 
-  const { data: token } = useGetToken(path, {
+  const { data: token, isLoading: isLoadingToken } = useGetToken(path, {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     onError: (err: any) => {
       if (err?.["response"]?.["status"] === 404) {
@@ -57,7 +57,7 @@ const TokenDetail: React.FC = () => {
   return (
     <TokenLayout
       header={<HeaderContainer />}
-      breadcrumbs={<BreadcrumbsContainer listBreadcrumb={steps} isLoading={isLoading} w="102px" />}
+      breadcrumbs={<BreadcrumbsContainer listBreadcrumb={steps} isLoading={isLoading || isLoadingToken} w="102px" />}
       chart={<TokenChartContainer />}
       info={<TokenInfoContentContainer />}
       description={<TokenDescriptionContainer />}

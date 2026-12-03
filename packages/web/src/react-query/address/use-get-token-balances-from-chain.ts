@@ -10,11 +10,12 @@ export const useGetTokenBalancesFromChain = (
   key: string,
   options?: UseQueryOptions<number | null, Error>,
 ) => {
-  const { accountRepository } = useGnoswapContext();
+  const { accountRepository, rpcProvider } = useGnoswapContext();
 
   return useQuery<number | null, Error>({
     queryKey: [QUERY_KEY.accountGnotTokenBalance, chainId, address || "", key],
     queryFn: () => accountRepository.getBalanceByKey(address || "", key),
     ...options,
+    enabled: !!rpcProvider && (options?.enabled ?? true),
   });
 };

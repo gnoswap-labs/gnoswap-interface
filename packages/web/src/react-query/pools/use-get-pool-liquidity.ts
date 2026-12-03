@@ -8,7 +8,7 @@ interface UseGetPoolLiquidityOptions {
 }
 
 export const useGetPoolLiquidity = (poolPath: string | null, options?: UseGetPoolLiquidityOptions) => {
-  const { poolRepository } = useGnoswapContext();
+  const { poolRepository, rpcProvider } = useGnoswapContext();
 
   return useQuery({
     queryKey: [QUERY_KEY.poolLiquidity, poolPath],
@@ -22,7 +22,7 @@ export const useGetPoolLiquidity = (poolPath: string | null, options?: UseGetPoo
         return 0n;
       }
     },
-    enabled: !!poolPath && (options?.enabled ?? true),
+    enabled: !!poolPath && !!rpcProvider && (options?.enabled ?? true),
     staleTime: 5_000,
     refetchInterval: options?.refetchInterval,
   });

@@ -1,6 +1,5 @@
 export enum QUERY_KEY {
   // common
-  initLoading = "initLoading",
   avgBlockTime = "avgBlockTime",
   notifications = "notifications",
   transactionEvents = "transactionEvents",

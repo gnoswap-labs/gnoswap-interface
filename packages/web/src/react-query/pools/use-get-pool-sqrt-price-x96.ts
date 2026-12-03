@@ -8,7 +8,7 @@ interface UseGetPoolSqrtPriceX96Options {
 }
 
 export const useGetPoolSqrtPriceX96 = (poolPath: string | null, options?: UseGetPoolSqrtPriceX96Options) => {
-  const { poolRepository } = useGnoswapContext();
+  const { poolRepository, rpcProvider } = useGnoswapContext();
 
   return useQuery({
     queryKey: [QUERY_KEY.poolSqrtPriceX96, poolPath],
@@ -21,7 +21,7 @@ export const useGetPoolSqrtPriceX96 = (poolPath: string | null, options?: UseGet
         return null;
       }
     },
-    enabled: !!poolPath && (options?.enabled ?? true),
+    enabled: !!poolPath && !!rpcProvider && (options?.enabled ?? true),
     staleTime: 5_000,
     refetchInterval: options?.refetchInterval,
   });

@@ -6,7 +6,7 @@ import { formatAddress } from "@utils/string-utils";
 import { QUERY_KEY } from "../query-keys";
 
 export const useGetUsernameByAddress = (address: string, options?: UseQueryOptions<string, Error>) => {
-  const { accountRepository } = useGnoswapContext();
+  const { accountRepository, rpcProvider } = useGnoswapContext();
 
   return useQuery<string, Error>({
     queryKey: [QUERY_KEY.username, address],
@@ -21,5 +21,6 @@ export const useGetUsernameByAddress = (address: string, options?: UseQueryOptio
       return data;
     },
     ...options,
+    enabled: !!rpcProvider && (options?.enabled ?? true),
   });
 };

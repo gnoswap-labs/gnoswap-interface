@@ -29,7 +29,10 @@ const walletClient = {
 const mockCreateAdenaClient = jest.fn(() => walletClient);
 
 jest.mock("@hooks/common/use-gnoswap-context", () => ({
-  useGnoswapContext: () => ({ accountRepository: { getBalanceByKey, setConnectedWallet: jest.fn() } }),
+  useGnoswapContext: () => ({
+    accountRepository: { getBalanceByKey, setConnectedWallet: jest.fn() },
+    rpcProvider: {},
+  }),
 }));
 jest.mock("@hooks/common/use-social-wallet-context", () => ({
   useSocialWalletContext: () => ({ disconnect: jest.fn(), connectSocialWalletClient: jest.fn() }),

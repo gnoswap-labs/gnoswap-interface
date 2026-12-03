@@ -5,7 +5,7 @@ import { useGnoswapContext } from "@hooks/common/use-gnoswap-context";
 import { QUERY_KEY } from "../query-keys";
 
 export const useGetPoolCreationFee = (options?: UseQueryOptions<number, Error>) => {
-  const { poolRepository } = useGnoswapContext();
+  const { poolRepository, rpcProvider } = useGnoswapContext();
 
   return useQuery<number, Error>({
     queryKey: [QUERY_KEY.poolCreationFee],
@@ -15,5 +15,6 @@ export const useGetPoolCreationFee = (options?: UseQueryOptions<number, Error>) 
       return res;
     },
     ...options,
+    enabled: !!rpcProvider && (options?.enabled ?? true),
   });
 };

@@ -10,7 +10,7 @@ interface UseGetPoolTicksOptions {
 }
 
 export const useGetPoolTicks = (poolPath: string | null, options?: UseGetPoolTicksOptions) => {
-  const { poolRepository } = useGnoswapContext();
+  const { poolRepository, rpcProvider } = useGnoswapContext();
   const { enabled = true, isReverse = false, tickLower, tickUpper } = options || {};
 
   return useQuery({
@@ -25,7 +25,7 @@ export const useGetPoolTicks = (poolPath: string | null, options?: UseGetPoolTic
         return [];
       }
     },
-    enabled: !!poolPath && enabled,
+    enabled: !!poolPath && !!rpcProvider && enabled,
     staleTime: 5_000,
   });
 };

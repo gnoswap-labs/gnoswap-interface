@@ -26,7 +26,7 @@ const PoolIncentivize: React.FC = () => {
   const poolPath = router.getPoolPath() || "::";
   const [tokenAPath, tokenBPath, fee] = poolPath.split(":");
   const { getGnotPath } = useGnotToGnot();
-  const { data: { tokens = [] } = {} } = useGetTokens(true);
+  const { data: { tokens = [] } = {}, isLoading: isLoadingTokens } = useGetTokens(true);
 
   const { isLoading } = useLoading();
 
@@ -57,7 +57,12 @@ const PoolIncentivize: React.FC = () => {
   return (
     <PoolIncentivizeLayout
       header={<HeaderContainer />}
-      breadcrumbs={<BreadcrumbsContainer listBreadcrumb={listBreadcrumb} isLoading={isLoading} />}
+      breadcrumbs={
+        <BreadcrumbsContainer
+          listBreadcrumb={listBreadcrumb}
+          isLoading={hasDedicatedPool ? isLoading || isLoadingTokens : isLoading}
+        />
+      }
       poolIncentivize={hasDedicatedPool ? <PoolAddIncentivizeContainer /> : <PoolIncentivizeContainer />}
       history={<IncentivizePoolHistoryContainer />}
       footer={<Footer />}

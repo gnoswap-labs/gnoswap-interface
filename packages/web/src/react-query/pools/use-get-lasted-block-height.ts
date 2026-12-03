@@ -5,7 +5,7 @@ import { useGnoswapContext } from "@hooks/common/use-gnoswap-context";
 import { QUERY_KEY } from "../query-keys";
 
 export const useGetLastedBlockHeight = (options?: UseQueryOptions<string, Error>) => {
-  const { poolRepository } = useGnoswapContext();
+  const { poolRepository, rpcProvider } = useGnoswapContext();
 
   return useQuery<string, Error>({
     queryKey: [QUERY_KEY.lastedBlockHeight],
@@ -19,5 +19,6 @@ export const useGetLastedBlockHeight = (options?: UseQueryOptions<string, Error>
     refetchOnReconnect: true,
     keepPreviousData: true,
     ...options,
+    enabled: !!rpcProvider && (options?.enabled ?? true),
   });
 };
