@@ -10,11 +10,11 @@ interface UseGetPoolTicksOptions {
 }
 
 export const useGetPoolTicks = (poolPath: string | null, options?: UseGetPoolTicksOptions) => {
-  const { poolRepository } = useGnoswapContext();
+  const { poolRepository, currentChainId } = useGnoswapContext();
   const { enabled = true, isReverse = false, tickLower, tickUpper } = options || {};
 
   return useQuery({
-    queryKey: [QUERY_KEY.poolTicks, poolPath, isReverse, tickLower, tickUpper],
+    queryKey: [QUERY_KEY.poolTicks, poolPath, isReverse, tickLower, tickUpper, currentChainId],
     queryFn: async (): Promise<number[]> => {
       if (!poolPath) return [];
       try {

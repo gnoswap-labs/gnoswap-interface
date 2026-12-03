@@ -8,10 +8,10 @@ interface UseGetPoolSqrtPriceX96Options {
 }
 
 export const useGetPoolSqrtPriceX96 = (poolPath: string | null, options?: UseGetPoolSqrtPriceX96Options) => {
-  const { poolRepository } = useGnoswapContext();
+  const { poolRepository, currentChainId } = useGnoswapContext();
 
   return useQuery({
-    queryKey: [QUERY_KEY.poolSqrtPriceX96, poolPath],
+    queryKey: [QUERY_KEY.poolSqrtPriceX96, poolPath, currentChainId],
     queryFn: async (): Promise<bigint | null> => {
       if (!poolPath) return null;
       try {
