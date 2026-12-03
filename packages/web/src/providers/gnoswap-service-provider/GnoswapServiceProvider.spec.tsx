@@ -203,7 +203,7 @@ describe("GnoswapServiceProvider", () => {
     expect(mockCreateProvider).toHaveBeenCalledTimes(1);
   });
 
-  it("shows RpcConnectionFailed when verifyConnection fails and recovers after retry succeeds without flicker", async () => {
+  it("shows RpcConnectionFailed when verifyConnection fails and coalesces retry clicks until verification succeeds", async () => {
     const consoleErrorSpy = jest.spyOn(console, "error").mockImplementation(() => undefined);
     const first = createFakeProvider();
     const second = createFakeProvider();
@@ -232,7 +232,9 @@ describe("GnoswapServiceProvider", () => {
 
     // While retry verifyConnection is still pending, keep the error screen without flickering children.
     expect(screen.queryByTestId("probe")).toBeNull();
-    expect(screen.getByRole("button", { name: /retry/i })).toBeTruthy();
+    expect(retryButton).toHaveProperty("disabled", true);
+    fireEvent.click(retryButton);
+    expect(mockCreateProvider).toHaveBeenCalledTimes(2);
 
     await act(async () => {
       second.verifyDeferred.resolve();

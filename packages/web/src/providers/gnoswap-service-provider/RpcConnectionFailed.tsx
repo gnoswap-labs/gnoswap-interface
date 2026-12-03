@@ -8,7 +8,7 @@ import React from "react";
  * Gnoswap context and the error boundary are all descendants. That is why the
  * styling is inline and the copy is not translated.
  */
-const RpcConnectionFailed: React.FC<{ onRetry: () => void }> = ({ onRetry }) => (
+const RpcConnectionFailed: React.FC<{ onRetry: () => void; isConnecting: boolean }> = ({ onRetry, isConnecting }) => (
   <div
     role="alert"
     style={{
@@ -31,13 +31,14 @@ const RpcConnectionFailed: React.FC<{ onRetry: () => void }> = ({ onRetry }) => 
     </p>
     <button
       type="button"
+      disabled={isConnecting}
       onClick={onRetry}
       style={{
         marginTop: 8,
         padding: "10px 24px",
         borderRadius: 8,
         border: "none",
-        cursor: "pointer",
+        cursor: isConnecting ? "wait" : "pointer",
         fontSize: 14,
         fontWeight: 600,
         backgroundColor: "#0059FF",

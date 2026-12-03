@@ -35,6 +35,7 @@ import { FaucetRepositoryImpl } from "@repositories/faucet";
 import RpcConnectionFailed from "./RpcConnectionFailed";
 
 interface GnoswapContextProps {
+  currentChainId: string;
   initialized: boolean;
   rpcProvider: GnoProvider | null;
   eventStore: EventStore<string[]>;
@@ -109,6 +110,7 @@ const GnoswapServiceProvider: React.FC<React.PropsWithChildren> = ({ children })
   // switch never pairs one chain's API with another chain's RPC node.
   const [chainClients, setChainClients] = useState<ChainClients | null>(null);
   const [failedChainId, setFailedChainId] = useState<string | null>(null);
+  const [isConnecting, setIsConnecting] = useState(false);
   const [retryCount, setRetryCount] = useState(0);
 
   const currentChainId = SUPPORT_CHAIN_IDS.includes(walletAccount?.chainId || "")
@@ -156,6 +158,7 @@ const GnoswapServiceProvider: React.FC<React.PropsWithChildren> = ({ children })
 
     let stale = false;
     const isRetryingFailedChain = failedChainId === network.chainId;
+    setIsConnecting(isRetryingFailedChain);
 
     const connectChain = async () => {
       try {
@@ -194,6 +197,8 @@ const GnoswapServiceProvider: React.FC<React.PropsWithChildren> = ({ children })
         if (!stale) {
           setFailedChainId(network.chainId);
         }
+      } finally {
+        if (!stale) setIsConnecting(false);
       }
     };
 
@@ -309,6 +314,7 @@ const GnoswapServiceProvider: React.FC<React.PropsWithChildren> = ({ children })
   return (
     <GnoswapContext.Provider
       value={{
+        currentChainId: network.chainId,
         initialized,
         rpcProvider,
         eventStore,
@@ -333,7 +339,11 @@ const GnoswapServiceProvider: React.FC<React.PropsWithChildren> = ({ children })
         faucetService,
       }}
     >
-      {loadedProviders ? children : isConnectionFailed ? <RpcConnectionFailed onRetry={retryConnection} /> : null}
+      {loadedProviders ? (
+        children
+      ) : isConnectionFailed ? (
+        <RpcConnectionFailed onRetry={retryConnection} isConnecting={isConnecting} />
+      ) : null}
     </GnoswapContext.Provider>
   );
 };
