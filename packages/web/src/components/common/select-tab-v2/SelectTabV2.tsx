@@ -1,4 +1,4 @@
-import { SelectButton, SelectTabWrapper } from "./SelectTabV2.styles";
+import { SelectButton, SelectTabWrapper } from "../select-tab/SelectTab.styles";
 import { cx } from "@emotion/css";
 import { useTranslation } from "react-i18next";
 interface SelectTabProps {
