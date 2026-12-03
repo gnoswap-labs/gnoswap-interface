@@ -189,5 +189,6 @@ export const useBroadcastHandler = () => {
     clearBroadcast,
     broadcastRejected,
     processTx,
+    openModal,
   };
 };

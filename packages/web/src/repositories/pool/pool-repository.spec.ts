@@ -170,19 +170,14 @@ describe("getLiquidityTicksOfPoolByPath", () => {
   });
 });
 
-const createWalletClient = () => {
-  const wallet = new AdenaClient();
-  wallet.getAddress = jest.fn().mockResolvedValue("caller");
-  wallet.getWalletType = jest.fn().mockReturnValue("ADENA");
-  wallet.addEstablishedSite = jest.fn().mockResolvedValue({ code: 0 });
-  wallet.sendTransaction = jest.fn().mockResolvedValue({ code: 0, data: { hash: "hash" } });
-  return wallet;
-};
-
 describe.each(["removeExternalIncentive", "collectExternalIncentivePenalty"] as const)("%s", method => {
   const request = { poolPath: "pool", incentiveID: "1" };
   const setup = () => {
-    const wallet = createWalletClient();
+    const wallet = new AdenaClient();
+    wallet.getAddress = jest.fn().mockResolvedValue("caller");
+    wallet.getWalletType = jest.fn().mockReturnValue("ADENA");
+    wallet.addEstablishedSite = jest.fn().mockResolvedValue({ code: 0 });
+    wallet.sendTransaction = jest.fn().mockResolvedValue({ code: 0, data: { hash: "hash" } });
     const repository = new PoolRepositoryImpl(null, {} as GnoProvider, wallet);
     return { wallet, submit: () => repository[method](request) };
   };

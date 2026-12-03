@@ -19,12 +19,13 @@ import IconOpenLink from "@components/common/icons/IconOpenLink";
 import MissingLogo from "@components/common/missing-logo/MissingLogo";
 import Tooltip from "@components/common/tooltip/Tooltip";
 import { useGnotToGnot } from "@hooks/token/data/use-gnot-wugnot";
+import type { useRemoveExternalIncentive } from "@query/pools/use-remove-external-incentive";
 import { historyTooltipContent, IncentivizePoolHistoryBoxWrapper } from "./IncentivizePoolHistoryBox.styles";
 
 interface IncentivizePoolHistoryBoxProps {
   stakingData: ExtendedPoolStakingModel;
   poolPath: string;
-  onClaim: (poolPath: string, incentiveID: string, isRefunded: boolean) => Promise<void>;
+  onClaim: ReturnType<typeof useRemoveExternalIncentive>;
 }
 
 const IncentivizePoolHistoryBox = ({ stakingData, poolPath, onClaim }: IncentivizePoolHistoryBoxProps) => {

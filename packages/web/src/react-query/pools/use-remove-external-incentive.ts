@@ -4,14 +4,12 @@ import { ERROR_VALUE } from "@common/errors/adena";
 import { BROADCAST_ERROR_VALUE } from "@common/errors/broadcast/broadcast-error";
 import { useBroadcastHandler } from "@hooks/common/use-broadcast-handler";
 import { useGnoswapContext } from "@hooks/common/use-gnoswap-context";
-import { useTransactionConfirmModal } from "@hooks/common/use-transaction-confirm-modal";
 import { useWallet } from "@hooks/wallet/data/use-wallet";
 
 export const useRemoveExternalIncentive = () => {
   const { poolRepository } = useGnoswapContext();
   const { account } = useWallet();
-  const { broadcastRejected, broadcastError } = useBroadcastHandler();
-  const { openModal } = useTransactionConfirmModal();
+  const { broadcastRejected, broadcastError, openModal } = useBroadcastHandler();
 
   return useCallback(
     async (poolPath: string, incentiveID: string, isRefunded: boolean) => {
