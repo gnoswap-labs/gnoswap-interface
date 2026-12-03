@@ -310,7 +310,7 @@ export const withTransactionGuard = async <T>(
  *
  */
 export const generateSendTransactionParams = (params: SendTransactionRequestParam): SendTransactionRequestParam => {
-  const { messages, gasFee, gasWanted = DEFAULT_GAS_WANTED, memo = "" } = params;
+  const { messages, gasFee, gasWanted = DEFAULT_GAS_WANTED, memo = "", withNotification, isVisibleResult } = params;
 
   const gasFeeRaw = Number(makeRawTokenAmount(GasToken, gasFee));
 
@@ -319,6 +319,8 @@ export const generateSendTransactionParams = (params: SendTransactionRequestPara
     gasFee: gasFeeRaw,
     ...(gasWanted && { gasWanted: gasWanted }),
     ...(memo && { memo }),
+    ...(withNotification !== undefined && { withNotification }),
+    ...(isVisibleResult !== undefined && { isVisibleResult }),
   };
 };
 

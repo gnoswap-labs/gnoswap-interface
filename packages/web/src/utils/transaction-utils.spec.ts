@@ -10,6 +10,7 @@ import {
   documentToDefaultTx,
   documentToTx,
   estimateSocialWalletFee,
+  generateSendTransactionParams,
   sendGuardedTransaction,
   TX_EVENTS,
   withTransactionGuard,
@@ -221,6 +222,29 @@ describe("withTransactionGuard", () => {
   });
 });
 
+describe("generateSendTransactionParams", () => {
+  it.each([
+    [true, false],
+    [false, true],
+  ])("preserves withNotification=%s and isVisibleResult=%s", (withNotification, isVisibleResult) => {
+    const transaction = generateSendTransactionParams({ messages: [], gasFee: 1, withNotification, isVisibleResult });
+
+    expect(transaction).toMatchObject({ withNotification, isVisibleResult });
+  });
+
+  it("omits undefined notification options", () => {
+    const transaction = generateSendTransactionParams({
+      messages: [],
+      gasFee: 1,
+      withNotification: undefined,
+      isVisibleResult: undefined,
+    });
+
+    expect(transaction).not.toHaveProperty("withNotification");
+    expect(transaction).not.toHaveProperty("isVisibleResult");
+  });
+});
+
 describe("sendGuardedTransaction", () => {
   const messages = [{ from_address: "sender", to_address: "recipient", amount: "10ugnot" }];
   const params = { messages, gasFee: 1, gasWanted: 500, memo: "submitted" };
@@ -236,6 +260,20 @@ describe("sendGuardedTransaction", () => {
 
     expect(await sendGuardedTransaction(wallet, params)).toBe(response);
     expect(sendTransaction.mock.calls).toEqual([[{ ...params, gasFee: 1_000_000 }]]);
+  });
+
+  it("passes both notification options to the wallet", async () => {
+    const sendTransaction = jest.fn().mockResolvedValue(response);
+    const wallet = {
+      getWalletType: () => "ADENA",
+      addEstablishedSite: jest.fn(),
+      sendTransaction,
+    } as unknown as WalletClient;
+    const options = { withNotification: true, isVisibleResult: false };
+
+    await sendGuardedTransaction(wallet, { ...params, ...options });
+
+    expect(sendTransaction).toHaveBeenCalledWith({ ...params, gasFee: 1_000_000, ...options });
   });
 
   it("sends the estimated fee and approved memo for a social wallet", async () => {
