@@ -13,7 +13,7 @@ import { getSwapTokenPath } from "@utils/swap-route-utils";
 import { getGRC20Allowance } from "@common/clients/gno-provider";
 import { DEFAULT_GAS_FEE, DEFAULT_GAS_WANTED } from "@common/values";
 import { GnoProvider } from "@gnolang/gno-js-client";
-import { generateSendTransactionParams, withTransactionGuard } from "@utils/transaction-utils";
+import { generateSendTransactionParams, withTransactionGuard, sendGuardedTransaction } from "@utils/transaction-utils";
 import { GetRoutesRequest } from "./request/get-routes-request";
 import { SwapRouteMessagesRequest, SwapRouteRequest } from "./request/swap-route-request";
 import { UnwrapTokenRequest } from "./request/unwrap-token-request";
@@ -124,15 +124,11 @@ export class SwapRouterRepositoryImpl implements SwapRouterRepository {
 
     const gasWanted = this.calculateGasWanted(Number(gasUsed));
 
-    const sendTransactionParams = generateSendTransactionParams({
+    return sendGuardedTransaction(this.walletClient, {
       messages,
       gasWanted,
       gasFee: Number(gasFee) || DEFAULT_GAS_FEE,
       memo: "",
-    });
-
-    return withTransactionGuard(this.walletClient, sendTransactionParams, updatedSendTransactionParams => {
-      return this.walletClient!.sendTransaction(updatedSendTransactionParams || sendTransactionParams);
     });
   };
 
@@ -145,15 +141,11 @@ export class SwapRouterRepositoryImpl implements SwapRouterRepository {
 
     const gasWanted = this.calculateGasWanted(Number(gasUsed));
 
-    const sendTransactionParams = generateSendTransactionParams({
+    return sendGuardedTransaction(this.walletClient, {
       messages,
       gasWanted,
       gasFee: Number(gasFee) || DEFAULT_GAS_FEE,
       memo: "",
-    });
-
-    return withTransactionGuard(this.walletClient, sendTransactionParams, updatedSendTransactionParams => {
-      return this.walletClient!.sendTransaction(updatedSendTransactionParams || sendTransactionParams);
     });
   };
 
@@ -170,15 +162,11 @@ export class SwapRouterRepositoryImpl implements SwapRouterRepository {
 
     const gasWanted = this.calculateGasWanted(Number(gasUsed));
 
-    const sendTransactionParams = generateSendTransactionParams({
+    return sendGuardedTransaction(this.walletClient, {
       messages,
       gasWanted,
       gasFee: Number(gasFee) || DEFAULT_GAS_FEE,
       memo: "",
-    });
-
-    return withTransactionGuard(this.walletClient, sendTransactionParams, updatedSendTransactionParams => {
-      return this.walletClient!.sendTransaction(updatedSendTransactionParams || sendTransactionParams);
     });
   };
 

@@ -322,6 +322,13 @@ export const generateSendTransactionParams = (params: SendTransactionRequestPara
   };
 };
 
+export function sendGuardedTransaction(walletClient: WalletClient | null, params: SendTransactionRequestParam) {
+  const transaction = generateSendTransactionParams(params);
+  return withTransactionGuard(walletClient, transaction, updated =>
+    walletClient!.sendTransaction(updated || transaction),
+  );
+}
+
 /**
  * Checks if the given token path corresponds to the wrapped GNOT token path
  *

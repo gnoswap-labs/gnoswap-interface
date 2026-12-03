@@ -44,7 +44,7 @@ import {
   RepositionLiquiditySuccessResponse,
 } from "./response";
 import { ClaimRequest } from "./request/claim-request";
-import { withTransactionGuard, generateSendTransactionParams } from "@utils/transaction-utils";
+import { sendGuardedTransaction } from "@utils/transaction-utils";
 
 const ALL_POSITIONS_PAGE_SIZE = 50;
 const ALL_POSITIONS_MAX_PAGES = 100;
@@ -228,15 +228,11 @@ export class PositionRepositoryImpl implements PositionRepository {
 
     const gasWanted = Number(gasUsed) || DEFAULT_GAS_WANTED;
 
-    const sendTransactionParams = generateSendTransactionParams({
+    return sendGuardedTransaction(this.walletClient, {
       messages,
       gasFee: Number(gasFee) || DEFAULT_GAS_FEE,
       gasWanted: Number(gasWanted.toFixed()),
       memo: "",
-    });
-
-    return withTransactionGuard(this.walletClient, sendTransactionParams, updatedSendTransactionParams => {
-      return this.walletClient!.sendTransaction(updatedSendTransactionParams || sendTransactionParams);
     });
   };
 
@@ -274,15 +270,11 @@ export class PositionRepositoryImpl implements PositionRepository {
 
     const gasWanted = Number(gasUsed) || DEFAULT_GAS_WANTED;
 
-    const sendTransactionParams = generateSendTransactionParams({
+    return sendGuardedTransaction(this.walletClient, {
       messages,
       gasFee: Number(gasFee) || DEFAULT_GAS_FEE,
       gasWanted: Number(gasWanted.toFixed()),
       memo: "",
-    });
-
-    return withTransactionGuard(this.walletClient, sendTransactionParams, updatedSendTransactionParams => {
-      return this.walletClient!.sendTransaction(updatedSendTransactionParams || sendTransactionParams);
     });
   };
 
@@ -298,14 +290,10 @@ export class PositionRepositoryImpl implements PositionRepository {
 
     const gasWanted = Number(gasUsed) || DEFAULT_GAS_WANTED;
 
-    const sendTransactionParams = generateSendTransactionParams({
+    return sendGuardedTransaction(this.walletClient, {
       messages,
       gasFee: Number(gasFee) || DEFAULT_GAS_FEE,
       gasWanted: Number(gasWanted.toFixed()),
-    });
-
-    return withTransactionGuard(this.walletClient, sendTransactionParams, updatedSendTransactionParams => {
-      return this.walletClient!.sendTransaction(updatedSendTransactionParams || sendTransactionParams);
     });
   };
 
@@ -328,14 +316,10 @@ export class PositionRepositoryImpl implements PositionRepository {
 
     const gasWanted = Number(gasUsed) || DEFAULT_GAS_WANTED;
 
-    const sendTransactionParams = generateSendTransactionParams({
+    return sendGuardedTransaction(this.walletClient, {
       messages,
       gasFee: Number(gasFee) || DEFAULT_GAS_FEE,
       gasWanted: Number(gasWanted.toFixed()),
-    });
-
-    return withTransactionGuard(this.walletClient, sendTransactionParams, updatedSendTransactionParams => {
-      return this.walletClient!.sendTransaction(updatedSendTransactionParams || sendTransactionParams);
     });
   };
 
@@ -362,14 +346,10 @@ export class PositionRepositoryImpl implements PositionRepository {
 
     const gasWanted = Number(gasUsed) || DEFAULT_GAS_WANTED;
 
-    const sendTransactionParams = generateSendTransactionParams({
+    return sendGuardedTransaction(this.walletClient, {
       messages,
       gasFee: Number(gasFee) || DEFAULT_GAS_FEE,
       gasWanted: Number(gasWanted.toFixed()),
-    });
-
-    return withTransactionGuard(this.walletClient, sendTransactionParams, updatedSendTransactionParams => {
-      return this.walletClient!.sendTransaction(updatedSendTransactionParams || sendTransactionParams);
     });
   };
 
@@ -392,14 +372,10 @@ export class PositionRepositoryImpl implements PositionRepository {
 
     const gasWanted = Number(gasUsed) || DEFAULT_GAS_WANTED;
 
-    const sendTransactionParams = generateSendTransactionParams({
+    return sendGuardedTransaction(this.walletClient, {
       messages,
       gasFee: Number(gasFee) || DEFAULT_GAS_FEE,
       gasWanted: Number(gasWanted.toFixed()),
-    });
-
-    return withTransactionGuard(this.walletClient, sendTransactionParams, updatedSendTransactionParams => {
-      return this.walletClient!.sendTransaction(updatedSendTransactionParams || sendTransactionParams);
     });
   };
 
@@ -422,14 +398,10 @@ export class PositionRepositoryImpl implements PositionRepository {
 
     const gasWanted = Number(gasUsed) || DEFAULT_GAS_WANTED;
 
-    const sendTransactionParams = generateSendTransactionParams({
+    return sendGuardedTransaction(this.walletClient, {
       messages,
       gasFee: Number(gasFee) || DEFAULT_GAS_FEE,
       gasWanted: Number(gasWanted.toFixed()),
-    });
-
-    return withTransactionGuard(this.walletClient, sendTransactionParams, updatedSendTransactionParams => {
-      return this.walletClient!.sendTransaction(updatedSendTransactionParams || sendTransactionParams);
     });
   };
 
@@ -452,14 +424,10 @@ export class PositionRepositoryImpl implements PositionRepository {
 
     const gasWanted = Number(gasUsed) || DEFAULT_GAS_WANTED;
 
-    const sendTransactionParams = generateSendTransactionParams({
+    return sendGuardedTransaction(this.walletClient, {
       messages,
       gasFee: Number(gasFee) || DEFAULT_GAS_FEE,
       gasWanted: Number(gasWanted.toFixed()),
-    });
-
-    return withTransactionGuard(this.walletClient, sendTransactionParams, updatedSendTransactionParams => {
-      return this.walletClient!.sendTransaction(updatedSendTransactionParams || sendTransactionParams);
     });
   };
 

@@ -6,7 +6,7 @@ import { CommonError } from "@common/errors";
 import { DEFAULT_GAS_FEE, DEFAULT_GAS_WANTED } from "@common/values";
 import { GnoProvider } from "@gnolang/gno-js-client";
 import { makeQueryParameter } from "@utils/network.utils";
-import { generateSendTransactionParams, withTransactionGuard } from "@utils/transaction-utils";
+import { sendGuardedTransaction } from "@utils/transaction-utils";
 
 import { OrderRepository } from "./order-repository";
 import {
@@ -200,15 +200,11 @@ export class OrderRepositoryImpl implements OrderRepository {
     { gasFee, gasUsed }: OrderGasRequest,
   ): Promise<WalletResponse<{ hash: string }>> {
     const gasWanted = gasUsed && Number(gasUsed) > 0 ? Number(gasUsed) : DEFAULT_GAS_WANTED;
-    const sendTransactionParams = generateSendTransactionParams({
+    return sendGuardedTransaction(this.walletClient, {
       messages,
       gasWanted,
       gasFee: Number(gasFee) || DEFAULT_GAS_FEE,
       memo: "",
-    });
-
-    return withTransactionGuard(this.walletClient, sendTransactionParams, updatedSendTransactionParams => {
-      return this.walletClient!.sendTransaction(updatedSendTransactionParams || sendTransactionParams);
     });
   }
 
