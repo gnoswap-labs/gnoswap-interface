@@ -22,7 +22,7 @@ import { useGnotToGnot } from "@hooks/token/data/use-gnot-wugnot";
 import type { useRemoveExternalIncentive } from "@query/pools/use-remove-external-incentive";
 import { historyTooltipContent, IncentivizePoolHistoryBoxWrapper } from "./IncentivizePoolHistoryBox.styles";
 
-interface IncentivizePoolHistoryBoxProps {
+export interface IncentivizePoolHistoryBoxProps {
   stakingData: ExtendedPoolStakingModel;
   poolPath: string;
   onClaim: ReturnType<typeof useRemoveExternalIncentive>;

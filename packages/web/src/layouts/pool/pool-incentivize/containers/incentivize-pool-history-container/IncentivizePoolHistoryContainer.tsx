@@ -4,6 +4,7 @@ import { useWallet } from "@hooks/wallet/data/use-wallet";
 import { ExtendedPoolStakingModel } from "@models/pool/pool-staking";
 import { TokenModel } from "@models/token/token-model";
 import { useGetPoolStakingListByAddress } from "@query/pools/use-get-pool-staking-list-by-address";
+import { useRemoveExternalIncentive } from "@query/pools/use-remove-external-incentive";
 
 import { GNS_TOKEN } from "@common/values/token-constant";
 import { useGnotToGnot } from "@hooks/token/data/use-gnot-wugnot";
@@ -19,6 +20,7 @@ const shiftToDisplay = (token: Pick<TokenModel, "decimals">, amount: string) => 
 const IncentivizePoolHistoryContainer = () => {
   const { account } = useWallet();
   const { gnot, wugnotPath, getGnotPath } = useGnotToGnot();
+  const claim = useRemoveExternalIncentive();
   const { data: rawPoolStakingList = [], isFetched: isFetchedStakingList } = useGetPoolStakingListByAddress(
     account?.address || "",
     {
@@ -51,7 +53,7 @@ const IncentivizePoolHistoryContainer = () => {
     });
 
   return isFetchedStakingList && poolStakingList.length > 0 ? (
-    <IncentivizePoolHistory stakingList={poolStakingList} />
+    <IncentivizePoolHistory stakingList={poolStakingList} onClaim={claim} />
   ) : null;
 };
 
