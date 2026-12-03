@@ -204,7 +204,6 @@ export class OrderRepositoryImpl implements OrderRepository {
       messages,
       gasWanted,
       gasFee: Number(gasFee) || DEFAULT_GAS_FEE,
-      memo: "",
     });
   }
 

@@ -6,6 +6,7 @@ import {
   isContractMessage,
   isRunMessage,
   SendTransactionRequestParam,
+  SendTransactionResponse,
   TransactionMessage,
   WalletResponse,
 } from "@common/clients/wallet-client/protocols";
@@ -231,23 +232,13 @@ export const estimateSocialWalletFee = async (
 };
 
 /**
- *
- * Higher-order function that wraps a transaction execution with social-wallet approval flow
- *
- * If the wallet is a social-wallet, it will show an approval modal before executing the transaction
- * If not, it will execute the transaction directly
- *
- * @param The WalletClient instance - walletClient
- * @param The transaction request parameters - transaction
- * @param The transaction function to execution - executeTransaction
- * @returns Promise<T> - The result of the transaction execution
- *
+ * Sends the transaction after social wallet approval or Adena site registration.
  */
-export const withTransactionGuard = async <T>(
+export const sendGuardedTransaction = async (
   walletClient: WalletClient | null,
-  transaction: SendTransactionRequestParam,
-  executeTransaction: (updatedTransaction?: SendTransactionRequestParam) => Promise<WalletResponse<T>>,
-): Promise<WalletResponse<T>> => {
+  params: SendTransactionRequestParam,
+): Promise<WalletResponse<SendTransactionResponse<string[] | null>>> => {
+  const transaction = generateSendTransactionParams(params);
   try {
     if (!walletClient) {
       throw new Error("Wallet client is not initialized");
@@ -259,7 +250,6 @@ export const withTransactionGuard = async <T>(
       // The social wallet broadcasts the fee as given, unlike the Adena extension.
       // Without an estimate the tx would be rejected, so the error surfaces before the modal.
       const fee = await estimateSocialWalletFee(walletClient, document);
-      const estimatedTransaction = { ...transaction, ...fee };
 
       const approvedDocument = await showTransactionApprovalModal(withGasFee(document, fee.gasWanted, fee.gasFee));
 
@@ -273,18 +263,13 @@ export const withTransactionGuard = async <T>(
         };
       }
 
-      const updatedTransaction = {
-        ...estimatedTransaction,
-        memo: approvedDocument.memo,
-      };
-
-      return await executeTransaction(updatedTransaction);
+      return await walletClient.sendTransaction({ ...transaction, ...fee, memo: approvedDocument.memo });
     }
 
     // Handle locked wallet state for Adena v1.15.0+ auto-lock compatibility
     const SITE_NAME = "Gnoswap";
     await walletClient.addEstablishedSite(SITE_NAME);
-    return await executeTransaction(transaction);
+    return await walletClient.sendTransaction(transaction);
   } catch (error) {
     console.error("Transaction guard error:", error);
     return {
@@ -298,38 +283,18 @@ export const withTransactionGuard = async <T>(
 };
 
 /**
- *
- * generate the parameters needed to send transacions
- *
- * @param {Object} params - SendTransaction parameters
- * @param messages - Array of messages to be included in the transaction
- * @param gasFee - Transaction gas fee
- * @param gasWanted? - Transaction gas wanted
- * @param memo? - Transaction memo
- * @returns An object of parameters required to execute the transaction.
- *
+ * Converts gasFee to raw ugnot, defaults gasWanted, drops an empty memo, and passes other fields through.
  */
-export const generateSendTransactionParams = (params: SendTransactionRequestParam): SendTransactionRequestParam => {
-  const { messages, gasFee, gasWanted = DEFAULT_GAS_WANTED, memo = "", withNotification, isVisibleResult } = params;
-
-  const gasFeeRaw = Number(makeRawTokenAmount(GasToken, gasFee));
+const generateSendTransactionParams = (params: SendTransactionRequestParam): SendTransactionRequestParam => {
+  const { gasFee, gasWanted = DEFAULT_GAS_WANTED, memo, ...rest } = params;
 
   return {
-    messages,
-    gasFee: gasFeeRaw,
-    ...(gasWanted && { gasWanted: gasWanted }),
+    ...rest,
+    gasFee: Number(makeRawTokenAmount(GasToken, gasFee)),
+    ...(gasWanted && { gasWanted }),
     ...(memo && { memo }),
-    ...(withNotification !== undefined && { withNotification }),
-    ...(isVisibleResult !== undefined && { isVisibleResult }),
   };
 };
-
-export function sendGuardedTransaction(walletClient: WalletClient | null, params: SendTransactionRequestParam) {
-  const transaction = generateSendTransactionParams(params);
-  return withTransactionGuard(walletClient, transaction, updated =>
-    walletClient!.sendTransaction(updated || transaction),
-  );
-}
 
 /**
  * Checks if the given token path corresponds to the wrapped GNOT token path

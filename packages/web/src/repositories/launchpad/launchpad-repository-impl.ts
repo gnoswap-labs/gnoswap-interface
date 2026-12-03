@@ -167,7 +167,7 @@ export class LaunchpadRepositoryImpl implements LaunchpadRepository {
       (tokenKey, owner, spender) => getGRC20Allowance(this.gnoProvider!, tokenKey, owner, spender),
     );
 
-    return sendGuardedTransaction(this.walletClient, { messages, gasFee: DEFAULT_GAS_FEE, memo: "" });
+    return sendGuardedTransaction(this.walletClient, { messages, gasFee: DEFAULT_GAS_FEE });
   }
 
   async collectRewardBydepositId(depositID: string, caller: string): Promise<WalletResponse<{ hash: string }>> {
@@ -175,7 +175,7 @@ export class LaunchpadRepositoryImpl implements LaunchpadRepository {
       throw new CommonError("FAILED_INITIALIZE_WALLET");
     }
     const messages = makeCollectRewardBydepositIdMessage({ depositID, caller });
-    return sendGuardedTransaction(this.walletClient, { messages, gasFee: DEFAULT_GAS_FEE, memo: "" });
+    return sendGuardedTransaction(this.walletClient, { messages, gasFee: DEFAULT_GAS_FEE });
   }
 
   async collectRewardByDepositIds(depositIDs: string[], caller: string): Promise<WalletResponse<{ hash: string }>> {
@@ -185,7 +185,7 @@ export class LaunchpadRepositoryImpl implements LaunchpadRepository {
 
     const messages = makeCollectRewardByDepositIdsMessage({ depositIDs, caller });
 
-    return sendGuardedTransaction(this.walletClient, { messages, gasFee: DEFAULT_GAS_FEE, memo: "" });
+    return sendGuardedTransaction(this.walletClient, { messages, gasFee: DEFAULT_GAS_FEE });
   }
 
   collectRewardWithDepositBydepositId(depositID: string, caller: string): Promise<WalletResponse<{ hash: string }>> {
@@ -195,7 +195,7 @@ export class LaunchpadRepositoryImpl implements LaunchpadRepository {
 
     const messages = makeCollectRewardWithDepositBydepositIDMessage({ depositID, caller });
 
-    return sendGuardedTransaction(this.walletClient, { messages, gasFee: DEFAULT_GAS_FEE, memo: "" });
+    return sendGuardedTransaction(this.walletClient, { messages, gasFee: DEFAULT_GAS_FEE });
   }
 
   collectRewardWithDepositByDepositIds(
@@ -219,6 +219,6 @@ export class LaunchpadRepositoryImpl implements LaunchpadRepository {
 
     const messages = [...endedPoolRewardMessages, ...activePoolRewardMessages];
 
-    return sendGuardedTransaction(this.walletClient, { messages, gasFee: DEFAULT_GAS_FEE, memo: "" });
+    return sendGuardedTransaction(this.walletClient, { messages, gasFee: DEFAULT_GAS_FEE });
   }
 }

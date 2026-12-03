@@ -232,7 +232,6 @@ export class PositionRepositoryImpl implements PositionRepository {
       messages,
       gasFee: Number(gasFee) || DEFAULT_GAS_FEE,
       gasWanted: Number(gasWanted.toFixed()),
-      memo: "",
     });
   };
 
@@ -274,7 +273,6 @@ export class PositionRepositoryImpl implements PositionRepository {
       messages,
       gasFee: Number(gasFee) || DEFAULT_GAS_FEE,
       gasWanted: Number(gasWanted.toFixed()),
-      memo: "",
     });
   };
 

@@ -395,7 +395,6 @@ export class PoolRepositoryImpl implements PoolRepository {
       messages,
       gasFee: Number(gasFee) || DEFAULT_GAS_FEE,
       gasWanted: Number(gasWanted.toFixed()),
-      memo: "",
     });
   };
 
@@ -422,7 +421,6 @@ export class PoolRepositoryImpl implements PoolRepository {
       messages,
       gasFee: Number(gasFee) || DEFAULT_GAS_FEE,
       gasWanted: Number(gasWanted.toFixed()),
-      memo: "",
     });
   };
 
@@ -455,7 +453,6 @@ export class PoolRepositoryImpl implements PoolRepository {
       messages,
       gasFee: Number(gasFee) || DEFAULT_GAS_FEE,
       gasWanted: Number(gasWanted.toFixed()),
-      memo: "",
     });
   };
 
@@ -486,7 +483,6 @@ export class PoolRepositoryImpl implements PoolRepository {
       messages,
       gasFee: Number(gasFee) || DEFAULT_GAS_FEE,
       gasWanted: Number(gasWanted.toFixed()),
-      memo: "",
     }).then(response => {
       if (response.code !== 0 || !response.data) {
         throw new PoolError("FAILED_TO_REMOVE_INCENTIVE");
@@ -520,7 +516,6 @@ export class PoolRepositoryImpl implements PoolRepository {
       messages,
       gasFee: Number(gasFee) || DEFAULT_GAS_FEE,
       gasWanted: Number(gasWanted.toFixed()),
-      memo: "",
     }).then(response => {
       if (response.code !== 0 || !response.data) {
         throw new PoolError("FAILED_TO_COLLECT_INCENTIVE");

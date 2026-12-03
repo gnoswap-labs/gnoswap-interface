@@ -128,7 +128,6 @@ export class SwapRouterRepositoryImpl implements SwapRouterRepository {
       messages,
       gasWanted,
       gasFee: Number(gasFee) || DEFAULT_GAS_FEE,
-      memo: "",
     });
   };
 
@@ -145,7 +144,6 @@ export class SwapRouterRepositoryImpl implements SwapRouterRepository {
       messages,
       gasWanted,
       gasFee: Number(gasFee) || DEFAULT_GAS_FEE,
-      memo: "",
     });
   };
 
@@ -166,7 +164,6 @@ export class SwapRouterRepositoryImpl implements SwapRouterRepository {
       messages,
       gasWanted,
       gasFee: Number(gasFee) || DEFAULT_GAS_FEE,
-      memo: "",
     });
   };
 
@@ -183,7 +180,6 @@ export class SwapRouterRepositoryImpl implements SwapRouterRepository {
       messages,
       gasWanted,
       gasFee: Number(gasFee) || DEFAULT_GAS_FEE,
-      memo: "",
       withNotification,
       isVisibleResult,
     });
