@@ -168,13 +168,12 @@ const RemovePositionModalContainer = ({
             broadcastSuccess(getMessage(DexEvent.REMOVE, "success", { ...broadcastMessageData }, result.data?.hash));
             openTransactionConfirmModal();
           }, 1000);
-        } else if (
-          result.code === ERROR_VALUE.TRANSACTION_REJECTED.status // 4000
-        ) {
-          broadcastError(BROADCAST_ERROR_VALUE.DEFAULT);
-          clearModal();
+        } else if (result.code === ERROR_VALUE.TRANSACTION_REJECTED.status) {
+          broadcastRejected(getMessage(DexEvent.REMOVE, "error", { ...broadcastMessageData }));
+          openTransactionConfirmModal();
         } else {
-          broadcastRejected(getMessage(DexEvent.REMOVE, "error", { ...broadcastMessageData }, result?.data?.hash));
+          broadcastError(BROADCAST_ERROR_VALUE.DEFAULT);
+          openTransactionConfirmModal();
         }
       }
       return result;
@@ -201,7 +200,6 @@ const RemovePositionModalContainer = ({
     updateBalances,
     openTransactionConfirmModal,
     buildWalletAction,
-    clearModal,
   ]);
 
   return (

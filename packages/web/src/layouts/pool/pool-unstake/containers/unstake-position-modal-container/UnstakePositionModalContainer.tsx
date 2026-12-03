@@ -66,6 +66,13 @@ const UnstakePositionModalContainer = ({ positions, refetchPositions }: UnstakeP
     const tokenA = pooledTokenInfos?.[0];
     const tokenB = pooledTokenInfos?.[1];
 
+    const messageData = {
+      tokenASymbol: tokenA?.token?.symbol,
+      tokenBSymbol: tokenB?.token?.symbol,
+      tokenAAmount: formatPoolPairAmount(tokenA?.amount, { decimals: tokenA?.token?.decimals, isKMB: false }),
+      tokenBAmount: formatPoolPairAmount(tokenB?.amount, { decimals: tokenB?.token?.decimals, isKMB: false }),
+    };
+
     const walletType = walletClient?.getWalletType();
 
     const request: UnstakePositionsRequest = {
@@ -74,20 +81,7 @@ const UnstakePositionModalContainer = ({ positions, refetchPositions }: UnstakeP
     };
 
     if (walletType === "ADENA") {
-      broadcastLoading(
-        getMessage(DexEvent.UNSTAKE, "pending", {
-          tokenASymbol: tokenA?.token?.symbol,
-          tokenBSymbol: tokenB?.token?.symbol,
-          tokenAAmount: formatPoolPairAmount(tokenA?.amount, {
-            decimals: tokenA?.token?.decimals,
-            isKMB: false,
-          }),
-          tokenBAmount: formatPoolPairAmount(tokenB?.amount, {
-            decimals: tokenA?.token?.decimals,
-            isKMB: false,
-          }),
-        }),
-      );
+      broadcastLoading(getMessage(DexEvent.UNSTAKE, "pending", messageData));
     }
 
     try {
@@ -100,18 +94,7 @@ const UnstakePositionModalContainer = ({ positions, refetchPositions }: UnstakeP
             action: DexEvent.UNSTAKE,
             visibleEmitResult: true,
             checkWugnotTransfer: true,
-            formatData: () => ({
-              tokenASymbol: tokenA?.token?.symbol,
-              tokenBSymbol: tokenB?.token?.symbol,
-              tokenAAmount: formatPoolPairAmount(tokenA?.amount, {
-                decimals: tokenA?.token?.decimals,
-                isKMB: false,
-              }),
-              tokenBAmount: formatPoolPairAmount(tokenB?.amount, {
-                decimals: tokenA?.token?.decimals,
-                isKMB: false,
-              }),
-            }),
+            formatData: () => messageData,
             onEmit: async () => {
               refetchPools();
               refetchPositions();
@@ -129,42 +112,11 @@ const UnstakePositionModalContainer = ({ positions, refetchPositions }: UnstakeP
         }
         if (result.code === 0) {
           setTimeout(() => {
-            broadcastSuccess(
-              getMessage(
-                DexEvent.UNSTAKE,
-                "success",
-                {
-                  tokenASymbol: tokenA?.token?.symbol,
-                  tokenBSymbol: tokenB?.token?.symbol,
-                  tokenAAmount: formatPoolPairAmount(tokenA?.amount, {
-                    decimals: tokenA?.token?.decimals,
-                    isKMB: false,
-                  }),
-                  tokenBAmount: formatPoolPairAmount(tokenB?.amount, {
-                    decimals: tokenA?.token?.decimals,
-                    isKMB: false,
-                  }),
-                },
-                result.data?.hash,
-              ),
-            );
+            broadcastSuccess(getMessage(DexEvent.UNSTAKE, "success", messageData, result.data?.hash));
             openModal();
           }, 1000);
         } else if (result.code === ERROR_VALUE.TRANSACTION_REJECTED.status) {
-          broadcastRejected(
-            getMessage(DexEvent.UNSTAKE, "error", {
-              tokenASymbol: tokenA?.token?.symbol,
-              tokenBSymbol: tokenB?.token?.symbol,
-              tokenAAmount: formatPoolPairAmount(tokenA?.amount, {
-                decimals: tokenA?.token?.decimals,
-                isKMB: false,
-              }),
-              tokenBAmount: formatPoolPairAmount(tokenB?.amount, {
-                decimals: tokenA?.token?.decimals,
-                isKMB: false,
-              }),
-            }),
-          );
+          broadcastRejected(getMessage(DexEvent.UNSTAKE, "error", messageData));
           openModal();
         } else {
           broadcastError(BROADCAST_ERROR_VALUE.DEFAULT);
