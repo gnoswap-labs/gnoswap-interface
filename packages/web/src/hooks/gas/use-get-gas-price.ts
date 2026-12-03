@@ -1,14 +1,15 @@
-import { useQuery, UseQueryOptions, UseQueryResult } from "@tanstack/react-query";
+import { UseQueryOptions, UseQueryResult } from "@tanstack/react-query";
 
 import { useGnoswapContext } from "@hooks/common/use-gnoswap-context";
+import { useRpcQuery } from "@query/common";
 import { QUERY_KEY } from "@query/query-keys";
 
 const STALE_TIME = 5_000;
 
 export const useGetGasPrice = (options?: UseQueryOptions<number | null, Error>): UseQueryResult<number | null> => {
-  const { transactionGasService, rpcProvider } = useGnoswapContext();
+  const { transactionGasService } = useGnoswapContext();
 
-  return useQuery<number | null, Error>({
+  return useRpcQuery<number | null, Error>({
     queryKey: [QUERY_KEY.gasPrice, transactionGasService],
     queryFn: () => {
       if (!transactionGasService) return null;
@@ -19,6 +20,5 @@ export const useGetGasPrice = (options?: UseQueryOptions<number | null, Error>):
     staleTime: STALE_TIME,
     keepPreviousData: true,
     ...options,
-    enabled: !!transactionGasService && !!rpcProvider && (options?.enabled ?? true),
   });
 };

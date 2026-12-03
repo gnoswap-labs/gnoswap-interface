@@ -1,6 +1,6 @@
 import { useGnoswapContext } from "@hooks/common/use-gnoswap-context";
+import { useRpcQuery } from "@query/common";
 import { QUERY_KEY } from "@query/query-keys";
-import { useQuery } from "@tanstack/react-query";
 
 interface PoolRPCData {
   poolPath: string;
@@ -9,9 +9,9 @@ interface PoolRPCData {
 }
 
 export const useGetRPCPoolsBy = (poolPaths: string[]) => {
-  const { poolRepository, rpcProvider } = useGnoswapContext();
+  const { poolRepository } = useGnoswapContext();
 
-  return useQuery({
+  return useRpcQuery({
     queryKey: [QUERY_KEY.rpcPools, poolPaths],
     queryFn: async (): Promise<PoolRPCData[]> => {
       if (!poolRepository || poolPaths.length === 0) {
@@ -41,7 +41,7 @@ export const useGetRPCPoolsBy = (poolPaths: string[]) => {
 
       return Promise.all(poolDataPromises);
     },
-    enabled: !!rpcProvider && poolPaths.length > 0,
+    enabled: poolPaths.length > 0,
     staleTime: 1000 * 30,
     refetchInterval: 1000 * 60,
   });

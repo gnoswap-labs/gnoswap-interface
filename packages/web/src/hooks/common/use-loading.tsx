@@ -14,15 +14,16 @@ export const useLoading = () => {
   const { isFetched: isFetchedLaunchpadProjectList } = useGetLaunchpadActiveProjects({ enabled: false });
 
   const isLoading = false;
+  const isLoadingChainData = !isFetchedChainData;
   const isLoadingTokens = !isFetchedTokenData || !isFetchedTokenPrices;
   const isLoadingPools = !isFetchedPoolData;
-  const isLoadingTrendingTokens = !isFetchedTokenData || !isFetchedTokenPrices || !isFetchedChainData;
-  const isLoadingHighestAPRPools = !isFetchedPoolData;
-  const isLoadingChainData = !isFetchedChainData;
+  const isLoadingTrendingTokens = isLoadingTokens || isLoadingChainData;
+  const isLoadingHighestAPRPools = isLoadingPools;
   const isLoadingDashboardStats = !isFetchedDashboardVolume;
   const isLoadingLaunchpadProjectList = !isFetchedLaunchpadProjectList;
 
   return {
+    /** @deprecated Always `false`. Use a specific loading flag or query loading state instead. */
     isLoading,
     isLoadingTokens,
     isLoadingPools,

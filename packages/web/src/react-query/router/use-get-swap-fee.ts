@@ -1,13 +1,14 @@
-import { useQuery, UseQueryOptions } from "@tanstack/react-query";
+import { UseQueryOptions } from "@tanstack/react-query";
 
 import { useGnoswapContext } from "@hooks/common/use-gnoswap-context";
+import { useRpcQuery } from "@query/common";
 
 import { QUERY_KEY } from "../query-keys";
 
 export const useGetSwapFee = (options?: UseQueryOptions<number, Error>) => {
-  const { swapRouterRepository, rpcProvider } = useGnoswapContext();
+  const { swapRouterRepository } = useGnoswapContext();
 
-  return useQuery<number, Error>({
+  return useRpcQuery<number, Error>({
     queryKey: [QUERY_KEY.swapFee],
     queryFn: async () => {
       const res = await swapRouterRepository.callGetSwapFee();
@@ -15,6 +16,5 @@ export const useGetSwapFee = (options?: UseQueryOptions<number, Error>) => {
       return res;
     },
     ...options,
-    enabled: !!rpcProvider && (options?.enabled ?? true),
   });
 };

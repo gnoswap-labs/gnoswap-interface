@@ -1,6 +1,6 @@
 import axios from "axios";
-import { useAtom } from "jotai";
-import { createContext, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, useCallback, useEffect, useMemo, useState } from "react";
+import { useAtom, useSetAtom } from "jotai";
 
 import { NetworkClient } from "@common/clients/network-client";
 import { AxiosClient } from "@common/clients/network-client/axios-client";
@@ -83,18 +83,19 @@ const getStatus = () => {
   return null;
 };
 
-/** The RPC provider bound to the chain it was created for. */
-interface RpcProviderState {
-  chainId: string;
-  provider: GnoProvider;
-}
+type RpcConnectionState =
+  | { status: "connecting"; chainId: string }
+  | { status: "retrying"; chainId: string }
+  | { status: "ready"; chainId: string; provider: GnoProvider }
+  | { status: "failed"; chainId: string };
 
 export const GnoswapContext = createContext<GnoswapContextProps | null>(null);
 
 const GnoswapServiceProvider: React.FC<React.PropsWithChildren> = ({ children }) => {
   const [sessionId, setSessionId] = useAtom(CommonState.sessionId);
   const [walletAccount, setWalletAccount] = useAtom(WalletState.account);
-  const [status, setStatus] = useAtom(WalletState.status);
+  const setStatus = useSetAtom(WalletState.status);
+  const [isSessionHydrated, setIsSessionHydrated] = useState(false);
 
   const [localStorageClient, setLocalStorageClient] = useState(WebStorageClient.createLocalStorageClient());
 
@@ -102,22 +103,20 @@ const GnoswapServiceProvider: React.FC<React.PropsWithChildren> = ({ children })
 
   const [walletClient] = useAtom(WalletState.client);
 
-  // The RPC provider is tagged with the chain it was created for so that a
+  // The RPC connection state is tagged with the chain it was created for so that a
   // chain switch never pairs the new chain's API clients with the previous
-  // chain's RPC node while the new connection is in flight.
-  const [rpcProviderState, setRpcProviderState] = useState<RpcProviderState | null>(null);
-  const [connectionFailed, setConnectionFailed] = useState(false);
+  // chain's RPC node or failure screen while the new connection is in flight.
+  const [rpcState, setRpcState] = useState<RpcConnectionState | null>(null);
   const [retryCount, setRetryCount] = useState(0);
-  const hasReadySessionRef = useRef(false);
 
-  // The chain the wallet is asking for.
-  const network = useMemo(() => {
-    const currentChainId = SUPPORT_CHAIN_IDS.includes(walletAccount?.chainId || "")
-      ? walletAccount?.chainId
-      : DEFAULT_CHAIN_ID;
+  const currentChainId = SUPPORT_CHAIN_IDS.includes(walletAccount?.chainId || "")
+    ? walletAccount?.chainId
+    : DEFAULT_CHAIN_ID;
 
-    return NetworkData.find(info => info.chainId === currentChainId) || NetworkData[0];
-  }, [walletAccount?.chainId]);
+  const network = useMemo(
+    () => NetworkData.find(info => info.chainId === currentChainId) || NetworkData[0],
+    [currentChainId],
+  );
 
   const { gnoswapApiClient, routerApiClient } = useMemo(
     () => ({
@@ -127,31 +126,17 @@ const GnoswapServiceProvider: React.FC<React.PropsWithChildren> = ({ children })
     [network.apiUrl, network.routerUrl],
   );
 
-  const rpcProvider = useMemo(() => {
-    return rpcProviderState?.chainId === network.chainId ? rpcProviderState.provider : null;
-  }, [rpcProviderState, network.chainId]);
+  const isCurrentChain = rpcState !== null && rpcState.chainId === network.chainId;
+  const rpcProvider = isCurrentChain && rpcState.status === "ready" ? rpcState.provider : null;
+  const isConnectionFailed = isCurrentChain && (rpcState.status === "failed" || rpcState.status === "retrying");
+  const initialized = rpcProvider !== null && typeof window !== "undefined";
 
-  const initialized = useMemo(() => {
-    return rpcProvider !== null && typeof window !== "undefined";
-  }, [rpcProvider]);
-
-  // Wait for the initial sessionStorage hydration before mounting children to
-  // avoid SSR hydration mismatches and wrong-chain initial requests. Once the
-  // session has become ready, a later disconnect (walletAccount -> null while
-  // status stays "connected") must not unmount the tree.
-  const isSessionReady = Boolean(status) && (hasReadySessionRef.current || !(status === "connected" && !walletAccount));
-  if (isSessionReady) {
-    hasReadySessionRef.current = true;
-  }
-
-  // Mount children as soon as the session and HTTP API clients are ready,
-  // without blocking initial rendering on the RPC status() round trip.
-  const loadedProviders = isSessionReady && gnoswapApiClient !== null && !connectionFailed;
+  const loadedProviders = isSessionHydrated && !isConnectionFailed;
 
   const retryConnection = useCallback(() => {
-    setConnectionFailed(false);
+    setRpcState({ status: "retrying", chainId: network.chainId });
     setRetryCount(count => count + 1);
-  }, []);
+  }, [network.chainId]);
 
   useEffect(() => {
     const sessionId = getSessionId();
@@ -160,6 +145,7 @@ const GnoswapServiceProvider: React.FC<React.PropsWithChildren> = ({ children })
     setSessionId(sessionId || "");
     setWalletAccount(accountInfo);
     setStatus(status || "init");
+    setIsSessionHydrated(true);
   }, []);
 
   useEffect(() => {
@@ -170,14 +156,7 @@ const GnoswapServiceProvider: React.FC<React.PropsWithChildren> = ({ children })
   }, [sessionId]);
 
   useEffect(() => {
-    if (!isSessionReady) {
-      return;
-    }
-
-    // Connecting is a network round trip now, so a re-run of this effect that
-    // does not change the chain must not open a second connection.
-    if (rpcProviderState?.chainId === network.chainId) {
-      setConnectionFailed(false);
+    if (!isSessionHydrated) {
       return;
     }
 
@@ -185,16 +164,19 @@ const GnoswapServiceProvider: React.FC<React.PropsWithChildren> = ({ children })
     // so ignore the result once the effect has been superseded.
     let stale = false;
 
-    // A pending attempt must not show the failure screen left over from an
-    // earlier one.
-    setConnectionFailed(false);
+    setRpcState(prev =>
+      prev?.chainId === network.chainId && prev.status === "retrying"
+        ? prev
+        : { status: "connecting", chainId: network.chainId },
+    );
 
     GnoProvider.create(network.rpcUrl || "", { fallbackRpcUrl: network.fallbackRpcUrl })
       .then(provider => {
         if (stale) {
           return;
         }
-        setRpcProviderState({
+        setRpcState({
+          status: "ready",
           chainId: network.chainId,
           provider,
         });
@@ -202,14 +184,17 @@ const GnoswapServiceProvider: React.FC<React.PropsWithChildren> = ({ children })
       .catch(error => {
         console.error("Failed to connect to the RPC provider", error);
         if (!stale) {
-          setConnectionFailed(true);
+          setRpcState({
+            status: "failed",
+            chainId: network.chainId,
+          });
         }
       });
 
     return () => {
       stale = true;
     };
-  }, [isSessionReady, network, retryCount, rpcProviderState?.chainId]);
+  }, [isSessionHydrated, network, retryCount]);
 
   const eventStore = useMemo(() => {
     // Polling for a transaction result fails over the same way the provider
@@ -337,7 +322,7 @@ const GnoswapServiceProvider: React.FC<React.PropsWithChildren> = ({ children })
         faucetService,
       }}
     >
-      {loadedProviders ? children : connectionFailed ? <RpcConnectionFailed onRetry={retryConnection} /> : null}
+      {loadedProviders ? children : isConnectionFailed ? <RpcConnectionFailed onRetry={retryConnection} /> : null}
     </GnoswapContext.Provider>
   );
 };

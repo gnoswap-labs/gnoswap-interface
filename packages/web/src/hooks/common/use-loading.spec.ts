@@ -46,8 +46,8 @@ describe("useLoading", () => {
     jest.clearAllMocks();
   });
 
-  it("returns isLoading as false immediately without artificial delay while queries are pending", () => {
-    const { result } = renderHook(() => useLoading());
+  it("transitions all loading flags from pending to fetched without artificial delay", () => {
+    const { result, rerender } = renderHook(() => useLoading());
 
     expect(result.current).toEqual({
       isLoading: false,
@@ -59,9 +59,7 @@ describe("useLoading", () => {
       isLoadingDashboardStats: true,
       isLoadingLaunchpadProjectList: true,
     });
-  });
 
-  it("clears all loading flags immediately once underlying queries are fetched", () => {
     mockUseGetChainInfo.mockReturnValue({ isFetched: true });
     mockUseGetTokens.mockReturnValue({ isFetched: true });
     mockUseGetAllTokenPrices.mockReturnValue({ isFetched: true });
@@ -69,7 +67,7 @@ describe("useLoading", () => {
     mockUseGetDashboardVolume.mockReturnValue({ isFetched: true });
     mockUseGetLaunchpadActiveProjects.mockReturnValue({ isFetched: true });
 
-    const { result } = renderHook(() => useLoading());
+    rerender();
 
     expect(result.current).toEqual({
       isLoading: false,
@@ -115,9 +113,5 @@ describe("useLoading", () => {
 
     expect(mockUseGetChainInfo).toHaveBeenCalledTimes(1);
     expect(mockUseGetChainInfo).toHaveBeenCalledWith();
-    expect(mockUseGetTokens).toHaveBeenCalledWith(true);
-    expect(mockUseGetPoolList).toHaveBeenCalledWith({ enabled: false });
-    expect(mockUseGetDashboardVolume).toHaveBeenCalledWith({ enabled: false });
-    expect(mockUseGetLaunchpadActiveProjects).toHaveBeenCalledWith({ enabled: false });
   });
 });

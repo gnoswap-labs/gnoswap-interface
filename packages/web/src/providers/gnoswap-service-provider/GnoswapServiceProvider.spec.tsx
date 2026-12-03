@@ -4,6 +4,7 @@ import React from "react";
 
 import { GnoProvider } from "@common/clients/gno-provider/gno-provider";
 import { useGnoswapContext } from "@hooks/common/use-gnoswap-context";
+import { AccountModel } from "@models/account/account-model";
 import { WalletState } from "@states/index";
 
 import GnoswapServiceProvider from "./GnoswapServiceProvider";
@@ -12,6 +13,15 @@ jest.mock("@adena-wallet/sdk", () => ({
   makeMsgCallMessage: jest.fn(),
   makeMsgSendMessage: jest.fn(),
   TransactionBuilder: jest.fn(),
+}));
+
+jest.mock("@constants/environment.constant", () => ({
+  ...jest.requireActual("@constants/environment.constant"),
+  DEFAULT_CHAIN_ID: "test4",
+  DEFAULT_CHAIN_RPC_URL: "https://rpc.test4.gno.land",
+  DEFAULT_CHAIN_API_URL: "https://test4.api.gnoswap.io",
+  DEFAULT_CHAIN_ROUTER_URL: "https://test4.route.gnoswap.io",
+  SUPPORT_CHAIN_IDS: ["test4", "test3"],
 }));
 
 jest.mock("@common/clients/gno-provider/gno-provider", () => ({
@@ -38,6 +48,20 @@ const createDeferred = <T,>(): Deferred<T> => {
   return { promise, resolve, reject };
 };
 
+const createFakeProvider = () => ({ getStatus: jest.fn() } as unknown as GnoProvider);
+
+const createAccount = (chainId: string): AccountModel => ({
+  status: "ACTIVE",
+  address: "g1testaddress",
+  balances: [],
+  publicKeyType: "",
+  publicKeyValue: "",
+  accountNumber: 1,
+  sequence: 1,
+  chainId,
+  email: "",
+});
+
 interface ContextSnapshot {
   initialized: boolean;
   hasApiClient: boolean;
@@ -53,13 +77,26 @@ const ContextProbe: React.FC<{ onSnapshot: (snapshot: ContextSnapshot) => void }
     rpcProvider,
   });
 
-  return (
-    <div data-testid="probe">
-      <span data-testid="initialized">{String(initialized)}</span>
-      <span data-testid="has-api-client">{String(gnoswapApiClient !== null)}</span>
-      <span data-testid="has-rpc-provider">{String(rpcProvider !== null)}</span>
-    </div>
+  return <div data-testid="probe" />;
+};
+
+const renderProvider = (store = createStore()) => {
+  const snapshots: ContextSnapshot[] = [];
+
+  const result = render(
+    <JotaiProvider store={store}>
+      <GnoswapServiceProvider>
+        <ContextProbe onSnapshot={snapshot => snapshots.push(snapshot)} />
+      </GnoswapServiceProvider>
+    </JotaiProvider>,
   );
+
+  return {
+    ...result,
+    store,
+    snapshots,
+    latestSnapshot: () => snapshots[snapshots.length - 1],
+  };
 };
 
 describe("GnoswapServiceProvider", () => {
@@ -69,49 +106,25 @@ describe("GnoswapServiceProvider", () => {
     localStorage.clear();
   });
 
-  it("renders children immediately with gnoswapApiClient while RPC connection is still pending", () => {
-    const deferred = createDeferred<GnoProvider>();
-    mockCreateProvider.mockReturnValue(deferred.promise);
-
-    const snapshots: ContextSnapshot[] = [];
-    const store = createStore();
-
-    render(
-      <JotaiProvider store={store}>
-        <GnoswapServiceProvider>
-          <ContextProbe onSnapshot={snapshot => snapshots.push(snapshot)} />
-        </GnoswapServiceProvider>
-      </JotaiProvider>,
-    );
-
-    expect(screen.getByTestId("probe")).toBeInTheDocument();
-    expect(screen.getByTestId("has-api-client")).toHaveTextContent("true");
-    expect(screen.getByTestId("has-rpc-provider")).toHaveTextContent("false");
-    expect(screen.getByTestId("initialized")).toHaveTextContent("false");
-
-    const latest = snapshots[snapshots.length - 1];
-    expect(latest.hasApiClient).toBe(true);
-    expect(latest.rpcProvider).toBeNull();
-    expect(latest.initialized).toBe(false);
+  afterEach(() => {
+    jest.restoreAllMocks();
   });
 
-  it("injects rpcProvider and sets initialized to true once RPC connection resolves", async () => {
+  it("renders children immediately with gnoswapApiClient while RPC is pending, then injects rpcProvider on resolve", async () => {
     const deferred = createDeferred<GnoProvider>();
+    const fakeProvider = createFakeProvider();
     mockCreateProvider.mockReturnValue(deferred.promise);
 
-    const fakeProvider = { getStatus: jest.fn() } as unknown as GnoProvider;
-    const snapshots: ContextSnapshot[] = [];
-    const store = createStore();
+    const { latestSnapshot } = renderProvider();
 
-    render(
-      <JotaiProvider store={store}>
-        <GnoswapServiceProvider>
-          <ContextProbe onSnapshot={snapshot => snapshots.push(snapshot)} />
-        </GnoswapServiceProvider>
-      </JotaiProvider>,
-    );
-
-    expect(screen.getByTestId("initialized")).toHaveTextContent("false");
+    expect(screen.getByTestId("probe")).toBeInTheDocument();
+    expect(latestSnapshot()).toEqual({
+      hasApiClient: true,
+      rpcProvider: null,
+      initialized: false,
+    });
+    expect(mockCreateProvider).toHaveBeenCalledTimes(1);
+    expect(mockCreateProvider).toHaveBeenCalledWith("https://rpc.test4.gno.land", { fallbackRpcUrl: undefined });
 
     await act(async () => {
       deferred.resolve(fakeProvider);
@@ -119,34 +132,160 @@ describe("GnoswapServiceProvider", () => {
     });
 
     await waitFor(() => {
-      expect(screen.getByTestId("initialized")).toHaveTextContent("true");
-      expect(screen.getByTestId("has-rpc-provider")).toHaveTextContent("true");
+      expect(latestSnapshot()).toEqual({
+        hasApiClient: true,
+        rpcProvider: fakeProvider,
+        initialized: true,
+      });
     });
-
-    const latest = snapshots[snapshots.length - 1];
-    expect(latest.rpcProvider).toBe(fakeProvider);
-    expect(latest.initialized).toBe(true);
+    expect(mockCreateProvider).toHaveBeenCalledTimes(1);
   });
 
-  it("shows RpcConnectionFailed on RPC failure and retries when clicking Retry", async () => {
-    const consoleErrorSpy = jest.spyOn(console, "error").mockImplementation(() => undefined);
-    const firstAttempt = createDeferred<GnoProvider>();
-    const secondAttempt = createDeferred<GnoProvider>();
-    const recoveredProvider = { getStatus: jest.fn() } as unknown as GnoProvider;
+  it("isolates the previous chain rpcProvider immediately on chain switch and injects the new provider on resolve", async () => {
+    const chain1Attempt = createDeferred<GnoProvider>();
+    const chain2Attempt = createDeferred<GnoProvider>();
+    const chain1Provider = createFakeProvider();
+    const chain2Provider = createFakeProvider();
+
+    mockCreateProvider.mockReturnValueOnce(chain1Attempt.promise).mockReturnValueOnce(chain2Attempt.promise);
+
+    const { store, latestSnapshot } = renderProvider();
+
+    await act(async () => {
+      chain1Attempt.resolve(chain1Provider);
+      await chain1Attempt.promise;
+    });
+
+    await waitFor(() => {
+      expect(latestSnapshot().rpcProvider).toBe(chain1Provider);
+      expect(latestSnapshot().initialized).toBe(true);
+    });
+
+    act(() => {
+      store.set(WalletState.account, createAccount("test3"));
+    });
+
+    expect(screen.getByTestId("probe")).toBeInTheDocument();
+    expect(latestSnapshot()).toEqual({
+      hasApiClient: true,
+      rpcProvider: null,
+      initialized: false,
+    });
+    expect(mockCreateProvider).toHaveBeenCalledTimes(2);
+    expect(mockCreateProvider).toHaveBeenLastCalledWith("https://rpc.test3.gno.land", { fallbackRpcUrl: undefined });
+
+    await act(async () => {
+      chain2Attempt.resolve(chain2Provider);
+      await chain2Attempt.promise;
+    });
+
+    await waitFor(() => {
+      expect(latestSnapshot()).toEqual({
+        hasApiClient: true,
+        rpcProvider: chain2Provider,
+        initialized: true,
+      });
+    });
+  });
+
+  it("ignores stale resolve and reject from the previous chain after switching chains", async () => {
+    jest.spyOn(console, "error").mockImplementation(() => undefined);
+
+    const chain1Attempt = createDeferred<GnoProvider>();
+    const chain2Attempt = createDeferred<GnoProvider>();
+    const chain3Attempt = createDeferred<GnoProvider>();
+    const staleProvider = createFakeProvider();
+    const chain3Provider = createFakeProvider();
 
     mockCreateProvider
-      .mockReturnValueOnce(firstAttempt.promise)
-      .mockReturnValueOnce(secondAttempt.promise);
+      .mockReturnValueOnce(chain1Attempt.promise)
+      .mockReturnValueOnce(chain2Attempt.promise)
+      .mockReturnValueOnce(chain3Attempt.promise);
 
-    const store = createStore();
+    const { store, latestSnapshot } = renderProvider();
 
-    render(
-      <JotaiProvider store={store}>
-        <GnoswapServiceProvider>
-          <ContextProbe onSnapshot={() => undefined} />
-        </GnoswapServiceProvider>
-      </JotaiProvider>,
-    );
+    // Switch from test4 to test3 while test4 is still pending.
+    act(() => {
+      store.set(WalletState.account, createAccount("test3"));
+    });
+
+    // Late resolve from test4 must be ignored.
+    await act(async () => {
+      chain1Attempt.resolve(staleProvider);
+      await chain1Attempt.promise;
+    });
+
+    expect(latestSnapshot().rpcProvider).toBeNull();
+    expect(latestSnapshot().initialized).toBe(false);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+
+    // Switch back to test4 while test3 is still pending.
+    act(() => {
+      store.set(WalletState.account, createAccount("test4"));
+    });
+
+    // Late reject from test3 must be ignored and must not show the error screen.
+    await act(async () => {
+      chain2Attempt.reject(new Error("stale chain failure"));
+      await chain2Attempt.promise.catch(() => undefined);
+    });
+
+    expect(screen.getByTestId("probe")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(latestSnapshot().rpcProvider).toBeNull();
+
+    // Current chain attempt resolves normally.
+    await act(async () => {
+      chain3Attempt.resolve(chain3Provider);
+      await chain3Attempt.promise;
+    });
+
+    await waitFor(() => {
+      expect(latestSnapshot().rpcProvider).toBe(chain3Provider);
+      expect(latestSnapshot().initialized).toBe(true);
+    });
+  });
+
+  it("does not re-create GnoProvider or unmount children when walletAccount becomes null on the same chain", async () => {
+    const deferred = createDeferred<GnoProvider>();
+    const fakeProvider = createFakeProvider();
+    mockCreateProvider.mockReturnValue(deferred.promise);
+
+    sessionStorage.setItem("connected-wallet", "connected");
+    sessionStorage.setItem("account_info", JSON.stringify(createAccount("test4")));
+
+    const { store, latestSnapshot } = renderProvider();
+
+    await act(async () => {
+      deferred.resolve(fakeProvider);
+      await deferred.promise;
+    });
+
+    await waitFor(() => {
+      expect(latestSnapshot().rpcProvider).toBe(fakeProvider);
+    });
+    expect(mockCreateProvider).toHaveBeenCalledTimes(1);
+
+    act(() => {
+      store.set(WalletState.account, null);
+    });
+
+    expect(screen.getByTestId("probe")).toBeInTheDocument();
+    expect(mockCreateProvider).toHaveBeenCalledTimes(1);
+    expect(latestSnapshot().rpcProvider).toBe(fakeProvider);
+    expect(latestSnapshot().initialized).toBe(true);
+  });
+
+  it("shows RpcConnectionFailed on RPC failure, avoids children flicker during Retry, and recovers on success", async () => {
+    jest.spyOn(console, "error").mockImplementation(() => undefined);
+
+    const firstAttempt = createDeferred<GnoProvider>();
+    const secondAttempt = createDeferred<GnoProvider>();
+    const recoveredProvider = createFakeProvider();
+
+    mockCreateProvider.mockReturnValueOnce(firstAttempt.promise).mockReturnValueOnce(secondAttempt.promise);
+
+    const { latestSnapshot } = renderProvider();
 
     expect(screen.getByTestId("probe")).toBeInTheDocument();
 
@@ -164,8 +303,8 @@ describe("GnoswapServiceProvider", () => {
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
 
     expect(mockCreateProvider).toHaveBeenCalledTimes(2);
-    expect(screen.getByTestId("probe")).toBeInTheDocument();
-    expect(screen.getByTestId("initialized")).toHaveTextContent("false");
+    expect(screen.getByRole("alert")).toBeInTheDocument();
+    expect(screen.queryByTestId("probe")).not.toBeInTheDocument();
 
     await act(async () => {
       secondAttempt.resolve(recoveredProvider);
@@ -173,46 +312,13 @@ describe("GnoswapServiceProvider", () => {
     });
 
     await waitFor(() => {
-      expect(screen.getByTestId("initialized")).toHaveTextContent("true");
-      expect(screen.getByTestId("has-rpc-provider")).toHaveTextContent("true");
+      expect(screen.getByTestId("probe")).toBeInTheDocument();
+      expect(latestSnapshot()).toEqual({
+        hasApiClient: true,
+        rpcProvider: recoveredProvider,
+        initialized: true,
+      });
     });
-
-    consoleErrorSpy.mockRestore();
-  });
-
-  it("keeps children mounted when walletAccount becomes null after initial session is ready", async () => {
-    const deferred = createDeferred<GnoProvider>();
-    mockCreateProvider.mockReturnValue(deferred.promise);
-
-    const store = createStore();
-    sessionStorage.setItem("connected-wallet", "connected");
-    sessionStorage.setItem(
-      "account_info",
-      JSON.stringify({
-        address: "g1testaddress",
-        chainId: "portal-loop",
-        status: "ACTIVE",
-        coins: "0ugnot",
-        accountNumber: 1,
-        sequence: 1,
-        publicKey: null,
-      }),
-    );
-
-    render(
-      <JotaiProvider store={store}>
-        <GnoswapServiceProvider>
-          <ContextProbe onSnapshot={() => undefined} />
-        </GnoswapServiceProvider>
-      </JotaiProvider>,
-    );
-
-    expect(screen.getByTestId("probe")).toBeInTheDocument();
-
-    act(() => {
-      store.set(WalletState.account, null);
-    });
-
-    expect(screen.getByTestId("probe")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 });

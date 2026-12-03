@@ -6,7 +6,6 @@ import { PAGE_PATH, QUERY_PARAMETER } from "@constants/page.constant";
 import BreadcrumbsContainer from "@containers/breadcrumbs-container/BreadcrumbsContainer";
 import HeaderContainer from "@containers/header-container/HeaderContainer";
 import useRouter from "@hooks/common/use-custom-router";
-import { useLoading } from "@hooks/common/use-loading";
 import { useWindowSize } from "@hooks/common/use-window-size";
 import { useGnotToGnot } from "@hooks/token/data/use-gnot-wugnot";
 import { DEVICE_TYPE } from "@styles/media";
@@ -27,8 +26,6 @@ const PoolIncentivize: React.FC = () => {
   const [tokenAPath, tokenBPath, fee] = poolPath.split(":");
   const { getGnotPath } = useGnotToGnot();
   const { data: { tokens = [] } = {}, isLoading: isLoadingTokens } = useGetTokens(true);
-
-  const { isLoading } = useLoading();
 
   const hasDedicatedPool = router.asPath.includes("/pool");
 
@@ -58,10 +55,7 @@ const PoolIncentivize: React.FC = () => {
     <PoolIncentivizeLayout
       header={<HeaderContainer />}
       breadcrumbs={
-        <BreadcrumbsContainer
-          listBreadcrumb={listBreadcrumb}
-          isLoading={hasDedicatedPool ? isLoading || isLoadingTokens : isLoading}
-        />
+        <BreadcrumbsContainer listBreadcrumb={listBreadcrumb} isLoading={hasDedicatedPool && isLoadingTokens} />
       }
       poolIncentivize={hasDedicatedPool ? <PoolAddIncentivizeContainer /> : <PoolIncentivizeContainer />}
       history={<IncentivizePoolHistoryContainer />}

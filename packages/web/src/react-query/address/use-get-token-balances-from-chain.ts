@@ -1,6 +1,7 @@
-import { UseQueryOptions, useQuery } from "@tanstack/react-query";
+import { UseQueryOptions } from "@tanstack/react-query";
 
 import { useGnoswapContext } from "@hooks/common/use-gnoswap-context";
+import { useRpcQuery } from "@query/common";
 
 import { QUERY_KEY } from "../query-keys";
 
@@ -10,12 +11,11 @@ export const useGetTokenBalancesFromChain = (
   key: string,
   options?: UseQueryOptions<number | null, Error>,
 ) => {
-  const { accountRepository, rpcProvider } = useGnoswapContext();
+  const { accountRepository } = useGnoswapContext();
 
-  return useQuery<number | null, Error>({
+  return useRpcQuery<number | null, Error>({
     queryKey: [QUERY_KEY.accountGnotTokenBalance, chainId, address || "", key],
     queryFn: () => accountRepository.getBalanceByKey(address || "", key),
     ...options,
-    enabled: !!rpcProvider && (options?.enabled ?? true),
   });
 };

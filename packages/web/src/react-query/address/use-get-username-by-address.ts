@@ -1,14 +1,15 @@
-import { UseQueryOptions, useQuery } from "@tanstack/react-query";
+import { UseQueryOptions } from "@tanstack/react-query";
 
 import { useGnoswapContext } from "@hooks/common/use-gnoswap-context";
+import { useRpcQuery } from "@query/common";
 import { formatAddress } from "@utils/string-utils";
 
 import { QUERY_KEY } from "../query-keys";
 
 export const useGetUsernameByAddress = (address: string, options?: UseQueryOptions<string, Error>) => {
-  const { accountRepository, rpcProvider } = useGnoswapContext();
+  const { accountRepository } = useGnoswapContext();
 
-  return useQuery<string, Error>({
+  return useRpcQuery<string, Error>({
     queryKey: [QUERY_KEY.username, address],
     queryFn: async () => {
       if (address === "") {
@@ -21,6 +22,5 @@ export const useGetUsernameByAddress = (address: string, options?: UseQueryOptio
       return data;
     },
     ...options,
-    enabled: !!rpcProvider && (options?.enabled ?? true),
   });
 };

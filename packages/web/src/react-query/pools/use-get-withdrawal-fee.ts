@@ -1,13 +1,14 @@
-import { UseQueryOptions, useQuery } from "@tanstack/react-query";
+import { UseQueryOptions } from "@tanstack/react-query";
 
 import { useGnoswapContext } from "@hooks/common/use-gnoswap-context";
+import { useRpcQuery } from "@query/common";
 
 import { QUERY_KEY } from "../query-keys";
 
 export const useGetWithdrawalFee = (options?: UseQueryOptions<number, Error>) => {
-  const { poolRepository, rpcProvider } = useGnoswapContext();
+  const { poolRepository } = useGnoswapContext();
 
-  return useQuery<number, Error>({
+  return useRpcQuery<number, Error>({
     queryKey: [QUERY_KEY.poolWithdrawalFee],
     queryFn: async () => {
       const res = await poolRepository.getWithdrawalFee();
@@ -15,6 +16,5 @@ export const useGetWithdrawalFee = (options?: UseQueryOptions<number, Error>) =>
       return res;
     },
     ...options,
-    enabled: !!rpcProvider && (options?.enabled ?? true),
   });
 };
