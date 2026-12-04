@@ -1,56 +1,49 @@
-import React from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 
+import { ERROR_VALUE } from "@common/errors/adena";
+import { BROADCAST_ERROR_VALUE } from "@common/errors/broadcast/broadcast-error";
+import { useBroadcastHandler } from "@hooks/common/use-broadcast-handler";
 import { useGnoswapContext } from "@hooks/common/use-gnoswap-context";
-
 import { useWallet } from "@hooks/wallet/data/use-wallet";
-import { CollectExternalIncentivePenaltyRequest } from "@repositories/pool/request/collect-external-incentive-penalty-request";
-import { RemoveExternalIncentiveRequest } from "@repositories/pool/request/remove-external-incentive-request";
+import { QUERY_KEY } from "@query/query-keys";
 
-export const useRemoveExternalIncentive = (poolPath: string, incentiveID: string) => {
+interface ClaimVariables {
+  poolPath: string;
+  incentiveID: string;
+  isRefunded: boolean;
+}
+
+export const useRemoveExternalIncentive = () => {
+  const queryClient = useQueryClient();
   const { poolRepository } = useGnoswapContext();
   const { account } = useWallet();
+  const { broadcastRejected, broadcastError, openModal } = useBroadcastHandler();
 
-  const buildAdenaWalletRemoveIncentiveAction = React.useCallback(
-    async (request: RemoveExternalIncentiveRequest) => {
-      return poolRepository.removeExternalIncentive(request);
+  const mutation = useMutation({
+    mutationFn: ({ isRefunded, ...request }: ClaimVariables) =>
+      isRefunded
+        ? poolRepository.collectExternalIncentivePenalty(request)
+        : poolRepository.removeExternalIncentive(request),
+    onSuccess: ({ code }) => {
+      if (code === 0) {
+        return queryClient.invalidateQueries({ queryKey: [QUERY_KEY.poolStakingList, account?.address] });
+      }
+      if (code === ERROR_VALUE.TRANSACTION_REJECTED.status) {
+        broadcastRejected();
+      } else {
+        broadcastError(BROADCAST_ERROR_VALUE.DEFAULT);
+      }
+      openModal();
     },
-    [poolRepository],
-  );
-
-  const buildAdenaWalletCollectPenaltyAction = React.useCallback(
-    async (request: CollectExternalIncentivePenaltyRequest) => {
-      return poolRepository.collectExternalIncentivePenalty(request);
+    onError: () => {
+      broadcastError(BROADCAST_ERROR_VALUE.DEFAULT);
+      openModal();
     },
-    [poolRepository],
-  );
+  });
 
-  const removeExternalIncentive = React.useCallback(async () => {
-    const address = account?.address;
-    if (!address) {
-      return null;
-    }
+  const claim = (poolPath: string, incentiveID: string, isRefunded: boolean) => {
+    if (account?.address) mutation.mutate({ poolPath, incentiveID, isRefunded });
+  };
 
-    const request: RemoveExternalIncentiveRequest = {
-      poolPath,
-      incentiveID,
-    };
-
-    return buildAdenaWalletRemoveIncentiveAction(request);
-  }, [account?.address, buildAdenaWalletRemoveIncentiveAction, incentiveID, poolPath]);
-
-  const collectExternalIncentivePenalty = React.useCallback(async () => {
-    const address = account?.address;
-    if (!address) {
-      return null;
-    }
-
-    const request: CollectExternalIncentivePenaltyRequest = {
-      poolPath,
-      incentiveID,
-    };
-
-    return buildAdenaWalletCollectPenaltyAction(request);
-  }, [account?.address, buildAdenaWalletCollectPenaltyAction, incentiveID, poolPath]);
-
-  return { removeExternalIncentive, collectExternalIncentivePenalty };
+  return { claim, isClaiming: mutation.isLoading };
 };

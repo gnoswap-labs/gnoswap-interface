@@ -16,9 +16,17 @@ interface TransactionConfirmModalProps {
   data: TransactionModal;
   confirm: () => void;
   close: () => void;
+  defaultTitle?: string;
+  defaultDescription?: string;
 }
 
-const TransactionConfirmModal: React.FC<TransactionConfirmModalProps> = ({ data, confirm, close }) => {
+const TransactionConfirmModal: React.FC<TransactionConfirmModalProps> = ({
+  data,
+  confirm,
+  close,
+  defaultTitle,
+  defaultDescription,
+}) => {
   useEscCloseModal(close);
 
   return (
@@ -34,7 +42,13 @@ const TransactionConfirmModal: React.FC<TransactionConfirmModalProps> = ({ data,
         {data.status === "loading" && <TransactionConfirmLoading description={data.description} />}
         {data.status === "success" && <TransactionConfirmSubmitted confirm={confirm} txHash={data.txHash} />}
         {data.status === "error" && (
-          <TransactionConfirmFailed title={data.title} description={data.description} close={close} />
+          <TransactionConfirmFailed
+            title={data.title}
+            description={data.description}
+            close={close}
+            defaultTitle={defaultTitle}
+            defaultDescription={defaultDescription}
+          />
         )}
         {data.status === "rejected" && <TransactionConfirmRejected close={close} />}
       </div>
@@ -105,8 +119,16 @@ interface TransactionConfirmFailedProps {
   title: string;
   description: string;
   close: () => void;
+  defaultTitle?: string;
+  defaultDescription?: string;
 }
-const TransactionConfirmFailed: React.FC<TransactionConfirmFailedProps> = ({ title, description, close }) => {
+const TransactionConfirmFailed: React.FC<TransactionConfirmFailedProps> = ({
+  title,
+  description,
+  close,
+  defaultTitle,
+  defaultDescription,
+}) => {
   const { t } = useTranslation();
 
   return (
@@ -115,11 +137,13 @@ const TransactionConfirmFailed: React.FC<TransactionConfirmFailedProps> = ({ tit
         <IconFailed className="animation-logo" />
       </div>
       <div className="transaction-state">
-        <span className="submitted">{title ? t(title) : t("Modal:confirm.general.failed.title")}</span>
+        <span className="submitted">
+          {title ? t(title, { defaultValue: defaultTitle }) : t("Modal:confirm.general.failed.title")}
+        </span>
         <div className="view-transaction">
           {description ? (
             <span>
-              <Trans ns="Modal" i18nKey={description} components={{ br: <br /> }} />
+              <Trans ns="Modal" i18nKey={description} defaults={defaultDescription} components={{ br: <br /> }} />
             </span>
           ) : (
             <span>

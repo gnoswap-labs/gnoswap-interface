@@ -103,10 +103,10 @@ const AssetSendModal: React.FC<Props> = ({
   const theme = useTheme();
   const [address, setAddress] = useState("");
 
-  const { account } = useWallet();
+  const { account, isSwitchNetwork } = useWallet();
   const walletRepository = useOptionalGnoswapContext()?.walletRepository;
 
-  const { tokenPrices, displayBalanceMap } = useTokenData(true);
+  const { tokenPrices, displayBalanceStringMap } = useTokenData(true);
 
   useEscCloseModal(close);
   usePositionModal(modalRef);
@@ -140,20 +140,18 @@ const AssetSendModal: React.FC<Props> = ({
   }, []);
 
   const onSubmit = () => {
-    if (!withdrawInfo || !account?.address) return;
+    if (isDisabledWithdraw || !withdrawInfo || !account?.address) return;
 
     setIsConfirm();
     handleSubmit(amount, address);
   };
 
-  const currentAvailableBalance = useMemo(
-    () => displayBalanceMap?.[withdrawInfo?.path ?? ""] ?? null,
-    [displayBalanceMap, withdrawInfo?.path],
-  );
+  const currentAvailableBalance = useMemo(() => {
+    if (!connected || isSwitchNetwork || !account?.address || !withdrawInfo) return null;
+    return displayBalanceStringMap[withdrawInfo.path] ?? displayBalanceStringMap[withdrawInfo.priceID] ?? null;
+  }, [account?.address, connected, displayBalanceStringMap, isSwitchNetwork, withdrawInfo]);
 
-  const hasTokenBalance = useMemo(() => {
-    return !!currentAvailableBalance;
-  }, [currentAvailableBalance]);
+  const hasTokenBalance = currentAvailableBalance != null && BigNumber(currentAvailableBalance).isGreaterThan(0);
 
   const { getMaxAmount, loading: loadingMaxAmount, pendingBalance } = useMaxNativeAmount({
     token: withdrawInfo ?? null,
@@ -164,6 +162,7 @@ const AssetSendModal: React.FC<Props> = ({
   });
 
   const isDisabledWithdraw = useMemo((): boolean => {
+    if (!connected || isSwitchNetwork || !account?.address) return true;
     if (!isValidAmount(amount)) return true;
 
     if (!address || !isValidAddress(address)) return true;
@@ -175,7 +174,7 @@ const AssetSendModal: React.FC<Props> = ({
     if (!isBalanceSufficient(amount, currentAvailableBalance ?? "0")) return true;
 
     return false;
-  }, [amount, address, currentAvailableBalance, withdrawInfo]);
+  }, [account?.address, amount, address, connected, currentAvailableBalance, isSwitchNetwork, withdrawInfo]);
 
   const estimatePrice = useMemo((): string => {
     // If no token data or invalid amount, show placeholder

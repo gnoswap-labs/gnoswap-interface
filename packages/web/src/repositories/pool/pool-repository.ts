@@ -52,9 +52,13 @@ export interface PoolRepository {
     request: CreateExternalIncentiveRequest,
   ) => Promise<WalletResponse<SendTransactionResponse<string[] | null>> | null>;
 
-  removeExternalIncentive: (request: RemoveExternalIncentiveRequest) => Promise<string | null>;
+  removeExternalIncentive: (
+    request: RemoveExternalIncentiveRequest,
+  ) => Promise<WalletResponse<SendTransactionResponse<string[] | null>>>;
 
-  collectExternalIncentivePenalty: (request: CollectExternalIncentivePenaltyRequest) => Promise<string | null>;
+  collectExternalIncentivePenalty: (
+    request: CollectExternalIncentivePenaltyRequest,
+  ) => Promise<WalletResponse<SendTransactionResponse<string[] | null>>>;
 
   getPoolStakingList: (poolPath: string) => Promise<PoolStakingModel[]>;
 

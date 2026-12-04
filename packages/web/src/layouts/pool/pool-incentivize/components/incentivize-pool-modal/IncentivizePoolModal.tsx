@@ -26,6 +26,7 @@ interface Props {
   period: number;
   data: TokenAmountInputModel | null;
   pool: PoolModel | null;
+  disabled?: boolean;
 }
 
 function formatDate(myDate?: DistributionPeriodDate, days?: number): string {
@@ -34,7 +35,7 @@ function formatDate(myDate?: DistributionPeriodDate, days?: number): string {
   return formattedDate.value;
 }
 
-const IncentivizePoolModal: React.FC<Props> = ({ close, onSubmit, date, period, data, pool }) => {
+const IncentivizePoolModal: React.FC<Props> = ({ close, onSubmit, date, period, data, pool, disabled }) => {
   const { t } = useTranslation();
   const { getGnotPath } = useGnotToGnot();
 
@@ -108,6 +109,7 @@ const IncentivizePoolModal: React.FC<Props> = ({ close, onSubmit, date, period, 
           </div>
           <div>
             <Button
+              disabled={disabled}
               text={t("IncentivizePool:confirmModal.btn")}
               style={{
                 hierarchy: ButtonHierarchy.Primary,

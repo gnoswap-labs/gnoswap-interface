@@ -66,8 +66,8 @@ describe("AssetSendModal", () => {
 
     useTokenData.mockReturnValue({
       tokenPrices: {},
-      displayBalanceMap: {
-        [token.path]: 10,
+      displayBalanceStringMap: {
+        [token.path]: "10",
       },
     });
     useWallet.mockReturnValue({
@@ -76,7 +76,7 @@ describe("AssetSendModal", () => {
       },
     });
 
-    render(
+    const view = () => (
       <JotaiProvider>
         <GnoswapThemeProvider>
           <AssetSendModal
@@ -93,14 +93,15 @@ describe("AssetSendModal", () => {
             setIsConfirm={jest.fn()}
           />
         </GnoswapThemeProvider>
-      </JotaiProvider>,
+      </JotaiProvider>
     );
+    const rendered = render(view());
 
     fireEvent.change(screen.getByPlaceholderText("Wallet:assetSendModal.enterAddr.input"), {
       target: { value: validAddress },
     });
 
-    return { handleSubmit, setAmount };
+    return { handleSubmit, setAmount, rerender: () => rendered.rerender(view()) };
   };
 
   it("disables send when the amount is below one raw token unit", () => {
@@ -121,5 +122,40 @@ describe("AssetSendModal", () => {
     expect(button).not.toBeDisabled();
     fireEvent.click(button);
     expect(handleSubmit).toHaveBeenCalledWith("0.0001", validAddress);
+  });
+
+  it("disables sending while a switched wallet is pending, then uses its new balance", () => {
+    const { handleSubmit, rerender } = renderModal({ amount: "2" });
+    expect(screen.getByRole("button", { name: "Wallet:assets.col.assetSend" })).toBeEnabled();
+
+    useWallet.mockReturnValue({ account: { address: "g1new" }, isSwitchNetwork: false });
+    useTokenData.mockReturnValue({ tokenPrices: {}, displayBalanceStringMap: { [token.path]: null } });
+    rerender();
+    let button = screen.getByRole("button", { name: "Wallet:assets.col.assetSend" });
+    expect(button).toBeDisabled();
+    fireEvent.click(button);
+    expect(handleSubmit).not.toHaveBeenCalled();
+
+    useTokenData.mockReturnValue({ tokenPrices: {}, displayBalanceStringMap: { [token.path]: "1" } });
+    rerender();
+    button = screen.getByRole("button", { name: "common:btn.insuffiBal" });
+    expect(button).toBeDisabled();
+
+    useTokenData.mockReturnValue({ tokenPrices: {}, displayBalanceStringMap: { [token.path]: "3" } });
+    rerender();
+    button = screen.getByRole("button", { name: "Wallet:assets.col.assetSend" });
+    expect(button).toBeEnabled();
+    fireEvent.click(button);
+    expect(handleSubmit).toHaveBeenCalledWith("2", validAddress);
+  });
+
+  it("does not round a large balance up when validating a send", () => {
+    const { rerender } = renderModal({ amount: "900719925474.0994" });
+    useTokenData.mockReturnValue({
+      tokenPrices: {},
+      displayBalanceStringMap: { [token.path]: "900719925474.0993" },
+    });
+    rerender();
+    expect(screen.getByRole("button", { name: "common:btn.insuffiBal" })).toBeDisabled();
   });
 });

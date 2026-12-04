@@ -5,16 +5,10 @@ import { WalletResponse } from "@common/clients/wallet-client/protocols";
 import IconAddPositionCircle from "@components/common/icons/IconAddPositionCircle";
 import IconRemovePositionCircle from "@components/common/icons/IconRemovePositionCircle";
 import IconSwapCircle from "@components/common/icons/IconSwapCircle";
-import { useInvalidateQueries } from "@hooks/common/use-invalidate-queries";
-import { useWallet } from "@hooks/wallet/data/use-wallet";
+import { REPOSITION_CONFIRMATION_PENDING } from "@constants/reposition.constant";
+import type { RepositionSwapResponse } from "@hooks/pool/data/use-reposition-handle";
 import { TokenModel } from "@models/token/token-model";
-import { QUERY_KEY } from "@query/query-keys";
 import { RepositionLiquidityFailedResponse, RepositionLiquiditySuccessResponse } from "@repositories/position/response";
-import {
-  SwapRouteFailedResponse,
-  SwapRouteSuccessResponse,
-} from "@repositories/swap-router/response/swap-route-response";
-import { wait } from "@utils/common";
 
 import { RepositionBroadcastProgressWrapper } from "./RepositionBroadcastProgress.styles";
 import RepositionBroadcastProgressState, { ProgressStateType } from "./RepositionBroadcastProgressState";
@@ -24,13 +18,12 @@ export interface RepositionBroadcastProgressProps {
   tokenB: TokenModel;
   swapAtoB: boolean;
   removePosition: () => Promise<WalletResponse | null>;
-  swapRemainToken: () => Promise<WalletResponse<SwapRouteSuccessResponse | SwapRouteFailedResponse> | null>;
+  swapRemainToken: () => Promise<RepositionSwapResponse | null>;
   reposition: (
     swapToken: TokenModel | null,
     swapAmount: string | null,
   ) => Promise<WalletResponse<RepositionLiquiditySuccessResponse | RepositionLiquidityFailedResponse> | null>;
   closeModal: () => void;
-  refetchPositions: () => Promise<void>;
   isSkipSwap: boolean;
 }
 
@@ -39,19 +32,16 @@ const RepositionBroadcastProgress: React.FC<RepositionBroadcastProgressProps> = 
   reposition,
   swapRemainToken,
   closeModal,
-  refetchPositions,
   tokenA,
   tokenB,
   swapAtoB,
   isSkipSwap,
 }) => {
   const { t } = useTranslation();
-  const { account, currentChainId } = useWallet();
-  const { invalidateQueryKey } = useInvalidateQueries();
 
   const [removePositionState, setRemovePositionState] = useState<ProgressStateType>("NONE");
   const [swapState, setSwapState] = useState<ProgressStateType>("NONE");
-  const [swapResult, setSwapResult] = useState<SwapRouteSuccessResponse | null>(null);
+  const [swapResult, setSwapResult] = useState<{ token: TokenModel; amount: string } | null>(null);
   const [addPositionState, setAddPositionState] = useState<ProgressStateType>("NONE");
 
   const isActive = useCallback((state: ProgressStateType) => {
@@ -77,6 +67,10 @@ const RepositionBroadcastProgress: React.FC<RepositionBroadcastProgressProps> = 
         setRemovePositionState("FAIL");
         return;
       }
+      if (response.type === REPOSITION_CONFIRMATION_PENDING) {
+        setRemovePositionState("CONFIRMATION_PENDING");
+        return;
+      }
 
       if (response.code === 4000) {
         setRemovePositionState("REJECTED");
@@ -88,15 +82,8 @@ const RepositionBroadcastProgress: React.FC<RepositionBroadcastProgressProps> = 
         return;
       }
 
-      setRemovePositionState("BROADCAST");
-      wait(async () => true, 1000).then(() => {
-        setRemovePositionState("SUCCESS");
-        invalidateQueryKey("RepositionRemove", [
-          [QUERY_KEY.positions, currentChainId, account?.address],
-          [QUERY_KEY.positionSummary, currentChainId, account?.address],
-        ]);
-        callback();
-      });
+      setRemovePositionState("SUCCESS");
+      callback();
     });
   };
 
@@ -113,6 +100,10 @@ const RepositionBroadcastProgress: React.FC<RepositionBroadcastProgressProps> = 
         setSwapState("FAIL");
         return;
       }
+      if (result.type === REPOSITION_CONFIRMATION_PENDING) {
+        setSwapState("CONFIRMATION_PENDING");
+        return;
+      }
       if (result.code === 4000) {
         setSwapState("REJECTED");
         return;
@@ -123,17 +114,17 @@ const RepositionBroadcastProgress: React.FC<RepositionBroadcastProgressProps> = 
         return;
       }
 
-      setSwapState("BROADCAST");
-
-      wait(async () => true, 1000).then(() => {
-        setSwapState("SUCCESS");
-        setSwapResult(result.data as SwapRouteSuccessResponse);
-        callback();
-      });
+      if (!result.data.resultToken || result.data.resultAmount == null) {
+        setSwapState("CONFIRMED_NO_RECEIPT");
+        return;
+      }
+      setSwapState("SUCCESS");
+      setSwapResult({ token: result.data.resultToken, amount: result.data.resultAmount });
+      callback();
     });
   };
 
-  const processAddPosition = async (callback: () => void) => {
+  const processAddPosition = async () => {
     if (addPositionState !== "INIT") {
       return;
     }
@@ -141,15 +132,17 @@ const RepositionBroadcastProgress: React.FC<RepositionBroadcastProgressProps> = 
     setAddPositionState("WAIT");
 
     if (!isSkipSwap && !swapResult) {
-      wait(async () => true, 500).then(() => {
-        setAddPositionState("INIT");
-      });
+      setAddPositionState("FAIL");
       return;
     }
 
-    reposition(swapResult?.resultToken || null, swapResult?.resultAmount || null).then(response => {
+    reposition(swapResult?.token || null, swapResult?.amount || null).then(response => {
       if (!response) {
         setAddPositionState("FAIL");
+        return;
+      }
+      if (response.type === REPOSITION_CONFIRMATION_PENDING) {
+        setAddPositionState("CONFIRMATION_PENDING");
         return;
       }
 
@@ -163,15 +156,7 @@ const RepositionBroadcastProgress: React.FC<RepositionBroadcastProgressProps> = 
         return;
       }
 
-      setAddPositionState("BROADCAST");
-      wait(async () => true, 1000).then(() => {
-        setAddPositionState("SUCCESS");
-        invalidateQueryKey("RepositionAdd", [
-          [QUERY_KEY.positions, currentChainId, account?.address],
-          [QUERY_KEY.positionSummary, currentChainId, account?.address],
-        ]);
-        callback();
-      });
+      setAddPositionState("SUCCESS");
     });
   };
 
@@ -197,7 +182,7 @@ const RepositionBroadcastProgress: React.FC<RepositionBroadcastProgressProps> = 
 
   useEffect(() => {
     if (addPositionState === "INIT") {
-      processAddPosition(() => refetchPositions());
+      processAddPosition();
     }
   }, [addPositionState]);
 

@@ -11,8 +11,6 @@ export const tokens = atom<TokenModel[]>([]);
 
 export const tokenPrices = atom<Record<string, TokenPriceModel>>({});
 
-export const balances = atom<Record<string, number | null>>({});
-
 export const showUnverifiedTokens = atomWithStorage("showUnverifiedTokens", false);
 
 export const swap = atom<TokenSwapModel>({
@@ -23,7 +21,6 @@ export const swap = atom<TokenSwapModel>({
 
 export const isLoading = atom<boolean>(true);
 
-export const isLoadingBalances = atom<boolean>(true);
 export const isChangeBalancesToken = atom<boolean>(false);
 
 export const recents = atomWithStorage<string>(RECENT_KEY, "");

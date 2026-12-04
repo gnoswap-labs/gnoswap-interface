@@ -1,4 +1,4 @@
-import { SelectTabWrapper } from "@components/common/select-tab-v2/SelectTabV2.styles";
+import { SelectTabWrapper } from "@components/common/select-tab/SelectTab.styles";
 import { fonts } from "@constants/font.constant";
 import styled from "@emotion/styled";
 import { media } from "@styles/media";
