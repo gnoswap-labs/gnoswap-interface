@@ -11,7 +11,6 @@ import { useClearModal } from "@hooks/common/use-clear-modal";
 import useRouter from "@hooks/common/use-custom-router";
 import { useGnoswapContext } from "@hooks/common/use-gnoswap-context";
 import { useMessage } from "@hooks/common/use-message";
-import { useTransactionConfirmModal } from "@hooks/common/use-transaction-confirm-modal";
 import { useTransactionEventStore } from "@hooks/common/use-transaction-event-store";
 import { useWallet } from "@hooks/wallet/data/use-wallet";
 import { isCurrentWallet } from "@hooks/wallet/data/use-wallet.util";
@@ -72,8 +71,7 @@ export const useDecreasePositionModal = ({
     router.back();
   }, [clearModal, router]);
 
-  const { broadcastRejected, broadcastSuccess, broadcastLoading, broadcastError } = useBroadcastHandler();
-  const { openModal: openTransactionConfirmModal } = useTransactionConfirmModal();
+  const { beginBroadcast } = useBroadcastHandler();
   const { enqueueEvent } = useTransactionEventStore();
 
   const poolPath = makePoolPath(tokenA, tokenB, swapFeeTier);
@@ -110,6 +108,13 @@ export const useDecreasePositionModal = ({
   };
 
   const decreaseLiquidity = useCallback(async () => {
+    const {
+      broadcastRejected,
+      broadcastSuccess,
+      broadcastLoading,
+      broadcastError,
+      openModal: openTransactionConfirmModal,
+    } = beginBroadcast();
     if (!address || !tokenA || !tokenB || !availNetwork || !isCurrentWallet(store, account, walletClient)) {
       return false;
     }
@@ -229,11 +234,7 @@ export const useDecreasePositionModal = ({
     currentChainId,
     poolPath,
     onSuccessClose,
-    openTransactionConfirmModal,
-    broadcastLoading,
-    broadcastSuccess,
-    broadcastRejected,
-    broadcastError,
+    beginBroadcast,
   ]);
 
   const openModal = useCallback(() => {

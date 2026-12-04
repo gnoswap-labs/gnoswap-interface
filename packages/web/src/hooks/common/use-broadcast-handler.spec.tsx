@@ -1,12 +1,16 @@
 import React from "react";
-import { act, fireEvent, renderHook, screen } from "@testing-library/react";
-import { createStore, Provider, useAtomValue } from "jotai";
+import Router from "next/router";
+import { act, fireEvent, render, renderHook, screen } from "@testing-library/react";
+import { createStore, Provider } from "jotai";
 
 import { BROADCAST_ERROR_VALUE } from "@common/errors/broadcast/broadcast-error";
 import GnoswapThemeProvider from "@providers/gnoswap-theme-provider/GnoswapThemeProvider";
 import { CommonState } from "@states/index";
 import { TransactionModal } from "@states/common";
+import ModalContainer from "@containers/modal-container/ModalContainer";
 import { useBroadcastHandler } from "./use-broadcast-handler";
+
+jest.mock("@containers/transaction-approval-modal-container/TransactionApprovalModalContainer", () => () => null);
 
 jest.mock("./use-snackbar", () => ({ useSnackbar: () => ({ clear: jest.fn() }) }));
 jest.mock("./use-message", () => ({ useMessage: () => ({ getMessage: jest.fn() }) }));
@@ -22,32 +26,35 @@ jest.mock("react-i18next", () => ({
   Trans: ({ i18nKey }: { i18nKey: string }) => <span>{i18nKey}</span>,
 }));
 
-function ModalContent() {
-  return useAtomValue(CommonState.transactionModalContent);
+function navigate(url: string) {
+  act(() => {
+    window.history.replaceState(null, "", url);
+    Router.events.emit("routeChangeComplete", url, { shallow: true });
+  });
 }
 
-function setup() {
+function setup(path = "/swap") {
+  window.history.replaceState(null, "", path);
   const store = createStore();
   const wrapper = ({ children }: React.PropsWithChildren) => (
     <Provider store={store}>
-      <GnoswapThemeProvider>
-        {children}
-        <ModalContent />
-      </GnoswapThemeProvider>
+      <GnoswapThemeProvider>{children}</GnoswapThemeProvider>
     </Provider>
   );
+  render(<ModalContainer />, { wrapper });
   return { store, ...renderHook(() => useBroadcastHandler(), { wrapper }) };
 }
 
 it("preserves loading text and the successful transaction link and close callback", () => {
   const { result, store } = setup();
+  const submission = result.current.beginBroadcast();
   const callback = jest.fn();
 
-  act(() => result.current.broadcastLoading({ description: "Swapping <b>1 GNOT</b>" }));
+  act(() => submission.broadcastLoading({ description: "Swapping <b>1 GNOT</b>" }));
   expect(screen.getByText("1 GNOT")).toBeInTheDocument();
   expect(store.get(CommonState.openedTransactionModal)).toBe(true);
 
-  act(() => result.current.broadcastSuccess({ title: "Swap", description: "Swapped", txHash: "abc123" }, callback));
+  act(() => submission.broadcastSuccess({ title: "Swap", description: "Swapped", txHash: "abc123" }, callback));
   expect(store.get(CommonState.transactionModalData)).toEqual({
     status: "success",
     title: "Swap",
@@ -68,8 +75,10 @@ it("preserves loading text and the successful transaction link and close callbac
 
 it.each([undefined, ""])("does not create a success state with missing hash %s", txHash => {
   const { result, store } = setup();
+  const submission = result.current.beginBroadcast();
   const callback = jest.fn();
-  act(() => result.current.broadcastSuccess({ txHash }, callback));
+  act(() => submission.openModal());
+  act(() => submission.broadcastSuccess({ txHash }, callback));
   expect(store.get(CommonState.transactionModalData)).toMatchObject({
     status: "error",
     title: BROADCAST_ERROR_VALUE.DEFAULT.title,
@@ -81,9 +90,11 @@ it.each([undefined, ""])("does not create a success state with missing hash %s",
 
 it("replaces success data with error and rejected states and preserves callbacks", () => {
   const { result, store } = setup();
+  const submission = result.current.beginBroadcast();
   const callback = jest.fn();
-  act(() => result.current.broadcastSuccess({ txHash: "abc123" }));
-  act(() => result.current.broadcastError({ type: "DEFAULT", title: "" }));
+  act(() => submission.openModal());
+  act(() => submission.broadcastSuccess({ txHash: "abc123" }));
+  act(() => submission.broadcastError({ type: "DEFAULT", title: "" }));
   expect(store.get(CommonState.transactionModalData)).toEqual({
     status: "error",
     title: BROADCAST_ERROR_VALUE.DEFAULT.title,
@@ -91,10 +102,103 @@ it("replaces success data with error and rejected states and preserves callbacks
   });
   expect(screen.getByText(BROADCAST_ERROR_VALUE.DEFAULT.description)).toBeInTheDocument();
 
-  act(() => result.current.broadcastRejected(undefined, callback));
+  act(() => submission.broadcastRejected(undefined, callback));
   expect(store.get(CommonState.transactionModalData)).toEqual({ status: "rejected", callback });
   fireEvent.click(screen.getByRole("button", { name: "common:action.close" }));
   expect(callback).toHaveBeenCalledTimes(1);
+});
+
+it("discards the result and callback on a route change", () => {
+  const { result } = setup();
+  const submission = result.current.beginBroadcast();
+  const callback = jest.fn();
+  act(() => {
+    submission.broadcastRejected(undefined, callback);
+    submission.openModal();
+  });
+  expect(screen.getByText("Modal:confirm.general.rejected.title")).toBeVisible();
+
+  navigate("/earn");
+  act(() => submission.openModal());
+  expect(screen.queryByText("Modal:confirm.general.rejected.title")).not.toBeInTheDocument();
+  expect(callback).not.toHaveBeenCalled();
+});
+
+it("ignores a result delivered after leaving the caller's page", () => {
+  const { result, unmount } = setup();
+  const { broadcastLoading, broadcastSuccess, openModal } = result.current.beginBroadcast();
+  const callback = jest.fn();
+  act(() => broadcastLoading({ description: "Waiting for wallet" }));
+  expect(screen.getByText("Waiting for wallet")).toBeVisible();
+
+  unmount();
+  navigate("/earn");
+  act(() => {
+    openModal();
+    broadcastSuccess({ txHash: "abc123" }, callback);
+  });
+
+  expect(screen.queryByRole("button", { name: "common:action.close" })).not.toBeInTheDocument();
+  expect(callback).not.toHaveBeenCalled();
+});
+
+it.each<[string, string, string[]]>([
+  ["returning to the submission route", "/swap", ["/earn", "/swap"]],
+  ["changing only the pool query", "/earn/pool/stake?pool=A", ["/earn/pool/stake?pool=B"]],
+])("ignores a late result after %s", (_label, start, urls) => {
+  const { result, store } = setup(start);
+  const { broadcastLoading, broadcastSuccess, openModal } = result.current.beginBroadcast();
+  const callback = jest.fn();
+  act(() => broadcastLoading());
+  urls.forEach(navigate);
+  act(() => {
+    broadcastSuccess({ txHash: "old" }, callback);
+    openModal();
+  });
+  const close = screen.queryByRole("button", { name: "common:action.close" });
+  if (close) fireEvent.click(close);
+  expect(callback).not.toHaveBeenCalled();
+  expect(close).toBeNull();
+  expect(store.get(CommonState.openedTransactionModal)).toBe(false);
+  expect(store.get(CommonState.transactionModalData)).toBeNull();
+});
+
+it("uses the visit at submission when the form stays mounted across navigation", () => {
+  const { result } = setup();
+  const { beginBroadcast } = result.current;
+  const first = beginBroadcast();
+  navigate("/earn");
+  const second = beginBroadcast();
+  act(() => {
+    second.broadcastLoading({ description: "Current submission" });
+    first.broadcastRejected();
+  });
+  expect(screen.getByText("Current submission")).toBeVisible();
+});
+
+it("shows a same-visit rejection after the submitting form unmounts", () => {
+  const { result, unmount } = setup();
+  const { broadcastRejected, openModal } = result.current.beginBroadcast();
+  unmount();
+  act(() => {
+    broadcastRejected();
+    openModal();
+  });
+  expect(screen.getByText("Modal:confirm.general.rejected.title")).toBeVisible();
+});
+
+it("keeps the result after a hash-only change", () => {
+  const { result } = setup("/governance#5");
+  const { broadcastRejected, openModal } = result.current.beginBroadcast();
+  act(() => {
+    window.history.replaceState(null, "", "/governance");
+    Router.events.emit("hashChangeComplete", "/governance", { shallow: true });
+  });
+  act(() => {
+    broadcastRejected();
+    openModal();
+  });
+  expect(screen.getByText("Modal:confirm.general.rejected.title")).toBeVisible();
 });
 
 it("rejects invalid state combinations at compile time", () => {

@@ -22,7 +22,6 @@ import { useGnoswapContext } from "@hooks/common/use-gnoswap-context";
 import { useMessage } from "@hooks/common/use-message";
 import { useReferral } from "@hooks/common/use-referral";
 import { useSlippage } from "@hooks/common/use-slippage";
-import { useTransactionConfirmModal } from "@hooks/common/use-transaction-confirm-modal";
 import { useTransactionEventStore } from "@hooks/common/use-transaction-event-store";
 import { usePositionData } from "@hooks/pool/data/use-position-data";
 import { useSelectPool } from "@hooks/pool/data/use-select-pool";
@@ -73,7 +72,7 @@ export const useRepositionHandle = () => {
   const { getNextReferralAddress } = useReferral();
   const poolPath = router.getPoolPath();
   const positionId = router.getPositionId();
-  const { broadcastError, broadcastSuccess, broadcastRejected } = useBroadcastHandler();
+  const { beginBroadcast } = useBroadcastHandler();
   const { enqueueEvent } = useTransactionEventStore();
 
   const [defaultPosition] = useAtom(IncreaseState.selectedPosition);
@@ -119,8 +118,6 @@ export const useRepositionHandle = () => {
     }
     return tickToPrice(selectedPosition.tickUpper);
   }, [selectedPosition]);
-
-  const { openModal: openConfirmModal } = useTransactionConfirmModal();
 
   const [priceRange, setPriceRange] = useState<PriceRangeMeta>({
     type: "Custom",
@@ -604,6 +601,7 @@ export const useRepositionHandle = () => {
       referrerAddress: currentReferralAddress,
     };
 
+    const { broadcastError } = beginBroadcast();
     const poolPaths = request.estimatedRoutes.flatMap(route => route.pools.map(pool => pool.poolPath));
     const result = await (isExactIn ? buildAdenaWalletExactInAction(request) : buildAdenaWalletExactOutAction(request))
       .catch(() => {
@@ -641,7 +639,7 @@ export const useRepositionHandle = () => {
     selectedPosition?.pool.tokenA,
     buildAdenaWalletExactInAction,
     buildAdenaWalletExactOutAction,
-    broadcastError,
+    beginBroadcast,
     getNextReferralAddress,
     slippage,
     tokens,
@@ -702,6 +700,7 @@ export const useRepositionHandle = () => {
         caller: address,
       };
 
+      const { broadcastError, broadcastSuccess, broadcastRejected, openModal: openConfirmModal } = beginBroadcast();
       const submitted = await positionRepository.repositionLiquidity(request).catch(() => null);
       const messageData = {
         tokenASymbol: request.tokenA.symbol,
@@ -752,11 +751,8 @@ export const useRepositionHandle = () => {
       positionRepository,
       trackRepositionTransaction,
       getMessage,
-      broadcastSuccess,
-      broadcastRejected,
-      broadcastError,
+      beginBroadcast,
       router,
-      openConfirmModal,
       walletClient,
       tokens,
     ],

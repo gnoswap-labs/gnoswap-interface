@@ -1,8 +1,7 @@
 import BigNumber from "bignumber.js";
 import { useAtom, useStore } from "jotai";
-import { useCallback, useMemo, useRef } from "react";
+import { useMemo, useRef } from "react";
 
-import { ERROR_VALUE } from "@common/errors/adena";
 import { DEFAULT_INCENTIVE_CREATION_DEPOSIT_GNS_AMOUNT } from "@common/values";
 import { GNS_TOKEN } from "@common/values/token-constant";
 import { GNS_TOKEN_PATH } from "@constants/environment.constant";
@@ -13,7 +12,6 @@ import useRouter from "@hooks/common/use-custom-router";
 import { useGnoswapContext } from "@hooks/common/use-gnoswap-context";
 import { useMessage } from "@hooks/common/use-message";
 import { usePositionData } from "@hooks/pool/data/use-position-data";
-import { useTransactionConfirmModal } from "@hooks/common/use-transaction-confirm-modal";
 import { useTransactionEventStore } from "@hooks/common/use-transaction-event-store";
 import {
   useGetIncentiveCreationDeposit,
@@ -32,6 +30,7 @@ import { BROADCAST_ERROR_VALUE } from "@common/errors/broadcast/broadcast-error"
 import { useWallet } from "@hooks/wallet/data/use-wallet";
 import { CreateExternalIncentiveRequest } from "@repositories/pool/request/create-external-incentive-request";
 import { makeDisplayTokenAmountString, withTokenRouteMetadata } from "@utils/token-utils";
+import { toTxOutcome, type TxOutcome } from "@utils/tx-outcome";
 
 const DAY_TIME = 24 * 60 * 60;
 const MILLISECONDS = 1000;
@@ -41,7 +40,7 @@ interface IncentivizePoolModalContainerProps {
 }
 
 const IncentivizePoolModalContainer: React.FC<IncentivizePoolModalContainerProps> = ({ poolPath }) => {
-  const { broadcastSuccess, broadcastError, broadcastRejected, broadcastLoading } = useBroadcastHandler();
+  const { beginBroadcast } = useBroadcastHandler();
   const { enqueueEvent } = useTransactionEventStore();
   const router = useRouter();
   const clearModal = useClearModal();
@@ -98,7 +97,7 @@ const IncentivizePoolModalContainer: React.FC<IncentivizePoolModalContainerProps
 
   const { getMessage } = useMessage();
 
-  const onCloseConfirmTransactionModal = useCallback(() => {
+  const onCloseConfirmTransactionModal = () => {
     clearModal();
 
     const pathName = router.pathname;
@@ -107,17 +106,16 @@ const IncentivizePoolModalContainer: React.FC<IncentivizePoolModalContainerProps
     } else {
       router.push(router.asPath.replace("/incentivize", ""));
     }
-  }, [clearModal, router]);
-
-  const { openModal: openTransactionConfirmModal } = useTransactionConfirmModal({
-    closeCallback: onCloseConfirmTransactionModal,
-  });
-
-  const buildWalletCreateIncentiveAction = async (request: CreateExternalIncentiveRequest) => {
-    return poolRepository.createExternalIncentive(request);
   };
 
-  const createExternalIncentive = useCallback(async () => {
+  const createExternalIncentive = async (): Promise<void> => {
+    const {
+      broadcastSuccess,
+      broadcastError,
+      broadcastRejected,
+      broadcastLoading,
+      openModal: openTransactionConfirmModal,
+    } = beginBroadcast();
     if (
       !canSubmit ||
       !pool ||
@@ -126,7 +124,7 @@ const IncentivizePoolModalContainer: React.FC<IncentivizePoolModalContainerProps
       !isFetchedTokens ||
       !isCurrentWallet(store, account, walletClient)
     ) {
-      return null;
+      return;
     }
     const startUTCDate = Date.UTC(startDate.year, startDate.month - 1, startDate.date, 0, 0, 0, 0);
     // `startTime` is current UTC time to Unix timestamp
@@ -134,9 +132,10 @@ const IncentivizePoolModalContainer: React.FC<IncentivizePoolModalContainerProps
     // `endTime` adds the period time to the start unix time.
     const endTime = startTime + period * DAY_TIME;
 
-    const displayAmount = BigNumber(dataModal.amount).toFormat();
-
-    const walletType = walletClient?.getWalletType();
+    const messageData = {
+      tokenAAmount: BigNumber(dataModal.amount).toFormat(),
+      tokenASymbol: dataModal.token.symbol,
+    };
 
     const request: CreateExternalIncentiveRequest = {
       poolPath: pool.poolPath,
@@ -148,87 +147,53 @@ const IncentivizePoolModalContainer: React.FC<IncentivizePoolModalContainerProps
       endTime,
     };
 
-    if (walletType === "ADENA") {
-      broadcastLoading(
-        getMessage(DexEvent.ADD_INCENTIVE, "pending", {
-          tokenAAmount: displayAmount,
-          tokenASymbol: dataModal?.token?.symbol,
-        }),
-      );
+    if (walletClient?.getWalletType() === "ADENA") {
+      broadcastLoading(getMessage(DexEvent.ADD_INCENTIVE, "pending", messageData));
     }
 
-    const result = await buildWalletCreateIncentiveAction(request);
+    let outcome: TxOutcome;
+    try {
+      outcome = toTxOutcome(await poolRepository.createExternalIncentive(request));
+    } catch (err) {
+      console.error("CreateExternalIncentive Error: ", err);
+      outcome = { kind: "error" };
+    }
 
-    if (result) {
-      if (result.code === 0 || result.code === ERROR_VALUE.TRANSACTION_FAILED.status) {
-        enqueueEvent({
-          txHash: result.data?.hash,
-          action: DexEvent.ADD_INCENTIVE,
-          visibleEmitResult: true,
-          formatData: () => ({
-            tokenAAmount: displayAmount,
-            tokenASymbol: dataModal?.token?.symbol,
-          }),
-          onEmit: async () => {
-            refetchPools();
-            refetchPositions();
-            refetchIncentivizePools();
-            refetchPoolDetails();
-            refetchStakingList();
-          },
-          onUpdate: async () => {
-            updateBalances();
-          },
-        });
-      }
-      if (result.code === 0) {
-        openTransactionConfirmModal();
+    if (outcome.kind === "success" || outcome.kind === "failed") {
+      enqueueEvent({
+        txHash: outcome.txHash,
+        action: DexEvent.ADD_INCENTIVE,
+        visibleEmitResult: true,
+        formatData: () => messageData,
+        onEmit: async () => {
+          refetchPools();
+          refetchPositions();
+          refetchIncentivizePools();
+          refetchPoolDetails();
+          refetchStakingList();
+        },
+        onUpdate: async () => {
+          updateBalances();
+        },
+      });
+    }
+
+    openTransactionConfirmModal();
+    switch (outcome.kind) {
+      case "success":
         broadcastSuccess(
-          getMessage(
-            DexEvent.ADD_INCENTIVE,
-            "success",
-            {
-              tokenAAmount: displayAmount,
-              tokenASymbol: dataModal?.token?.symbol,
-            },
-            result.data?.hash,
-          ),
+          getMessage(DexEvent.ADD_INCENTIVE, "success", messageData, outcome.txHash),
+          onCloseConfirmTransactionModal,
         );
-      } else if (
-        result.code === ERROR_VALUE.TRANSACTION_REJECTED.status /// 4000
-      ) {
-        broadcastRejected(
-          getMessage(DexEvent.ADD_INCENTIVE, "error", {
-            tokenAAmount: displayAmount,
-            tokenASymbol: dataModal?.token?.symbol,
-          }),
-        );
-        openTransactionConfirmModal();
-      } else {
+        break;
+      case "rejected":
+        broadcastRejected(getMessage(DexEvent.ADD_INCENTIVE, "error", messageData));
+        break;
+      default:
+        // On-chain failures and errors, including missing responses and repository exceptions.
         broadcastError(BROADCAST_ERROR_VALUE.DEFAULT);
-        openTransactionConfirmModal();
-      }
     }
-    return result;
-  }, [
-    address,
-    canSubmit,
-    account,
-    store,
-    walletClient,
-    poolRepository,
-    dataModal,
-    incentiveCreationDepositGnsAmount,
-    gnsToken,
-    tokens,
-    isFetchedTokens,
-    period,
-    pool,
-    router,
-    startDate.date,
-    startDate.month,
-    startDate.year,
-  ]);
+  };
 
   return (
     <IncentivizePoolModal

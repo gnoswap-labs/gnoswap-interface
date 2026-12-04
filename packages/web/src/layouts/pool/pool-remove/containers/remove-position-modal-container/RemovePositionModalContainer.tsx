@@ -53,7 +53,7 @@ const RemovePositionModalContainer = ({
     clearModal();
     router.push(router.asPath.replace("/remove", ""));
   };
-  const { show, showPending } = useTxOutcomeFeedback(broadcast, {
+  const beginFeedback = useTxOutcomeFeedback(broadcast, {
     event: DexEvent.REMOVE,
     onSuccessClose: closeAfterSuccess,
   });
@@ -64,6 +64,7 @@ const RemovePositionModalContainer = ({
       return;
     }
 
+    const { show, showPending } = beginFeedback();
     const messageData = toPoolPairMessageData(pooledTokenInfos, toReceivedToken);
     if (!messageData) {
       show({ kind: "error" });

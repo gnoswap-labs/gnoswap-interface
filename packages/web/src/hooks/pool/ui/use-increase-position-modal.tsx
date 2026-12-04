@@ -1,16 +1,14 @@
 import { useQueryClient } from "@tanstack/react-query";
 import BigNumber from "bignumber.js";
-import { useAtom, useStore } from "jotai";
-import { useCallback, useMemo, useRef } from "react";
+import { useSetAtom, useStore } from "jotai";
+import { useMemo, useRef } from "react";
 
-import { ERROR_VALUE } from "@common/errors/adena";
 import { RANGE_STATUS_OPTION, SwapFeeTierInfoMap, SwapFeeTierType } from "@constants/option.constant";
 import { useAddress } from "@hooks/common/use-address";
 import { useBroadcastHandler } from "@hooks/common/use-broadcast-handler";
 import useRouter from "@hooks/common/use-custom-router";
 import { useGnoswapContext } from "@hooks/common/use-gnoswap-context";
 import { useMessage } from "@hooks/common/use-message";
-import { useTransactionConfirmModal } from "@hooks/common/use-transaction-confirm-modal";
 import { TokenAmountInputModel } from "@hooks/token/data/use-token-amount-input";
 import { PoolPositionModel } from "@models/position/pool-position-model";
 import { TokenModel } from "@models/token/token-model";
@@ -26,6 +24,7 @@ import { IncreaseLiquidityRequest } from "@repositories/position/request";
 import { createPoolMutationRefresh } from "@utils/pool-cache";
 import { makeDisplayTokenAmount, withTokenRouteMetadata } from "@utils/token-utils";
 import { getReadyPoolState, isSamePoolState, ReadyPoolState, refreshReadyPoolState } from "@utils/pool-state-utils";
+import { toTxOutcome, type TxOutcome } from "@utils/tx-outcome";
 import IncreasePositionModalContainer from "../../../layouts/pool/pool-increase-liquidity/containers/increase-position-modal-container/IncreasePositionModalContainer";
 
 export interface Props {
@@ -46,7 +45,6 @@ export interface IncreasePositionModal {
   rangeStatus: RANGE_STATUS_OPTION;
   isDepositTokenA: boolean;
   isDepositTokenB: boolean;
-  refetchPositions: () => Promise<void>;
 }
 
 export const useIncreasePositionModal = ({
@@ -67,14 +65,14 @@ export const useIncreasePositionModal = ({
   const { account, walletClient, currentChainId, isSwitchNetwork } = useWallet();
   const queryClient = useQueryClient();
   const store = useStore();
-  const { broadcastRejected, broadcastSuccess, broadcastLoading, broadcastError } = useBroadcastHandler();
+  const { beginBroadcast } = useBroadcastHandler();
   const { enqueueEvent } = useTransactionEventStore();
 
   const router = useRouter();
   const { positionRepository } = useGnoswapContext();
   const { address } = useAddress();
-  const [, setOpenedModal] = useAtom(CommonState.openedModal);
-  const [, setModalContent] = useAtom(CommonState.modalContent);
+  const setOpenedModal = useSetAtom(CommonState.openedModal);
+  const setModalContent = useSetAtom(CommonState.modalContent);
 
   const poolPath = selectedPosition?.poolPath ?? "";
 
@@ -89,20 +87,7 @@ export const useIncreasePositionModal = ({
   const currentWallet = useRef({ account, isSwitchNetwork, displayBalanceStringMap, balanceQuerySnapshot });
   currentWallet.current = { account, isSwitchNetwork, displayBalanceStringMap, balanceQuerySnapshot };
 
-  const stayOnPageAfterNoticeRef = useRef(false);
   const confirmationInFlightRef = useRef(false);
-
-  const onCloseConfirmTransactionModal = useCallback(() => {
-    if (stayOnPageAfterNoticeRef.current) {
-      stayOnPageAfterNoticeRef.current = false;
-      return;
-    }
-    router.back();
-  }, [router]);
-
-  const { openModal: openTransactionConfirmModal } = useTransactionConfirmModal({
-    closeCallback: onCloseConfirmTransactionModal,
-  });
 
   const { getMessage } = useMessage();
 
@@ -125,29 +110,29 @@ export const useIncreasePositionModal = ({
     };
   }, [swapFeeTier, tokenA, tokenAAmountInput, tokenBAmountInput, tokenB]);
 
-  const buildWalletAction = async (request: IncreaseLiquidityRequest) => {
-    return await positionRepository.increaseLiquidity(request).catch(() => null);
-  };
-
-  const increaseLiquidity = async (quotedPoolState: ReadyPoolState, isActive: () => boolean) => {
+  const increaseLiquidity = async (quotedPoolState: ReadyPoolState, isActive: () => boolean): Promise<void> => {
     if (!address || !selectedPosition || !isFetchedTokens) {
-      return false;
+      return;
     }
+    const {
+      broadcastRejected,
+      broadcastSuccess,
+      broadcastLoading,
+      broadcastError,
+      openModal: openTransactionConfirmModal,
+    } = beginBroadcast();
     const poolStateBeforeRefresh = getReadyPoolState(queryClient, poolPath, currentChainId);
     const poolStateAfterRefresh = await refreshReadyPoolState(queryClient, poolPath, currentChainId);
-    if (!isActive()) return false;
+    if (!isActive()) return;
     if (
       !isSamePoolState(quotedPoolState, poolStateBeforeRefresh) ||
       !isSamePoolState(quotedPoolState, poolStateAfterRefresh)
     ) {
       setOpenedModal(false);
-      // Dismissing this notice keeps the user on the page to review the refreshed amounts.
-      stayOnPageAfterNoticeRef.current = true;
       broadcastError(BROADCAST_ERROR_VALUE.POOL_STATE_CHANGED);
       openTransactionConfirmModal();
-      return false;
+      return;
     }
-    stayOnPageAfterNoticeRef.current = false;
 
     const tokenA = selectedPosition.pool.tokenA;
     const tokenB = selectedPosition.pool.tokenB;
@@ -159,10 +144,10 @@ export const useIncreasePositionModal = ({
       latest.account?.chainId !== account.chainId ||
       !isCurrentWallet(store, account, walletClient)
     ) {
-      return false;
+      return;
     }
     const latestBalanceQuerySnapshot = getWalletBalanceQuerySnapshot(queryClient, account, tokenA.path, tokenB.path);
-    if (latest.balanceQuerySnapshot.some((value, index) => value !== latestBalanceQuerySnapshot[index])) return false;
+    if (latest.balanceQuerySnapshot.some((value, index) => value !== latestBalanceQuerySnapshot[index])) return;
     const hasBalance = (token: TokenModel, amount: string) => {
       const required = BigNumber(amount);
       const submitted = BigNumber(Number(amount));
@@ -171,23 +156,19 @@ export const useIncreasePositionModal = ({
       const balance = latest.displayBalanceStringMap[token.path] ?? latest.displayBalanceStringMap[token.priceID];
       return balance != null && required.isLessThanOrEqualTo(balance) && submitted.isLessThanOrEqualTo(balance);
     };
-    if (!hasBalance(tokenA, tokenAAmountInput.amount) || !hasBalance(tokenB, tokenBAmountInput.amount)) return false;
+    if (!hasBalance(tokenA, tokenAAmountInput.amount) || !hasBalance(tokenB, tokenBAmountInput.amount)) return;
 
-    const walletType = walletClient?.getWalletType();
+    const formatAmount = (token: TokenModel, amount: string | number | null) =>
+      Number(amount).toLocaleString("en-US", { maximumFractionDigits: token.decimals });
+    const messageData = {
+      tokenASymbol: tokenA.symbol,
+      tokenBSymbol: tokenB.symbol,
+      tokenAAmount: formatAmount(tokenA, tokenAAmountInput.amount),
+      tokenBAmount: formatAmount(tokenB, tokenBAmountInput.amount),
+    };
 
-    if (walletType === "ADENA") {
-      broadcastLoading(
-        getMessage(DexEvent.ADD, "pending", {
-          tokenASymbol: tokenA.symbol,
-          tokenBSymbol: tokenB.symbol,
-          tokenAAmount: Number(tokenAAmountInput.amount).toLocaleString("en-US", {
-            maximumFractionDigits: tokenA.decimals,
-          }),
-          tokenBAmount: Number(tokenBAmountInput.amount).toLocaleString("en-US", {
-            maximumFractionDigits: tokenB.decimals,
-          }),
-        }),
-      );
+    if (walletClient?.getWalletType() === "ADENA") {
+      broadcastLoading(getMessage(DexEvent.ADD, "pending", messageData));
     }
 
     const deadline = (Math.floor(Date.now() / 1000) + 60 * 5).toString();
@@ -202,83 +183,52 @@ export const useIncreasePositionModal = ({
       deadline,
     };
 
-    const result = await buildWalletAction(request);
-
-    if (result) {
-      if (result.code === 0 || result.code === ERROR_VALUE.TRANSACTION_FAILED.status) {
-        enqueueEvent({
-          txHash: result.data?.hash,
-          action: DexEvent.ADD,
-          visibleEmitResult: true,
-          formatData: response => {
-            const tokenAAmount = response ? makeDisplayTokenAmount(tokenA, response[2]) : tokenAAmountInput.amount;
-            const tokenBAmount = response ? makeDisplayTokenAmount(tokenB, response[3]) : tokenBAmountInput.amount;
-            return {
-              tokenASymbol: tokenA.symbol,
-              tokenBSymbol: tokenB.symbol,
-              tokenAAmount: Number(tokenAAmount).toLocaleString("en-US", {
-                maximumFractionDigits: tokenA.decimals,
-              }),
-              tokenBAmount: Number(tokenBAmount).toLocaleString("en-US", {
-                maximumFractionDigits: tokenB.decimals,
-              }),
-            };
-          },
-          ...createPoolMutationRefresh(queryClient, {
-            poolPaths: [selectedPosition.poolPath],
-            chainId: currentChainId,
-            address,
-            updateBalances,
-          }),
-        });
-      }
-
-      if (result.code === 0) {
-        openTransactionConfirmModal();
-        const tokenAAmount = Number(tokenAAmountInput.amount).toLocaleString("en-US", {
-          maximumFractionDigits: tokenA.decimals,
-        });
-        const tokenBAmount = Number(tokenBAmountInput.amount).toLocaleString("en-US", {
-          maximumFractionDigits: tokenB.decimals,
-        });
-
-        broadcastSuccess(
-          getMessage(
-            DexEvent.ADD,
-            "success",
-            {
-              tokenASymbol: tokenA.symbol,
-              tokenBSymbol: tokenB.symbol,
-              tokenAAmount,
-              tokenBAmount,
-            },
-            result.data?.hash,
-          ),
-        );
-      } else if (
-        result.code === ERROR_VALUE.TRANSACTION_REJECTED.status // 4000
-      ) {
-        broadcastRejected(
-          getMessage(DexEvent.ADD, "error", {
-            tokenASymbol: tokenA.symbol,
-            tokenBSymbol: tokenB.symbol,
-            tokenAAmount: Number(tokenAAmountInput.amount).toLocaleString("en-US", {
-              maximumFractionDigits: tokenA.decimals,
-            }),
-            tokenBAmount: Number(tokenBAmountInput.amount).toLocaleString("en-US", {
-              maximumFractionDigits: tokenB.decimals,
-            }),
-          }),
-        );
-      } else {
-        broadcastError(BROADCAST_ERROR_VALUE.DEFAULT);
-      }
+    let outcome: TxOutcome;
+    try {
+      outcome = toTxOutcome(await positionRepository.increaseLiquidity(request));
+    } catch (err) {
+      console.error("IncreaseLiquidity Error: ", err);
+      outcome = { kind: "error" };
     }
-    return true;
+
+    if (outcome.kind === "success" || outcome.kind === "failed") {
+      enqueueEvent({
+        txHash: outcome.txHash,
+        action: DexEvent.ADD,
+        visibleEmitResult: true,
+        formatData: response =>
+          response
+            ? {
+                ...messageData,
+                tokenAAmount: formatAmount(tokenA, makeDisplayTokenAmount(tokenA, response[2])),
+                tokenBAmount: formatAmount(tokenB, makeDisplayTokenAmount(tokenB, response[3])),
+              }
+            : messageData,
+        ...createPoolMutationRefresh(queryClient, {
+          poolPaths: [selectedPosition.poolPath],
+          chainId: currentChainId,
+          address,
+          updateBalances,
+        }),
+      });
+    }
+
+    openTransactionConfirmModal();
+    switch (outcome.kind) {
+      case "success":
+        broadcastSuccess(getMessage(DexEvent.ADD, "success", messageData, outcome.txHash), router.back);
+        break;
+      case "rejected":
+        broadcastRejected(getMessage(DexEvent.ADD, "error", messageData), router.back);
+        break;
+      default:
+        // On-chain failures and errors, including missing responses and repository exceptions.
+        broadcastError(BROADCAST_ERROR_VALUE.DEFAULT, router.back);
+    }
   };
 
-  const confirmIncreaseLiquidity = (quotedPoolState: ReadyPoolState, isActive: () => boolean) => {
-    if (confirmationInFlightRef.current || !isActive()) return Promise.resolve(false);
+  const confirmIncreaseLiquidity = async (quotedPoolState: ReadyPoolState, isActive: () => boolean): Promise<void> => {
+    if (confirmationInFlightRef.current || !isActive()) return;
     confirmationInFlightRef.current = true;
     return increaseLiquidity(quotedPoolState, isActive).finally(() => {
       confirmationInFlightRef.current = false;

@@ -21,13 +21,13 @@ export const headerToggle = atom<HeaderToggleProps>({
 
 export const openedModal = atom<boolean>(false);
 
+export const routeVisit = atom(0);
+
 export const openedTransactionModal = atom<boolean>(false);
 
 export const openedApproveTransactionModal = atom<boolean>(false);
 
 export const modalContent = atom<JSX.Element | null>(null);
-
-export const transactionModalContent = atom<JSX.Element | null>(null);
 
 export const transactionApprovalModalContent = atom<JSX.Element | null>(null);
 

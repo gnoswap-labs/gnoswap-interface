@@ -56,7 +56,7 @@ export const useIncreaseHandle = () => {
     type: "Custom",
   });
 
-  const { positions, refetch: refetchPositions } = usePositionData({
+  const { positions } = usePositionData({
     poolPath,
   });
 
@@ -428,7 +428,6 @@ export const useIncreaseHandle = () => {
     selectedPosition,
     isDepositTokenA,
     isDepositTokenB,
-    refetchPositions,
     makeMaxAmountMessages,
     maxAmountDependsOn,
   };

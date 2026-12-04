@@ -28,7 +28,12 @@ jest.mock("@hooks/token/data/use-token-data", () => ({
   useTokenData: () => ({ displayBalanceMap: {}, displayBalanceStringMap: balances, updateBalances: jest.fn() }),
 }));
 jest.mock("@hooks/common/use-broadcast-handler", () => ({
-  useBroadcastHandler: () => ({ broadcastLoading: jest.fn(), broadcastRejected: jest.fn(), broadcastSuccess: jest.fn(), broadcastError: jest.fn() }),
+  useBroadcastHandler: () => ({
+    beginBroadcast: () => ({
+      openModal: jest.fn(),
+      broadcastLoading: jest.fn(), broadcastRejected: jest.fn(), broadcastSuccess: jest.fn(), broadcastError: jest.fn(),
+    }),
+  }),
 }));
 jest.mock("@hooks/common/use-transaction-event-store", () => ({ useTransactionEventStore: () => ({ enqueueEvent: jest.fn() }) }));
 jest.mock("@hooks/common/use-referral", () => ({ useReferral: () => ({ removeReferrerFromLocalStorage: jest.fn() }) }));

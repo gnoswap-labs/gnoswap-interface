@@ -12,7 +12,6 @@ import { useGnoswapContext } from "@hooks/common/use-gnoswap-context";
 import { useMessage } from "@hooks/common/use-message";
 import { usePreventScroll } from "@hooks/common/use-prevent-scroll";
 import { useReferral } from "@hooks/common/use-referral";
-import { useTransactionConfirmModal } from "@hooks/common/use-transaction-confirm-modal";
 import { useTransactionEventStore } from "@hooks/common/use-transaction-event-store";
 import { useTokenData } from "@hooks/token/data/use-token-data";
 import { useWallet } from "@hooks/wallet/data/use-wallet";
@@ -34,8 +33,7 @@ export const useGovernanceTx = () => {
 
   const [openedConfirmModal] = useState(false);
   const { enqueueEvent } = useTransactionEventStore();
-  const { openModal: openTransactionConfirmModal } = useTransactionConfirmModal();
-  const { broadcastSuccess, broadcastLoading, broadcastError, broadcastRejected } = useBroadcastHandler();
+  const { beginBroadcast } = useBroadcastHandler();
 
   usePreventScroll(openedConfirmModal);
 
@@ -65,8 +63,14 @@ export const useGovernanceTx = () => {
     emitCallback?: () => Promise<void>,
     onSuccess?: () => void,
   ) => {
+    const {
+      broadcastSuccess,
+      broadcastLoading,
+      broadcastError,
+      broadcastRejected,
+      openModal: openTransactionConfirmModal,
+    } = beginBroadcast();
     broadcastLoading(getMessage(eventType, "pending", messageData));
-    openTransactionConfirmModal();
 
     func()
       .then(response => {

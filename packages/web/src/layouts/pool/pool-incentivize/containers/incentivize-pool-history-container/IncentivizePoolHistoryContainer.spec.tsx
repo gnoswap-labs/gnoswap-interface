@@ -689,7 +689,7 @@ describe("IncentivizePoolHistoryContainer incentive recovery", () => {
 
       expect(poolRepository.removeExternalIncentive).toHaveBeenCalledTimes(1);
       expect(modal()).toMatchObject({ status: "loading", description: expect.stringContaining("5 USDC") });
-      expect(claimA).toBeDisabled();
+      await waitFor(() => expect(claimA).toBeDisabled());
       // Other rows cannot open another wallet request while this one is pending.
       await waitFor(() => expect(claimB).toBeDisabled());
       view.unmount();
