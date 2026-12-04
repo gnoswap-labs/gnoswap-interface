@@ -71,9 +71,6 @@ jest.mock("@query/pools", () => ({
 }));
 jest.mock("@hooks/common/use-address", () => ({ useAddress: () => ({ address: "g1test" }) }));
 jest.mock("@hooks/common/use-referral", () => ({ useReferral: () => ({ removeReferrerFromLocalStorage: jest.fn() }) }));
-jest.mock("@hooks/common/use-invalidate-queries", () => ({
-  useInvalidateQueries: () => ({ invalidateQueryKey: jest.fn() }),
-}));
 jest.mock("@hooks/common/use-transaction-event-store", () => ({
   useTransactionEventStore: () => ({ enqueueEvent: jest.fn() }),
 }));

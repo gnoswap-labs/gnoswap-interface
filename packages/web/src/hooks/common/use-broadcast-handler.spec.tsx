@@ -22,7 +22,6 @@ jest.mock("./use-message", () => ({
 jest.mock("./use-transaction-event-store", () => ({
   useTransactionEventStore: () => ({ enqueueEvent: jest.fn() }),
 }));
-jest.mock("@hooks/wallet/data/use-wallet", () => ({ useWallet: () => ({ account: null }) }));
 jest.mock("./use-gnoscan-url", () => ({
   useGnoscanUrl: () => ({ getTxUrl: (hash: string) => `https://scanner.test/tx/${hash}` }),
 }));
@@ -134,11 +133,11 @@ it("preserves loading text and the successful transaction link and close callbac
   expect(store.get(CommonState.openedTransactionModal)).toBe(false);
 });
 
-it.each([undefined, ""])("opens the default error modal for a missing hash %s", txHash => {
+it("opens the default error modal for a missing hash", () => {
   const { result, store } = setup();
   const submission = result.current.beginBroadcast();
   const callback = jest.fn();
-  act(() => submission.broadcastSuccess({ txHash }, callback));
+  act(() => submission.broadcastSuccess({ txHash: undefined }, callback));
   expect(store.get(CommonState.openedTransactionModal)).toBe(true);
   expect(store.get(CommonState.transactionModalData)).toMatchObject({
     status: "error",

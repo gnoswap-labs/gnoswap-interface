@@ -25,7 +25,6 @@ jest.mock("@hooks/common/use-gnoswap-context", () => ({
   useGnoswapContext: () => ({ positionRepository: { decreaseLiquidity: mockDecreaseLiquidity } }),
 }));
 jest.mock("@hooks/common/use-custom-router", () => ({ __esModule: true, default: () => ({ back: jest.fn() }) }));
-jest.mock("@hooks/common/use-invalidate-queries", () => ({ useInvalidateQueries: () => ({}) }));
 jest.mock("@hooks/common/use-message", () => ({ useMessage: () => ({ getMessage: jest.fn() }) }));
 jest.mock("@hooks/common/use-transaction-event-store", () => ({ useTransactionEventStore: () => ({}) }));
 jest.mock("@layouts/pool/pool-decrease-liquidity/containers/decrease-position-modal-container/DecreasePositionModalContainer", () => ({

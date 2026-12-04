@@ -47,9 +47,6 @@ jest.mock("@hooks/common/use-broadcast-handler", () => ({
   }),
 }));
 jest.mock("@hooks/common/use-gnoswap-context", () => ({ useGnoswapContext: jest.fn() }));
-jest.mock("@hooks/common/use-invalidate-queries", () => ({
-  useInvalidateQueries: () => ({ invalidateQueryKey: jest.fn() }),
-}));
 jest.mock("@hooks/common/use-message", () => ({ useMessage: () => ({ getMessage: jest.fn() }) }));
 jest.mock("@hooks/common/use-referral", () => ({ useReferral: () => ({ getNextReferralAddress: () => null }) }));
 jest.mock("@hooks/common/use-transaction-event-store", () => ({
