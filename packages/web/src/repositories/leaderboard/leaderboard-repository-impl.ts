@@ -17,7 +17,7 @@ const NOT_FOUND_STATUS = 404;
 const isNotFoundError = (error: unknown): boolean =>
   axios.isAxiosError(error) && error.response?.status === NOT_FOUND_STATUS;
 
-/** Scopes a signature to the leaderboard hidden-state endpoint. Must match the API. */
+/** Scopes a signature to the leaderboard hidden-state endpoint, as the payload action and the proof purpose. Must match the API. */
 export const LEADERBOARD_SET_HIDDEN_ACTION = "leaderboard.setHidden";
 
 /**
@@ -117,6 +117,7 @@ export class LeaderboardRepositoryImpl implements LeaderboardRepository {
     const signResponse = await this.walletClient.signArbitrary({
       signer: request.address,
       data: makeLeaderboardHiddenStateMessage(request.address, request.request.hidden, new Date()),
+      purpose: LEADERBOARD_SET_HIDDEN_ACTION,
     });
 
     if (signResponse.code !== 0 || !signResponse.data) {
