@@ -1,4 +1,5 @@
 import { act, renderHook } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createStore, Provider, useAtomValue } from "jotai";
 import React from "react";
 
@@ -46,7 +47,10 @@ it("rejects a decrease confirmation after an account switch and submits a reopen
     swapFeeTier: "FEE_3000",
     calculatedLiquidity: "2",
   } as DecreasePositionModal;
-  const wrapper = ({ children }: React.PropsWithChildren) => <Provider store={store}>{children}</Provider>;
+  const queryClient = new QueryClient();
+  const wrapper = ({ children }: React.PropsWithChildren) => (
+    <QueryClientProvider client={queryClient}><Provider store={store}>{children}</Provider></QueryClientProvider>
+  );
   const { result } = renderHook(() => useDecreasePositionModal(props), { wrapper });
   act(() => result.current.openModal());
   const oldModal = store.get(CommonState.modalContent) as React.ReactElement<{ confirm: () => Promise<boolean> }>;

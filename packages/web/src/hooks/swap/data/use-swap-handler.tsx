@@ -37,10 +37,11 @@ import { checkGnotPath, isGNOTPath, toNativePath } from "@utils/common";
 import { formatPrice } from "@utils/new-number-utils";
 import { nullish } from "@utils/nullish-utils";
 import { matchInputNumber } from "@utils/number-utils";
+import { invalidatePoolQueries } from "@utils/pool-cache";
 import { isAmountLessThanTokenMinimum, makeDisplayTokenAmount } from "@utils/token-utils";
 import { isEmptyObject } from "@utils/validation-utils";
 
-import { handleAmount, invalidateSwapPools } from "./use-swap-handler.utils";
+import { handleAmount } from "./use-swap-handler.utils";
 import { BROADCAST_ERROR_VALUE } from "@common/errors/broadcast/broadcast-error";
 import { useTransactionEventStore } from "@hooks/common/use-transaction-event-store";
 import { TOKEN_PRICE_GRADE_TYPE } from "@models/token/token-price-grade";
@@ -1219,20 +1220,20 @@ export const useSwapHandler = ({ resetSlippageOnMount = true }: UseSwapHandlerOp
               onUpdate: async status => {
                 await Promise.all([
                   updateBalances(),
-                  status === "SUCCESS" && invalidateSwapPools(queryClient, swappedPoolPaths),
+                  status === "SUCCESS" && invalidatePoolQueries(queryClient, swappedPoolPaths),
                 ]);
               },
               onEmit: async status => {
                 await Promise.all([
                   refetchGrc20Balances(),
-                  status === "SUCCESS" && invalidateSwapPools(queryClient, swappedPoolPaths),
+                  status === "SUCCESS" && invalidatePoolQueries(queryClient, swappedPoolPaths),
                 ]);
               },
             });
           }
 
           if (response.code === 0) {
-            void invalidateSwapPools(queryClient, swappedPoolPaths);
+            void invalidatePoolQueries(queryClient, swappedPoolPaths);
             const responseData = response?.data as SwapRouteSuccessResponse;
             openTransactionConfirmModal();
             broadcastSuccess(getMessage(DexEvent.SWAP, "success", broadcastMessage, responseData.hash), onFinishSwap);

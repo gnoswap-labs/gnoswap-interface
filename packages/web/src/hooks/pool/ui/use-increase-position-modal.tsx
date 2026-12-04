@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import BigNumber from "bignumber.js";
 import { useAtom, useStore } from "jotai";
 import { useCallback, useMemo, useRef } from "react";
@@ -8,7 +9,6 @@ import { useAddress } from "@hooks/common/use-address";
 import { useBroadcastHandler } from "@hooks/common/use-broadcast-handler";
 import useRouter from "@hooks/common/use-custom-router";
 import { useGnoswapContext } from "@hooks/common/use-gnoswap-context";
-import { useInvalidateQueries } from "@hooks/common/use-invalidate-queries";
 import { useMessage } from "@hooks/common/use-message";
 import { useTransactionConfirmModal } from "@hooks/common/use-transaction-confirm-modal";
 import { TokenAmountInputModel } from "@hooks/token/data/use-token-amount-input";
@@ -22,9 +22,8 @@ import { BROADCAST_ERROR_VALUE } from "@common/errors/broadcast/broadcast-error"
 import { useTransactionEventStore } from "@hooks/common/use-transaction-event-store";
 import { useTokenData } from "@hooks/token/data/use-token-data";
 import { useWallet } from "@hooks/wallet/data/use-wallet";
-import { QUERY_KEY } from "@query/query-keys";
 import { IncreaseLiquidityRequest } from "@repositories/position/request";
-import { delay } from "@utils/common";
+import { createPoolMutationRefresh } from "@utils/pool-cache";
 import { makeDisplayTokenAmount, withTokenRouteMetadata } from "@utils/token-utils";
 import IncreasePositionModalContainer from "../../../layouts/pool/pool-increase-liquidity/containers/increase-position-modal-container/IncreasePositionModalContainer";
 
@@ -66,7 +65,7 @@ export const useIncreasePositionModal = ({
   const store = useStore();
   const { broadcastRejected, broadcastSuccess, broadcastLoading, broadcastError } = useBroadcastHandler();
   const { enqueueEvent } = useTransactionEventStore();
-  const { invalidateQueryKey } = useInvalidateQueries();
+  const queryClient = useQueryClient();
 
   const router = useRouter();
   const { positionRepository } = useGnoswapContext();
@@ -74,22 +73,10 @@ export const useIncreasePositionModal = ({
   const [, setOpenedModal] = useAtom(CommonState.openedModal);
   const [, setModalContent] = useAtom(CommonState.modalContent);
 
-  const poolPath = selectedPosition?.poolPath || "";
-
   // Refetch functions
   const { tokens, isFetched: isFetchedTokens, updateBalances, displayBalanceStringMap } = useTokenData(true);
   const currentWallet = useRef({ account, isSwitchNetwork, displayBalanceStringMap });
   currentWallet.current = { account, isSwitchNetwork, displayBalanceStringMap };
-
-  const handleRefreshData = useCallback(async () => {
-    invalidateQueryKey("IncreasePosition", [
-      [QUERY_KEY.pools],
-      [QUERY_KEY.positions, currentChainId, address],
-      [QUERY_KEY.positionSummary, currentChainId, address],
-      [QUERY_KEY.poolDetail, poolPath],
-      [QUERY_KEY.poolLiquidityTicks],
-    ]);
-  }, [invalidateQueryKey, poolPath, currentChainId, address]);
 
   const onCloseConfirmTransactionModal = useCallback(() => {
     router.back();
@@ -202,14 +189,12 @@ export const useIncreasePositionModal = ({
               }),
             };
           },
-          onUpdate: async () => {
-            updateBalances();
-          },
-          onEmit: async () => {
-            await delay(1000);
-            handleRefreshData();
-          },
-          onSuccess: handleRefreshData,
+          ...createPoolMutationRefresh(queryClient, {
+            poolPaths: [selectedPosition.poolPath],
+            chainId: currentChainId,
+            address,
+            updateBalances,
+          }),
         });
       }
 

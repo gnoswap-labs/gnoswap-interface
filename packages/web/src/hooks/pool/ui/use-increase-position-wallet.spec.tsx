@@ -1,4 +1,5 @@
 import { act, fireEvent, render, renderHook, screen } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createStore, Provider } from "jotai";
 import React from "react";
 
@@ -61,7 +62,10 @@ describe("increase position confirmation wallet identity", () => {
     const store = createStore();
     store.set(WalletState.account, wallet.account as AccountModel);
     store.set(WalletState.client, wallet.walletClient);
-    const wrapper = ({ children }: { children: React.ReactNode }) => <Provider store={store}>{children}</Provider>;
+    const queryClient = new QueryClient();
+    const wrapper = ({ children }: { children: React.ReactNode }) => (
+      <QueryClientProvider client={queryClient}><Provider store={store}>{children}</Provider></QueryClientProvider>
+    );
     const hook = renderHook(() => useIncreasePositionModal(props), { wrapper });
     act(() => hook.result.current.openModal());
     const rendered = render(<Provider store={store}>{store.get(CommonState.modalContent)}</Provider>);
