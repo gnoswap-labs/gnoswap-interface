@@ -3576,7 +3576,7 @@ __metadata:
     tsconfig-paths-webpack-plugin: "npm:4.2.0"
     typescript: "npm:^5.5.4"
     url-loader: "npm:4.1.1"
-    utility-types: "npm:3.10.0"
+    utility-types: "npm:3.11.0"
     uuid: "npm:^11.0.0"
     webpack-merge: "npm:5.10.0"
     ws: "npm:^8.18.3"
@@ -23056,10 +23056,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"utility-types@npm:3.10.0":
-  version: 3.10.0
-  resolution: "utility-types@npm:3.10.0"
-  checksum: 10/3ca80abfb9482b8f924110b643411d6a8c6bf84049e76212652fb46ccc9085c635485dd0351b63a8da6cf2cffbef32cc27d16e924dc7ad445881a481632b3da0
+"utility-types@npm:3.11.0":
+  version: 3.11.0
+  resolution: "utility-types@npm:3.11.0"
+  checksum: 10/a3c51463fc807ed04ccc8b5d0fa6e31f3dcd7a4cbd30ab4bc6d760ce5319dd493d95bf04244693daf316f97e9ab2a37741edfed8748ad38572a595398ad0fdaf
   languageName: node
   linkType: hard
 
