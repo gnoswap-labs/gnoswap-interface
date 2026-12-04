@@ -32,13 +32,11 @@ const RemoveLiquidity: React.FC<RemoveLiquidityProps> = ({
 }) => {
   const { t } = useTranslation();
 
-  const disabledRemoveLiquidity = useMemo(() => {
-    return checkedList.length === 0;
-  }, [checkedList.length]);
-
   const selectedPositions = useMemo(() => {
     return unstakedPositions.filter(position => checkedList.includes(position.id));
   }, [checkedList, unstakedPositions]);
+
+  const disabledRemoveLiquidity = isLoading || selectedPositions.length === 0;
 
   return (
     <div css={wrapper}>
