@@ -8,15 +8,14 @@ import { TokenModel } from "@models/token/token-model";
 import { PositionRewardsResponse } from "@repositories/position/response";
 import { DEVICE_TYPE } from "@styles/media";
 import { GNS_TOKEN, XGNS_TOKEN } from "@common/values/token-constant";
-import { nullMyDelegationInfo } from "@repositories/governance/model/my-delegation-info";
 import { WalletState } from "@states/index";
 
 import WalletBalanceContainer from "./WalletBalanceContainer";
 
 const getPositionRewardsByAddress = jest.fn();
 const getPositionSummaryByAddress = jest.fn();
-const getMyDelegation = jest.fn();
 const claimAll = jest.fn();
+const mockBalanceDetail = jest.fn();
 const token: TokenModel = {
   path: "gno.land/r/demo/usdc",
   type: "GRC20",
@@ -32,6 +31,8 @@ const token: TokenModel = {
 };
 const tokenData = {
   walletBalances: { [token.path]: "100000000" } as Record<string, string | null>,
+  rawGrc20Balances: [] as { path: string; amount: string }[] | undefined,
+  isLoadingGrc20Balances: false,
   tokens: [token],
   loadingBalance: false,
   isLoadingBalanceData: false,
@@ -82,7 +83,6 @@ jest.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) =>
 jest.mock("@hooks/common/use-gnoswap-context", () => ({
   useGnoswapContext: () => ({
     positionRepository: { getPositionRewardsByAddress, getPositionSummaryByAddress },
-    governanceRepository: { getMyDelegation },
   }),
 }));
 jest.mock("@hooks/wallet/data/use-wallet", () => ({
@@ -128,6 +128,18 @@ jest.mock("../../components/asset-send-modal/AssetSendModal", () => ({ __esModul
 jest.mock("@components/common/header/wallet-connector-button/wallet-connector-menu/WalletConnectorMenu", () => ({
   SocialWalletNotificationTooltip: () => null,
 }));
+jest.mock("../../components/wallet-balance/wallet-balance-detail/WalletBalanceDetail", () => {
+  const Actual = jest.requireActual(
+    "../../components/wallet-balance/wallet-balance-detail/WalletBalanceDetail",
+  ).default;
+  return {
+    __esModule: true,
+    default: (props: React.ComponentProps<typeof Actual>) => {
+      mockBalanceDetail(props.balanceDetailInfo);
+      return <Actual {...props} />;
+    },
+  };
+});
 jest.mock(
   "../../components/wallet-balance/wallet-balance-detail/sateked-positions-tooltip/StakedPositinosTooltipContent",
   () => ({ __esModule: true, default: () => null }),
@@ -188,6 +200,8 @@ describe("WalletBalanceContainer independent principal and reward requests", () 
     tokenData.walletBalances = { [token.path]: "100000000" };
     tokenData.tokens = [token];
     delete prices[GNS_TOKEN.path];
+    tokenData.rawGrc20Balances = [];
+    tokenData.isLoadingGrc20Balances = false;
     delete prices[XGNS_TOKEN.path];
     tokenData.hasBalanceData = true;
     tokenData.hasTokenPriceData = true;
@@ -196,7 +210,7 @@ describe("WalletBalanceContainer independent principal and reward requests", () 
     priceQuery.isLoading = false;
     getPositionRewardsByAddress.mockReset();
     getPositionSummaryByAddress.mockReset();
-    getMyDelegation.mockReset().mockResolvedValue(nullMyDelegationInfo);
+    mockBalanceDetail.mockClear();
     claimAll.mockReset().mockResolvedValue(null);
     jest.spyOn(console, "error").mockImplementation(() => undefined);
   });
@@ -210,41 +224,47 @@ describe("WalletBalanceContainer independent principal and reward requests", () 
     expect(detailRow("Wallet:overral.stakedPosi.label")).toHaveTextContent("$120");
   });
 
-  it("adds delegated GNS at the GNS price without counting the wallet xGNS receipt again", async () => {
+  it("values all wallet xGNS, including undelegated but uncollected tokens, without counting it as an asset", async () => {
     getPositionRewardsByAddress.mockResolvedValue(rewards);
     getPositionSummaryByAddress.mockResolvedValue(summary);
-    getMyDelegation.mockResolvedValue({
-      ...nullMyDelegationInfo,
-      delegatedAmount: "25000000",
-      unDelegatedAmount: "9000000",
-      withdrawableAmount: "4000000",
-    });
+    // The wallet still holds 34 xGNS even if only 25 remain delegated.
+    tokenData.rawGrc20Balances = [{ path: XGNS_TOKEN.path, amount: "34000000" }];
     prices[GNS_TOKEN.path] = { pricesBefore: { latestPrice: 2 } };
     prices[XGNS_TOKEN.path] = { pricesBefore: { latestPrice: 10 } };
     tokenData.tokens = [token, XGNS_TOKEN];
-    tokenData.walletBalances[XGNS_TOKEN.path] = "25000000";
+    tokenData.walletBalances[XGNS_TOKEN.path] = "34000000";
     const { container } = renderBalance();
-    await waitFor(() => expect(container.querySelector(".amount")).toHaveTextContent("$307"));
-    expect(detailRow("Wallet:overral.stakedPosi.label")).toHaveTextContent("$170");
+    await waitFor(() => expect(container.querySelector(".amount")).toHaveTextContent("$325"));
+    expect(detailRow("Wallet:overral.stakedPosi.label")).toHaveTextContent("$188");
     expect(detailRow("Wallet:overral.availBal.label")).toHaveTextContent("$100");
   });
 
-  it("does not require a separate price for the xGNS receipt", async () => {
+  it("values xGNS without metadata or a separate xGNS price", async () => {
     getPositionRewardsByAddress.mockResolvedValue(rewards);
     getPositionSummaryByAddress.mockResolvedValue(summary);
-    getMyDelegation.mockResolvedValue({ ...nullMyDelegationInfo, delegatedAmount: "25000000" });
+    tokenData.rawGrc20Balances = [{ path: XGNS_TOKEN.path, amount: "25000000" }];
     prices[GNS_TOKEN.path] = { pricesBefore: { latestPrice: 2 } };
-    tokenData.tokens = [token, XGNS_TOKEN];
-    tokenData.walletBalances[XGNS_TOKEN.path] = "25000000";
     const { container } = renderBalance();
     await waitFor(() => expect(container.querySelector(".amount")).toHaveTextContent("$307"));
     expect(detailRow("Wallet:overral.stakedPosi.label")).toHaveTextContent("$170");
   });
 
-  it("leaves totals unavailable when nonzero delegated GNS has no price", async () => {
+  it("passes the exact decimal-shifted xGNS amount to the detail, even without a price", async () => {
     getPositionRewardsByAddress.mockResolvedValue(rewards);
     getPositionSummaryByAddress.mockResolvedValue(summary);
-    getMyDelegation.mockResolvedValue({ ...nullMyDelegationInfo, delegatedAmount: "25000000" });
+    tokenData.rawGrc20Balances = [{ path: XGNS_TOKEN.path, amount: "9007199254740993" }];
+    renderBalance();
+    await waitFor(() =>
+      expect(mockBalanceDetail).toHaveBeenLastCalledWith(
+        expect.objectContaining({ stakedXgnsAmount: "9007199254.740993", stakedGns: "-" }),
+      ),
+    );
+  });
+
+  it("leaves totals unavailable when nonzero xGNS has no GNS price", async () => {
+    getPositionRewardsByAddress.mockResolvedValue(rewards);
+    getPositionSummaryByAddress.mockResolvedValue(summary);
+    tokenData.rawGrc20Balances = [{ path: XGNS_TOKEN.path, amount: "25000000" }];
     const { container, queryClient } = renderBalance();
     await waitFor(() => expect(queryClient.isFetching()).toBe(0));
     expect(container.querySelector(".amount")).toHaveTextContent("-");
@@ -252,20 +272,65 @@ describe("WalletBalanceContainer independent principal and reward requests", () 
     expect(detailRow("Wallet:overral.claimableReward.label")).toHaveTextContent("$7");
   });
 
-  it("waits for governance principal without hiding available tokens or LP rewards", async () => {
-    const { promise, resolve } = Promise.withResolvers<typeof nullMyDelegationInfo>();
-    getMyDelegation.mockReturnValue(promise);
+  it("uses zero for an absent xGNS balance without requiring a GNS price", async () => {
+    getPositionRewardsByAddress.mockResolvedValue(rewards);
+    getPositionSummaryByAddress.mockResolvedValue(summary);
+    tokenData.rawGrc20Balances = [{ path: `${XGNS_TOKEN.path}.other`, amount: "25000000" }];
+    const { container } = renderBalance();
+    await waitFor(() => expect(container.querySelector(".amount")).toHaveTextContent("$257"));
+    expect(detailRow("Wallet:overral.stakedPosi.label")).toHaveTextContent("$120");
+  });
+
+  it("accepts a zero GNS price", async () => {
+    getPositionRewardsByAddress.mockResolvedValue(rewards);
+    getPositionSummaryByAddress.mockResolvedValue(summary);
+    tokenData.rawGrc20Balances = [{ path: XGNS_TOKEN.path, amount: "25000000" }];
+    prices[GNS_TOKEN.path] = { pricesBefore: { latestPrice: 0 } };
+    const { container } = renderBalance();
+    await waitFor(() => expect(container.querySelector(".amount")).toHaveTextContent("$257"));
+    expect(detailRow("Wallet:overral.stakedPosi.label")).toHaveTextContent("$120");
+  });
+
+  it("waits for raw wallet balances without hiding available tokens or LP rewards", async () => {
+    tokenData.rawGrc20Balances = undefined;
+    tokenData.isLoadingGrc20Balances = true;
     getPositionRewardsByAddress.mockResolvedValue(rewards);
     getPositionSummaryByAddress.mockResolvedValue(summary);
     prices[GNS_TOKEN.path] = { pricesBefore: { latestPrice: 2 } };
-    const { container } = renderBalance();
+    const { container, rerenderBalance } = renderBalance();
     await waitFor(() => expect(detailRow("Wallet:overral.claimableReward.label")).toHaveTextContent("$7"));
     expect(detailRow("Wallet:overral.stakedPosi.label").querySelector(".loading")).not.toBeNull();
     expect(detailRow("Wallet:overral.availBal.label")).toHaveTextContent("$100");
     expect(container.querySelector(".loading-wrapper")).not.toBeNull();
-    await act(async () => resolve({ ...nullMyDelegationInfo, delegatedAmount: "25000000" }));
+    tokenData.rawGrc20Balances = [{ path: XGNS_TOKEN.path, amount: "25000000" }];
+    tokenData.isLoadingGrc20Balances = false;
+    rerenderBalance();
     await waitFor(() => expect(container.querySelector(".amount")).toHaveTextContent("$307"));
     expect(detailRow("Wallet:overral.stakedPosi.label")).toHaveTextContent("$170");
+  });
+
+  it("keeps principal unknown when raw wallet balances fail to load", async () => {
+    tokenData.rawGrc20Balances = undefined;
+    getPositionRewardsByAddress.mockResolvedValue(rewards);
+    getPositionSummaryByAddress.mockResolvedValue(summary);
+    const { container, queryClient } = renderBalance();
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+    expect(container.querySelector(".amount")).toHaveTextContent("-");
+    expect(detailRow("Wallet:overral.stakedPosi.label").querySelector(".value")).toHaveTextContent("-");
+  });
+
+  it("waits for a missing GNS price when its query is loading", async () => {
+    tokenData.rawGrc20Balances = [{ path: XGNS_TOKEN.path, amount: "25000000" }];
+    priceQuery.isLoading = true;
+    getPositionRewardsByAddress.mockResolvedValue(rewards);
+    getPositionSummaryByAddress.mockResolvedValue(summary);
+    const { rerenderBalance } = renderBalance();
+    await waitFor(() => expect(detailRow("Wallet:overral.claimableReward.label")).toHaveTextContent("$7"));
+    expect(detailRow("Wallet:overral.stakedPosi.label").querySelector(".loading")).not.toBeNull();
+    prices[GNS_TOKEN.path] = { pricesBefore: { latestPrice: 2 } };
+    priceQuery.isLoading = false;
+    rerenderBalance();
+    await waitFor(() => expect(detailRow("Wallet:overral.stakedPosi.label")).toHaveTextContent("$170"));
   });
 
   it("keeps principal totals visible when the reward request fails, without showing a fake total", async () => {

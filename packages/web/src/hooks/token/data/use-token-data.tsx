@@ -299,6 +299,8 @@ export const useTokenData = (showUnverified = true) => {
     displayBalanceStringMap,
     balances,
     walletBalances,
+    rawGrc20Balances: hasWallet ? (grc20BalancesData?.data ?? undefined) : undefined,
+    isLoadingGrc20Balances: hasWallet && isLoadingGrc20Balances,
     trendingTokens,
     hasBalanceData: hasWallet && gnotBalance != null && grc20BalancesData?.data != null,
     isLoadingBalanceData: isLoadingGrc20Balances || loading,

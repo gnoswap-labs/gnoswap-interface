@@ -22,6 +22,9 @@ import { DEVICE_TYPE } from "@styles/media";
 import { buildClaimedRewardInfo } from "@utils/position-reward-utils";
 import { formatOtherPrice } from "@utils/new-number-utils";
 
+import MissingLogo from "@components/common/missing-logo/MissingLogo";
+import { XGNS_TOKEN } from "@common/values/token-constant";
+
 import StakedPostionsTooltipContent from "./sateked-positions-tooltip/StakedPositinosTooltipContent";
 import WalletBalanceDetailInfo from "./wallet-balance-detail-info/WalletBalanceDetailInfo";
 
@@ -31,6 +34,7 @@ export interface BalanceDetailInfo {
   availableBalance: string;
   stakedBalance: string;
   stakedGns: string;
+  stakedXgnsAmount?: string;
   unstakedLP: string;
   claimableRewards: string;
   loadingBalance: boolean;
@@ -80,7 +84,10 @@ const WalletBalanceDetail: React.FC<WalletBalanceDetailProps> = ({
 }) => {
   const { t } = useTranslation();
   const [stakedTooltipActive, setStakedTooltipActive] = useState(false);
-  const hasStakedGns = BigNumber(balanceDetailInfo.stakedGns).isGreaterThan(0);
+  const parsedXgnsAmount =
+    balanceDetailInfo.stakedXgnsAmount === undefined ? null : BigNumber(balanceDetailInfo.stakedXgnsAmount);
+  const stakedXgnsAmount = parsedXgnsAmount?.isFinite() ? parsedXgnsAmount : null;
+  const hasStakedGns = BigNumber(balanceDetailInfo.stakedGns).isGreaterThan(0) || !!stakedXgnsAmount?.isGreaterThan(0);
   const canShowStakedTooltip =
     connected &&
     !isSwitchNetwork &&
@@ -197,13 +204,29 @@ const WalletBalanceDetail: React.FC<WalletBalanceDetailProps> = ({
           canShowStakedTooltip ? (
             <div>
               <StakedBalanceBreakdown>
-                <div>
-                  <span>{t("Wallet:overral.stakedPosi.lpLabel")}</span>
-                  <span>{formatOtherPrice(positionSummary?.stakedUsd ?? "0", { isKMB: false })}</span>
+                <div className="list">
+                  <span className="title">{t("Wallet:overral.stakedPosi.gnsLabel")}</span>
+                  <span className="title">{formatOtherPrice(balanceDetailInfo.stakedGns, { isKMB: false })}</span>
                 </div>
-                <div>
-                  <span>{t("Wallet:overral.stakedPosi.gnsLabel")}</span>
-                  <span>{formatOtherPrice(balanceDetailInfo.stakedGns, { isKMB: false })}</span>
+                {stakedXgnsAmount && (
+                  <div className="list">
+                    <div className="coin-info">
+                      <MissingLogo
+                        symbol={XGNS_TOKEN.symbol}
+                        url={XGNS_TOKEN.logoURI}
+                        className="token-logo"
+                        width={20}
+                        mobileWidth={20}
+                      />
+                      <span className="content">{XGNS_TOKEN.displaySymbol}</span>
+                    </div>
+                    <span className="content">{stakedXgnsAmount.toFormat()}</span>
+                  </div>
+                )}
+                <div className="divider" />
+                <div className="list">
+                  <span className="title">{t("Wallet:overral.stakedPosi.lpLabel")}</span>
+                  <span className="title">{formatOtherPrice(positionSummary?.stakedUsd ?? "0", { isKMB: false })}</span>
                 </div>
               </StakedBalanceBreakdown>
               {canShowStakedPositions && (

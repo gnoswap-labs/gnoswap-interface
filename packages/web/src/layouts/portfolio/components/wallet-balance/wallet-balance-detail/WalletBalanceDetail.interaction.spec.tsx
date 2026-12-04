@@ -168,7 +168,37 @@ describe("staked amount tooltip first usable data", () => {
     expect(mockGetPositions).toHaveBeenCalledTimes(1);
   });
 
-  it("shows the GNS breakdown without requesting LP positions for a GNS-only balance", async () => {
+  it("shows the GNS and xGNS breakdown without requesting LP positions for a GNS-only balance", async () => {
+    const user = userEvent.setup();
+    const view = renderDetail({
+      balanceDetailInfo: { ...props.balanceDetailInfo, stakedGns: "12.5", stakedXgnsAmount: "1234567.123456" },
+      positionSummary: { stakedUsd: "0", unstakedUsd: "0", stakedCount: 0, unstakedCount: 0 },
+    });
+    await user.hover(view.trigger);
+    const tooltip = await screen.findByRole("tooltip");
+    expect(tooltip).toHaveTextContent("Wallet:overral.stakedPosi.gnsLabel");
+    expect(tooltip).toHaveTextContent("$12.5");
+    expect(tooltip.querySelector(".coin-info")).toHaveTextContent("xGNS");
+    expect(tooltip).toHaveTextContent("1,234,567.123456");
+    expect(tooltip).toHaveTextContent("Wallet:overral.stakedPosi.lpLabel");
+    expect(tooltip).toHaveTextContent("$0");
+    expect(mockGetPositions).not.toHaveBeenCalled();
+  });
+
+  it("opens for an xGNS-only wallet balance that is absent from priced staked GNS", async () => {
+    const user = userEvent.setup();
+    const view = renderDetail({
+      balanceDetailInfo: { ...props.balanceDetailInfo, stakedGns: "0", stakedXgnsAmount: "34" },
+      positionSummary: { stakedUsd: "0", unstakedUsd: "0", stakedCount: 0, unstakedCount: 0 },
+    });
+    await user.hover(view.trigger);
+    const tooltip = await screen.findByRole("tooltip");
+    expect(tooltip.querySelector(".coin-info")).toHaveTextContent("xGNS");
+    expect(tooltip).toHaveTextContent("34");
+    expect(mockGetPositions).not.toHaveBeenCalled();
+  });
+
+  it("omits the xGNS row when the amount is unavailable", async () => {
     const user = userEvent.setup();
     const view = renderDetail({
       balanceDetailInfo: { ...props.balanceDetailInfo, stakedGns: "12.5" },
@@ -176,11 +206,7 @@ describe("staked amount tooltip first usable data", () => {
     });
     await user.hover(view.trigger);
     const tooltip = await screen.findByRole("tooltip");
-    expect(tooltip).toHaveTextContent("Wallet:overral.stakedPosi.gnsLabel");
-    expect(tooltip).toHaveTextContent("$12.5");
-    expect(tooltip).toHaveTextContent("Wallet:overral.stakedPosi.lpLabel");
-    expect(tooltip).toHaveTextContent("$0");
-    expect(mockGetPositions).not.toHaveBeenCalled();
+    expect(tooltip.querySelector(".coin-info")).not.toBeInTheDocument();
   });
 
   it("keeps shown rows usable when the pointer moves into floating content and scrolls", async () => {
