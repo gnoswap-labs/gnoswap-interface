@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { createInstance } from "i18next";
-import { Provider, useAtomValue } from "jotai";
+import { Provider } from "jotai";
 import React, { useState } from "react";
 import { I18nextProvider, initReactI18next } from "react-i18next";
 
@@ -13,13 +13,15 @@ import { initialDetailPool } from "@models/pool/pool-detail-model";
 import type { TokenModel } from "@models/token/token-model";
 import GnoswapThemeProvider from "@providers/gnoswap-theme-provider/GnoswapThemeProvider";
 import { QUERY_KEY } from "@query/query-keys";
-import { CommonState } from "@states/index";
+import ModalContainer from "@containers/modal-container/ModalContainer";
 import { encryptId } from "@utils/common";
 import { usePoolAddLiquidityConfirmModal } from "./use-pool-add-liquidity-confirm-modal";
 
 const mockAddLiquidity = jest.fn();
 const mockCreatePool = jest.fn();
 const mockRefetchCreationFee = jest.fn();
+
+jest.mock("@containers/transaction-approval-modal-container/TransactionApprovalModalContainer", () => () => null);
 
 jest.mock("@hooks/common/use-snackbar", () => ({ useSnackbar: () => ({ clear: jest.fn() }) }));
 jest.mock("@hooks/common/use-message", () => ({ useMessage: () => ({ getMessage: jest.fn() }) }));
@@ -106,19 +108,6 @@ function amountInput(token: TokenModel): TokenAmountInputModel {
 const tokenAAmountInput = amountInput(tokenA);
 const tokenBAmountInput = amountInput(tokenB);
 
-function ModalHost() {
-  const opened = useAtomValue(CommonState.openedModal);
-  const modal = useAtomValue(CommonState.modalContent);
-  const transactionOpened = useAtomValue(CommonState.openedTransactionModal);
-  const transaction = useAtomValue(CommonState.transactionModalContent);
-  return (
-    <>
-      {opened && modal}
-      {transactionOpened && transaction}
-    </>
-  );
-}
-
 function OtherTransactionOwner() {
   useTransactionConfirmModal();
   return null;
@@ -142,7 +131,7 @@ function App() {
       <button onClick={openAddPositionModal}>Open supply</button>
       <button onClick={() => setOtherOwnerMounted(false)}>Unmount other transaction owner</button>
       {otherOwnerMounted && <OtherTransactionOwner />}
-      <ModalHost />
+      <ModalContainer />
     </>
   );
 }

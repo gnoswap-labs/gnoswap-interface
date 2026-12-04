@@ -70,9 +70,7 @@ const StakePositionModalContainer = ({ positions, refetchPositions }: StakePosit
     }
   }, [clearModal, router, poolPath]);
 
-  const { openModal: openTransactionConfirmModal } = useTransactionConfirmModal({
-    confirmCallback: onCloseConfirmTransactionModal,
-  });
+  const { openModal: openTransactionConfirmModal } = useTransactionConfirmModal();
 
   // Group balances by token path across the selected positions. With same-pool
   // selection this collapses to the pool's tokenA/tokenB exactly as before;
@@ -101,13 +99,6 @@ const StakePositionModalContainer = ({ positions, refetchPositions }: StakePosit
 
     return Array.from(grouped.values());
   }, [positions]);
-
-  const buildWalletAction = useCallback(
-    async (request: StakePositionsRequest) => {
-      return await positionRepository.stakePositions(request).catch(() => null);
-    },
-    [positionRepository],
-  );
 
   const stakeOnSubmit = useCallback(async () => {
     const address = account?.address;
@@ -146,9 +137,10 @@ const StakePositionModalContainer = ({ positions, refetchPositions }: StakePosit
     }
 
     try {
-      const result = await buildWalletAction(request);
+      const result = await positionRepository.stakePositions(request);
 
       if (result) {
+        openTransactionConfirmModal();
         if (result.code === 0 || result.code === ERROR_VALUE.TRANSACTION_FAILED.status) {
           enqueueEvent({
             txHash: result.data?.hash,
@@ -177,7 +169,6 @@ const StakePositionModalContainer = ({ positions, refetchPositions }: StakePosit
           });
         }
         if (result.code === 0) {
-          openTransactionConfirmModal();
           broadcastSuccess(
             getMessage(
               DexEvent.STAKE,
@@ -196,6 +187,7 @@ const StakePositionModalContainer = ({ positions, refetchPositions }: StakePosit
               },
               result.data?.hash,
             ),
+            onCloseConfirmTransactionModal,
           );
           removeReferrerFromLocalStorage();
         } else if (result.code === ERROR_VALUE.TRANSACTION_REJECTED.status) {
@@ -214,19 +206,20 @@ const StakePositionModalContainer = ({ positions, refetchPositions }: StakePosit
             }),
           );
         } else {
-          openTransactionConfirmModal();
           broadcastError(BROADCAST_ERROR_VALUE.DEFAULT);
         }
       }
       return result;
     } catch (err) {
+      openTransactionConfirmModal();
       console.log("StakePositions Error: ", err);
       broadcastError(BROADCAST_ERROR_VALUE.DEFAULT);
+      return null;
     }
   }, [
     walletClient,
     account?.address,
-    buildWalletAction,
+    positionRepository,
     handleRefreshData,
     positions,
     pooledTokenInfos,
@@ -237,6 +230,7 @@ const StakePositionModalContainer = ({ positions, refetchPositions }: StakePosit
     broadcastRejected,
     getMessage,
     openTransactionConfirmModal,
+    onCloseConfirmTransactionModal,
     updateBalances,
     removeReferrerFromLocalStorage,
     enqueueEvent,

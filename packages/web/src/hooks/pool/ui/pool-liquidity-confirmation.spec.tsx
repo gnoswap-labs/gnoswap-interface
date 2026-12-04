@@ -32,7 +32,6 @@ const mockBroadcastLoading = jest.fn();
 const mockBroadcastError = jest.fn();
 const mockOpenTransactionModal = jest.fn();
 const mockRouterBack = jest.fn();
-let mockCloseTransactionModal: (() => void) | undefined;
 const mockWalletClient = { getWalletType: () => "ADENA" } as WalletClient;
 let mockAccount = { address: "g1test", chainId: "test" };
 let mockBalances: Record<string, string | null> = {};
@@ -78,10 +77,7 @@ jest.mock("@hooks/common/use-transaction-event-store", () => ({
   useTransactionEventStore: () => ({ enqueueEvent: jest.fn() }),
 }));
 jest.mock("@hooks/common/use-transaction-confirm-modal", () => ({
-  useTransactionConfirmModal: (props?: { closeCallback?: () => void }) => {
-    if (props?.closeCallback) mockCloseTransactionModal = props.closeCallback;
-    return { openModal: mockOpenTransactionModal };
-  },
+  useTransactionConfirmModal: () => ({ openModal: mockOpenTransactionModal }),
 }));
 jest.mock("@hooks/common/use-message", () => ({ useMessage: () => ({ getMessage: () => "Transaction pending" }) }));
 jest.mock("@hooks/common/use-broadcast-handler", () => ({
@@ -326,9 +322,16 @@ describe.each(["add", "increase"] as const)("%s liquidity confirmation freshness
 
     if (kind === "increase") {
       // Dismissing the notice keeps the user on the page, while a later confirmation modal still navigates back.
-      act(() => mockCloseTransactionModal?.());
+      act(() => mockBroadcastError.mock.lastCall?.[1]?.());
       expect(mockRouterBack).not.toHaveBeenCalled();
-      act(() => mockCloseTransactionModal?.());
+      mockIncreaseLiquidity.mockResolvedValueOnce({ code: 0, data: { hash: "hash" } });
+      await waitFor(() => expect(view.result.current.increase.buttonType).toBe("INCREASE_LIQUIDITY"));
+      act(() => view.result.current.open());
+      const modal = view.result.current.modal as ReactElement<{ confirm: () => Promise<boolean> }>;
+      await act(async () => {
+        await modal.props.confirm();
+      });
+      act(() => mockBroadcast.mock.lastCall[1]());
       expect(mockRouterBack).toHaveBeenCalledTimes(1);
     }
   });
@@ -534,7 +537,7 @@ describe.each(["add", "increase"] as const)("%s liquidity confirmation freshness
         await view.confirm();
       });
       expectStaleQuoteRejected(view);
-      act(() => mockCloseTransactionModal?.());
+      act(() => mockBroadcastError.mock.lastCall?.[1]?.());
       expect(mockRouterBack).not.toHaveBeenCalled();
 
       await waitFor(() => {

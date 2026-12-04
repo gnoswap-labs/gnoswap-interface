@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import BigNumber from "bignumber.js";
 import { useAtom, useStore } from "jotai";
-import { useCallback, useMemo, useRef } from "react";
+import { useMemo, useRef } from "react";
 
 import { ERROR_VALUE } from "@common/errors/adena";
 import { RANGE_STATUS_OPTION, SwapFeeTierInfoMap, SwapFeeTierType } from "@constants/option.constant";
@@ -89,20 +89,9 @@ export const useIncreasePositionModal = ({
   const currentWallet = useRef({ account, isSwitchNetwork, displayBalanceStringMap, balanceQuerySnapshot });
   currentWallet.current = { account, isSwitchNetwork, displayBalanceStringMap, balanceQuerySnapshot };
 
-  const stayOnPageAfterNoticeRef = useRef(false);
   const confirmationInFlightRef = useRef(false);
 
-  const onCloseConfirmTransactionModal = useCallback(() => {
-    if (stayOnPageAfterNoticeRef.current) {
-      stayOnPageAfterNoticeRef.current = false;
-      return;
-    }
-    router.back();
-  }, [router]);
-
-  const { openModal: openTransactionConfirmModal } = useTransactionConfirmModal({
-    closeCallback: onCloseConfirmTransactionModal,
-  });
+  const { openModal: openTransactionConfirmModal } = useTransactionConfirmModal();
 
   const { getMessage } = useMessage();
 
@@ -141,13 +130,10 @@ export const useIncreasePositionModal = ({
       !isSamePoolState(quotedPoolState, poolStateAfterRefresh)
     ) {
       setOpenedModal(false);
-      // Dismissing this notice keeps the user on the page to review the refreshed amounts.
-      stayOnPageAfterNoticeRef.current = true;
       broadcastError(BROADCAST_ERROR_VALUE.POOL_STATE_CHANGED);
       openTransactionConfirmModal();
       return false;
     }
-    stayOnPageAfterNoticeRef.current = false;
 
     const tokenA = selectedPosition.pool.tokenA;
     const tokenB = selectedPosition.pool.tokenB;
@@ -233,8 +219,8 @@ export const useIncreasePositionModal = ({
         });
       }
 
+      openTransactionConfirmModal();
       if (result.code === 0) {
-        openTransactionConfirmModal();
         const tokenAAmount = Number(tokenAAmountInput.amount).toLocaleString("en-US", {
           maximumFractionDigits: tokenA.decimals,
         });
@@ -254,6 +240,7 @@ export const useIncreasePositionModal = ({
             },
             result.data?.hash,
           ),
+          router.back,
         );
       } else if (
         result.code === ERROR_VALUE.TRANSACTION_REJECTED.status // 4000
@@ -269,9 +256,10 @@ export const useIncreasePositionModal = ({
               maximumFractionDigits: tokenB.decimals,
             }),
           }),
+          router.back,
         );
       } else {
-        broadcastError(BROADCAST_ERROR_VALUE.DEFAULT);
+        broadcastError(BROADCAST_ERROR_VALUE.DEFAULT, router.back);
       }
     }
     return true;

@@ -1,12 +1,15 @@
 import React from "react";
-import { act, fireEvent, renderHook, screen } from "@testing-library/react";
-import { createStore, Provider, useAtomValue } from "jotai";
+import { act, fireEvent, render, renderHook, screen } from "@testing-library/react";
+import { createStore, Provider } from "jotai";
 
 import { BROADCAST_ERROR_VALUE } from "@common/errors/broadcast/broadcast-error";
 import GnoswapThemeProvider from "@providers/gnoswap-theme-provider/GnoswapThemeProvider";
 import { CommonState } from "@states/index";
 import { TransactionModal } from "@states/common";
+import ModalContainer from "@containers/modal-container/ModalContainer";
 import { useBroadcastHandler } from "./use-broadcast-handler";
+
+jest.mock("@containers/transaction-approval-modal-container/TransactionApprovalModalContainer", () => () => null);
 
 jest.mock("./use-snackbar", () => ({ useSnackbar: () => ({ clear: jest.fn() }) }));
 jest.mock("./use-message", () => ({ useMessage: () => ({ getMessage: jest.fn() }) }));
@@ -22,21 +25,19 @@ jest.mock("react-i18next", () => ({
   Trans: ({ i18nKey }: { i18nKey: string }) => <span>{i18nKey}</span>,
 }));
 
-function ModalContent() {
-  return useAtomValue(CommonState.transactionModalContent);
-}
+const router = { pathname: "/swap" };
+jest.mock("./use-custom-router", () => ({ __esModule: true, default: () => router }));
 
 function setup() {
+  router.pathname = "/swap";
   const store = createStore();
   const wrapper = ({ children }: React.PropsWithChildren) => (
     <Provider store={store}>
-      <GnoswapThemeProvider>
-        {children}
-        <ModalContent />
-      </GnoswapThemeProvider>
+      <GnoswapThemeProvider>{children}</GnoswapThemeProvider>
     </Provider>
   );
-  return { store, ...renderHook(() => useBroadcastHandler(), { wrapper }) };
+  const host = render(<ModalContainer />, { wrapper });
+  return { store, host, ...renderHook(() => useBroadcastHandler(), { wrapper }) };
 }
 
 it("preserves loading text and the successful transaction link and close callback", () => {
@@ -69,6 +70,7 @@ it("preserves loading text and the successful transaction link and close callbac
 it.each([undefined, ""])("does not create a success state with missing hash %s", txHash => {
   const { result, store } = setup();
   const callback = jest.fn();
+  act(() => result.current.openModal());
   act(() => result.current.broadcastSuccess({ txHash }, callback));
   expect(store.get(CommonState.transactionModalData)).toMatchObject({
     status: "error",
@@ -82,6 +84,7 @@ it.each([undefined, ""])("does not create a success state with missing hash %s",
 it("replaces success data with error and rejected states and preserves callbacks", () => {
   const { result, store } = setup();
   const callback = jest.fn();
+  act(() => result.current.openModal());
   act(() => result.current.broadcastSuccess({ txHash: "abc123" }));
   act(() => result.current.broadcastError({ type: "DEFAULT", title: "" }));
   expect(store.get(CommonState.transactionModalData)).toEqual({
@@ -95,6 +98,35 @@ it("replaces success data with error and rejected states and preserves callbacks
   expect(store.get(CommonState.transactionModalData)).toEqual({ status: "rejected", callback });
   fireEvent.click(screen.getByRole("button", { name: "common:action.close" }));
   expect(callback).toHaveBeenCalledTimes(1);
+});
+
+it("renders a result delivered after the broadcast caller unmounts", () => {
+  const { result, unmount } = setup();
+  const { broadcastRejected, openModal } = result.current;
+  unmount();
+  act(() => {
+    broadcastRejected();
+    openModal();
+  });
+  expect(screen.getByText("Modal:confirm.general.rejected.title")).toBeVisible();
+});
+
+it("discards the result and callback on a route change", () => {
+  const { host, result, store } = setup();
+  const callback = jest.fn();
+  act(() => {
+    result.current.broadcastRejected(undefined, callback);
+    result.current.openModal();
+  });
+  expect(screen.getByText("Modal:confirm.general.rejected.title")).toBeVisible();
+
+  router.pathname = "/earn";
+  host.rerender(<ModalContainer />);
+  expect(store.get(CommonState.openedTransactionModal)).toBe(false);
+  expect(store.get(CommonState.transactionModalData)).toBeNull();
+  act(() => result.current.openModal());
+  expect(screen.queryByText("Modal:confirm.general.rejected.title")).not.toBeInTheDocument();
+  expect(callback).not.toHaveBeenCalled();
 });
 
 it("rejects invalid state combinations at compile time", () => {

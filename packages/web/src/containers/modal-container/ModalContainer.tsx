@@ -9,6 +9,7 @@ import { Document } from "src/types/transaction-messages.types";
 import { TX_EVENTS, type TransactionApprovalModalHandlers } from "@utils/transaction-utils";
 
 import { Z_INDEX } from "@styles/zIndex";
+import TransactionConfirmModal from "@components/common/transaction-confirm-modal/TransactionConfirmModal";
 import Modal from "@components/common/modal/Modal";
 import TransactionApprovalModalContainer from "@containers/transaction-approval-modal-container/TransactionApprovalModalContainer";
 import { eventBus } from "@utils/event-bus";
@@ -17,8 +18,8 @@ const ModalContainer: React.FC = () => {
   const router = useRouter();
   const [openedModal, setOpendModal] = useAtom(CommonState.openedModal);
   const [modalContent, setModalContent] = useAtom(CommonState.modalContent);
-  const [openedTransactionModal, setOpendTransactionModal] = useAtom(CommonState.openedTransactionModal);
-  const [transactionModalContent, setTransactionModalContent] = useAtom(CommonState.transactionModalContent);
+  const [openedTransactionModal, setOpenedTransactionModal] = useAtom(CommonState.openedTransactionModal);
+  const [transactionModalData, setTransactionModalData] = useAtom(CommonState.transactionModalData);
   const [, setWalletAccount] = useAtom(WalletState.loadingConnect);
   const [openedApproveTransactionModal, setOpenedApproveTransactionModal] = useAtom(
     CommonState.openedApproveTransactionModal,
@@ -31,9 +32,7 @@ const ModalContainer: React.FC = () => {
     return openedModal && modalContent !== null;
   }, [openedModal, modalContent]);
 
-  const visibleTransactionModal = useMemo(() => {
-    return openedTransactionModal && transactionModalContent !== null;
-  }, [openedTransactionModal, transactionModalContent]);
+  const visibleTransactionModal = openedTransactionModal && transactionModalData !== null;
 
   const visibleApproveTransactionModal = useMemo(() => {
     return openedApproveTransactionModal && transactionApprovalModalContent !== null;
@@ -46,20 +45,25 @@ const ModalContainer: React.FC = () => {
   const closeModal = useCallback(() => {
     setOpendModal(false);
     setModalContent(null);
-    setTransactionModalContent(null);
     setWalletAccount("initial");
-  }, []);
+  }, [setModalContent, setOpendModal, setWalletAccount]);
 
   const closeTransactionModal = useCallback(() => {
     closeModal();
-    setOpendTransactionModal(false);
-    setTransactionModalContent(null);
-  }, []);
+    setOpenedTransactionModal(false);
+    setTransactionModalData(null);
+  }, [closeModal, setOpenedTransactionModal, setTransactionModalData]);
+
+  const onDone = () => {
+    setOpenedTransactionModal(false);
+    setTransactionModalData(null);
+    transactionModalData?.callback?.();
+  };
 
   const closeApproveTransactionModal = useCallback(() => {
     setOpenedApproveTransactionModal(false);
     setTransactionApprovalModalContent(null);
-  }, []);
+  }, [setOpenedApproveTransactionModal, setTransactionApprovalModalContent]);
 
   useEffect(() => {
     const handlers: TransactionApprovalModalHandlers = {
@@ -73,7 +77,7 @@ const ModalContainer: React.FC = () => {
         closeApproveTransactionModal();
       },
       cleanup: () => {
-        eventBus.off(TX_EVENTS.SHOW_MODAL, () => {});
+        eventBus.off(TX_EVENTS.SHOW_MODAL, handleShowModal);
       },
     };
 
@@ -90,13 +94,18 @@ const ModalContainer: React.FC = () => {
 
     eventBus.on(TX_EVENTS.SHOW_MODAL, handleShowModal);
     return handlers.cleanup;
-  }, [closeApproveTransactionModal, closeTransactionModal]);
+  }, [
+    closeApproveTransactionModal,
+    closeTransactionModal,
+    setOpenedApproveTransactionModal,
+    setTransactionApprovalModalContent,
+  ]);
 
   useEscCloseModal(closeTransactionModal);
 
   useEffect(() => {
     closeTransactionModal();
-  }, [router.pathname]);
+  }, [router.pathname, closeTransactionModal]);
 
   return (
     <React.Fragment>
@@ -116,7 +125,7 @@ const ModalContainer: React.FC = () => {
             zIndex: Z_INDEX.secondModal,
           }}
         >
-          {transactionModalContent}
+          <TransactionConfirmModal data={transactionModalData} confirm={onDone} close={onDone} />
         </Modal>
       )}
       {visibleApproveTransactionModal && (

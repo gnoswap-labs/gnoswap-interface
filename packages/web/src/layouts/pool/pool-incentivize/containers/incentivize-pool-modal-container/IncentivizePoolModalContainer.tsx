@@ -109,13 +109,7 @@ const IncentivizePoolModalContainer: React.FC<IncentivizePoolModalContainerProps
     }
   }, [clearModal, router]);
 
-  const { openModal: openTransactionConfirmModal } = useTransactionConfirmModal({
-    closeCallback: onCloseConfirmTransactionModal,
-  });
-
-  const buildWalletCreateIncentiveAction = async (request: CreateExternalIncentiveRequest) => {
-    return poolRepository.createExternalIncentive(request);
-  };
+  const { openModal: openTransactionConfirmModal } = useTransactionConfirmModal();
 
   const createExternalIncentive = useCallback(async () => {
     if (
@@ -157,7 +151,11 @@ const IncentivizePoolModalContainer: React.FC<IncentivizePoolModalContainerProps
       );
     }
 
-    const result = await buildWalletCreateIncentiveAction(request);
+    const result = await poolRepository.createExternalIncentive(request).catch(() => {
+      broadcastError(BROADCAST_ERROR_VALUE.DEFAULT);
+      openTransactionConfirmModal();
+      return null;
+    });
 
     if (result) {
       if (result.code === 0 || result.code === ERROR_VALUE.TRANSACTION_FAILED.status) {
@@ -193,6 +191,7 @@ const IncentivizePoolModalContainer: React.FC<IncentivizePoolModalContainerProps
             },
             result.data?.hash,
           ),
+          onCloseConfirmTransactionModal,
         );
       } else if (
         result.code === ERROR_VALUE.TRANSACTION_REJECTED.status /// 4000
@@ -224,7 +223,20 @@ const IncentivizePoolModalContainer: React.FC<IncentivizePoolModalContainerProps
     isFetchedTokens,
     period,
     pool,
-    router,
+    onCloseConfirmTransactionModal,
+    broadcastError,
+    broadcastLoading,
+    broadcastRejected,
+    broadcastSuccess,
+    enqueueEvent,
+    getMessage,
+    openTransactionConfirmModal,
+    refetchIncentivizePools,
+    refetchPoolDetails,
+    refetchPools,
+    refetchPositions,
+    refetchStakingList,
+    updateBalances,
     startDate.date,
     startDate.month,
     startDate.year,

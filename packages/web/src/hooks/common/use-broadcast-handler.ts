@@ -1,4 +1,4 @@
-import { useAtom } from "jotai";
+import { useSetAtom } from "jotai";
 import { useCallback } from "react";
 
 import { CommonState } from "@states/index";
@@ -48,7 +48,7 @@ export const useBroadcastHandler = () => {
   const { clear } = useSnackbar();
   const { openModal, closeModal } = useTransactionConfirmModal();
   const { getMessage } = useMessage();
-  const [, setTransactionModalData] = useAtom(CommonState.transactionModalData);
+  const setTransactionModalData = useSetAtom(CommonState.transactionModalData);
   const { enqueueEvent } = useTransactionEventStore();
 
   const broadcastLoading = useCallback(
@@ -108,7 +108,7 @@ export const useBroadcastHandler = () => {
   const clearBroadcast = useCallback(() => {
     clear();
     closeModal();
-  }, [clear]);
+  }, [clear, closeModal]);
 
   const processTx = (
     func: () => Promise<
