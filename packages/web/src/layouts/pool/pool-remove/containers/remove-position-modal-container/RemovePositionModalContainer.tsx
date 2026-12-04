@@ -137,8 +137,9 @@ const RemovePositionModalContainer = ({
             address,
             updateBalances,
           });
-          const fullyRemovedPositions = selectedPositions.filter(position =>
-            position.liquidity > 0n && positionLiquidities[position.lpTokenId]?.eq(position.liquidity.toString()),
+          const fullyRemovedPositions = selectedPositions.filter(
+            position =>
+              position.liquidity > 0n && positionLiquidities[position.lpTokenId]?.eq(position.liquidity.toString()),
           );
           enqueueEvent({
             txHash,
@@ -181,23 +182,20 @@ const RemovePositionModalContainer = ({
             openTransactionConfirmModal();
           }, 1000);
         } else if (result.code === ERROR_VALUE.TRANSACTION_REJECTED.status) {
-          broadcastRejected(
-            getMessage(DexEvent.REMOVE, "error", { ...broadcastMessageData }),
-            onCloseConfirmTransactionModal,
-          );
+          broadcastRejected(getMessage(DexEvent.REMOVE, "error", { ...broadcastMessageData }), clearModal);
           openTransactionConfirmModal();
         } else {
-          broadcastError(BROADCAST_ERROR_VALUE.DEFAULT, onCloseConfirmTransactionModal);
+          broadcastError(BROADCAST_ERROR_VALUE.DEFAULT, clearModal);
           openTransactionConfirmModal();
         }
       } else {
-        broadcastError(BROADCAST_ERROR_VALUE.DEFAULT, onCloseConfirmTransactionModal);
+        broadcastError(BROADCAST_ERROR_VALUE.DEFAULT, clearModal);
         openTransactionConfirmModal();
       }
       return result;
     } catch (err) {
       console.log("RemoveLiquidity Error: ", err);
-      broadcastError(BROADCAST_ERROR_VALUE.DEFAULT, onCloseConfirmTransactionModal);
+      broadcastError(BROADCAST_ERROR_VALUE.DEFAULT, clearModal);
       openTransactionConfirmModal();
     }
   }, [
@@ -218,6 +216,7 @@ const RemovePositionModalContainer = ({
     updateBalances,
     openTransactionConfirmModal,
     onCloseConfirmTransactionModal,
+    clearModal,
     buildWalletAction,
   ]);
 
