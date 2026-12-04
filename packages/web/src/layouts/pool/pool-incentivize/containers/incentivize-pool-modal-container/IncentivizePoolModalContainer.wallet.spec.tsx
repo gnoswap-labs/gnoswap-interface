@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { createStore, Provider } from "jotai";
 import React from "react";
@@ -57,12 +58,15 @@ describe("incentive confirmation wallet balance", () => {
     wallet.account = { address: "g1first", chainId: "chain-a" };
     balances = { [GNS_TOKEN.priceID]: "5" };
     createExternalIncentive.mockReset().mockResolvedValue(null);
+    const queryClient = new QueryClient();
     const store = createStore();
     store.set(WalletState.account, wallet.account as AccountModel);
     store.set(WalletState.client, wallet.walletClient);
     store.set(EarnState.pool, { poolPath: "pool" } as PoolModel);
     store.set(EarnState.dataModal, { token: GNS_TOKEN, amount: "3" } as TokenAmountInputModel);
-    const view = () => <Provider store={store}><IncentivizePoolModalContainer /></Provider>;
+    const view = () => (
+      <QueryClientProvider client={queryClient}><Provider store={store}><IncentivizePoolModalContainer /></Provider></QueryClientProvider>
+    );
     const rendered = render(view());
     expect(screen.getByRole("button", { name: "Confirm incentive" })).toBeEnabled();
 
