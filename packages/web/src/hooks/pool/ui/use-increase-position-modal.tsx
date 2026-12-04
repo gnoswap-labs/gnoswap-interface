@@ -15,7 +15,7 @@ import { TokenAmountInputModel } from "@hooks/token/data/use-token-amount-input"
 import { PoolPositionModel } from "@models/position/pool-position-model";
 import { TokenModel } from "@models/token/token-model";
 import { DexEvent } from "@repositories/common";
-import { isCurrentWallet } from "@hooks/wallet/data/use-wallet.util";
+import { getWalletBalanceQuerySnapshot, isCurrentWallet } from "@hooks/wallet/data/use-wallet.util";
 import { CommonState } from "@states/index";
 
 import { BROADCAST_ERROR_VALUE } from "@common/errors/broadcast/broadcast-error";
@@ -25,6 +25,7 @@ import { useWallet } from "@hooks/wallet/data/use-wallet";
 import { IncreaseLiquidityRequest } from "@repositories/position/request";
 import { createPoolMutationRefresh } from "@utils/pool-cache";
 import { makeDisplayTokenAmount, withTokenRouteMetadata } from "@utils/token-utils";
+import { getReadyPoolState, isSamePoolState, ReadyPoolState, refreshReadyPoolState } from "@utils/pool-state-utils";
 import IncreasePositionModalContainer from "../../../layouts/pool/pool-increase-liquidity/containers/increase-position-modal-container/IncreasePositionModalContainer";
 
 export interface Props {
@@ -37,6 +38,7 @@ export interface IncreasePositionModal {
   tokenB: TokenModel | null;
   tokenAAmountInput: TokenAmountInputModel;
   tokenBAmountInput: TokenAmountInputModel;
+  quotedPoolState: ReadyPoolState | null;
   slippage: number;
   swapFeeTier: SwapFeeTierType | null;
   minPriceStr: string;
@@ -53,6 +55,7 @@ export const useIncreasePositionModal = ({
   tokenB,
   tokenAAmountInput,
   tokenBAmountInput,
+  quotedPoolState,
   slippage,
   swapFeeTier,
   minPriceStr,
@@ -62,10 +65,10 @@ export const useIncreasePositionModal = ({
   isDepositTokenB,
 }: IncreasePositionModal): Props => {
   const { account, walletClient, currentChainId, isSwitchNetwork } = useWallet();
+  const queryClient = useQueryClient();
   const store = useStore();
   const { broadcastRejected, broadcastSuccess, broadcastLoading, broadcastError } = useBroadcastHandler();
   const { enqueueEvent } = useTransactionEventStore();
-  const queryClient = useQueryClient();
 
   const router = useRouter();
   const { positionRepository } = useGnoswapContext();
@@ -73,12 +76,27 @@ export const useIncreasePositionModal = ({
   const [, setOpenedModal] = useAtom(CommonState.openedModal);
   const [, setModalContent] = useAtom(CommonState.modalContent);
 
+  const poolPath = selectedPosition?.poolPath ?? "";
+
   // Refetch functions
   const { tokens, isFetched: isFetchedTokens, updateBalances, displayBalanceStringMap } = useTokenData(true);
-  const currentWallet = useRef({ account, isSwitchNetwork, displayBalanceStringMap });
-  currentWallet.current = { account, isSwitchNetwork, displayBalanceStringMap };
+  const balanceQuerySnapshot = getWalletBalanceQuerySnapshot(
+    queryClient,
+    account,
+    selectedPosition?.pool.tokenA.path,
+    selectedPosition?.pool.tokenB.path,
+  );
+  const currentWallet = useRef({ account, isSwitchNetwork, displayBalanceStringMap, balanceQuerySnapshot });
+  currentWallet.current = { account, isSwitchNetwork, displayBalanceStringMap, balanceQuerySnapshot };
+
+  const stayOnPageAfterNoticeRef = useRef(false);
+  const confirmationInFlightRef = useRef(false);
 
   const onCloseConfirmTransactionModal = useCallback(() => {
+    if (stayOnPageAfterNoticeRef.current) {
+      stayOnPageAfterNoticeRef.current = false;
+      return;
+    }
     router.back();
   }, [router]);
 
@@ -111,10 +129,25 @@ export const useIncreasePositionModal = ({
     return await positionRepository.increaseLiquidity(request).catch(() => null);
   };
 
-  const increaseLiquidity = async () => {
+  const increaseLiquidity = async (quotedPoolState: ReadyPoolState, isActive: () => boolean) => {
     if (!address || !selectedPosition || !isFetchedTokens) {
       return false;
     }
+    const poolStateBeforeRefresh = getReadyPoolState(queryClient, poolPath, currentChainId);
+    const poolStateAfterRefresh = await refreshReadyPoolState(queryClient, poolPath, currentChainId);
+    if (!isActive()) return false;
+    if (
+      !isSamePoolState(quotedPoolState, poolStateBeforeRefresh) ||
+      !isSamePoolState(quotedPoolState, poolStateAfterRefresh)
+    ) {
+      setOpenedModal(false);
+      // Dismissing this notice keeps the user on the page to review the refreshed amounts.
+      stayOnPageAfterNoticeRef.current = true;
+      broadcastError(BROADCAST_ERROR_VALUE.POOL_STATE_CHANGED);
+      openTransactionConfirmModal();
+      return false;
+    }
+    stayOnPageAfterNoticeRef.current = false;
 
     const tokenA = selectedPosition.pool.tokenA;
     const tokenB = selectedPosition.pool.tokenB;
@@ -128,6 +161,8 @@ export const useIncreasePositionModal = ({
     ) {
       return false;
     }
+    const latestBalanceQuerySnapshot = getWalletBalanceQuerySnapshot(queryClient, account, tokenA.path, tokenB.path);
+    if (latest.balanceQuerySnapshot.some((value, index) => value !== latestBalanceQuerySnapshot[index])) return false;
     const hasBalance = (token: TokenModel, amount: string) => {
       const required = BigNumber(amount);
       const submitted = BigNumber(Number(amount));
@@ -242,12 +277,24 @@ export const useIncreasePositionModal = ({
     return true;
   };
 
-  const openModal = useCallback(() => {
-    if (!amountInfo) {
+  const confirmIncreaseLiquidity = (quotedPoolState: ReadyPoolState, isActive: () => boolean) => {
+    if (confirmationInFlightRef.current || !isActive()) return Promise.resolve(false);
+    confirmationInFlightRef.current = true;
+    return increaseLiquidity(quotedPoolState, isActive).finally(() => {
+      confirmationInFlightRef.current = false;
+    });
+  };
+
+  const openModal = () => {
+    if (
+      !amountInfo ||
+      !quotedPoolState ||
+      !isSamePoolState(quotedPoolState, getReadyPoolState(queryClient, poolPath, currentChainId))
+    ) {
       return;
     }
-    setOpenedModal(true);
-    setModalContent(
+    const isActive = (): boolean => store.get(CommonState.openedModal) && store.get(CommonState.modalContent) === modal;
+    const modal = (
       <IncreasePositionModalContainer
         amountInfo={amountInfo}
         minPriceStr={minPriceStr}
@@ -255,10 +302,12 @@ export const useIncreasePositionModal = ({
         rangeStatus={rangeStatus}
         isDepositTokenA={isDepositTokenA}
         isDepositTokenB={isDepositTokenB}
-        confirm={increaseLiquidity}
-      />,
+        confirm={() => confirmIncreaseLiquidity(quotedPoolState, isActive)}
+      />
     );
-  }, [amountInfo, isDepositTokenA, isDepositTokenB, increaseLiquidity]);
+    setOpenedModal(true);
+    setModalContent(modal);
+  };
 
   return {
     openModal,

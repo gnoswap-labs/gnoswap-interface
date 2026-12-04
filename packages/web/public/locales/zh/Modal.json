@@ -168,6 +168,10 @@
       },
       "title": "限价单"
     },
+    "poolStateChanged": {
+      "desc": "此报价显示后池数据发生了变化，需要刷新。未提交任何交易。请查看刷新后的金额并再次确认。",
+      "title": "池数据已变更"
+    },
     "propose": {
       "status": {
         "error": "<div>提交失败</span>{{target}}</span></div>",

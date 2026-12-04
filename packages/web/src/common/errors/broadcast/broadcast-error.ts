@@ -17,6 +17,11 @@ export const BROADCAST_ERROR_VALUE = {
     title: "Modal:confirm.slippage.exceeded.title",
     description: "Modal:confirm.slippage.exceeded.desc",
   },
+  POOL_STATE_CHANGED: {
+    type: "POOL_STATE_CHANGED",
+    title: "Modal:confirm.poolStateChanged.title",
+    description: "Modal:confirm.poolStateChanged.desc",
+  },
 };
 
 /** Failures of the DCA realm the user can act on, keyed by its `[GNOSWAP-ORDER-DCA-0xx]` code. */

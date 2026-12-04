@@ -14,16 +14,13 @@ export const useGetPoolLiquidity = (poolPath: string | null, options?: UseGetPoo
     queryKey: [QUERY_KEY.poolLiquidity, poolPath, currentChainId],
     queryFn: async (): Promise<bigint> => {
       if (!poolPath) return 0n;
-      try {
-        const result = await poolRepository.getPoolLiquidity(poolPath);
-        return BigInt(result);
-      } catch (error) {
-        console.error("Failed to get liquidity:", error);
-        return 0n;
-      }
+      const result = await poolRepository.getPoolLiquidity(poolPath);
+      return BigInt(result);
     },
     enabled: !!poolPath && (options?.enabled ?? true),
     staleTime: 5_000,
+    refetchOnMount: true,
+    refetchOnReconnect: true,
     refetchInterval: options?.refetchInterval,
   });
 };

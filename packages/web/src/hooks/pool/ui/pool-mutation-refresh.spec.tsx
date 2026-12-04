@@ -10,12 +10,15 @@ import { initialPool } from "@models/pool/pool-model";
 import { QUERY_KEY } from "@query/query-keys";
 import { useGetPositionsByAddress } from "@query/positions/use-get-positions-by-address";
 import RemovePositionModalContainer from "@layouts/pool/pool-remove/containers/remove-position-modal-container/RemovePositionModalContainer";
+import { encryptId } from "@utils/common";
+import { getReadyPoolState } from "@utils/pool-state-utils";
 import { confirmedPositionRemovalsKey, markPositionRemovalsIndexed, recordConfirmedPositionRemovals } from "@utils/position-removal-cache";
 import { useDecreasePositionModal } from "./use-decrease-position-modal";
 import { useIncreasePositionModal } from "./use-increase-position-modal";
 import { usePoolAddLiquidityConfirmModal } from "./use-pool-add-liquidity-confirm-modal";
 
 const mockSetModalContent = jest.fn();
+const mockSetOpenedModal = jest.fn();
 const mockEnqueueEvent = jest.fn();
 const mockUpdateBalances = jest.fn();
 const mockCreate = jest.fn();
@@ -30,7 +33,14 @@ let mockWalletType: "ADENA" | "SOCIAL_WALLET";
 const mockAccount = { address: "g1owner", chainId: "chain-1" };
 const mockWalletClient = { getWalletType: () => mockWalletType };
 const mockWalletStore = {
-  get: (key: string) => key === "walletAccount" ? mockAccount : key === "walletClient" ? mockWalletClient : undefined,
+  get: (key: string) => {
+    switch (key) {
+      case "walletAccount": return mockAccount;
+      case "walletClient": return mockWalletClient;
+      case "openedModal": return mockSetOpenedModal.mock.lastCall?.[0];
+      case "modalContent": return mockSetModalContent.mock.lastCall?.[0];
+    }
+  },
 };
 
 jest.mock("@tanstack/react-query", () => ({
@@ -39,7 +49,7 @@ jest.mock("@tanstack/react-query", () => ({
 }));
 jest.mock("jotai", () => ({
   ...jest.requireActual("jotai"),
-  useAtom: (key: string) => key === "modalContent" ? [null, mockSetModalContent] : [false, jest.fn()],
+  useAtom: (key: string) => key === "modalContent" ? [null, mockSetModalContent] : [false, mockSetOpenedModal],
   useStore: () => mockWalletStore,
 }));
 jest.mock("@states/index", () => ({
@@ -98,9 +108,11 @@ jest.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) =>
 jest.mock("@layouts/pool/pool-add/components/pool-add-confirm-modal/PoolAddConfirmModal", () => () => null);
 jest.mock("@layouts/pool/pool-increase-liquidity/containers/increase-position-modal-container/IncreasePositionModalContainer", () => () => null);
 jest.mock("@layouts/pool/pool-decrease-liquidity/containers/decrease-position-modal-container/DecreasePositionModalContainer", () => () => null);
-jest.mock("@layouts/pool/pool-remove/components/remove-position-modal/RemovePositionModal", () => ({ onSubmit }: { onSubmit: () => void }) => (
-  <button onClick={onSubmit}>remove</button>
-));
+jest.mock("@layouts/pool/pool-remove/components/remove-position-modal/RemovePositionModal", () =>
+  function MockRemovePositionModal({ onSubmit }: { onSubmit: () => void }) {
+    return <button onClick={onSubmit}>remove</button>;
+  },
+);
 
 const mockTokenA = { ...initialPool.tokenA, path: "token-a", symbol: "A", displaySymbol: "A", decimals: 6 };
 const mockTokenB = { ...initialPool.tokenB, path: "token-b", symbol: "B", displaySymbol: "B", decimals: 6 };
@@ -127,6 +139,7 @@ describe("liquidity mutation event refresh", () => {
       onEmit: (status: EventStatus) => Promise<void>;
     }) => events.addEvent(options.txHash, event => options.onUpdate(event.status, event.data), event => options.onEmit(event.status)));
     mockSetModalContent.mockReset();
+    mockSetOpenedModal.mockReset();
     mockUpdateBalances.mockReset().mockResolvedValue(undefined);
     [mockCreate, mockAdd, mockIncrease, mockDecrease, mockRemove].forEach(mock => mock.mockReset().mockResolvedValue(response));
   });
@@ -139,17 +152,22 @@ describe("liquidity mutation event refresh", () => {
   )("%s %s refreshes affected caches at the actual event boundaries",
     async (wallet, action) => {
       mockWalletType = wallet as typeof mockWalletType;
-      const rpc = [QUERY_KEY.poolLiquidity, poolPath];
-      const price = [QUERY_KEY.poolSqrtPriceX96, poolPath];
-      const indexed = [QUERY_KEY.poolFromDb, poolPath];
+      const rpc = [QUERY_KEY.poolLiquidity, poolPath, "chain-1"];
+      const price = [QUERY_KEY.poolSqrtPriceX96, poolPath, "chain-1"];
+      const indexed = [QUERY_KEY.poolFromDb, encryptId(poolPath)];
       const positions = [QUERY_KEY.positions, "chain-1", "g1owner", poolPath, 2, 10, true];
       const rewards = [QUERY_KEY.positionRewards, "chain-1", "g1owner", poolPath];
       const other = [QUERY_KEY.poolLiquidity, secondPool];
       const unrelated = [QUERY_KEY.poolLiquidity, "token-a:token-b:10000"];
       const secondIndexed = [QUERY_KEY.poolFromDb, secondPool];
-      [rpc, price, indexed, positions, rewards, other, unrelated, secondIndexed].forEach(key =>
-        mockQueryClient.setQueryData(key, "before"),
-      );
+      [positions, rewards, other, unrelated, secondIndexed].forEach(key => mockQueryClient.setQueryData(key, "before"));
+      const pool = { price: 1, currentTick: 0 };
+      mockQueryClient.setQueryDefaults(indexed, { queryFn: async () => pool });
+      mockQueryClient.setQueryDefaults(rpc, { queryFn: async () => 1000n });
+      mockQueryClient.setQueryDefaults(price, { queryFn: async () => 2n ** 96n });
+      mockQueryClient.setQueryData(indexed, pool);
+      mockQueryClient.setQueryData(rpc, 1000n);
+      mockQueryClient.setQueryData(price, 2n ** 96n);
 
       if (action === "create" || action === "add") {
         const selectPool = {
@@ -166,6 +184,7 @@ describe("liquidity mutation event refresh", () => {
       } else if (action === "increase") {
         const props = {
           selectedPosition: position, tokenA: mockTokenA, tokenB: mockTokenB,
+          quotedPoolState: getReadyPoolState(mockQueryClient, poolPath, "chain-1"),
           tokenAAmountInput: amountA, tokenBAmountInput: amountB, slippage: 0.5, swapFeeTier: "FEE_3000",
           minPriceStr: "0.9", maxPriceStr: "1.1", rangeStatus: RANGE_STATUS_OPTION.IN,
           isDepositTokenA: true, isDepositTokenB: true, refetchPositions: jest.fn(),

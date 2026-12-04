@@ -6,12 +6,16 @@ import { initialPool } from "@models/pool/pool-model";
 import RepositionBroadcastProgress from "./RepositionBroadcastProgress";
 
 jest.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
-jest.mock("./RepositionBroadcastProgressState", () => ({ state, retry }: { state: string; retry: () => void }) => (
-  <div>
-    <span>{state}</span>
-    {(state === "FAIL" || state === "REJECTED") && <button onClick={retry}>Retry</button>}
-  </div>
-));
+jest.mock("./RepositionBroadcastProgressState", () =>
+  function MockRepositionBroadcastProgressState({ state, retry }: { state: string; retry: () => void }) {
+    return (
+      <div>
+        <span>{state}</span>
+        {(state === "FAIL" || state === "REJECTED") && <button onClick={retry}>Retry</button>}
+      </div>
+    );
+  },
+);
 jest.mock("./RepositionBroadcastProgress.styles", () => ({
   RepositionBroadcastProgressWrapper: ({ children }: React.PropsWithChildren) => <div>{children}</div>,
 }));
