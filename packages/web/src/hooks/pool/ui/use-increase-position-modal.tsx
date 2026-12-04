@@ -142,12 +142,13 @@ export const useIncreasePositionModal = ({
     return await positionRepository.increaseLiquidity(request).catch(() => null);
   };
 
-  const increaseLiquidity = async (quotedPoolState: ReadyPoolState) => {
+  const increaseLiquidity = async (quotedPoolState: ReadyPoolState, isActive: () => boolean) => {
     if (!address || !selectedPosition || !isFetchedTokens) {
       return false;
     }
     const poolStateBeforeRefresh = getReadyPoolState(queryClient, poolPath);
     const poolStateAfterRefresh = await refreshReadyPoolState(queryClient, poolPath);
+    if (!isActive()) return false;
     if (
       !isSamePoolState(quotedPoolState, poolStateBeforeRefresh) ||
       !isSamePoolState(quotedPoolState, poolStateAfterRefresh)
@@ -291,10 +292,10 @@ export const useIncreasePositionModal = ({
     return true;
   };
 
-  const confirmIncreaseLiquidity = (quotedPoolState: ReadyPoolState) => {
-    if (confirmationInFlightRef.current) return Promise.resolve(false);
+  const confirmIncreaseLiquidity = (quotedPoolState: ReadyPoolState, isActive: () => boolean) => {
+    if (confirmationInFlightRef.current || !isActive()) return Promise.resolve(false);
     confirmationInFlightRef.current = true;
-    return increaseLiquidity(quotedPoolState).finally(() => {
+    return increaseLiquidity(quotedPoolState, isActive).finally(() => {
       confirmationInFlightRef.current = false;
     });
   };
@@ -307,8 +308,8 @@ export const useIncreasePositionModal = ({
     ) {
       return;
     }
-    setOpenedModal(true);
-    setModalContent(
+    const isActive = (): boolean => store.get(CommonState.openedModal) && store.get(CommonState.modalContent) === modal;
+    const modal = (
       <IncreasePositionModalContainer
         amountInfo={amountInfo}
         minPriceStr={minPriceStr}
@@ -316,9 +317,11 @@ export const useIncreasePositionModal = ({
         rangeStatus={rangeStatus}
         isDepositTokenA={isDepositTokenA}
         isDepositTokenB={isDepositTokenB}
-        confirm={() => confirmIncreaseLiquidity(quotedPoolState)}
-      />,
+        confirm={() => confirmIncreaseLiquidity(quotedPoolState, isActive)}
+      />
     );
+    setOpenedModal(true);
+    setModalContent(modal);
   };
 
   return {

@@ -393,6 +393,33 @@ describe.each(["add", "increase"] as const)("%s liquidity confirmation freshness
     });
   });
 
+  it.each(["close", "replace"] as const)("abandons a pending confirmation after %s", async action => {
+    const view = await openConfirmation();
+    let finishRead!: (value: bigint) => void;
+    mockPoolRepository.getPoolSqrtPriceX96.mockReturnValueOnce(new Promise(resolve => { finishRead = resolve; }));
+    let confirmation!: Promise<unknown>;
+    act(() => { confirmation = Promise.resolve(view.confirm()); });
+
+    const replacement = action === "replace" ? <div>Another dialog</div> : null;
+    act(() => {
+      if (action === "close") store.set(CommonState.openedModal, false);
+      store.set(CommonState.modalContent, replacement);
+    });
+    await act(async () => {
+      // A current quote must not submit after close; a stale quote must not replace another dialog.
+      finishRead(action === "close" ? Q96 : 2n * Q96);
+      await confirmation;
+    });
+
+    expect(mockAddLiquidity).not.toHaveBeenCalled();
+    expect(mockIncreaseLiquidity).not.toHaveBeenCalled();
+    expect(mockBroadcastLoading).not.toHaveBeenCalled();
+    expect(mockBroadcastError).not.toHaveBeenCalled();
+    expect(mockOpenTransactionModal).not.toHaveBeenCalled();
+    expect(view.result.current.modal).toBe(replacement);
+    expect(view.result.current.opened).toBe(action === "replace");
+  });
+
   it.each(["account", "chain", "balance", "balance cache"] as const)(
     "rechecks %s after the submit-time pool reads",
     async changed => {

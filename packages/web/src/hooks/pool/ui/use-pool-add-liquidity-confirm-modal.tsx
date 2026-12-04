@@ -317,12 +317,13 @@ export const usePoolAddLiquidityConfirmModal = ({
   }, [close, router]);
 
   const confirm = useCallback(
-    async (quotedPoolState: ReadyPoolState | null) => {
+    async (quotedPoolState: ReadyPoolState | null, isActive: () => boolean) => {
       if (!tokenA || !tokenB || !swapFeeTier) {
         return;
       }
       const poolStateBeforeRefresh = selectPool.isCreate ? null : getReadyPoolState(queryClient, selectPool.poolPath);
       const poolStateAfterRefresh = selectPool.isCreate ? null : await refreshReadyPoolState(queryClient, selectPool.poolPath);
+      if (!isActive()) return;
       if (
         !selectPool.isCreate &&
         (!isSamePoolState(quotedPoolState, poolStateBeforeRefresh) ||
@@ -541,10 +542,10 @@ export const usePoolAddLiquidityConfirmModal = ({
   );
 
   const confirmOnce = useCallback(
-    (quotedPoolState: ReadyPoolState | null) => {
-      if (confirmationInFlightRef.current) return Promise.resolve();
+    (quotedPoolState: ReadyPoolState | null, isActive: () => boolean) => {
+      if (confirmationInFlightRef.current || !isActive()) return Promise.resolve();
       confirmationInFlightRef.current = true;
-      return confirm(quotedPoolState).finally(() => {
+      return confirm(quotedPoolState, isActive).finally(() => {
         confirmationInFlightRef.current = false;
       });
     },
@@ -557,17 +558,20 @@ export const usePoolAddLiquidityConfirmModal = ({
     }
     const quotedPoolState = getReadyPoolState(queryClient, selectPool.poolPath);
     if (!selectPool.isCreate && !quotedPoolState) return;
-    setOpenedModal(true);
-    setModalContent(
+    // The stored element identifies this opening, even when another dialog replaces it.
+    const isActive = (): boolean => store.get(CommonState.openedModal) && store.get(CommonState.modalContent) === modal;
+    const modal = (
       <PoolAddConfirmModal
         isPoolCreation={selectPool.isCreate}
         amountInfo={amountInfo}
         priceRangeInfo={priceRangeInfo}
         feeInfo={feeInfo}
-        confirm={() => confirmOnce(quotedPoolState)}
+        confirm={() => confirmOnce(quotedPoolState, isActive)}
         close={close}
-      />,
+      />
     );
+    setOpenedModal(true);
+    setModalContent(modal);
   }, [
     amountInfo,
     close,
@@ -579,6 +583,7 @@ export const usePoolAddLiquidityConfirmModal = ({
     setOpenedModal,
     selectPool.isCreate,
     selectPool.poolPath,
+    store,
   ]);
 
   useEffect(() => {
