@@ -6,11 +6,19 @@ import { ERROR_VALUE } from "@common/errors/adena";
 import ModalContainer from "@containers/modal-container/ModalContainer";
 import { useRemovePositionModal } from "@hooks/pool/ui/use-remove-position-modal";
 import GnoswapThemeProvider from "@providers/gnoswap-theme-provider/GnoswapThemeProvider";
+import { DexEvent } from "@repositories/common";
 import { showTransactionApprovalModal } from "@utils/transaction-utils";
 
 const removeLiquidity = jest.fn();
 const getWalletType = jest.fn();
 const push = jest.fn();
+const getMessage = jest.fn((_event: string, _status: string, data: object, txHash?: string) => ({ ...data, txHash }));
+
+const pooledTokenInfos = [
+  { token: { symbol: "A", path: "a", decimals: 18 }, amount: "<0.01" },
+  { token: { symbol: "B", path: "b", decimals: 6 }, amount: "1.123456" },
+];
+const getPooledTokenInfos = jest.fn(() => pooledTokenInfos);
 
 jest.mock("@hooks/wallet/data/use-wallet", () => ({
   useWallet: () => ({ account: { address: "caller" }, walletClient: { getWalletType } }),
@@ -30,9 +38,7 @@ jest.mock("@containers/transaction-approval-modal-container/TransactionApprovalM
   default: ({ onReject }: { onReject: () => void }) => <button onClick={onReject}>Reject</button>,
 }));
 jest.mock("@hooks/common/use-message", () => ({
-  useMessage: () => ({
-    getMessage: (_event: string, _status: string, data: object, txHash?: string) => ({ ...data, txHash }),
-  }),
+  useMessage: () => ({ getMessage }),
 }));
 jest.mock("@hooks/common/use-custom-router", () => ({
   __esModule: true,
@@ -44,10 +50,7 @@ jest.mock("@hooks/common/use-transaction-event-store", () => ({
 jest.mock("@hooks/token/data/use-token-data", () => ({ useTokenData: () => ({}) }));
 jest.mock("@hooks/pool/data/use-positions-rewards", () => ({
   usePositionsRewards: () => ({
-    pooledTokenInfos: [
-      { token: { symbol: "A", path: "a", decimals: 18 }, amount: "1" },
-      { token: { symbol: "B", path: "b", decimals: 6 }, amount: "1.12345678" },
-    ],
+    pooledTokenInfos: getPooledTokenInfos(),
   }),
 }));
 jest.mock("../../components/remove-position-modal/RemovePositionModal", () => ({
@@ -86,7 +89,7 @@ function closeResultAndExpectToStay() {
   expect(screen.queryByRole("button", { name: "Confirm" })).not.toBeInTheDocument();
 }
 
-beforeEach(() => push.mockClear());
+beforeEach(() => jest.clearAllMocks());
 
 it.each([
   [ERROR_VALUE.TRANSACTION_REJECTED.status, "Modal:confirm.general.rejected.title"],
@@ -98,6 +101,19 @@ it.each([
 
   expect(await screen.findByText(title)).toBeVisible();
   closeResultAndExpectToStay();
+});
+
+it("preserves formatted amounts in the pending removal message", async () => {
+  getWalletType.mockReturnValue("ADENA");
+  removeLiquidity.mockResolvedValue({ code: ERROR_VALUE.TRANSACTION_REJECTED.status });
+  openRemovalForm();
+
+  expect(await screen.findByText("Modal:confirm.general.rejected.title")).toBeVisible();
+  expect(getMessage).toHaveBeenCalledWith(
+    DexEvent.REMOVE,
+    "pending",
+    expect.objectContaining({ tokenAAmount: "<0.01" }),
+  );
 });
 
 it("navigates to the pool detail after closing a successful removal", async () => {
@@ -152,3 +168,14 @@ it.each(["rejected promise", "synchronous exception", "null result"])(
     closeResultAndExpectToStay();
   },
 );
+
+it("shows an error before contacting the wallet when pooled token info is empty", async () => {
+  getPooledTokenInfos.mockReturnValueOnce([]);
+  getWalletType.mockReturnValue("ADENA");
+  removeLiquidity.mockResolvedValue({ code: 0, data: { hash: "hash" } });
+  openRemovalForm();
+
+  expect(await screen.findByText("Modal:confirm.general.failed.title")).toBeVisible();
+  expect(removeLiquidity).not.toHaveBeenCalled();
+  closeResultAndExpectToStay();
+});

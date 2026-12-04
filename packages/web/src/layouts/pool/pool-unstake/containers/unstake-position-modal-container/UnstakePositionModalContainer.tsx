@@ -10,7 +10,6 @@ import { useMessage } from "@hooks/common/use-message";
 import { useWallet } from "@hooks/wallet/data/use-wallet";
 import { PoolPositionModel } from "@models/position/pool-position-model";
 import { DexEvent } from "@repositories/common";
-import { formatPoolPairAmount } from "@utils/new-number-utils";
 
 import { BROADCAST_ERROR_VALUE } from "@common/errors/broadcast/broadcast-error";
 import { useTransactionEventStore } from "@hooks/common/use-transaction-event-store";
@@ -55,39 +54,38 @@ const UnstakePositionModalContainer = ({
     router.push(router.asPath.replace("/unstake", ""));
   }, [clearModal, router]);
 
-  const buildWalletAction = async (request: UnstakePositionsRequest) => {
-    return await positionRepository.unstakePositions(request).catch(() => null);
-  };
-
   const unstakeOnSubmit = useCallback(async () => {
     const address = account?.address;
     if (!address) {
       return null;
     }
 
-    const tokenA = pooledTokenInfos?.[0];
-    const tokenB = pooledTokenInfos?.[1];
-
-    const messageData = {
-      tokenASymbol: tokenA?.token?.symbol,
-      tokenBSymbol: tokenB?.token?.symbol,
-      tokenAAmount: formatPoolPairAmount(tokenA?.amount, { decimals: tokenA?.token?.decimals, isKMB: false }),
-      tokenBAmount: formatPoolPairAmount(tokenB?.amount, { decimals: tokenB?.token?.decimals, isKMB: false }),
-    };
-
-    const walletType = walletClient?.getWalletType();
-
-    const request: UnstakePositionsRequest = {
-      positions,
-      caller: address,
-    };
-
-    if (walletType === "ADENA") {
-      broadcastLoading(getMessage(DexEvent.UNSTAKE, "pending", messageData));
-    }
-
     try {
-      const result = await buildWalletAction(request);
+      const walletType = walletClient?.getWalletType();
+
+      const request: UnstakePositionsRequest = {
+        positions,
+        caller: address,
+      };
+
+      const tokenA = pooledTokenInfos?.[0];
+      const tokenB = pooledTokenInfos?.[1];
+      if (!tokenA?.token || !tokenB?.token) {
+        throw new Error("Missing pooled token information");
+      }
+
+      const messageData = {
+        tokenASymbol: tokenA.token.symbol,
+        tokenBSymbol: tokenB.token.symbol,
+        tokenAAmount: tokenA.amount,
+        tokenBAmount: tokenB.amount,
+      };
+
+      if (walletType === "ADENA") {
+        broadcastLoading(getMessage(DexEvent.UNSTAKE, "pending", messageData));
+      }
+
+      const result = await positionRepository.unstakePositions(request);
 
       if (result?.code === 0 || result?.code === ERROR_VALUE.TRANSACTION_FAILED.status) {
         enqueueEvent({
@@ -120,25 +118,24 @@ const UnstakePositionModalContainer = ({
           }
           openModal();
         }, 1000);
-      } else if (result?.code === ERROR_VALUE.TRANSACTION_REJECTED.status) {
+        return result;
+      }
+      if (result?.code === ERROR_VALUE.TRANSACTION_REJECTED.status) {
         broadcastRejected(getMessage(DexEvent.UNSTAKE, "error", messageData), clearModal);
         openModal();
-      } else {
-        broadcastError(BROADCAST_ERROR_VALUE.DEFAULT, clearModal);
-        openModal();
+        return result;
       }
-      return result;
     } catch (err) {
       console.log("UnStakePositions Error: ", err);
-      broadcastError(BROADCAST_ERROR_VALUE.DEFAULT, clearModal);
-      openModal();
     }
+    broadcastError(BROADCAST_ERROR_VALUE.DEFAULT, clearModal);
+    openModal();
   }, [
     account?.address,
     pooledTokenInfos,
     walletClient,
     positions,
-    buildWalletAction,
+    positionRepository,
     broadcastLoading,
     broadcastSuccess,
     broadcastRejected,

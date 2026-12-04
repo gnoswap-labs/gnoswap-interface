@@ -14,6 +14,12 @@ const getWalletType = jest.fn();
 const push = jest.fn();
 const getMessage = jest.fn((_event: string, _status: string, data: object, txHash?: string) => ({ ...data, txHash }));
 
+const pooledTokenInfos = [
+  { token: { symbol: "A", path: "a", decimals: 18 }, amount: "<0.01" },
+  { token: { symbol: "B", path: "b", decimals: 6 }, amount: "1.123456" },
+];
+const getPooledTokenInfos = jest.fn(() => pooledTokenInfos);
+
 jest.mock("@hooks/wallet/data/use-wallet", () => ({
   useWallet: () => ({ account: { address: "caller" }, walletClient: { getWalletType } }),
 }));
@@ -44,10 +50,7 @@ jest.mock("@hooks/common/use-transaction-event-store", () => ({
 jest.mock("@hooks/token/data/use-token-data", () => ({ useTokenData: () => ({}) }));
 jest.mock("@hooks/pool/data/use-positions-rewards", () => ({
   usePositionsRewards: () => ({
-    pooledTokenInfos: [
-      { token: { symbol: "A", path: "a", decimals: 18 }, amount: "1" },
-      { token: { symbol: "B", path: "b", decimals: 6 }, amount: "1.12345678" },
-    ],
+    pooledTokenInfos: getPooledTokenInfos(),
   }),
 }));
 jest.mock("../../components/unstake-position-modal/UnstakePositionModal", () => ({
@@ -99,13 +102,13 @@ it.each([
   closeResultAndExpectToStay();
 });
 
-it("uses token B decimals in pending and rejected unstake messages", async () => {
+it("preserves formatted amounts and token B precision in pending and rejected unstake messages", async () => {
   getWalletType.mockReturnValue("ADENA");
   unstakePositions.mockResolvedValue({ code: ERROR_VALUE.TRANSACTION_REJECTED.status });
   openUnstakeForm();
 
   expect(await screen.findByText("Modal:confirm.general.rejected.title")).toBeVisible();
-  const expected = expect.objectContaining({ tokenBAmount: "1.123456" });
+  const expected = expect.objectContaining({ tokenAAmount: "<0.01", tokenBAmount: "1.123456" });
   expect(getMessage).toHaveBeenCalledWith(DexEvent.UNSTAKE, "pending", expected);
   expect(getMessage).toHaveBeenCalledWith(DexEvent.UNSTAKE, "error", expected);
 });
@@ -165,3 +168,14 @@ it.each(["rejected promise", "synchronous exception", "null result"])(
     closeResultAndExpectToStay();
   },
 );
+
+it("shows an error before contacting the wallet when pooled token info is empty", async () => {
+  getPooledTokenInfos.mockReturnValueOnce([]);
+  getWalletType.mockReturnValue("ADENA");
+  unstakePositions.mockResolvedValue({ code: 0, data: { hash: "hash" } });
+  openUnstakeForm();
+
+  expect(await screen.findByText("Modal:confirm.general.failed.title")).toBeVisible();
+  expect(unstakePositions).not.toHaveBeenCalled();
+  closeResultAndExpectToStay();
+});
