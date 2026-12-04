@@ -4,13 +4,12 @@ import { useCallback } from "react";
 import { ERROR_VALUE } from "@common/errors/adena";
 import { GNOT_TOKEN, WUGNOT_TOKEN } from "@common/values/token-constant";
 import { useAddress } from "@hooks/common/use-address";
-import { useBroadcastHandler } from "@hooks/common/use-broadcast-handler";
+import type { useBroadcastHandler } from "@hooks/common/use-broadcast-handler";
 import { useClearModal } from "@hooks/common/use-clear-modal";
 import useRouter from "@hooks/common/use-custom-router";
 import { useGnoswapContext } from "@hooks/common/use-gnoswap-context";
 import { useInvalidateQueries } from "@hooks/common/use-invalidate-queries";
 import { useMessage } from "@hooks/common/use-message";
-import { useTransactionConfirmModal } from "@hooks/common/use-transaction-confirm-modal";
 import { useTransactionEventStore } from "@hooks/common/use-transaction-event-store";
 import { useWallet } from "@hooks/wallet/data/use-wallet";
 import { PoolPositionModel } from "@models/position/pool-position-model";
@@ -28,6 +27,10 @@ import { useTokenData } from "@hooks/token/data/use-token-data";
 import RemovePositionModal from "../../components/remove-position-modal/RemovePositionModal";
 
 interface RemovePositionModalContainerProps {
+  broadcast: Pick<
+    ReturnType<typeof useBroadcastHandler>,
+    "broadcastLoading" | "broadcastSuccess" | "broadcastRejected" | "broadcastError" | "openModal"
+  >;
   selectedPositions: PoolPositionModel[];
   allPosition: PoolPositionModel[];
   positionLiquidities: Record<string, BigNumber>;
@@ -35,6 +38,7 @@ interface RemovePositionModalContainerProps {
 }
 
 const RemovePositionModalContainer = ({
+  broadcast,
   selectedPositions,
   allPosition,
   positionLiquidities,
@@ -47,7 +51,13 @@ const RemovePositionModalContainer = ({
 
   const router = useRouter();
   const clearModal = useClearModal();
-  const { broadcastRejected, broadcastSuccess, broadcastLoading, broadcastError } = useBroadcastHandler();
+  const {
+    broadcastRejected,
+    broadcastSuccess,
+    broadcastLoading,
+    broadcastError,
+    openModal: openTransactionConfirmModal,
+  } = broadcast;
   const { enqueueEvent } = useTransactionEventStore();
 
   const poolPath = selectedPositions?.[0]?.poolPath || "";
@@ -75,10 +85,6 @@ const RemovePositionModalContainer = ({
     clearModal();
     router.push(router.asPath.replace("/remove", ""));
   }, [clearModal, router]);
-
-  const { openModal: openTransactionConfirmModal } = useTransactionConfirmModal({
-    closeCallback: onCloseConfirmTransactionModal,
-  });
 
   const { getMessage } = useMessage();
 
@@ -165,21 +171,31 @@ const RemovePositionModalContainer = ({
         }
         if (result.code === 0) {
           setTimeout(async () => {
-            broadcastSuccess(getMessage(DexEvent.REMOVE, "success", { ...broadcastMessageData }, result.data?.hash));
+            if (result.data?.hash) {
+              broadcastSuccess(
+                getMessage(DexEvent.REMOVE, "success", { ...broadcastMessageData }, result.data.hash),
+                onCloseConfirmTransactionModal,
+              );
+            } else {
+              broadcastError(BROADCAST_ERROR_VALUE.DEFAULT, onCloseConfirmTransactionModal);
+            }
             openTransactionConfirmModal();
           }, 1000);
         } else if (result.code === ERROR_VALUE.TRANSACTION_REJECTED.status) {
-          broadcastRejected(getMessage(DexEvent.REMOVE, "error", { ...broadcastMessageData }));
+          broadcastRejected(
+            getMessage(DexEvent.REMOVE, "error", { ...broadcastMessageData }),
+            onCloseConfirmTransactionModal,
+          );
           openTransactionConfirmModal();
         } else {
-          broadcastError(BROADCAST_ERROR_VALUE.DEFAULT);
+          broadcastError(BROADCAST_ERROR_VALUE.DEFAULT, onCloseConfirmTransactionModal);
           openTransactionConfirmModal();
         }
       }
       return result;
     } catch (err) {
       console.log("RemoveLiquidity Error: ", err);
-      broadcastError(BROADCAST_ERROR_VALUE.DEFAULT);
+      broadcastError(BROADCAST_ERROR_VALUE.DEFAULT, onCloseConfirmTransactionModal);
     }
   }, [
     account?.address,
@@ -199,6 +215,7 @@ const RemovePositionModalContainer = ({
     refetchPoolDetails,
     updateBalances,
     openTransactionConfirmModal,
+    onCloseConfirmTransactionModal,
     buildWalletAction,
   ]);
 

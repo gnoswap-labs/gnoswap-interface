@@ -1,36 +1,44 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { Provider } from "jotai";
 import React from "react";
 
 import { ERROR_VALUE } from "@common/errors/adena";
-import RemovePositionModalContainer from "./RemovePositionModalContainer";
+import ModalContainer from "@containers/modal-container/ModalContainer";
+import { useRemovePositionModal } from "@hooks/pool/ui/use-remove-position-modal";
+import GnoswapThemeProvider from "@providers/gnoswap-theme-provider/GnoswapThemeProvider";
+import { showTransactionApprovalModal } from "@utils/transaction-utils";
 
 const removeLiquidity = jest.fn();
-const broadcastRejected = jest.fn();
-const broadcastError = jest.fn();
-const openModal = jest.fn();
-const clearModal = jest.fn();
+const getWalletType = jest.fn();
+const push = jest.fn();
 
 jest.mock("@hooks/wallet/data/use-wallet", () => ({
-  useWallet: () => ({ account: { address: "caller" }, walletClient: { getWalletType: () => "ADENA" } }),
+  useWallet: () => ({ account: { address: "caller" }, walletClient: { getWalletType } }),
 }));
 jest.mock("@hooks/common/use-address", () => ({ useAddress: () => ({ address: "caller" }) }));
 jest.mock("@hooks/common/use-gnoswap-context", () => ({
   useGnoswapContext: () => ({ positionRepository: { removeLiquidity } }),
 }));
-jest.mock("@hooks/common/use-broadcast-handler", () => ({
-  useBroadcastHandler: () => ({ broadcastRejected, broadcastError, broadcastLoading: jest.fn() }),
+jest.mock("@hooks/common/use-snackbar", () => ({ useSnackbar: () => ({ clear: jest.fn() }) }));
+jest.mock("@hooks/common/use-gnoscan-url", () => ({ useGnoscanUrl: () => ({}) }));
+jest.mock("react-i18next", () => ({
+  useTranslation: () => ({ t: (key: string) => key }),
+  Trans: ({ i18nKey }: { i18nKey: string }) => <span>{i18nKey}</span>,
+}));
+jest.mock("@containers/transaction-approval-modal-container/TransactionApprovalModalContainer", () => ({
+  __esModule: true,
+  default: ({ onReject }: { onReject: () => void }) => <button onClick={onReject}>Reject</button>,
 }));
 jest.mock("@hooks/common/use-message", () => ({
   useMessage: () => ({ getMessage: (_event: string, _status: string, data: unknown) => data }),
 }));
-jest.mock("@hooks/common/use-clear-modal", () => ({ useClearModal: () => clearModal }));
-jest.mock("@hooks/common/use-custom-router", () => ({ __esModule: true, default: () => ({}) }));
+jest.mock("@hooks/common/use-custom-router", () => ({
+  __esModule: true,
+  default: () => ({ asPath: "/pool/example/remove", push }),
+}));
 jest.mock("@hooks/common/use-invalidate-queries", () => ({ useInvalidateQueries: () => ({}) }));
 jest.mock("@hooks/common/use-transaction-event-store", () => ({
   useTransactionEventStore: () => ({ enqueueEvent: jest.fn() }),
-}));
-jest.mock("@hooks/common/use-transaction-confirm-modal", () => ({
-  useTransactionConfirmModal: () => ({ openModal }),
 }));
 jest.mock("@hooks/token/data/use-token-data", () => ({ useTokenData: () => ({}) }));
 jest.mock("@query/pools", () => ({
@@ -50,27 +58,58 @@ jest.mock("../../components/remove-position-modal/RemovePositionModal", () => ({
   default: ({ onSubmit }: { onSubmit: () => void }) => <button onClick={onSubmit}>Confirm</button>,
 }));
 
-it.each([
-  [ERROR_VALUE.TRANSACTION_REJECTED.status, broadcastRejected, broadcastError],
-  [ERROR_VALUE.TRANSACTION_FAILED.status, broadcastError, broadcastRejected],
-] as const)("opens the transaction modal with the correct feedback for code %i", async (code, expected, unexpected) => {
-  jest.clearAllMocks();
-  removeLiquidity.mockResolvedValue({ code });
-  render(
-    <RemovePositionModalContainer
-      selectedPositions={[]}
-      allPosition={[]}
-      positionLiquidities={{}}
-      refetchPositions={jest.fn()}
-    />,
-  );
-
-  await act(async () => {
-    fireEvent.click(screen.getByRole("button"));
+function RemovePage() {
+  const { openModal } = useRemovePositionModal({
+    positions: [],
+    selectedIds: [],
+    positionLiquidities: {},
+    refetchPositions: jest.fn(),
   });
+  return <button onClick={openModal}>Remove</button>;
+}
 
-  expect(expected).toHaveBeenCalledTimes(1);
-  expect(unexpected).not.toHaveBeenCalled();
-  expect(openModal).toHaveBeenCalledTimes(1);
-  expect(clearModal).not.toHaveBeenCalled();
+function openRemovalForm() {
+  render(
+    <Provider>
+      <GnoswapThemeProvider>
+        <RemovePage />
+        <ModalContainer />
+      </GnoswapThemeProvider>
+    </Provider>,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+  fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
+}
+
+it.each([
+  [ERROR_VALUE.TRANSACTION_REJECTED.status, "Modal:confirm.general.rejected.title"],
+  [ERROR_VALUE.TRANSACTION_FAILED.status, "Modal:confirm.general.failed.title"],
+])("shows the removal result for Adena code %i", async (code, title) => {
+  getWalletType.mockReturnValue("ADENA");
+  removeLiquidity.mockResolvedValue({ code });
+  openRemovalForm();
+
+  expect(await screen.findByText(title)).toBeVisible();
+});
+
+it("shows the removal result after the user rejects social-wallet approval", async () => {
+  getWalletType.mockReturnValue("SOCIAL_WALLET");
+  removeLiquidity.mockImplementationOnce(async () => {
+    const approved = await showTransactionApprovalModal({
+      chain_id: "test",
+      account_number: "0",
+      sequence: "0",
+      fee: { gas: "1", amount: [] },
+      msgs: [],
+      memo: "",
+    });
+    return { code: approved ? 0 : ERROR_VALUE.TRANSACTION_REJECTED.status };
+  });
+  openRemovalForm();
+  fireEvent.click(await screen.findByRole("button", { name: "Reject" }));
+
+  expect(await screen.findByText("Modal:confirm.general.rejected.title")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Reject" })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "common:action.close" }));
+  expect(push).toHaveBeenCalledWith("/pool/example");
 });
