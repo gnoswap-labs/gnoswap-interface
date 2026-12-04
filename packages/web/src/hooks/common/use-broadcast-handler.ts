@@ -148,7 +148,12 @@ export const useBroadcastHandler = () => {
     switch (outcome.kind) {
       case "success":
         broadcastSuccess(getMessage(eventType, "success", messageData, outcome.txHash));
-        onSuccess?.();
+        try {
+          onSuccess?.();
+        } catch (error) {
+          // The tx already succeeded, so a cleanup failure must not change its result.
+          console.warn(`onSuccess failed in ${eventType}: ${error}`);
+        }
         break;
       case "rejected":
         broadcastRejected(getMessage(eventType, "error", messageData));

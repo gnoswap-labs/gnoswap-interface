@@ -70,9 +70,10 @@ it("opens the default error result modal when processTx submission throws", asyn
   });
 });
 
-it("keeps the success result modal when onSuccess throws", async () => {
+it("keeps the success result modal and resolves when onSuccess throws", async () => {
   const { result, store } = setup();
   const error = new Error("Success callback failed");
+  const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
 
   await act(async () => {
     const submission = result.current.processTx(
@@ -84,11 +85,12 @@ it("keeps the success result modal when onSuccess throws", async () => {
         throw error;
       },
     );
-    await expect(submission).rejects.toBe(error);
+    await expect(submission).resolves.toBeUndefined();
   });
 
   expect(store.get(CommonState.openedTransactionModal)).toBe(true);
   expect(store.get(CommonState.transactionModalData)).toMatchObject({ status: "success", txHash: "abc123" });
+  warn.mockRestore();
 });
 
 it.each(["success", "error", "rejected"] as const)("opens the result modal for %s without a loading modal", status => {
