@@ -192,3 +192,8 @@ export const useBroadcastHandler = () => {
     openModal,
   };
 };
+
+export type BroadcastHandler = Pick<
+  ReturnType<typeof useBroadcastHandler>,
+  "broadcastLoading" | "broadcastSuccess" | "broadcastRejected" | "broadcastError" | "openModal"
+>;

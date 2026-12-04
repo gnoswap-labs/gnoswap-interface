@@ -19,14 +19,13 @@ import IconOpenLink from "@components/common/icons/IconOpenLink";
 import MissingLogo from "@components/common/missing-logo/MissingLogo";
 import Tooltip from "@components/common/tooltip/Tooltip";
 import { useGnotToGnot } from "@hooks/token/data/use-gnot-wugnot";
-import type { useRemoveExternalIncentive } from "@query/pools/use-remove-external-incentive";
 import { historyTooltipContent, IncentivizePoolHistoryBoxWrapper } from "./IncentivizePoolHistoryBox.styles";
 
 export interface IncentivizePoolHistoryBoxProps {
   stakingData: ExtendedPoolStakingModel;
   poolPath: string;
   isClaiming: boolean;
-  onClaim: ReturnType<typeof useRemoveExternalIncentive>["claim"];
+  onClaim: (poolPath: string, incentiveID: string, isRefunded: boolean) => void;
 }
 
 const IncentivizePoolHistoryBox = ({ stakingData, poolPath, onClaim, isClaiming }: IncentivizePoolHistoryBoxProps) => {
@@ -105,7 +104,7 @@ const IncentivizePoolHistoryBox = ({ stakingData, poolPath, onClaim, isClaiming 
       return;
     }
 
-    void onClaim(poolPath, incentiveId ?? "", isExternalIncentiveRefunded);
+    onClaim(poolPath, incentiveId ?? "", isExternalIncentiveRefunded);
   }, [isClaimDisabled, onClaim, poolPath, incentiveId, isExternalIncentiveRefunded]);
 
   const renderDataMapping = () => {

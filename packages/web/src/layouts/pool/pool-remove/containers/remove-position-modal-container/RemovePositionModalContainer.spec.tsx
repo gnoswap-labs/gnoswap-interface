@@ -1,7 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { Provider } from "jotai";
-import React from "react";
 
 import { ERROR_VALUE } from "@common/errors/adena";
 import ModalContainer from "@containers/modal-container/ModalContainer";

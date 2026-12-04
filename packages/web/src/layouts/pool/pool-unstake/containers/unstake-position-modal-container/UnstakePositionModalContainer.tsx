@@ -1,7 +1,7 @@
 import { useCallback } from "react";
 
 import { ERROR_VALUE } from "@common/errors/adena";
-import type { useBroadcastHandler } from "@hooks/common/use-broadcast-handler";
+import type { BroadcastHandler } from "@hooks/common/use-broadcast-handler";
 import { useClearModal } from "@hooks/common/use-clear-modal";
 import useRouter from "@hooks/common/use-custom-router";
 import { useGnoswapContext } from "@hooks/common/use-gnoswap-context";
@@ -22,10 +22,7 @@ import { UnstakePositionsRequest } from "@repositories/position/request";
 import UnstakePositionModal from "../../components/unstake-position-modal/UnstakePositionModal";
 
 interface UnstakePositionModalContainerProps {
-  broadcast: Pick<
-    ReturnType<typeof useBroadcastHandler>,
-    "broadcastLoading" | "broadcastSuccess" | "broadcastRejected" | "broadcastError" | "openModal"
-  >;
+  broadcast: BroadcastHandler;
   positions: PoolPositionModel[];
   refetchPositions: () => Promise<void>;
 }
@@ -92,48 +89,40 @@ const UnstakePositionModalContainer = ({
     try {
       const result = await buildWalletAction(request);
 
-      if (result) {
-        if (result.code === 0 || result.code === ERROR_VALUE.TRANSACTION_FAILED.status) {
-          enqueueEvent({
-            txHash: result.data?.hash,
-            action: DexEvent.UNSTAKE,
-            visibleEmitResult: true,
-            checkWugnotTransfer: true,
-            formatData: () => messageData,
-            onEmit: async () => {
-              refetchPools();
-              refetchPositions();
-              refetchPoolDetails();
-              invalidateQueryKey("UnstakePosition", [
-                [QUERY_KEY.positions, currentChainId, address],
-                [QUERY_KEY.positionSummary, currentChainId, address],
-                [QUERY_KEY.poolStakingSummary],
-              ]);
-            },
-            onUpdate: async () => {
-              updateBalances();
-            },
-          });
-        }
-        if (result.code === 0) {
-          setTimeout(() => {
-            if (result.data?.hash) {
-              broadcastSuccess(
-                getMessage(DexEvent.UNSTAKE, "success", messageData, result.data.hash),
-                closeAfterSuccess,
-              );
-            } else {
-              broadcastError(BROADCAST_ERROR_VALUE.DEFAULT, closeAfterSuccess);
-            }
-            openModal();
-          }, 1000);
-        } else if (result.code === ERROR_VALUE.TRANSACTION_REJECTED.status) {
-          broadcastRejected(getMessage(DexEvent.UNSTAKE, "error", messageData), clearModal);
+      if (result?.code === 0 || result?.code === ERROR_VALUE.TRANSACTION_FAILED.status) {
+        enqueueEvent({
+          txHash: result.data?.hash,
+          action: DexEvent.UNSTAKE,
+          visibleEmitResult: true,
+          checkWugnotTransfer: true,
+          formatData: () => messageData,
+          onEmit: async () => {
+            refetchPools();
+            refetchPositions();
+            refetchPoolDetails();
+            invalidateQueryKey("UnstakePosition", [
+              [QUERY_KEY.positions, currentChainId, address],
+              [QUERY_KEY.positionSummary, currentChainId, address],
+              [QUERY_KEY.poolStakingSummary],
+            ]);
+          },
+          onUpdate: async () => {
+            updateBalances();
+          },
+        });
+      }
+      if (result?.code === 0) {
+        setTimeout(() => {
+          if (result.data?.hash) {
+            broadcastSuccess(getMessage(DexEvent.UNSTAKE, "success", messageData, result.data.hash), closeAfterSuccess);
+          } else {
+            broadcastError(BROADCAST_ERROR_VALUE.DEFAULT, closeAfterSuccess);
+          }
           openModal();
-        } else {
-          broadcastError(BROADCAST_ERROR_VALUE.DEFAULT, clearModal);
-          openModal();
-        }
+        }, 1000);
+      } else if (result?.code === ERROR_VALUE.TRANSACTION_REJECTED.status) {
+        broadcastRejected(getMessage(DexEvent.UNSTAKE, "error", messageData), clearModal);
+        openModal();
       } else {
         broadcastError(BROADCAST_ERROR_VALUE.DEFAULT, clearModal);
         openModal();
