@@ -78,15 +78,16 @@ const DEPOSIT_INFO: TokenModel = {
 
 interface SortedProps extends TokenModel {
   balance: string;
-  price?: string;
+  price: string;
   tokenPrice: number;
   sortAmount: string;
   sortPrice: string;
+  transfersDisabled?: boolean;
 }
 
 const AssetListContainer: React.FC = () => {
   const router = useCustomRouter();
-  const { connected, account, isSwitchNetwork } = useWallet();
+  const { connected, account, availNetwork, isSwitchNetwork } = useWallet();
 
   const [address] = useState("");
   const [assetType, setAssetType] = useState<ASSET_FILTER_TYPE>(ASSET_FILTER_TYPE.ALL);
@@ -134,8 +135,17 @@ const AssetListContainer: React.FC = () => {
     }
   }, [isClickOutside, keyword]);
 
-  const { displayBalanceStringMap, balances, tokenPrices, hasBalanceData, hasTokenPriceData, isFetched, updateBalances } =
-    useTokenData(showUnverifiedTokens);
+  const {
+    displayBalanceStringMap,
+    balances,
+    tokenPrices,
+    rawGrc20Balances,
+    isLoadingGrc20Balances,
+    hasBalanceData,
+    hasTokenPriceData,
+    isFetched,
+    updateBalances,
+  } = useTokenData(showUnverifiedTokens);
 
   useEffect(() => {
     const interval = setInterval(() => {
@@ -168,6 +178,40 @@ const AssetListContainer: React.FC = () => {
         wugnot = tokens[index];
       }
     }
+    const displayAmount =
+      connected && account?.address && availNetwork && !isSwitchNetwork && !isLoadingGrc20Balances &&
+      rawGrc20Balances !== undefined
+        ? BigNumber(rawGrc20Balances.find(balance => balance.path === XGNS_TOKEN.path)?.amount ?? "0")
+            .shiftedBy(-XGNS_TOKEN.decimals)
+            .toFixed()
+        : null;
+    const gnsPrice = tokenPrices[GNS_TOKEN.path]?.pricesBefore?.latestPrice;
+    const usdValue =
+      displayAmount === null
+        ? null
+        : BigNumber(displayAmount).isZero()
+          ? BigNumber(0)
+          : hasTokenPriceData && gnsPrice != null && BigNumber(gnsPrice).isFinite() && BigNumber(gnsPrice).isGreaterThanOrEqualTo(0)
+            ? BigNumber(displayAmount).multipliedBy(gnsPrice)
+            : null;
+    const receipt: SortedProps = {
+      ...XGNS_TOKEN,
+      isVerified: true,
+      transfersDisabled: true,
+      balance:
+        displayAmount === null
+          ? "-"
+          : formatPoolPairAmount(displayAmount, {
+              decimals: XGNS_TOKEN.decimals,
+              isKMB: false,
+              minLimit: null,
+              hasMinLimit: false,
+            }),
+      price: formatUsdBalance(usdValue),
+      tokenPrice: 0,
+      sortAmount: displayAmount ?? "-1",
+      sortPrice: usdValue?.toString() ?? "-1",
+    };
 
     return keepVerified(
       [gnot, wugnot, gns].map(item => {
@@ -200,10 +244,15 @@ const AssetListContainer: React.FC = () => {
       }),
       showUnverifiedTokens,
     )
+      .concat(receipt)
       .filter(asset => filterKeyword(asset, keyword))
       .filter(asset => filterType(asset, assetType));
   }, [
     balances,
+    account?.address,
+    availNetwork,
+    rawGrc20Balances,
+    isLoadingGrc20Balances,
     hasBalanceData,
     hasTokenPriceData,
     displayBalanceStringMap,

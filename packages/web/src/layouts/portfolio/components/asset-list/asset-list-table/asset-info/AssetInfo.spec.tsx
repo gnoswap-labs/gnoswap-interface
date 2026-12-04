@@ -1,8 +1,12 @@
 import GnoswapThemeProvider from "@providers/gnoswap-theme-provider/GnoswapThemeProvider";
 import { DEVICE_TYPE } from "@styles/media";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { Provider as JotaiProvider } from "jotai";
 import AssetInfo, { AssetInfoProps } from "./AssetInfo";
+
+jest.mock("react-i18next", () => ({
+  useTranslation: () => ({ t: (key: string) => key }),
+}));
 
 jest.mock("next/router", () => ({
   useRouter: () => ({
@@ -49,5 +53,79 @@ describe("AssetInfo Component", () => {
 
     expect(await screen.findByText("FOOTBALL...")).toBeInTheDocument();
     expect(screen.queryByText("FOOTBALL WORLD CUB")).not.toBeInTheDocument();
+  });
+});
+
+describe("AssetInfo receive/send actions", () => {
+  const renderAsset = (transfersDisabled: boolean | undefined, breakpoint: DEVICE_TYPE) => {
+    const deposit = jest.fn();
+    const withdraw = jest.fn();
+    const moveTokenPage = jest.fn();
+    render(
+      <JotaiProvider>
+        <GnoswapThemeProvider>
+          <AssetInfo
+            asset={{
+              path: "gno.land/r/test/token",
+              type: "GRC20",
+              chainId: "Gnoland",
+              name: "Token",
+              symbol: "TKN",
+              displaySymbol: "TKN",
+              decimals: 6,
+              logoURI: "",
+              balance: "1.000000",
+              priceID: "gno.land/r/test/token",
+              createdAt: "",
+              transfersDisabled,
+            }}
+            deposit={deposit}
+            withdraw={withdraw}
+            moveTokenPage={moveTokenPage}
+            breakpoint={breakpoint}
+          />
+        </GnoswapThemeProvider>
+      </JotaiProvider>,
+    );
+    return { deposit, withdraw, moveTokenPage };
+  };
+
+  it.each([DEVICE_TYPE.WEB, DEVICE_TYPE.TABLET, DEVICE_TYPE.TABLET_M, DEVICE_TYPE.MOBILE])(
+    "disables receive and send when transfers are disabled on %s",
+    breakpoint => {
+      const { deposit, withdraw } = renderAsset(true, breakpoint);
+      const receive = screen.getByRole("button", { name: "Wallet:assets.action.receive" });
+      const send = screen.getByRole("button", { name: "Wallet:assets.action.send" });
+
+      expect(receive).toBeDisabled();
+      expect(send).toBeDisabled();
+      fireEvent.click(receive);
+      fireEvent.click(send);
+      expect(deposit).not.toHaveBeenCalled();
+      expect(withdraw).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([DEVICE_TYPE.WEB, DEVICE_TYPE.TABLET, DEVICE_TYPE.TABLET_M, DEVICE_TYPE.MOBILE])(
+    "keeps receive and send enabled by default on %s",
+    breakpoint => {
+      const { deposit, withdraw } = renderAsset(undefined, breakpoint);
+      const receive = screen.getByRole("button", { name: "Wallet:assets.action.receive" });
+      const send = screen.getByRole("button", { name: "Wallet:assets.action.send" });
+
+      expect(receive).toBeEnabled();
+      expect(send).toBeEnabled();
+      fireEvent.click(receive);
+      fireEvent.click(send);
+      expect(deposit).toHaveBeenCalledTimes(1);
+      expect(withdraw).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it("keeps token navigation available when transfers are disabled", () => {
+    const { moveTokenPage } = renderAsset(true, DEVICE_TYPE.WEB);
+
+    fireEvent.click(screen.getByText("Token"));
+    expect(moveTokenPage).toHaveBeenCalledWith("gno.land/r/test/token");
   });
 });
