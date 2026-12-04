@@ -32,7 +32,7 @@ import { BaseTooltipWrapper, Content } from "./Tooltip.styles";
 // floating panel without leaving the safe area.
 function wideTroughSafePolygon(): HandleClose {
   const base = safePolygon({ buffer: -Infinity, requireIntent: false });
-  const handleClose: HandleClose = context => {
+  return context => {
     const onMouseMove = base(context);
     return event => {
       const { domReference, floating } = context.elements;
@@ -41,25 +41,21 @@ function wideTroughSafePolygon(): HandleClose {
         const rect = floating.getBoundingClientRect();
         const { clientX: cx, clientY: cy } = event;
         const side = context.placement.split("-")[0];
-        const { x, y } = context;
-        const leftFromOppositeSide =
-          (side === "top" && y >= ref.bottom - 1) ||
-          (side === "bottom" && y <= ref.top + 1) ||
-          (side === "left" && x >= ref.right - 1) ||
-          (side === "right" && x <= ref.left + 1);
         const inTrough =
-          !leftFromOppositeSide &&
-          ((side === "top" && cx >= rect.left && cx <= rect.right && cy >= rect.top && cy <= ref.top + 1) ||
-            (side === "bottom" && cx >= rect.left && cx <= rect.right && cy >= ref.bottom - 1 && cy <= rect.bottom) ||
-            (side === "left" && cx >= rect.left && cx <= ref.left + 1 && cy >= rect.top && cy <= rect.bottom) ||
-            (side === "right" && cx >= ref.right - 1 && cx <= rect.right && cy >= rect.top && cy <= rect.bottom));
+          side === "top" || side === "bottom"
+            ? cx >= rect.left &&
+              cx <= rect.right &&
+              cy >= Math.min(rect.top, ref.bottom - 1) &&
+              cy <= Math.max(rect.bottom, ref.top + 1)
+            : cy >= rect.top &&
+              cy <= rect.bottom &&
+              cx >= Math.min(rect.left, ref.right - 1) &&
+              cx <= Math.max(rect.right, ref.left + 1);
         if (inTrough) return;
       }
       onMouseMove(event);
     };
   };
-  handleClose.__options = base.__options;
-  return handleClose;
 }
 
 function useTooltip({ placement }: { placement: Placement }) {
