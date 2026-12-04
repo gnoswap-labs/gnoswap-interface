@@ -66,7 +66,7 @@
       },
       "label": "Số dư đã đặt cược",
       "lpLabel": "Vị thế LP đã đặt cược",
-      "gnsLabel": "GNS đã đặt cược",
+      "gnsLabel": "GNS được ủy quyền",
       "tooltip": "Bao gồm các vị thế LP bạn đã đặt cọc và số dư xGNS của bạn. xGNS của bạn được định giá theo giá GNS. Sau khi bạn hủy ủy quyền, số tiền sẽ vẫn nằm trong số dư của bạn cho đến khi bạn nhận GNS."
     },
     "totalBal": "Số dư tổng cộng",

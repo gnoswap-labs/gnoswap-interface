@@ -66,7 +66,7 @@
       },
       "label": "스테이킹 잔액",
       "lpLabel": "스테이킹된 LP 포지션",
-      "gnsLabel": "스테이킹된 GNS",
+      "gnsLabel": "위임된 GNS",
       "tooltip": "스테이킹한 LP 포지션과 보유한 xGNS의 합산 금액입니다. xGNS는 GNS 가격으로 환산하며, 위임을 해제한 금액도 GNS를 수령하기 전까지 포함됩니다."
     },
     "totalBal": "보유 잔액",
