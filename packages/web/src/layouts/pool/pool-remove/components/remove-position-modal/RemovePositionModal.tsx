@@ -71,6 +71,8 @@ const RemovePositionModal: React.FC<Props> = ({ selectedPositions, close, onSubm
       { fee: 0n, rewards: 0n, liquidity: 0n },
     );
 
+    if (result.liquidity === 0n) return formatRate(null);
+
     return formatRate(Number((result.fee / result.liquidity).toString()) / 1000);
   }, [selectedPositions]);
 

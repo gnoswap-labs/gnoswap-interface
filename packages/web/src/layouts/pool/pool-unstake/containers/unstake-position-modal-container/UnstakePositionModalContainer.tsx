@@ -1,24 +1,21 @@
-import { useCallback } from "react";
-
-import { ERROR_VALUE } from "@common/errors/adena";
 import type { BroadcastHandler } from "@hooks/common/use-broadcast-handler";
 import { useClearModal } from "@hooks/common/use-clear-modal";
 import useRouter from "@hooks/common/use-custom-router";
 import { useGnoswapContext } from "@hooks/common/use-gnoswap-context";
 import { useInvalidateQueries } from "@hooks/common/use-invalidate-queries";
-import { useMessage } from "@hooks/common/use-message";
-import { useWallet } from "@hooks/wallet/data/use-wallet";
-import { PoolPositionModel } from "@models/position/pool-position-model";
-import { DexEvent } from "@repositories/common";
-import { formatPoolPairAmount } from "@utils/new-number-utils";
-
-import { BROADCAST_ERROR_VALUE } from "@common/errors/broadcast/broadcast-error";
 import { useTransactionEventStore } from "@hooks/common/use-transaction-event-store";
+import { useTxOutcomeFeedback } from "@hooks/common/use-tx-outcome-feedback";
 import { usePositionsRewards } from "@hooks/pool/data/use-positions-rewards";
 import { useTokenData } from "@hooks/token/data/use-token-data";
+import { useWallet } from "@hooks/wallet/data/use-wallet";
+import { PoolPositionModel } from "@models/position/pool-position-model";
 import { useGetPoolList, useRefetchGetPoolDetailByPath } from "@query/pools";
 import { QUERY_KEY } from "@query/query-keys";
+import { DexEvent } from "@repositories/common";
 import { UnstakePositionsRequest } from "@repositories/position/request";
+import { toPoolPairMessageData } from "@utils/pool-tx-message";
+import { toTxOutcome, type TxOutcome } from "@utils/tx-outcome";
+
 import UnstakePositionModal from "../../components/unstake-position-modal/UnstakePositionModal";
 
 interface UnstakePositionModalContainerProps {
@@ -32,13 +29,12 @@ const UnstakePositionModalContainer = ({
   positions,
   refetchPositions,
 }: UnstakePositionModalContainerProps) => {
-  const { account, walletClient, currentChainId } = useWallet();
+  const { account, currentChainId } = useWallet();
   const { positionRepository } = useGnoswapContext();
   const { invalidateQueryKey } = useInvalidateQueries();
 
   const router = useRouter();
   const clearModal = useClearModal();
-  const { broadcastRejected, broadcastSuccess, broadcastError, broadcastLoading, openModal } = broadcast;
   const { enqueueEvent } = useTransactionEventStore();
 
   // Refetch functions
@@ -48,50 +44,39 @@ const UnstakePositionModalContainer = ({
 
   const { pooledTokenInfos } = usePositionsRewards({ positions });
 
-  const { getMessage } = useMessage();
-
-  const closeAfterSuccess = useCallback(() => {
+  const closeAfterSuccess = () => {
     clearModal();
     router.push(router.asPath.replace("/unstake", ""));
-  }, [clearModal, router]);
-
-  const buildWalletAction = async (request: UnstakePositionsRequest) => {
-    return await positionRepository.unstakePositions(request).catch(() => null);
   };
+  const { show, showPending } = useTxOutcomeFeedback(broadcast, {
+    event: DexEvent.UNSTAKE,
+    onSuccessClose: closeAfterSuccess,
+  });
 
-  const unstakeOnSubmit = useCallback(async () => {
+  const unstakeOnSubmit = async (): Promise<void> => {
     const address = account?.address;
     if (!address) {
-      return null;
+      return;
     }
 
-    const tokenA = pooledTokenInfos?.[0];
-    const tokenB = pooledTokenInfos?.[1];
-
-    const messageData = {
-      tokenASymbol: tokenA?.token?.symbol,
-      tokenBSymbol: tokenB?.token?.symbol,
-      tokenAAmount: formatPoolPairAmount(tokenA?.amount, { decimals: tokenA?.token?.decimals, isKMB: false }),
-      tokenBAmount: formatPoolPairAmount(tokenB?.amount, { decimals: tokenB?.token?.decimals, isKMB: false }),
-    };
-
-    const walletType = walletClient?.getWalletType();
+    const messageData = toPoolPairMessageData(pooledTokenInfos);
+    if (!messageData) {
+      show({ kind: "error" });
+      return;
+    }
 
     const request: UnstakePositionsRequest = {
       positions,
       caller: address,
     };
+    showPending(messageData);
 
-    if (walletType === "ADENA") {
-      broadcastLoading(getMessage(DexEvent.UNSTAKE, "pending", messageData));
-    }
-
+    let outcome: TxOutcome;
     try {
-      const result = await buildWalletAction(request);
-
-      if (result?.code === 0 || result?.code === ERROR_VALUE.TRANSACTION_FAILED.status) {
+      outcome = toTxOutcome(await positionRepository.unstakePositions(request));
+      if (outcome.kind === "success" || outcome.kind === "failed") {
         enqueueEvent({
-          txHash: result.data?.hash,
+          txHash: outcome.txHash,
           action: DexEvent.UNSTAKE,
           visibleEmitResult: true,
           checkWugnotTransfer: true,
@@ -111,50 +96,13 @@ const UnstakePositionModalContainer = ({
           },
         });
       }
-      if (result?.code === 0) {
-        setTimeout(() => {
-          if (result.data?.hash) {
-            broadcastSuccess(getMessage(DexEvent.UNSTAKE, "success", messageData, result.data.hash), closeAfterSuccess);
-          } else {
-            broadcastError(BROADCAST_ERROR_VALUE.DEFAULT, closeAfterSuccess);
-          }
-          openModal();
-        }, 1000);
-      } else if (result?.code === ERROR_VALUE.TRANSACTION_REJECTED.status) {
-        broadcastRejected(getMessage(DexEvent.UNSTAKE, "error", messageData), clearModal);
-        openModal();
-      } else {
-        broadcastError(BROADCAST_ERROR_VALUE.DEFAULT, clearModal);
-        openModal();
-      }
-      return result;
     } catch (err) {
-      console.log("UnStakePositions Error: ", err);
-      broadcastError(BROADCAST_ERROR_VALUE.DEFAULT, clearModal);
-      openModal();
+      console.error("UnStakePositions Error: ", err);
+      outcome = { kind: "error" };
     }
-  }, [
-    account?.address,
-    pooledTokenInfos,
-    walletClient,
-    positions,
-    buildWalletAction,
-    broadcastLoading,
-    broadcastSuccess,
-    broadcastRejected,
-    broadcastError,
-    getMessage,
-    enqueueEvent,
-    refetchPools,
-    refetchPositions,
-    refetchPoolDetails,
-    updateBalances,
-    openModal,
-    closeAfterSuccess,
-    clearModal,
-    invalidateQueryKey,
-    currentChainId,
-  ]);
+
+    show(outcome, messageData);
+  };
 
   return <UnstakePositionModal positions={positions} close={clearModal} onSubmit={unstakeOnSubmit} />;
 };

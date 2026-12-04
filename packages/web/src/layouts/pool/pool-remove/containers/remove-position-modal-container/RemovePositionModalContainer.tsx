@@ -1,28 +1,24 @@
 import { useQueryClient } from "@tanstack/react-query";
 import BigNumber from "bignumber.js";
-import { useCallback } from "react";
 
-import { ERROR_VALUE } from "@common/errors/adena";
-import { GNOT_TOKEN, WUGNOT_TOKEN } from "@common/values/token-constant";
 import type { BroadcastHandler } from "@hooks/common/use-broadcast-handler";
 import { useClearModal } from "@hooks/common/use-clear-modal";
 import useRouter from "@hooks/common/use-custom-router";
 import { useGnoswapContext } from "@hooks/common/use-gnoswap-context";
-import { useMessage } from "@hooks/common/use-message";
 import { useTransactionEventStore } from "@hooks/common/use-transaction-event-store";
-import { useWallet } from "@hooks/wallet/data/use-wallet";
-import { PoolPositionModel } from "@models/position/pool-position-model";
-import { TokenModel } from "@models/token/token-model";
-import { DexEvent } from "@repositories/common";
-import { RemoveLiquidityRequest } from "@repositories/position/request";
-import { checkGnotPath } from "@utils/common";
-import { formatPoolPairAmount } from "@utils/new-number-utils";
-import { createPoolMutationRefresh } from "@utils/pool-cache";
-import { markPositionRemovalsIndexed, recordConfirmedPositionRemovals } from "@utils/position-removal-cache";
-
-import { BROADCAST_ERROR_VALUE } from "@common/errors/broadcast/broadcast-error";
+import { useTxOutcomeFeedback } from "@hooks/common/use-tx-outcome-feedback";
 import { usePositionsRewards } from "@hooks/pool/data/use-positions-rewards";
 import { useTokenData } from "@hooks/token/data/use-token-data";
+import { useWallet } from "@hooks/wallet/data/use-wallet";
+import { PoolPositionModel } from "@models/position/pool-position-model";
+import { DexEvent } from "@repositories/common";
+import { RemoveLiquidityRequest } from "@repositories/position/request";
+import { checkGnotPath, toReceivedToken } from "@utils/common";
+import { createPoolMutationRefresh } from "@utils/pool-cache";
+import { toPoolPairMessageData } from "@utils/pool-tx-message";
+import { markPositionRemovalsIndexed, recordConfirmedPositionRemovals } from "@utils/position-removal-cache";
+import { toTxOutcome, type TxOutcome } from "@utils/tx-outcome";
+
 import RemovePositionModal from "../../components/remove-position-modal/RemovePositionModal";
 
 interface RemovePositionModalContainerProps {
@@ -39,19 +35,12 @@ const RemovePositionModalContainer = ({
   allPosition,
   positionLiquidities,
 }: RemovePositionModalContainerProps) => {
-  const { account, walletClient, currentChainId } = useWallet();
+  const { account, currentChainId } = useWallet();
   const { positionRepository } = useGnoswapContext();
   const queryClient = useQueryClient();
 
   const router = useRouter();
   const clearModal = useClearModal();
-  const {
-    broadcastRejected,
-    broadcastSuccess,
-    broadcastLoading,
-    broadcastError,
-    openModal: openTransactionConfirmModal,
-  } = broadcast;
   const { enqueueEvent } = useTransactionEventStore();
 
   // Refetch functions
@@ -60,29 +49,25 @@ const RemovePositionModalContainer = ({
     positions: selectedPositions,
   });
 
-  const onCloseConfirmTransactionModal = useCallback(() => {
+  const closeAfterSuccess = () => {
     clearModal();
     router.push(router.asPath.replace("/remove", ""));
-  }, [clearModal, router]);
-
-  const { getMessage } = useMessage();
-
-  const tokenTransform = useCallback((token: TokenModel) => {
-    if (token.path === GNOT_TOKEN.path) {
-      return WUGNOT_TOKEN;
-    }
-
-    return token;
-  }, []);
-
-  const buildWalletAction = async (request: RemoveLiquidityRequest) => {
-    return await positionRepository.removeLiquidity(request).catch(() => null);
   };
+  const { show, showPending } = useTxOutcomeFeedback(broadcast, {
+    event: DexEvent.REMOVE,
+    onSuccessClose: closeAfterSuccess,
+  });
 
-  const removeOnSubmit = useCallback(async () => {
+  const removeOnSubmit = async (): Promise<void> => {
     const address = account?.address;
     if (!address) {
-      return null;
+      return;
+    }
+
+    const messageData = toPoolPairMessageData(pooledTokenInfos, toReceivedToken);
+    if (!messageData) {
+      show({ kind: "error" });
+      return;
     }
 
     const lpTokenIds = selectedPositions.map(position => position.lpTokenId);
@@ -95,8 +80,6 @@ const RemovePositionModalContainer = ({
       ),
     ];
 
-    const walletType = walletClient?.getWalletType();
-
     const request: RemoveLiquidityRequest = {
       lpTokenIds,
       positionLiquidities,
@@ -104,29 +87,13 @@ const RemovePositionModalContainer = ({
       caller: address,
     };
 
-    const broadcastMessageData = {
-      tokenASymbol: tokenTransform(pooledTokenInfos?.[0].token).symbol,
-      tokenBSymbol: tokenTransform(pooledTokenInfos?.[1]?.token).symbol,
-      tokenAAmount: formatPoolPairAmount(pooledTokenInfos?.[0]?.amount, {
-        decimals: pooledTokenInfos?.[0].token.decimals,
-        isKMB: false,
-      }),
+    showPending(messageData);
 
-      tokenBAmount: formatPoolPairAmount(pooledTokenInfos?.[1]?.amount, {
-        decimals: pooledTokenInfos?.[1].token.decimals,
-        isKMB: false,
-      }),
-    };
-
-    if (walletType === "ADENA") {
-      broadcastLoading(getMessage(DexEvent.REMOVE, "pending", broadcastMessageData));
-    }
-
+    let outcome: TxOutcome;
     try {
-      const result = await buildWalletAction(request);
-
-      if (result?.code === 0 || result?.code === ERROR_VALUE.TRANSACTION_FAILED.status) {
-        const txHash = result.data?.hash;
+      outcome = toTxOutcome(await positionRepository.removeLiquidity(request));
+      if (outcome.kind === "success" || outcome.kind === "failed") {
+        const { txHash } = outcome;
         const refresh = createPoolMutationRefresh(queryClient, {
           poolPaths: selectedPositions.map(position => position.poolPath),
           chainId: currentChainId,
@@ -142,12 +109,7 @@ const RemovePositionModalContainer = ({
           action: DexEvent.REMOVE,
           visibleEmitResult: true,
           checkWugnotTransfer: true,
-          formatData: response => {
-            if (!response) {
-              return broadcastMessageData;
-            }
-            return broadcastMessageData;
-          },
+          formatData: () => messageData,
           onUpdate: async status => {
             if (status === "SUCCESS" && txHash) {
               recordConfirmedPositionRemovals(queryClient, currentChainId, address, txHash, fullyRemovedPositions);
@@ -165,52 +127,13 @@ const RemovePositionModalContainer = ({
           },
         });
       }
-      if (result?.code === 0) {
-        setTimeout(async () => {
-          if (result.data?.hash) {
-            broadcastSuccess(
-              getMessage(DexEvent.REMOVE, "success", broadcastMessageData, result.data.hash),
-              onCloseConfirmTransactionModal,
-            );
-          } else {
-            broadcastError(BROADCAST_ERROR_VALUE.DEFAULT, onCloseConfirmTransactionModal);
-          }
-          openTransactionConfirmModal();
-        }, 1000);
-      } else if (result?.code === ERROR_VALUE.TRANSACTION_REJECTED.status) {
-        broadcastRejected(getMessage(DexEvent.REMOVE, "error", broadcastMessageData), clearModal);
-        openTransactionConfirmModal();
-      } else {
-        broadcastError(BROADCAST_ERROR_VALUE.DEFAULT, clearModal);
-        openTransactionConfirmModal();
-      }
-      return result;
     } catch (err) {
-      console.log("RemoveLiquidity Error: ", err);
-      broadcastError(BROADCAST_ERROR_VALUE.DEFAULT, clearModal);
-      openTransactionConfirmModal();
+      console.error("RemoveLiquidity Error: ", err);
+      outcome = { kind: "error" };
     }
-  }, [
-    account?.address,
-    walletClient,
-    selectedPositions,
-    positionLiquidities,
-    tokenTransform,
-    pooledTokenInfos,
-    broadcastLoading,
-    broadcastSuccess,
-    broadcastRejected,
-    broadcastError,
-    getMessage,
-    enqueueEvent,
-    queryClient,
-    currentChainId,
-    updateBalances,
-    openTransactionConfirmModal,
-    onCloseConfirmTransactionModal,
-    clearModal,
-    buildWalletAction,
-  ]);
+
+    show(outcome, messageData);
+  };
 
   return (
     <RemovePositionModal
