@@ -191,11 +191,15 @@ const RemovePositionModalContainer = ({
           broadcastError(BROADCAST_ERROR_VALUE.DEFAULT, onCloseConfirmTransactionModal);
           openTransactionConfirmModal();
         }
+      } else {
+        broadcastError(BROADCAST_ERROR_VALUE.DEFAULT, onCloseConfirmTransactionModal);
+        openTransactionConfirmModal();
       }
       return result;
     } catch (err) {
       console.log("RemoveLiquidity Error: ", err);
       broadcastError(BROADCAST_ERROR_VALUE.DEFAULT, onCloseConfirmTransactionModal);
+      openTransactionConfirmModal();
     }
   }, [
     account?.address,

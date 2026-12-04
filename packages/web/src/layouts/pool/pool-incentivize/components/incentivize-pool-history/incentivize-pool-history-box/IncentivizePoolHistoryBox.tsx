@@ -25,10 +25,11 @@ import { historyTooltipContent, IncentivizePoolHistoryBoxWrapper } from "./Incen
 export interface IncentivizePoolHistoryBoxProps {
   stakingData: ExtendedPoolStakingModel;
   poolPath: string;
-  onClaim: ReturnType<typeof useRemoveExternalIncentive>;
+  isClaiming: boolean;
+  onClaim: ReturnType<typeof useRemoveExternalIncentive>["claim"];
 }
 
-const IncentivizePoolHistoryBox = ({ stakingData, poolPath, onClaim }: IncentivizePoolHistoryBoxProps) => {
+const IncentivizePoolHistoryBox = ({ stakingData, poolPath, onClaim, isClaiming }: IncentivizePoolHistoryBoxProps) => {
   const { t } = useTranslation();
 
   const { rewardToken, incentiveId } = stakingData;
@@ -97,7 +98,7 @@ const IncentivizePoolHistoryBox = ({ stakingData, poolPath, onClaim }: Incentivi
   const isExternalIncentiveNotRefunded = stakingData.isRefunded === YN_TYPE.NO;
   const hasKnownExternalIncentiveRefundState = isExternalIncentiveRefunded || isExternalIncentiveNotRefunded;
 
-  const isClaimDisabled = !hasClaimableUnvestedAmount || !hasKnownExternalIncentiveRefundState;
+  const isClaimDisabled = isClaiming || !hasClaimableUnvestedAmount || !hasKnownExternalIncentiveRefundState;
 
   const handleClaim = React.useCallback(() => {
     if (isClaimDisabled) {

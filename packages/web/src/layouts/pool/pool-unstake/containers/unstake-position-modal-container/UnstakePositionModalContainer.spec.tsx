@@ -2,10 +2,13 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import React from "react";
 
 import { ERROR_VALUE } from "@common/errors/adena";
+import { BROADCAST_ERROR_VALUE } from "@common/errors/broadcast/broadcast-error";
 import UnstakePositionModalContainer from "./UnstakePositionModalContainer";
 
 const unstakePositions = jest.fn();
 const broadcastRejected = jest.fn();
+const openModal = jest.fn();
+const broadcastError = jest.fn();
 const broadcastLoading = jest.fn();
 
 jest.mock("@hooks/wallet/data/use-wallet", () => ({
@@ -15,7 +18,7 @@ jest.mock("@hooks/common/use-gnoswap-context", () => ({
   useGnoswapContext: () => ({ positionRepository: { unstakePositions } }),
 }));
 jest.mock("@hooks/common/use-broadcast-handler", () => ({
-  useBroadcastHandler: () => ({ broadcastRejected, broadcastLoading }),
+  useBroadcastHandler: () => ({ broadcastRejected, broadcastLoading, broadcastError }),
 }));
 jest.mock("@hooks/common/use-message", () => ({
   useMessage: () => ({ getMessage: (_event: string, _status: string, data: unknown) => data }),
@@ -27,7 +30,7 @@ jest.mock("@hooks/common/use-transaction-event-store", () => ({
   useTransactionEventStore: () => ({ enqueueEvent: jest.fn() }),
 }));
 jest.mock("@hooks/common/use-transaction-confirm-modal", () => ({
-  useTransactionConfirmModal: () => ({ openModal: jest.fn() }),
+  useTransactionConfirmModal: () => ({ openModal }),
 }));
 jest.mock("@hooks/token/data/use-token-data", () => ({ useTokenData: () => ({}) }));
 jest.mock("@query/pools", () => ({
@@ -58,4 +61,25 @@ it("uses token B decimals in pending and rejected unstake messages", async () =>
   const expected = expect.objectContaining({ tokenBAmount: "1.123456" });
   expect(broadcastLoading).toHaveBeenCalledWith(expected);
   expect(broadcastRejected).toHaveBeenCalledWith(expected);
+});
+
+beforeEach(() => jest.clearAllMocks());
+
+it.each(["rejected promise", "synchronous exception"])("shows the unstake error for a %s", async failure => {
+  const error = new Error("Wallet unavailable");
+  if (failure === "rejected promise") {
+    unstakePositions.mockRejectedValueOnce(error);
+  } else {
+    unstakePositions.mockImplementationOnce(() => {
+      throw error;
+    });
+  }
+
+  render(<UnstakePositionModalContainer positions={[]} refetchPositions={jest.fn()} />);
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button"));
+  });
+
+  expect(broadcastError).toHaveBeenCalledWith(BROADCAST_ERROR_VALUE.DEFAULT);
+  expect(openModal).toHaveBeenCalledTimes(1);
 });

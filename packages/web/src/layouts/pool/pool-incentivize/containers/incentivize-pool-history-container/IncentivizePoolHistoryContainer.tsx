@@ -20,7 +20,7 @@ const shiftToDisplay = (token: Pick<TokenModel, "decimals">, amount: string) => 
 const IncentivizePoolHistoryContainer = () => {
   const { account } = useWallet();
   const { gnot, wugnotPath, getGnotPath } = useGnotToGnot();
-  const claim = useRemoveExternalIncentive();
+  const { claim, isClaiming } = useRemoveExternalIncentive();
   const { data: rawPoolStakingList = [], isFetched: isFetchedStakingList } = useGetPoolStakingListByAddress(
     account?.address || "",
     {
@@ -53,7 +53,7 @@ const IncentivizePoolHistoryContainer = () => {
     });
 
   return isFetchedStakingList && poolStakingList.length > 0 ? (
-    <IncentivizePoolHistory stakingList={poolStakingList} onClaim={claim} />
+    <IncentivizePoolHistory stakingList={poolStakingList} onClaim={claim} isClaiming={isClaiming} />
   ) : null;
 };
 

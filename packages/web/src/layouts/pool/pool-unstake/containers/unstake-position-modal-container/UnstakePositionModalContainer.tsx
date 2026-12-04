@@ -122,11 +122,15 @@ const UnstakePositionModalContainer = ({ positions, refetchPositions }: UnstakeP
           broadcastError(BROADCAST_ERROR_VALUE.DEFAULT);
           openModal();
         }
+      } else {
+        broadcastError(BROADCAST_ERROR_VALUE.DEFAULT);
+        openModal();
       }
       return result;
     } catch (err) {
       console.log("UnStakePositions Error: ", err);
       broadcastError(BROADCAST_ERROR_VALUE.DEFAULT);
+      openModal();
     }
   }, [
     account?.address,

@@ -113,3 +113,19 @@ it("shows the removal result after the user rejects social-wallet approval", asy
   fireEvent.click(screen.getByRole("button", { name: "common:action.close" }));
   expect(push).toHaveBeenCalledWith("/pool/example");
 });
+
+it.each(["rejected promise", "synchronous exception"])("shows the remove error for a %s", async failure => {
+  const error = new Error("Wallet unavailable");
+  if (failure === "rejected promise") {
+    removeLiquidity.mockRejectedValueOnce(error);
+  } else {
+    removeLiquidity.mockImplementationOnce(() => {
+      throw error;
+    });
+  }
+
+  getWalletType.mockReturnValue("SOCIAL_WALLET");
+  openRemovalForm();
+
+  expect(await screen.findByText("Modal:confirm.general.failed.title")).toBeVisible();
+});
