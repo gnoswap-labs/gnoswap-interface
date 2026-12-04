@@ -67,7 +67,7 @@
       "label": "Solde mis en jeu",
       "lpLabel": "Positions LP mises en jeu",
       "gnsLabel": "GNS mis en jeu",
-      "tooltip": "Valeur totale des positions LP mises en jeu et des GNS mis en jeu. Les GNS mis en jeu sont évalués au prix du GNS."
+      "tooltip": "Valeur totale des positions LP mises en staking et du xGNS en portefeuille. Le xGNS en portefeuille est valorisé au prix du GNS et inclut le GNS qui a été retiré de délégation jusqu'à ce qu'il soit collecté."
     },
     "totalBal": "Solde total",
     "totalClaimed": {

@@ -67,7 +67,7 @@
       "label": "Số dư đã đặt cược",
       "lpLabel": "Vị thế LP đã đặt cược",
       "gnsLabel": "GNS đã đặt cược",
-      "tooltip": "Tổng giá trị của các vị thế LP đã đặt cược và GNS đã đặt cược. GNS đã đặt cược được định giá theo giá GNS."
+      "tooltip": "Tổng giá trị của các vị trí LP đang stake và xGNS trong ví. xGNS trong ví được định giá theo giá GNS và bao gồm GNS đã bỏ ủy quyền cho đến khi được thu hồi."
     },
     "totalBal": "Số dư tổng cộng",
     "totalClaimed": {

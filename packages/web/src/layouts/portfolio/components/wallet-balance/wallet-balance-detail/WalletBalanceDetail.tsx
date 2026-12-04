@@ -2,8 +2,10 @@ import BigNumber from "bignumber.js";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { XGNS_TOKEN } from "@common/values/token-constant";
 import Button, { ButtonHierarchy } from "@components/common/button/Button";
 import LoadingSpinner from "@components/common/loading-spinner/LoadingSpinner";
+import MissingLogo from "@components/common/missing-logo/MissingLogo";
 import RewardTooltipContent, {
   PositionRewardForTooltip,
 } from "@components/common/reward-tooltip-content/RewardTooltipContent";
@@ -19,11 +21,8 @@ import {
 } from "@repositories/position/response";
 import { AmountConverter } from "@services/converters/common/amount";
 import { DEVICE_TYPE } from "@styles/media";
-import { buildClaimedRewardInfo } from "@utils/position-reward-utils";
 import { formatOtherPrice } from "@utils/new-number-utils";
-
-import MissingLogo from "@components/common/missing-logo/MissingLogo";
-import { XGNS_TOKEN } from "@common/values/token-constant";
+import { buildClaimedRewardInfo } from "@utils/position-reward-utils";
 
 import StakedPostionsTooltipContent from "./sateked-positions-tooltip/StakedPositinosTooltipContent";
 import WalletBalanceDetailInfo from "./wallet-balance-detail-info/WalletBalanceDetailInfo";
@@ -87,12 +86,11 @@ const WalletBalanceDetail: React.FC<WalletBalanceDetailProps> = ({
   const parsedXgnsAmount =
     balanceDetailInfo.stakedXgnsAmount === undefined ? null : BigNumber(balanceDetailInfo.stakedXgnsAmount);
   const stakedXgnsAmount = parsedXgnsAmount?.isFinite() ? parsedXgnsAmount : null;
-  const hasStakedGns = BigNumber(balanceDetailInfo.stakedGns).isGreaterThan(0) || !!stakedXgnsAmount?.isGreaterThan(0);
+  const hasStakedXgns = !!stakedXgnsAmount?.isGreaterThan(0);
+  const hasStakedGns = BigNumber(balanceDetailInfo.stakedGns).isGreaterThan(0) || hasStakedXgns;
+  // The aggregate may be "-" while one component is unavailable; real components stay inspectable.
   const canShowStakedTooltip =
-    connected &&
-    !isSwitchNetwork &&
-    balanceDetailInfo.stakedBalance !== "-" &&
-    (hasStakedGns || (positionSummary?.stakedCount ?? 0) > 0);
+    connected && !isSwitchNetwork && (hasStakedGns || (positionSummary?.stakedCount ?? 0) > 0);
   const canShowStakedPositions = canShowStakedTooltip && (positionSummary?.stakedCount ?? 0) > 0;
   const stakedPositions = useGetStakedPositionsInfinite({ enabled: canShowStakedPositions });
   const { positions, data, hasNextPage, isFetching, isError, fetchNextPage } = stakedPositions;
@@ -208,7 +206,7 @@ const WalletBalanceDetail: React.FC<WalletBalanceDetailProps> = ({
                   <span className="title">{t("Wallet:overral.stakedPosi.gnsLabel")}</span>
                   <span className="title">{formatOtherPrice(balanceDetailInfo.stakedGns, { isKMB: false })}</span>
                 </div>
-                {stakedXgnsAmount && (
+                {hasStakedXgns && stakedXgnsAmount && (
                   <div className="list">
                     <div className="coin-info">
                       <MissingLogo
@@ -226,7 +224,7 @@ const WalletBalanceDetail: React.FC<WalletBalanceDetailProps> = ({
                 <div className="divider" />
                 <div className="list">
                   <span className="title">{t("Wallet:overral.stakedPosi.lpLabel")}</span>
-                  <span className="title">{formatOtherPrice(positionSummary?.stakedUsd ?? "0", { isKMB: false })}</span>
+                  <span className="title">{formatOtherPrice(positionSummary?.stakedUsd, { isKMB: false })}</span>
                 </div>
               </StakedBalanceBreakdown>
               {canShowStakedPositions && (

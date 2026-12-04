@@ -67,7 +67,7 @@
       "label": "已质押余额",
       "lpLabel": "已质押 LP 仓位",
       "gnsLabel": "已质押 GNS",
-      "tooltip": "已质押 LP 仓位和已质押 GNS 的总价值。已质押的 GNS 按 GNS 价格计价。"
+      "tooltip": "质押的 LP 持仓和钱包中 xGNS 的总价值。钱包中的 xGNS 按 GNS 的价格估值，并包含已解除委托但尚未领取的 GNS。"
     },
     "totalBal": "总余额",
     "totalClaimed": {

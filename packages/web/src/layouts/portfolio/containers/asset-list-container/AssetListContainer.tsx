@@ -219,7 +219,13 @@ const AssetListContainer: React.FC = () => {
   const filteredTokens = useMemo(() => {
     const COLLAPSED_LENGTH = 15;
     let mappedTokens: SortedProps[] = tokens
-      .filter(item => item.path !== GNOT_TOKEN.path && item.path !== GNS_TOKEN.path && item.path !== WUGNOT_TOKEN.path && item.path !== XGNS_TOKEN.path)
+      .filter(
+        item =>
+          item.path !== GNOT_TOKEN.path &&
+          item.path !== GNS_TOKEN.path &&
+          item.path !== WUGNOT_TOKEN.path &&
+          item.path !== XGNS_TOKEN.path,
+      )
       .map(item => {
         const tokenPrice = balances[item.priceID];
         const displayAmount = displayBalanceStringMap[item.priceID];

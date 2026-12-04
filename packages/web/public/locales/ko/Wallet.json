@@ -67,7 +67,7 @@
       "label": "스테이킹 잔액",
       "lpLabel": "스테이킹된 LP 포지션",
       "gnsLabel": "스테이킹된 GNS",
-      "tooltip": "스테이킹된 LP 포지션과 스테이킹된 GNS의 총 가치입니다. 스테이킹된 GNS는 GNS 가격으로 평가됩니다."
+      "tooltip": "스테이킹된 LP 포지션과 지갑 내 xGNS의 총 가치입니다. 지갑의 xGNS는 GNS 가격으로 평가되며, 회수될 때까지 위임이 해제된 GNS를 포함합니다."
     },
     "totalBal": "보유 잔액",
     "totalClaimed": {

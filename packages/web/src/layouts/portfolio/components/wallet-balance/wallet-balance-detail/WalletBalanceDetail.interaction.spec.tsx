@@ -70,7 +70,7 @@ const props: WalletBalanceDetailProps = {
   tokenPrices: {},
 };
 const clients: QueryClient[] = [];
-const renderDetail = (overrides: Partial<WalletBalanceDetailProps> = {}) => {
+const renderDetail = (overrides: Partial<WalletBalanceDetailProps> = {}, triggerText = "$12.5") => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, cacheTime: 60_000 } } });
   clients.push(client);
   const surface = () => (
@@ -83,8 +83,11 @@ const renderDetail = (overrides: Partial<WalletBalanceDetailProps> = {}) => {
     </QueryClientProvider>
   );
   const view = render(surface());
-  return { ...view, client, refresh: () => view.rerender(surface()), trigger: screen.getByText("$12.5") };
+  return { ...view, client, refresh: () => view.rerender(surface()), trigger: screen.getByText(triggerText) };
 };
+
+const subtotals = (tooltip: HTMLElement) =>
+  Array.from(tooltip.querySelectorAll(".list .title"), element => element.textContent);
 
 // JSDOM has no layout. Supply the measured Chromium reference/floating geometry
 // so safePolygon receives meaningful native mouse coordinates during transfer.
@@ -210,6 +213,76 @@ describe("staked amount tooltip first usable data", () => {
     await user.hover(view.trigger);
     const tooltip = await screen.findByRole("tooltip");
     expect(tooltip.querySelector(".coin-info")).not.toBeInTheDocument();
+  });
+
+  it("hides the zero xGNS row for an LP-only wallet", async () => {
+    const user = userEvent.setup();
+    mockGetPositions.mockResolvedValue(page());
+    const view = renderDetail({
+      balanceDetailInfo: { ...props.balanceDetailInfo, stakedXgnsAmount: "0" },
+      positionSummary: { stakedUsd: "12.5", unstakedUsd: "0", stakedCount: 1, unstakedCount: 0 },
+    });
+    await user.hover(view.trigger);
+    const tooltip = await screen.findByRole("tooltip");
+    expect(tooltip).toHaveTextContent("$12.5");
+    expect(tooltip.querySelector(".coin-info")).not.toBeInTheDocument();
+  });
+
+  describe("missing GNS price with active xGNS", () => {
+    const mixed = {
+      balanceDetailInfo: {
+        ...props.balanceDetailInfo,
+        stakedBalance: "-",
+        stakedGns: "-",
+        stakedXgnsAmount: "10",
+      },
+      positionSummary: { stakedUsd: "120", unstakedUsd: "0", stakedCount: 1, unstakedCount: 0 },
+    };
+
+    it("keeps the aggregate unavailable while the LP subtotal and rows open on hover", async () => {
+      mockGetPositions.mockResolvedValue(page());
+      const user = userEvent.setup();
+      const view = renderDetail(mixed, "-");
+      await user.hover(view.trigger);
+      await screen.findByText("ID #1");
+      const tooltip = screen.getByRole("tooltip");
+      expect(subtotals(tooltip)).toEqual([
+        "Wallet:overral.stakedPosi.gnsLabel",
+        "-",
+        "Wallet:overral.stakedPosi.lpLabel",
+        "$120",
+      ]);
+      expect(tooltip.querySelector(".coin-info")).toHaveTextContent("xGNS");
+      expect(view.trigger).toHaveTextContent("-");
+    });
+
+    it("does not expose the breakdown on a wrong network", async () => {
+      const user = userEvent.setup();
+      const view = renderDetail({ ...mixed, isSwitchNetwork: true }, "-");
+      await user.hover(view.trigger);
+      expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+      expect(mockGetPositions).not.toHaveBeenCalled();
+    });
+  });
+
+  it("shows an unavailable LP summary as unavailable, not $0, beside real GNS value", async () => {
+    const user = userEvent.setup();
+    const view = renderDetail(
+      {
+        balanceDetailInfo: { ...props.balanceDetailInfo, stakedBalance: "-", stakedGns: "12.5", stakedXgnsAmount: "1" },
+        positionSummary: null,
+      },
+      "-",
+    );
+    await user.hover(view.trigger);
+    const tooltip = await screen.findByRole("tooltip");
+    expect(subtotals(tooltip)).toEqual([
+      "Wallet:overral.stakedPosi.gnsLabel",
+      "$12.5",
+      "Wallet:overral.stakedPosi.lpLabel",
+      "-",
+    ]);
+    expect(mockGetPositions).not.toHaveBeenCalled();
   });
 
   it("keeps shown rows usable when the pointer moves into floating content and scrolls", async () => {

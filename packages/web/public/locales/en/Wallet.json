@@ -67,7 +67,7 @@
       "label": "Staked Balance",
       "lpLabel": "Staked LP Positions",
       "gnsLabel": "Staked GNS",
-      "tooltip": "Total value of staked LP positions and staked GNS. Staked GNS is valued at the GNS price."
+      "tooltip": "Total value of staked LP positions and wallet xGNS. Wallet xGNS is valued at the GNS price and includes GNS that has been undelegated until it is collected."
     },
     "totalBal": "Total Balance",
     "totalClaimed": {

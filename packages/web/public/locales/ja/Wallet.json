@@ -67,7 +67,7 @@
       "label": "ステーク済み残高",
       "lpLabel": "ステーク済みLPポジション",
       "gnsLabel": "ステーク済みGNS",
-      "tooltip": "ステーク済みのLPポジションとステーク済みGNSの合計価値です。ステーク済みGNSはGNSの価格で評価されています。"
+      "tooltip": "ステークされたLPポジションとウォレット内のxGNSの合計価値。ウォレットのxGNSはGNS価格で評価され、回収されるまで委任解除されたGNSを含みます。"
     },
     "totalBal": "合計残高",
     "totalClaimed": {
