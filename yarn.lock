@@ -3573,7 +3573,7 @@ __metadata:
     remark-gfm: "npm:^4.0.0"
     storybook: "npm:^9.1.10"
     ts-jest: "npm:29.4.15"
-    tsconfig-paths-webpack-plugin: "npm:4.0.1"
+    tsconfig-paths-webpack-plugin: "npm:4.2.0"
     typescript: "npm:^5.5.4"
     url-loader: "npm:4.1.1"
     utility-types: "npm:3.10.0"
@@ -22232,18 +22232,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"tsconfig-paths-webpack-plugin@npm:4.0.1":
-  version: 4.0.1
-  resolution: "tsconfig-paths-webpack-plugin@npm:4.0.1"
-  dependencies:
-    chalk: "npm:^4.1.0"
-    enhanced-resolve: "npm:^5.7.0"
-    tsconfig-paths: "npm:^4.1.2"
-  checksum: 10/8e91ba8c7f870b8bbba0a5f5dc5b0996bc46e69847725934ab14e61942c4f1e16ce9d0d6bfc6330ea07eb835cfa75a54d2b4182702ebd33b47f257b3586346d0
-  languageName: node
-  linkType: hard
-
-"tsconfig-paths-webpack-plugin@npm:^4.0.1":
+"tsconfig-paths-webpack-plugin@npm:4.2.0, tsconfig-paths-webpack-plugin@npm:^4.0.1":
   version: 4.2.0
   resolution: "tsconfig-paths-webpack-plugin@npm:4.2.0"
   dependencies:
