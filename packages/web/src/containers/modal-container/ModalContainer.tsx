@@ -4,6 +4,7 @@ import { useAtom } from "jotai";
 import useRouter from "@hooks/common/use-custom-router";
 import { usePreventScroll } from "@hooks/common/use-prevent-scroll";
 import useEscCloseModal from "@hooks/common/use-esc-close-modal";
+import { useTransactionConfirmModal } from "@hooks/common/use-transaction-confirm-modal";
 import { CommonState, WalletState } from "@states/index";
 import { Document } from "src/types/transaction-messages.types";
 import { TX_EVENTS, type TransactionApprovalModalHandlers } from "@utils/transaction-utils";
@@ -18,8 +19,9 @@ const ModalContainer: React.FC = () => {
   const router = useRouter();
   const [openedModal, setOpendModal] = useAtom(CommonState.openedModal);
   const [modalContent, setModalContent] = useAtom(CommonState.modalContent);
-  const [openedTransactionModal, setOpenedTransactionModal] = useAtom(CommonState.openedTransactionModal);
-  const [transactionModalData, setTransactionModalData] = useAtom(CommonState.transactionModalData);
+  const [openedTransactionModal] = useAtom(CommonState.openedTransactionModal);
+  const [transactionModalData] = useAtom(CommonState.transactionModalData);
+  const { closeModal: resetTransactionModal } = useTransactionConfirmModal();
   const [, setWalletAccount] = useAtom(WalletState.loadingConnect);
   const [openedApproveTransactionModal, setOpenedApproveTransactionModal] = useAtom(
     CommonState.openedApproveTransactionModal,
@@ -50,13 +52,11 @@ const ModalContainer: React.FC = () => {
 
   const closeTransactionModal = useCallback(() => {
     closeModal();
-    setOpenedTransactionModal(false);
-    setTransactionModalData(null);
-  }, [closeModal, setOpenedTransactionModal, setTransactionModalData]);
+    resetTransactionModal();
+  }, [closeModal, resetTransactionModal]);
 
   const onDone = () => {
-    setOpenedTransactionModal(false);
-    setTransactionModalData(null);
+    resetTransactionModal();
     transactionModalData?.callback?.();
   };
 

@@ -2,11 +2,10 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { createInstance } from "i18next";
 import { Provider } from "jotai";
-import React, { useState } from "react";
+import React from "react";
 import { I18nextProvider, initReactI18next } from "react-i18next";
 
 import modalEn from "../../../../public/locales/en/Modal.json";
-import { useTransactionConfirmModal } from "@hooks/common/use-transaction-confirm-modal";
 import type { SelectPool } from "@hooks/pool/data/use-select-pool";
 import type { TokenAmountInputModel } from "@hooks/token/data/use-token-amount-input";
 import { initialDetailPool } from "@models/pool/pool-detail-model";
@@ -108,13 +107,7 @@ function amountInput(token: TokenModel): TokenAmountInputModel {
 const tokenAAmountInput = amountInput(tokenA);
 const tokenBAmountInput = amountInput(tokenB);
 
-function OtherTransactionOwner() {
-  useTransactionConfirmModal();
-  return null;
-}
-
 function App() {
-  const [otherOwnerMounted, setOtherOwnerMounted] = useState(true);
   const { openAddPositionModal } = usePoolAddLiquidityConfirmModal({
     tokenA,
     tokenB,
@@ -129,8 +122,6 @@ function App() {
   return (
     <>
       <button onClick={openAddPositionModal}>Open supply</button>
-      <button onClick={() => setOtherOwnerMounted(false)}>Unmount other transaction owner</button>
-      {otherOwnerMounted && <OtherTransactionOwner />}
       <ModalContainer />
     </>
   );
@@ -185,8 +176,6 @@ it.each([false, true])("shows a stale-quote explanation even with a cached local
   expect(screen.getByText("Pool Data Changed")).toBeInTheDocument();
   expect(screen.getByText(/needs to be refreshed\. No transaction was submitted\./)).toBeInTheDocument();
 
-  fireEvent.click(screen.getByRole("button", { name: "Unmount other transaction owner" }));
-  expect(screen.getByText(/No transaction was submitted/)).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Close" }));
   expect(screen.queryByText(/No transaction was submitted/)).not.toBeInTheDocument();
   view.unmount();

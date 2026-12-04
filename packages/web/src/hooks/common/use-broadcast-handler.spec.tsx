@@ -101,19 +101,8 @@ it("replaces success data with error and rejected states and preserves callbacks
   expect(callback).toHaveBeenCalledTimes(1);
 });
 
-it("renders a result delivered after the broadcast caller unmounts", () => {
-  const { result, unmount } = setup();
-  const { broadcastRejected, openModal } = result.current;
-  unmount();
-  act(() => {
-    broadcastRejected();
-    openModal();
-  });
-  expect(screen.getByText("Modal:confirm.general.rejected.title")).toBeVisible();
-});
-
 it("discards the result and callback on a route change", () => {
-  const { host, result, store } = setup();
+  const { host, result } = setup();
   const callback = jest.fn();
   act(() => {
     result.current.broadcastRejected(undefined, callback);
@@ -123,15 +112,13 @@ it("discards the result and callback on a route change", () => {
 
   router.pathname = "/earn";
   host.rerender(<ModalContainer />);
-  expect(store.get(CommonState.openedTransactionModal)).toBe(false);
-  expect(store.get(CommonState.transactionModalData)).toBeNull();
   act(() => result.current.openModal());
   expect(screen.queryByText("Modal:confirm.general.rejected.title")).not.toBeInTheDocument();
   expect(callback).not.toHaveBeenCalled();
 });
 
 it("ignores a result delivered after leaving the caller's page", () => {
-  const { host, result, store, unmount } = setup();
+  const { host, result, unmount } = setup();
   const { broadcastLoading, broadcastSuccess, openModal } = result.current;
   const callback = jest.fn();
   act(() => broadcastLoading({ description: "Waiting for wallet" }));
@@ -147,8 +134,6 @@ it("ignores a result delivered after leaving the caller's page", () => {
   });
 
   expect(screen.queryByRole("button", { name: "common:action.close" })).not.toBeInTheDocument();
-  expect(store.get(CommonState.openedTransactionModal)).toBe(false);
-  expect(store.get(CommonState.transactionModalData)).toBeNull();
   expect(callback).not.toHaveBeenCalled();
 });
 

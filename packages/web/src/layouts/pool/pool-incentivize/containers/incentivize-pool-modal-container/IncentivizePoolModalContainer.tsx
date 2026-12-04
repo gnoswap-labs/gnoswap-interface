@@ -158,6 +158,7 @@ const IncentivizePoolModalContainer: React.FC<IncentivizePoolModalContainerProps
     });
 
     if (result) {
+      openTransactionConfirmModal();
       if (result.code === 0 || result.code === ERROR_VALUE.TRANSACTION_FAILED.status) {
         enqueueEvent({
           txHash: result.data?.hash,
@@ -180,7 +181,6 @@ const IncentivizePoolModalContainer: React.FC<IncentivizePoolModalContainerProps
         });
       }
       if (result.code === 0) {
-        openTransactionConfirmModal();
         broadcastSuccess(
           getMessage(
             DexEvent.ADD_INCENTIVE,
@@ -202,10 +202,8 @@ const IncentivizePoolModalContainer: React.FC<IncentivizePoolModalContainerProps
             tokenASymbol: dataModal?.token?.symbol,
           }),
         );
-        openTransactionConfirmModal();
       } else {
         broadcastError(BROADCAST_ERROR_VALUE.DEFAULT);
-        openTransactionConfirmModal();
       }
     }
     return result;

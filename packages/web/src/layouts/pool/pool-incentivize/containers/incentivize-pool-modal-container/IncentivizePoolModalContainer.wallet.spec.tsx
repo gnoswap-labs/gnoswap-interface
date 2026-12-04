@@ -2,19 +2,18 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { createStore, Provider } from "jotai";
 import React from "react";
 
+import { ERROR_VALUE } from "@common/errors/adena";
 import { GNS_TOKEN } from "@common/values/token-constant";
 import { TokenAmountInputModel } from "@hooks/token/data/use-token-amount-input";
+import { useIncentivizePoolModal } from "@hooks/pool/ui/use-incentivize-pool-modal";
 import type { WalletClient } from "@common/clients/wallet-client";
+import ModalContainer from "@containers/modal-container/ModalContainer";
 import { AccountModel } from "@models/account/account-model";
 import { PoolModel } from "@models/pool/pool-model";
-import { EarnState, WalletState } from "@states/index";
-import IncentivizePoolModalContainer from "./IncentivizePoolModalContainer";
-
-import ModalContainer from "@containers/modal-container/ModalContainer";
 import GnoswapThemeProvider from "@providers/gnoswap-theme-provider/GnoswapThemeProvider";
+import { EarnState, WalletState } from "@states/index";
 import { showTransactionApprovalModal } from "@utils/transaction-utils";
-import { ERROR_VALUE } from "@common/errors/adena";
-import { useIncentivizePoolModal } from "@hooks/pool/ui/use-incentivize-pool-modal";
+import IncentivizePoolModalContainer from "./IncentivizePoolModalContainer";
 
 const push = jest.fn();
 
