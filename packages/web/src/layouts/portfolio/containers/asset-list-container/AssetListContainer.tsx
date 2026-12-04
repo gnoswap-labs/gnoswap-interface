@@ -82,7 +82,6 @@ interface SortedProps extends TokenModel {
   tokenPrice: number;
   sortAmount: string;
   sortPrice: string;
-  isReadOnly?: boolean;
 }
 
 const AssetListContainer: React.FC = () => {
@@ -152,11 +151,10 @@ const AssetListContainer: React.FC = () => {
     let gnot = GNOT_TOKEN_DEFAULT as TokenModel;
     let wugnot = WUGNOT_TOKEN as TokenModel;
     let gns = GNS_TOKEN as TokenModel;
-    let xGns: TokenModel | undefined;
     let foundCount = 0;
 
     for (let index = 0; index < tokens.length; index++) {
-      if (foundCount === 3 && xGns) {
+      if (foundCount === 3) {
         break;
       }
 
@@ -172,20 +170,13 @@ const AssetListContainer: React.FC = () => {
         foundCount++;
         wugnot = tokens[index];
       }
-      if (isXGnsTokenPath(tokens[index].path)) xGns = tokens[index];
-    }
-
-    const fixed = [gnot, wugnot, gns];
-    if (xGns && connected && !isSwitchNetwork && hasBalanceData && BigNumber(displayBalanceStringMap[xGns.priceID] ?? 0).gt(0)) {
-      fixed.push(xGns);
     }
 
     return keepVerified(
-      fixed.map(item => {
-        const isReadOnly = item === xGns;
+      [gnot, wugnot, gns].map(item => {
         const tokenPrice = balances[item.priceID];
         const displayAmount = displayBalanceStringMap[item.priceID];
-        const usdPrice = tokenPrices[checkGnotPath(isReadOnly ? GNS_TOKEN.path : item.path)]?.usd;
+        const usdPrice = tokenPrices[checkGnotPath(item.path)]?.usd;
         const usdValue =
           connected && !isSwitchNetwork && hasBalanceData && hasTokenPriceData
             ? calculateUsdBalance(displayAmount ?? (tokenPrice === 0 ? "0" : null), usdPrice)
@@ -198,13 +189,11 @@ const AssetListContainer: React.FC = () => {
           return formatPoolPairAmount(displayAmount, {
             decimals: item.decimals,
             isKMB: false,
-            ...(isReadOnly && { minLimit: null }),
           });
         })();
 
         return {
           ...item,
-          isReadOnly,
           price,
           balance,
           tokenPrice: tokenPrice || 0,

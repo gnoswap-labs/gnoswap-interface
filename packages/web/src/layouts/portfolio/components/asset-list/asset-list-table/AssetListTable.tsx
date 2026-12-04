@@ -32,8 +32,6 @@ export interface AssetSortOption {
 export interface Asset extends TokenModel {
   balance?: number | string | null;
   price?: string;
-  /** Display-only asset: no receive/send actions and no token-page navigation. */
-  isReadOnly?: boolean;
 }
 
 interface AssetListTableProps {
