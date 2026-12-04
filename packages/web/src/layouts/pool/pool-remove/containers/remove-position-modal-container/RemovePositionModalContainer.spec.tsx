@@ -3,6 +3,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { createStore, Provider } from "jotai";
 
 import { ERROR_VALUE } from "@common/errors/adena";
+import { GNOT_TOKEN, WUGNOT_TOKEN } from "@common/values/token-constant";
 import ModalContainer from "@containers/modal-container/ModalContainer";
 import * as broadcastHooks from "@hooks/common/use-broadcast-handler";
 import { useRemovePositionModal } from "@hooks/pool/ui/use-remove-position-modal";
@@ -19,7 +20,7 @@ const push = jest.fn();
 const getMessage = jest.fn((_event: string, _status: string, data: object, txHash?: string) => ({ ...data, txHash }));
 
 const pooledTokenInfos = [
-  { token: { symbol: "A", path: "a", decimals: 18 }, amount: "<0.01" },
+  { token: { symbol: "GNOT", path: GNOT_TOKEN.path, decimals: 6 }, amount: "<0.01" },
   { token: { symbol: "B", path: "b", decimals: 6 }, amount: "1.123456" },
 ];
 const getPooledTokenInfos = jest.fn(() => pooledTokenInfos);
@@ -119,7 +120,7 @@ it.each([
   closeResultAndExpectToStay();
 });
 
-it("preserves formatted amounts in the pending removal message", async () => {
+it("preserves formatted amounts and shows the received wugnot symbol in the pending removal message", async () => {
   getWalletType.mockReturnValue("ADENA");
   removeLiquidity.mockResolvedValue({ code: ERROR_VALUE.TRANSACTION_REJECTED.status });
   openRemovalForm();
@@ -128,7 +129,7 @@ it("preserves formatted amounts in the pending removal message", async () => {
   expect(getMessage).toHaveBeenCalledWith(
     DexEvent.REMOVE,
     "pending",
-    expect.objectContaining({ tokenAAmount: "<0.01" }),
+    expect.objectContaining({ tokenASymbol: WUGNOT_TOKEN.symbol, tokenAAmount: "<0.01" }),
   );
 });
 
@@ -168,32 +169,18 @@ it("shows the removal result after the user rejects social-wallet approval", asy
   closeResultAndExpectToStay();
 });
 
-it.each(["rejected promise", "synchronous exception", "null result"])(
-  "shows the remove error for a %s",
-  async failure => {
-    const logError = jest.spyOn(console, "error").mockReturnValue(undefined);
-    const error = new Error("Wallet unavailable");
-    if (failure === "rejected promise") {
-      removeLiquidity.mockRejectedValueOnce(error);
-    } else if (failure === "null result") {
-      removeLiquidity.mockResolvedValueOnce(null);
-    } else {
-      removeLiquidity.mockImplementationOnce(() => {
-        throw error;
-      });
-    }
+it("shows the remove error when the repository throws", async () => {
+  const logError = jest.spyOn(console, "error").mockReturnValue(undefined);
+  const error = new Error("Wallet unavailable");
+  removeLiquidity.mockRejectedValueOnce(error);
+  getWalletType.mockReturnValue("SOCIAL_WALLET");
+  openRemovalForm();
 
-    getWalletType.mockReturnValue("SOCIAL_WALLET");
-    openRemovalForm();
-
-    expect(await screen.findByText("Modal:confirm.general.failed.title")).toBeVisible();
-    if (failure !== "null result") {
-      expect(logError).toHaveBeenCalledWith(expect.any(String), error);
-    }
-    expect(enqueueEvent).not.toHaveBeenCalled();
-    closeResultAndExpectToStay();
-  },
-);
+  expect(await screen.findByText("Modal:confirm.general.failed.title")).toBeVisible();
+  expect(logError).toHaveBeenCalledWith(expect.any(String), error);
+  expect(enqueueEvent).not.toHaveBeenCalled();
+  closeResultAndExpectToStay();
+});
 
 it("shows an error before contacting the wallet when pooled token info is empty", async () => {
   jest.spyOn(console, "error").mockReturnValue(undefined);

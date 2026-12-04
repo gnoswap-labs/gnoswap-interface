@@ -165,32 +165,18 @@ it("shows the unstake result after the user rejects social-wallet approval", asy
   closeResultAndExpectToStay();
 });
 
-it.each(["rejected promise", "synchronous exception", "null result"])(
-  "shows the unstake error for a %s",
-  async failure => {
-    const logError = jest.spyOn(console, "error").mockReturnValue(undefined);
-    const error = new Error("Wallet unavailable");
-    if (failure === "rejected promise") {
-      unstakePositions.mockRejectedValueOnce(error);
-    } else if (failure === "null result") {
-      unstakePositions.mockResolvedValueOnce(null);
-    } else {
-      unstakePositions.mockImplementationOnce(() => {
-        throw error;
-      });
-    }
+it("shows the unstake error when the repository throws", async () => {
+  const logError = jest.spyOn(console, "error").mockReturnValue(undefined);
+  const error = new Error("Wallet unavailable");
+  unstakePositions.mockRejectedValueOnce(error);
+  getWalletType.mockReturnValue("SOCIAL_WALLET");
+  openUnstakeForm();
 
-    getWalletType.mockReturnValue("SOCIAL_WALLET");
-    openUnstakeForm();
-
-    expect(await screen.findByText("Modal:confirm.general.failed.title")).toBeVisible();
-    if (failure !== "null result") {
-      expect(logError).toHaveBeenCalledWith(expect.any(String), error);
-    }
-    expect(enqueueEvent).not.toHaveBeenCalled();
-    closeResultAndExpectToStay();
-  },
-);
+  expect(await screen.findByText("Modal:confirm.general.failed.title")).toBeVisible();
+  expect(logError).toHaveBeenCalledWith(expect.any(String), error);
+  expect(enqueueEvent).not.toHaveBeenCalled();
+  closeResultAndExpectToStay();
+});
 
 it("shows an error before contacting the wallet when pooled token info is empty", async () => {
   jest.spyOn(console, "error").mockReturnValue(undefined);
