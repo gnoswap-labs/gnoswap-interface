@@ -9,6 +9,7 @@ import { GNS_TOKEN } from "@common/values/token-constant";
 import { PoolMapper } from "@models/pool/mapper/pool-mapper";
 import { ExtendedPoolStakingModel } from "@models/pool/pool-staking";
 import { useGetPoolDetailByPath } from "@query/pools";
+import { useRemoveExternalIncentive } from "@query/pools/use-remove-external-incentive";
 import { toNumberFormat } from "@utils/number-utils";
 import { capitalize } from "@utils/string-utils";
 
@@ -19,15 +20,15 @@ import IconOpenLink from "@components/common/icons/IconOpenLink";
 import MissingLogo from "@components/common/missing-logo/MissingLogo";
 import Tooltip from "@components/common/tooltip/Tooltip";
 import { useGnotToGnot } from "@hooks/token/data/use-gnot-wugnot";
-import { useRemoveExternalIncentive } from "@query/pools/use-remove-external-incentive";
 import { historyTooltipContent, IncentivizePoolHistoryBoxWrapper } from "./IncentivizePoolHistoryBox.styles";
 
-interface IncentivizePoolHistoryBoxProps {
+export interface IncentivizePoolHistoryBoxProps {
   stakingData: ExtendedPoolStakingModel;
   poolPath: string;
+  isClaiming: boolean;
 }
 
-const IncentivizePoolHistoryBox = ({ stakingData, poolPath }: IncentivizePoolHistoryBoxProps) => {
+const IncentivizePoolHistoryBox = ({ stakingData, poolPath, isClaiming }: IncentivizePoolHistoryBoxProps) => {
   const { t } = useTranslation();
 
   const { rewardToken, incentiveId } = stakingData;
@@ -108,7 +109,8 @@ const IncentivizePoolHistoryBox = ({ stakingData, poolPath }: IncentivizePoolHis
   const isExternalIncentiveNotRefunded = stakingData.isRefunded === YN_TYPE.NO;
   const hasKnownExternalIncentiveRefundState = isExternalIncentiveRefunded || isExternalIncentiveNotRefunded;
 
-  const isClaimDisabled = !hasClaimableUnvestedAmount || !hasKnownExternalIncentiveRefundState || isRecoveryPending;
+  const isClaimDisabled =
+    isClaiming || !hasClaimableUnvestedAmount || !hasKnownExternalIncentiveRefundState || isRecoveryPending;
 
   const handleClaim = React.useCallback(() => {
     if (canRetryRecovery) {

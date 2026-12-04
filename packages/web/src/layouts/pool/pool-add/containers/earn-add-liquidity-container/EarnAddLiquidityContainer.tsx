@@ -75,7 +75,6 @@ const EarnAddLiquidityContainer: React.FC = () => {
   const { connected: connectedWallet, account, switchNetwork, isSwitchNetwork } = useWallet();
   const { slippage, changeSlippage } = useSlippage();
   const {
-    refetchGrc20Balances,
     updateBalances,
     updateTokenPrices,
     tokens,
@@ -154,7 +153,7 @@ const EarnAddLiquidityContainer: React.FC = () => {
     }
 
     return sqrtPriceX96;
-  }, [selectPool]);
+  }, [selectPool.isOrderedPrice, selectPool.sqrtPriceX96]);
 
   const priceRangeSummary: PriceRangeSummary = useMemo(() => {
     let depositRatio = "-";
@@ -409,11 +408,12 @@ const EarnAddLiquidityContainer: React.FC = () => {
 
   const updateTokenBAmountByTokenA = useCallback(
     (amount: string) => {
-      if (BigNumber(amount).isNaN() || !BigNumber(amount).isFinite()) {
+      if (!selectPool.currentPrice || (!selectPool.isCreate && !sqrtPriceX96)) {
+        tokenBAmountInput.changeAmount("0");
         return;
       }
 
-      if (!selectPool.currentPrice && !sqrtPriceX96) {
+      if (BigNumber(amount).isNaN() || !BigNumber(amount).isFinite()) {
         return;
       }
 
@@ -450,16 +450,18 @@ const EarnAddLiquidityContainer: React.FC = () => {
       selectPool.maxPrice,
       tokenA,
       tokenB,
+      tokenBAmountInput.changeAmount,
     ],
   );
 
   const updateTokenAAmountByTokenB = useCallback(
     (amount: string) => {
-      if (BigNumber(amount).isNaN() || !BigNumber(amount).isFinite()) {
+      if (!selectPool.currentPrice || (!selectPool.isCreate && !sqrtPriceX96)) {
+        tokenAAmountInput.changeAmount("0");
         return;
       }
 
-      if (!selectPool.currentPrice && !sqrtPriceX96) {
+      if (BigNumber(amount).isNaN() || !BigNumber(amount).isFinite()) {
         return;
       }
 
@@ -495,7 +497,7 @@ const EarnAddLiquidityContainer: React.FC = () => {
       selectPool.maxPrice,
       tokenA,
       tokenB,
-      tokenAAmountInput,
+      tokenAAmountInput.changeAmount,
     ],
   );
 
@@ -505,7 +507,7 @@ const EarnAddLiquidityContainer: React.FC = () => {
       setExactType("EXACT_IN");
       updateTokenBAmountByTokenA(amount);
     },
-    [tokenAAmountInput],
+    [tokenAAmountInput.changeAmount, updateTokenBAmountByTokenA],
   );
 
   const changeTokenBAmount = useCallback(
@@ -514,7 +516,7 @@ const EarnAddLiquidityContainer: React.FC = () => {
       setExactType("EXACT_OUT");
       updateTokenAAmountByTokenB(amount);
     },
-    [tokenBAmountInput],
+    [tokenBAmountInput.changeAmount, updateTokenAAmountByTokenB],
   );
 
   const submit = useCallback(() => {
@@ -551,14 +553,11 @@ const EarnAddLiquidityContainer: React.FC = () => {
       updateTokenAAmountByTokenB(tokenBAmountInput.amount);
     }
   }, [
-    selectPool.currentPrice,
-    selectPool.minPrice,
-    selectPool.maxPosition,
     exactType,
-    updateTokenBAmountByTokenA,
     tokenAAmountInput.amount,
-    updateTokenAAmountByTokenB,
     tokenBAmountInput.amount,
+    updateTokenBAmountByTokenA,
+    updateTokenAAmountByTokenB,
   ]);
 
   useEffect(() => {
@@ -581,7 +580,6 @@ const EarnAddLiquidityContainer: React.FC = () => {
 
   useEffect(() => {
     if (account?.address) {
-      refetchGrc20Balances();
       updateBalances();
     }
   }, [account?.address]);

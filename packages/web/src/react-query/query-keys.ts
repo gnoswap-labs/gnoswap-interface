@@ -1,6 +1,5 @@
 export enum QUERY_KEY {
   // common
-  initLoading = "initLoading",
   avgBlockTime = "avgBlockTime",
   notifications = "notifications",
   transactionEvents = "transactionEvents",
@@ -55,6 +54,7 @@ export enum QUERY_KEY {
   poolFromDb = "pool_from_db",
   // positions
   positions = "positions",
+  confirmedPositionRemovals = "confirmedPositionRemovals",
   positionRewards = "positionRewards",
   positionSummary = "positionSummary",
   positionHistory = "positionHistory",

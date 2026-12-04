@@ -1,6 +1,6 @@
 import { GnoJSONRPCProvider } from "@gnolang/gno-js-client";
 import { adaptAbciQueryResponse, extractSimulateFromResponse, parseABCI, Tx } from "@gnolang/tm2-js-client";
-import { RpcClient, Tm2Client } from "@gnolang/tm2-rpc";
+import { Tm2Client } from "@gnolang/tm2-rpc";
 
 import { parseTokenAmount } from "@utils/token-utils";
 
@@ -31,15 +31,19 @@ export interface GnoProviderOptions {
 }
 
 export class GnoProvider extends GnoJSONRPCProvider {
+  private readonly baseURL: string;
+  private readonly connectTimeoutMs: number;
+
+  private constructor(tm2Client: Tm2Client, baseURL: string, connectTimeoutMs: number) {
+    super(tm2Client);
+    this.baseURL = baseURL;
+    this.connectTimeoutMs = connectTimeoutMs;
+  }
+
   /**
-   * Connects to the node and creates a provider bound to it.
-   * Since v3 the provider is built on top of a Tm2Client, so instantiation
-   * requires a round trip to the node and can no longer be done synchronously.
-   *
-   * The round trip goes through the same failover as every later request, so a
-   * dead primary endpoint is left behind here rather than at the first query.
-   * The overall wait is bounded as well, so the caller always settles and can
-   * surface a failure instead of hanging on a blackholed node.
+   * Creates a provider backed by failover RPC transport without blocking on a
+   * `status` round trip. Call {@link verifyConnection} in the background to
+   * detect unreachable endpoints and warm up failover.
    */
   public static async create(baseURL: string, options: GnoProviderOptions = {}): Promise<GnoProvider> {
     const { fallbackRpcUrl, requestTimeoutMs = RPC_REQUEST_TIMEOUT_MS } = options;
@@ -47,35 +51,30 @@ export class GnoProvider extends GnoJSONRPCProvider {
     const endpoints = new RpcEndpointSelector(baseURL, fallbackRpcUrl);
     const connectTimeoutMs =
       options.connectTimeoutMs ?? Math.max(MIN_CONNECT_TIMEOUT_MS, requestTimeoutMs * endpoints.count);
-    const connecting = GnoProvider.connect(new FallbackRpcClient(endpoints, requestTimeoutMs));
+    const tm2Client = await Tm2Client.create(new FallbackRpcClient(endpoints, requestTimeoutMs));
 
+    return new GnoProvider(tm2Client, baseURL, connectTimeoutMs);
+  }
+
+  /**
+   * Runs a bounded `status` health check through the failover client so dead
+   * primary endpoints rotate early and unreachable nodes surface a failure.
+   */
+  public async verifyConnection(): Promise<void> {
     let timer: ReturnType<typeof setTimeout> | undefined;
 
     const deadline = new Promise<never>((_, reject) => {
       timer = setTimeout(
-        () => reject(new Error(`Timed out connecting to the RPC node at ${baseURL}`)),
-        connectTimeoutMs,
+        () => reject(new Error(`Timed out connecting to the RPC node at ${this.baseURL}`)),
+        this.connectTimeoutMs,
       );
     });
 
     try {
-      return await Promise.race([connecting, deadline]);
+      await Promise.race([this.client.status(), deadline]);
     } finally {
       clearTimeout(timer);
     }
-  }
-
-  private static async connect(client: RpcClient): Promise<GnoProvider> {
-    const tm2Client = await Tm2Client.create(client);
-
-    // Unlike Tm2Client.connect, Tm2Client.create never touches the node, so a
-    // provider would be handed out for an endpoint that is not answering at
-    // all. The status query keeps that round trip, and since it runs through
-    // the failover a dead primary endpoint is left behind here rather than at
-    // the first query the app makes.
-    await tm2Client.status();
-
-    return new GnoProvider(tm2Client);
   }
 
   /**

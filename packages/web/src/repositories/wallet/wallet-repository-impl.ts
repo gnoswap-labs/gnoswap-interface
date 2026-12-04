@@ -3,7 +3,7 @@ import { TransactionMessage, WalletResponse } from "@common/clients/wallet-clien
 import { CommonError } from "@common/errors";
 import { DEFAULT_GAS_FEE, DEFAULT_GAS_WANTED } from "@common/values";
 import { isNativeToken, isNativeTokenByType } from "@models/token/token-model";
-import { withTransactionGuard, generateSendTransactionParams } from "@utils/transaction-utils";
+import { sendGuardedTransaction } from "@utils/transaction-utils";
 import { TransferGRC20TokenRequest } from "./request/transfer-grc20-token-request";
 import {
   TransferNativeTokenMessagesRequest,
@@ -42,14 +42,10 @@ export class WalletRepositoryImpl implements WalletRepository {
 
     const gasWanted = Number(gasUsed) || DEFAULT_GAS_WANTED;
 
-    const sendTransactionParams = generateSendTransactionParams({
+    return sendGuardedTransaction(this.walletClient, {
       messages,
       gasFee: Number(gasFee) || DEFAULT_GAS_FEE,
       gasWanted: Number(gasWanted.toFixed()),
-    });
-
-    return withTransactionGuard(this.walletClient, sendTransactionParams, updatedSendTransactionParams => {
-      return this.walletClient!.sendTransaction(updatedSendTransactionParams || sendTransactionParams);
     });
   }
 
@@ -69,14 +65,10 @@ export class WalletRepositoryImpl implements WalletRepository {
 
     const gasWanted = Number(gasUsed) || DEFAULT_GAS_WANTED;
 
-    const sendTransactionParams = generateSendTransactionParams({
+    return sendGuardedTransaction(this.walletClient, {
       messages,
       gasFee: Number(gasFee) || DEFAULT_GAS_FEE,
       gasWanted: Number(gasWanted.toFixed()),
-    });
-
-    return withTransactionGuard(this.walletClient, sendTransactionParams, updatedSendTransactionParams => {
-      return this.walletClient!.sendTransaction(updatedSendTransactionParams || sendTransactionParams);
     });
   }
 }

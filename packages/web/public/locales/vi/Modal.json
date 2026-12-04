@@ -168,6 +168,10 @@
       },
       "title": "Lệnh giới hạn"
     },
+    "poolStateChanged": {
+      "desc": "Dữ liệu pool đã thay đổi sau khi báo giá này được hiển thị nên cần được làm mới. Chưa có giao dịch nào được gửi. Hãy xem lại số tiền đã làm mới và xác nhận lại.",
+      "title": "Dữ liệu pool đã thay đổi"
+    },
     "propose": {
       "status": {
         "error": "<div>Không gửi được </span>{{target}}</span></div>",

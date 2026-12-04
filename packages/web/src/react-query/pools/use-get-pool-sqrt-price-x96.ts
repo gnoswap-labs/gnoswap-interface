@@ -8,21 +8,18 @@ interface UseGetPoolSqrtPriceX96Options {
 }
 
 export const useGetPoolSqrtPriceX96 = (poolPath: string | null, options?: UseGetPoolSqrtPriceX96Options) => {
-  const { poolRepository } = useGnoswapContext();
+  const { poolRepository, currentChainId } = useGnoswapContext();
 
   return useQuery({
-    queryKey: [QUERY_KEY.poolSqrtPriceX96, poolPath],
+    queryKey: [QUERY_KEY.poolSqrtPriceX96, poolPath, currentChainId],
     queryFn: async (): Promise<bigint | null> => {
       if (!poolPath) return null;
-      try {
-        return await poolRepository.getPoolSqrtPriceX96(poolPath);
-      } catch (error) {
-        console.error("Failed to get sqrtPriceX96:", error);
-        return null;
-      }
+      return await poolRepository.getPoolSqrtPriceX96(poolPath);
     },
     enabled: !!poolPath && (options?.enabled ?? true),
     staleTime: 5_000,
+    refetchOnMount: true,
+    refetchOnReconnect: true,
     refetchInterval: options?.refetchInterval,
   });
 };

@@ -5,10 +5,10 @@ import { useGnoswapContext } from "@hooks/common/use-gnoswap-context";
 import { QUERY_KEY } from "../query-keys";
 
 export const useGetLastedBlockHeight = (options?: UseQueryOptions<string, Error>) => {
-  const { poolRepository } = useGnoswapContext();
+  const { poolRepository, currentChainId } = useGnoswapContext();
 
   return useQuery<string, Error>({
-    queryKey: [QUERY_KEY.lastedBlockHeight],
+    queryKey: [QUERY_KEY.lastedBlockHeight, currentChainId],
     queryFn: async () => {
       const data = await poolRepository.getLatestBlockHeight();
 

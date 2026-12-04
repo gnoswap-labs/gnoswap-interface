@@ -92,7 +92,6 @@ const useSendAsset = () => {
             tokenAAmount: tokenAmount,
           }),
           onUpdate: async () => {
-            await refetchGrc20Balances();
             await updateBalances();
           },
           onEmit: async () => {

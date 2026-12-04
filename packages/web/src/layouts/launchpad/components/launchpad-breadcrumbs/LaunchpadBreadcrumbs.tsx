@@ -9,7 +9,7 @@ import { isNativeToken, TokenModel } from "@models/token/token-model";
 import IconOpenLink from "@components/common/icons/IconOpenLink";
 import IconStrokeArrowRight from "@components/common/icons/IconStrokeArrowRight";
 import { type Steps } from "@containers/breadcrumbs-container/BreadcrumbsContainer";
-import { wrapper } from "./LaunchpadBreadcrumbs.styles";
+import { wrapper } from "@components/common/breadcrumbs/Breadcrumbs.styles";
 
 interface BreadcrumbsProps {
   steps: Steps[];

@@ -1,9 +1,11 @@
+import { useIsMutating } from "@tanstack/react-query";
 import BigNumber from "bignumber.js";
 
 import { useWallet } from "@hooks/wallet/data/use-wallet";
 import { ExtendedPoolStakingModel } from "@models/pool/pool-staking";
 import { TokenModel } from "@models/token/token-model";
 import { useGetPoolStakingListByAddress } from "@query/pools/use-get-pool-staking-list-by-address";
+import { QUERY_KEY } from "@query/query-keys";
 
 import { GNS_TOKEN } from "@common/values/token-constant";
 import { useGnotToGnot } from "@hooks/token/data/use-gnot-wugnot";
@@ -17,8 +19,10 @@ const shiftToDisplay = (token: Pick<TokenModel, "decimals">, amount: string) => 
 };
 
 const IncentivizePoolHistoryContainer = () => {
-  const { account } = useWallet();
+  const { account, currentChainId } = useWallet();
   const { gnot, wugnotPath, getGnotPath } = useGnotToGnot();
+  const isClaiming =
+    useIsMutating({ mutationKey: [QUERY_KEY.removeExternalIncentive, currentChainId, account?.address ?? ""] }) > 0;
   const { data: rawPoolStakingList = [], isFetched: isFetchedStakingList } = useGetPoolStakingListByAddress(
     account?.address || "",
     {
@@ -51,7 +55,7 @@ const IncentivizePoolHistoryContainer = () => {
     });
 
   return isFetchedStakingList && poolStakingList.length > 0 ? (
-    <IncentivizePoolHistory stakingList={poolStakingList} />
+    <IncentivizePoolHistory stakingList={poolStakingList} isClaiming={isClaiming} />
   ) : null;
 };
 

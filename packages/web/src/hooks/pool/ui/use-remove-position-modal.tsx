@@ -2,6 +2,7 @@ import BigNumber from "bignumber.js";
 import { useAtom } from "jotai";
 import { useCallback, useMemo } from "react";
 
+import { useBroadcastHandler } from "@hooks/common/use-broadcast-handler";
 import { PoolPositionModel } from "@models/position/pool-position-model";
 import { CommonState } from "@states/index";
 
@@ -18,6 +19,8 @@ export const useRemovePositionModal = ({ positions, selectedIds, positionLiquidi
   const [, setOpenedModal] = useAtom(CommonState.openedModal);
   const [, setModalContent] = useAtom(CommonState.modalContent);
 
+  const broadcast = useBroadcastHandler();
+
   const selectedPositions = useMemo(() => {
     return positions.filter(position => selectedIds.includes(position.id));
   }, [positions, selectedIds]);
@@ -26,13 +29,14 @@ export const useRemovePositionModal = ({ positions, selectedIds, positionLiquidi
     setOpenedModal(true);
     setModalContent(
       <RemovePositionModalContainer
+        broadcast={broadcast}
         allPosition={positions}
         selectedPositions={selectedPositions}
         positionLiquidities={positionLiquidities}
         refetchPositions={refetchPositions}
       />,
     );
-  }, [positions, selectedPositions, setModalContent, setOpenedModal, refetchPositions]);
+  }, [positions, selectedPositions, positionLiquidities, setModalContent, setOpenedModal, refetchPositions, broadcast]);
 
   return {
     openModal,

@@ -1,26 +1,24 @@
+import { useQueryClient } from "@tanstack/react-query";
 import BigNumber from "bignumber.js";
 import { useCallback } from "react";
 
 import { ERROR_VALUE } from "@common/errors/adena";
 import { GNOT_TOKEN, WUGNOT_TOKEN } from "@common/values/token-constant";
-import { useAddress } from "@hooks/common/use-address";
-import { useBroadcastHandler } from "@hooks/common/use-broadcast-handler";
+import type { BroadcastHandler } from "@hooks/common/use-broadcast-handler";
 import { useClearModal } from "@hooks/common/use-clear-modal";
 import useRouter from "@hooks/common/use-custom-router";
 import { useGnoswapContext } from "@hooks/common/use-gnoswap-context";
-import { useInvalidateQueries } from "@hooks/common/use-invalidate-queries";
 import { useMessage } from "@hooks/common/use-message";
-import { useTransactionConfirmModal } from "@hooks/common/use-transaction-confirm-modal";
 import { useTransactionEventStore } from "@hooks/common/use-transaction-event-store";
 import { useWallet } from "@hooks/wallet/data/use-wallet";
 import { PoolPositionModel } from "@models/position/pool-position-model";
 import { TokenModel } from "@models/token/token-model";
-import { useGetPoolList, useRefetchGetPoolDetailByPath } from "@query/pools";
-import { QUERY_KEY } from "@query/query-keys";
 import { DexEvent } from "@repositories/common";
 import { RemoveLiquidityRequest } from "@repositories/position/request";
-import { checkGnotPath, delay } from "@utils/common";
+import { checkGnotPath } from "@utils/common";
 import { formatPoolPairAmount } from "@utils/new-number-utils";
+import { createPoolMutationRefresh } from "@utils/pool-cache";
+import { markPositionRemovalsIndexed, recordConfirmedPositionRemovals } from "@utils/position-removal-cache";
 
 import { BROADCAST_ERROR_VALUE } from "@common/errors/broadcast/broadcast-error";
 import { usePositionsRewards } from "@hooks/pool/data/use-positions-rewards";
@@ -28,6 +26,7 @@ import { useTokenData } from "@hooks/token/data/use-token-data";
 import RemovePositionModal from "../../components/remove-position-modal/RemovePositionModal";
 
 interface RemovePositionModalContainerProps {
+  broadcast: BroadcastHandler;
   selectedPositions: PoolPositionModel[];
   allPosition: PoolPositionModel[];
   positionLiquidities: Record<string, BigNumber>;
@@ -35,50 +34,36 @@ interface RemovePositionModalContainerProps {
 }
 
 const RemovePositionModalContainer = ({
+  broadcast,
   selectedPositions,
   allPosition,
   positionLiquidities,
-  refetchPositions,
 }: RemovePositionModalContainerProps) => {
   const { account, walletClient, currentChainId } = useWallet();
-  const { address } = useAddress();
   const { positionRepository } = useGnoswapContext();
-  const { invalidateQueryKey } = useInvalidateQueries();
+  const queryClient = useQueryClient();
 
   const router = useRouter();
   const clearModal = useClearModal();
-  const { broadcastRejected, broadcastSuccess, broadcastLoading, broadcastError } = useBroadcastHandler();
+  const {
+    broadcastRejected,
+    broadcastSuccess,
+    broadcastLoading,
+    broadcastError,
+    openModal: openTransactionConfirmModal,
+  } = broadcast;
   const { enqueueEvent } = useTransactionEventStore();
-
-  const poolPath = selectedPositions?.[0]?.poolPath || "";
 
   // Refetch functions
   const { updateBalances } = useTokenData(true);
-  const { refetch: refetchPools } = useGetPoolList();
-  const { refetch: refetchPoolDetails } = useRefetchGetPoolDetailByPath(selectedPositions?.[0]?.poolPath);
   const { pooledTokenInfos } = usePositionsRewards({
     positions: selectedPositions,
   });
-
-  const handleRefreshData = useCallback(async () => {
-    invalidateQueryKey("RemovePosition", [
-      [QUERY_KEY.pools],
-      [QUERY_KEY.positions, currentChainId, address],
-      [QUERY_KEY.positionSummary, currentChainId, address],
-      [QUERY_KEY.positionRewards, currentChainId, address],
-      [QUERY_KEY.poolDetail, poolPath],
-      [QUERY_KEY.poolLiquidityTicks],
-    ]);
-  }, [invalidateQueryKey, poolPath, currentChainId, address]);
 
   const onCloseConfirmTransactionModal = useCallback(() => {
     clearModal();
     router.push(router.asPath.replace("/remove", ""));
   }, [clearModal, router]);
-
-  const { openModal: openTransactionConfirmModal } = useTransactionConfirmModal({
-    closeCallback: onCloseConfirmTransactionModal,
-  });
 
   const { getMessage } = useMessage();
 
@@ -100,7 +85,7 @@ const RemovePositionModalContainer = ({
       return null;
     }
 
-    const lpTokenIds = selectedPositions.map(position => position.id.toString());
+    const lpTokenIds = selectedPositions.map(position => position.lpTokenId);
     const approveTokenPaths = [
       ...new Set(
         selectedPositions.flatMap(position => [
@@ -140,47 +125,70 @@ const RemovePositionModalContainer = ({
     try {
       const result = await buildWalletAction(request);
 
-      if (result) {
-        if (result.code === 0 || result.code === ERROR_VALUE.TRANSACTION_FAILED.status) {
-          enqueueEvent({
-            txHash: result.data?.hash,
-            action: DexEvent.REMOVE,
-            visibleEmitResult: true,
-            checkWugnotTransfer: true,
-            formatData: response => {
-              if (!response) {
-                return broadcastMessageData;
-              }
+      if (result?.code === 0 || result?.code === ERROR_VALUE.TRANSACTION_FAILED.status) {
+        const txHash = result.data?.hash;
+        const refresh = createPoolMutationRefresh(queryClient, {
+          poolPaths: selectedPositions.map(position => position.poolPath),
+          chainId: currentChainId,
+          address,
+          updateBalances,
+        });
+        const fullyRemovedPositions = selectedPositions.filter(
+          position =>
+            position.liquidity > 0n && positionLiquidities[position.lpTokenId]?.eq(position.liquidity.toString()),
+        );
+        enqueueEvent({
+          txHash,
+          action: DexEvent.REMOVE,
+          visibleEmitResult: true,
+          checkWugnotTransfer: true,
+          formatData: response => {
+            if (!response) {
               return broadcastMessageData;
-            },
-            onUpdate: async () => {
-              updateBalances();
-            },
-            onEmit: async () => {
-              await delay(1000);
-              handleRefreshData();
-            },
-            onSuccess: handleRefreshData,
-          });
-        }
-        if (result.code === 0) {
-          setTimeout(async () => {
-            broadcastSuccess(getMessage(DexEvent.REMOVE, "success", { ...broadcastMessageData }, result.data?.hash));
-            openTransactionConfirmModal();
-          }, 1000);
-        } else if (
-          result.code === ERROR_VALUE.TRANSACTION_REJECTED.status // 4000
-        ) {
-          broadcastError(BROADCAST_ERROR_VALUE.DEFAULT);
-          clearModal();
-        } else {
-          broadcastRejected(getMessage(DexEvent.REMOVE, "error", { ...broadcastMessageData }, result?.data?.hash));
-        }
+            }
+            return broadcastMessageData;
+          },
+          onUpdate: async status => {
+            if (status === "SUCCESS" && txHash) {
+              recordConfirmedPositionRemovals(queryClient, currentChainId, address, txHash, fullyRemovedPositions);
+            }
+            await refresh.onUpdate(status);
+          },
+          onEmit: async status => {
+            try {
+              await refresh.onEmit(status);
+            } finally {
+              if (status === "SUCCESS" && txHash) {
+                markPositionRemovalsIndexed(queryClient, currentChainId, address, txHash);
+              }
+            }
+          },
+        });
+      }
+      if (result?.code === 0) {
+        setTimeout(async () => {
+          if (result.data?.hash) {
+            broadcastSuccess(
+              getMessage(DexEvent.REMOVE, "success", broadcastMessageData, result.data.hash),
+              onCloseConfirmTransactionModal,
+            );
+          } else {
+            broadcastError(BROADCAST_ERROR_VALUE.DEFAULT, onCloseConfirmTransactionModal);
+          }
+          openTransactionConfirmModal();
+        }, 1000);
+      } else if (result?.code === ERROR_VALUE.TRANSACTION_REJECTED.status) {
+        broadcastRejected(getMessage(DexEvent.REMOVE, "error", broadcastMessageData), clearModal);
+        openTransactionConfirmModal();
+      } else {
+        broadcastError(BROADCAST_ERROR_VALUE.DEFAULT, clearModal);
+        openTransactionConfirmModal();
       }
       return result;
     } catch (err) {
       console.log("RemoveLiquidity Error: ", err);
-      broadcastError(BROADCAST_ERROR_VALUE.DEFAULT);
+      broadcastError(BROADCAST_ERROR_VALUE.DEFAULT, clearModal);
+      openTransactionConfirmModal();
     }
   }, [
     account?.address,
@@ -195,13 +203,13 @@ const RemovePositionModalContainer = ({
     broadcastError,
     getMessage,
     enqueueEvent,
-    refetchPools,
-    refetchPositions,
-    refetchPoolDetails,
+    queryClient,
+    currentChainId,
     updateBalances,
     openTransactionConfirmModal,
-    buildWalletAction,
+    onCloseConfirmTransactionModal,
     clearModal,
+    buildWalletAction,
   ]);
 
   return (

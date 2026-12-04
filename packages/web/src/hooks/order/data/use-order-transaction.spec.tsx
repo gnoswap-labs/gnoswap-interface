@@ -1,10 +1,14 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
+import { createStore, Provider } from "jotai";
 import React from "react";
 
+import type { WalletClient } from "@common/clients/wallet-client";
 import { WalletResponse } from "@common/clients/wallet-client/protocols";
 import { BROADCAST_ERROR_VALUE, DCA_BROADCAST_ERROR_VALUE } from "@common/errors/broadcast/broadcast-error";
+import type { AccountModel } from "@models/account/account-model";
 import { DexEvent, DexEventType } from "@repositories/common";
+import { WalletState } from "@states/index";
 
 import { useOrderTransaction } from "./use-order-transaction";
 
@@ -30,13 +34,23 @@ jest.mock("@hooks/token/data/use-token-data", () => ({
   useTokenData: () => ({ updateBalances: jest.fn(), refetchGrc20Balances: jest.fn() }),
 }));
 
-const wrapper = ({ children }: { children: React.ReactNode }) => (
-  <QueryClientProvider client={new QueryClient()}>{children}</QueryClientProvider>
-);
+const account = { address: "g1owner", chainId: "dev" } as AccountModel;
+const walletClient = {} as WalletClient;
+
+const renderTransaction = () => {
+  const store = createStore();
+  store.set(WalletState.account, account);
+  store.set(WalletState.client, walletClient);
+  const client = new QueryClient();
+  const wrapper = ({ children }: { children: React.ReactNode }) => (
+    <Provider store={store}><QueryClientProvider client={client}>{children}</QueryClientProvider></Provider>
+  );
+  return { ...renderHook(() => useOrderTransaction(), { wrapper }), store };
+};
 
 const submitAndCapture = async (action: DexEventType) => {
   mockEnqueueEvent.mockClear();
-  const { result } = renderHook(() => useOrderTransaction(), { wrapper });
+  const { result } = renderTransaction();
 
   act(() => {
     result.current.submit({
@@ -51,6 +65,21 @@ const submitAndCapture = async (action: DexEventType) => {
 };
 
 describe("useOrderTransaction", () => {
+  it("does not send an order from an old confirmation after an account change", () => {
+    const { result, store } = renderTransaction();
+    const submit = result.current.submit;
+    act(() => store.set(WalletState.account, { ...account, address: "g1other" }));
+    const send = jest.fn();
+
+    act(() => submit({
+      action: DexEvent.LIMIT_ORDER,
+      messageData: { tokenASymbol: "GNOT", tokenBSymbol: "GNS", tokenAAmount: "1" },
+      send,
+    }));
+
+    expect(send).not.toHaveBeenCalled();
+  });
+
   it.each([DexEvent.DCA_CLAIM, DexEvent.DCA_STOP, DexEvent.LIMIT_CANCEL])(
     "checks the %s receipt for received WUGNOT, as the swap does",
     async action => {
@@ -69,7 +98,7 @@ describe("useOrderTransaction", () => {
     type Send = () => Promise<WalletResponse<{ hash: string }>>;
     const submitFailure = async (action: DexEventType, send: Send) => {
       mockBroadcastError.mockClear();
-      const { result } = renderHook(() => useOrderTransaction(), { wrapper });
+      const { result } = renderTransaction();
       act(() => {
         result.current.submit({
           action,

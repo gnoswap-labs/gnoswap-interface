@@ -2,11 +2,15 @@ import { MsgAddPackage, MsgCall, MsgRun, MsgSend } from "@gnolang/gno-js-client"
 
 import { ContractMessage, Document } from "src/types/transaction-messages.types";
 
-import { GnoProvider } from "@common/clients/gno-provider/gno-provider";
+import type { GnoProvider } from "@common/clients/gno-provider/gno-provider";
 import { WalletClient } from "@common/clients/wallet-client";
 
-import { eventBus } from "./event-bus";
-import { documentToDefaultTx, documentToTx, estimateSocialWalletFee, withTransactionGuard } from "./transaction-utils";
+import {
+  documentToDefaultTx,
+  documentToTx,
+  estimateSocialWalletFee,
+  sendGuardedTransaction,
+} from "./transaction-utils";
 
 const makeDocument = (msgs: ContractMessage[]): Document => ({
   chain_id: "dev.gnoswap",
@@ -196,20 +200,87 @@ describe("estimateSocialWalletFee", () => {
   });
 });
 
-describe("withTransactionGuard", () => {
-  it("fails without showing the approval modal when the fee cannot be estimated", async () => {
-    jest.spyOn(GnoProvider, "create").mockRejectedValue(new Error("rpc down"));
-    const emit = jest.spyOn(eventBus, "emit");
-    const execute = jest.fn();
-    const walletClient = {
-      getWalletType: () => "SOCIAL_WALLET",
-      getAccount: jest.fn().mockResolvedValue({ data: { accountNumber: 1, sequence: 2 } }),
-    } as unknown as WalletClient;
+describe("sendGuardedTransaction", () => {
+  const messages = [{ from_address: "sender", to_address: "recipient", amount: "10ugnot" }];
+  const params = { messages, gasFee: 1, gasWanted: 500, memo: "submitted" };
+  const response = { code: 0, data: { hash: "abc" } };
 
-    const result = await withTransactionGuard(walletClient, { messages: [], gasFee: 1_000_000 }, execute);
+  it("establishes the Adena site before sending the generated parameters and options", async () => {
+    const addEstablishedSite = jest.fn();
+    const sendTransaction = jest.fn().mockImplementation(async () => {
+      expect(addEstablishedSite).toHaveBeenCalledWith("Gnoswap");
+      return response;
+    });
+    const wallet = { getWalletType: () => "ADENA", addEstablishedSite, sendTransaction } as unknown as WalletClient;
+    const options = { withNotification: true, isVisibleResult: false };
 
-    expect(result.status).toBe("failure");
-    expect(emit).not.toHaveBeenCalled();
-    expect(execute).not.toHaveBeenCalled();
+    expect(await sendGuardedTransaction(wallet, { ...params, ...options })).toBe(response);
+    expect(sendTransaction.mock.calls).toEqual([[{ ...params, ...options, gasFee: 1_000_000 }]]);
+  });
+
+  it("returns the guard failure when the wallet is missing", async () => {
+    await expect(sendGuardedTransaction(null, params)).resolves.toEqual({
+      code: 5000,
+      data: null,
+      message: "Wallet client is not initialized",
+      status: "failure",
+      type: "TRANSACTION_ERROR",
+    });
+  });
+
+  describe("social wallet", () => {
+    let transactionUtils: typeof import("./transaction-utils");
+    let eventBus: typeof import("./event-bus").eventBus;
+    let providerClass: typeof GnoProvider;
+
+    beforeEach(() => {
+      jest.useFakeTimers();
+      jest.isolateModules(() => {
+        transactionUtils = jest.requireActual("./transaction-utils");
+        eventBus = jest.requireActual("./event-bus").eventBus;
+        providerClass = jest.requireActual("@common/clients/gno-provider/gno-provider").GnoProvider;
+      });
+    });
+
+    afterEach(() => {
+      jest.clearAllTimers();
+      jest.useRealTimers();
+      jest.restoreAllMocks();
+    });
+
+    it("fails without showing the approval modal when the fee cannot be estimated", async () => {
+      jest.spyOn(providerClass, "create").mockRejectedValue(new Error("rpc down"));
+      const emit = jest.spyOn(eventBus, "emit");
+      const sendTransaction = jest.fn();
+      const walletClient = {
+        sendTransaction,
+        getWalletType: () => "SOCIAL_WALLET",
+        getAccount: jest.fn().mockResolvedValue({ data: { accountNumber: 1, sequence: 2 } }),
+      } as unknown as WalletClient;
+
+      const result = await transactionUtils.sendGuardedTransaction(walletClient, params);
+
+      expect(result.status).toBe("failure");
+      expect(emit).not.toHaveBeenCalled();
+      expect(sendTransaction).not.toHaveBeenCalled();
+    });
+
+    it("sends the estimated fee and approved memo for a social wallet", async () => {
+      const { TX_EVENTS, sendGuardedTransaction } = transactionUtils;
+      const provider = { estimateGas: async () => 100, getGasPricePerUnit: async () => 1 };
+      jest.spyOn(providerClass, "create").mockResolvedValue(provider as unknown as GnoProvider);
+      const sendTransaction = jest.fn().mockResolvedValue(response);
+      const wallet = {
+        getWalletType: () => "SOCIAL_WALLET",
+        getAccount: async () => ({ data: {} }),
+        sign: async () => ({ signed: {} }),
+        sendTransaction,
+      } as unknown as WalletClient;
+      const approve = (document: Document) => eventBus.emit(TX_EVENTS.APPROVED, { ...document, memo: "approved" });
+      eventBus.on(TX_EVENTS.SHOW_MODAL, approve);
+
+      expect(await sendGuardedTransaction(wallet, params)).toBe(response);
+      expect(sendTransaction.mock.calls).toEqual([[{ messages, gasWanted: 120, gasFee: 144, memo: "approved" }]]);
+    });
   });
 });

@@ -310,7 +310,7 @@ describe("IncentivizePoolHistoryContainer incentive recovery", () => {
       expect(poolRepository.removeExternalIncentive).toHaveBeenCalledWith({ poolPath: POOL_A, incentiveID: "7" });
       expect(poolRepository.collectExternalIncentivePenalty).not.toHaveBeenCalled();
       expect(claimA).toBeDisabled();
-      expect(claimB).toBeEnabled();
+      expect(claimB).toBeDisabled();
 
       // The transaction is confirmed, but the indexer has not reached its block: the fee shows, the list does not.
       world.gnotAmount = 4_900_000;
@@ -337,7 +337,7 @@ describe("IncentivizePoolHistoryContainer incentive recovery", () => {
       expect(
         poolRepository.getPoolStakingList.mock.calls.filter(([path]) => path === encodeURIComponent(POOL_B)),
       ).toHaveLength(1);
-      expect(claimB).toBeEnabled();
+      await waitFor(() => expect(claimB).toBeEnabled());
     });
 
     it("refreshes pool history that is cached but not on screen, and leaves other pools' caches alone", async () => {
@@ -497,6 +497,25 @@ describe("IncentivizePoolHistoryContainer incentive recovery", () => {
       await waitFor(() => expect(modal()).toMatchObject({ status: "success", txHash: REMOVE_TX }));
       expect(poolRepository.removeExternalIncentive).toHaveBeenCalledTimes(2);
       consoleError.mockRestore();
+    });
+
+    it("reports an unexpected wallet response and allows retry without clearing history", async () => {
+      world.incentives = [INCENTIVE_A, INCENTIVE_B];
+      poolRepository.removeExternalIncentive
+        .mockResolvedValueOnce(walletResponse(1, "FAILURE", ""))
+        .mockResolvedValueOnce(rejectedByWallet);
+      render(<App pools={false} />);
+      const [claimA, claimB] = await findClaimButtons();
+      fireEvent.click(claimA);
+
+      await waitFor(() => expect(modal()).toMatchObject({ status: "error" }));
+      await waitFor(() => expect(claimA).toBeEnabled());
+      expect(claimB).toBeEnabled();
+      expect(claimable()).toBe("5 USDC");
+      expect(eventStore.count()).toBe(0);
+      fireEvent.click(claimA);
+      await waitFor(() => expect(modal()).toMatchObject({ status: "rejected" }));
+      expect(poolRepository.removeExternalIncentive).toHaveBeenCalledTimes(2);
     });
   });
 
@@ -671,14 +690,13 @@ describe("IncentivizePoolHistoryContainer incentive recovery", () => {
       expect(poolRepository.removeExternalIncentive).toHaveBeenCalledTimes(1);
       expect(modal()).toMatchObject({ status: "loading", description: expect.stringContaining("5 USDC") });
       expect(claimA).toBeDisabled();
-      // Another incentive is a different claim and stays available.
-      expect(claimB).toBeEnabled();
-
+      // Other rows cannot open another wallet request while this one is pending.
+      await waitFor(() => expect(claimB).toBeDisabled());
       view.unmount();
       render(<App pools={false} />);
       const [remountedA, remountedB] = await findClaimButtons();
       expect(remountedA).toBeDisabled();
-      expect(remountedB).toBeEnabled();
+      expect(remountedB).toBeDisabled();
 
       await act(async () => {
         wallet.resolve(rejectedByWallet);
@@ -686,6 +704,7 @@ describe("IncentivizePoolHistoryContainer incentive recovery", () => {
 
       await waitFor(() => expect(modal()).toMatchObject({ status: "rejected" }));
       await waitFor(() => expect(remountedA).toBeEnabled());
+      expect(remountedB).toBeEnabled();
     });
   });
 });

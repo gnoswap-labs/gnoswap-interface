@@ -5,10 +5,10 @@ import { useGnoswapContext } from "@hooks/common/use-gnoswap-context";
 import { QUERY_KEY } from "../query-keys";
 
 export const useGetSwapFee = (options?: UseQueryOptions<number, Error>) => {
-  const { swapRouterRepository } = useGnoswapContext();
+  const { swapRouterRepository, currentChainId } = useGnoswapContext();
 
   return useQuery<number, Error>({
-    queryKey: [QUERY_KEY.swapFee],
+    queryKey: [QUERY_KEY.swapFee, currentChainId],
     queryFn: async () => {
       const res = await swapRouterRepository.callGetSwapFee();
 
