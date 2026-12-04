@@ -5,6 +5,7 @@ import { createStore, Provider } from "jotai";
 
 import { BROADCAST_ERROR_VALUE } from "@common/errors/broadcast/broadcast-error";
 import GnoswapThemeProvider from "@providers/gnoswap-theme-provider/GnoswapThemeProvider";
+import { DexEvent } from "@repositories/common";
 import { CommonState } from "@states/index";
 import { TransactionModal } from "@states/common";
 import ModalContainer from "@containers/modal-container/ModalContainer";
@@ -13,7 +14,11 @@ import { useBroadcastHandler } from "./use-broadcast-handler";
 jest.mock("@containers/transaction-approval-modal-container/TransactionApprovalModalContainer", () => () => null);
 
 jest.mock("./use-snackbar", () => ({ useSnackbar: () => ({ clear: jest.fn() }) }));
-jest.mock("./use-message", () => ({ useMessage: () => ({ getMessage: jest.fn() }) }));
+jest.mock("./use-message", () => ({
+  useMessage: () => ({
+    getMessage: (_event: unknown, _status: unknown, _data: unknown, txHash?: string) => ({ txHash }),
+  }),
+}));
 jest.mock("./use-transaction-event-store", () => ({
   useTransactionEventStore: () => ({ enqueueEvent: jest.fn() }),
 }));
@@ -44,6 +49,51 @@ function setup(path = "/swap") {
   render(<ModalContainer />, { wrapper });
   return { store, ...renderHook(() => useBroadcastHandler(), { wrapper }) };
 }
+
+it("opens the default error result modal when processTx submission throws", async () => {
+  const { result, store } = setup();
+
+  await act(async () => {
+    await result.current.processTx(
+      async () => {
+        throw new Error("Wallet initialization failed");
+      },
+      DexEvent.DELEGATE,
+      {},
+      () => ({}),
+    );
+  });
+
+  expect(store.get(CommonState.openedTransactionModal)).toBe(true);
+  expect(store.get(CommonState.transactionModalData)).toMatchObject({
+    status: "error",
+    title: BROADCAST_ERROR_VALUE.DEFAULT.title,
+    description: BROADCAST_ERROR_VALUE.DEFAULT.description,
+  });
+});
+
+it("keeps the success result modal when onSuccess throws", async () => {
+  const { result, store } = setup();
+  const error = new Error("Success callback failed");
+
+  await act(async () => {
+    const submission = result.current.processTx(
+      async () => ({ code: 0, status: "success", type: "", message: "", data: { hash: "abc123" } }),
+      DexEvent.DELEGATE,
+      {},
+      () => ({}),
+      undefined,
+      undefined,
+      () => {
+        throw error;
+      },
+    );
+    await expect(submission).rejects.toBe(error);
+  });
+
+  expect(store.get(CommonState.openedTransactionModal)).toBe(true);
+  expect(store.get(CommonState.transactionModalData)).toMatchObject({ status: "success", txHash: "abc123" });
+});
 
 it.each(["success", "error", "rejected"] as const)("opens the result modal for %s without a loading modal", status => {
   const { result, store } = setup();

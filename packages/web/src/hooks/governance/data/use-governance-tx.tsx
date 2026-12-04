@@ -2,21 +2,16 @@ import { useStore } from "jotai";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { WalletResponse } from "@common/clients/wallet-client/protocols";
-import { ERROR_VALUE } from "@common/errors/adena";
-import { BROADCAST_ERROR_VALUE } from "@common/errors/broadcast/broadcast-error";
 import { GNS_TOKEN } from "@common/values/token-constant";
 import { useBroadcastHandler } from "@hooks/common/use-broadcast-handler";
 import { GNS_TOKEN_PATH } from "@constants/environment.constant";
 import { useGnoswapContext } from "@hooks/common/use-gnoswap-context";
-import { useMessage } from "@hooks/common/use-message";
 import { usePreventScroll } from "@hooks/common/use-prevent-scroll";
 import { useReferral } from "@hooks/common/use-referral";
-import { useTransactionEventStore } from "@hooks/common/use-transaction-event-store";
 import { useTokenData } from "@hooks/token/data/use-token-data";
 import { useWallet } from "@hooks/wallet/data/use-wallet";
 import { isCurrentWallet } from "@hooks/wallet/data/use-wallet.util";
-import { DexEvent, DexEventType } from "@repositories/common";
+import { DexEvent } from "@repositories/common";
 import { ClaimableRewards } from "@repositories/governance";
 import { makeRawTokenAmount } from "@utils/token-utils";
 
@@ -29,76 +24,11 @@ export const useGovernanceTx = () => {
   const { governanceRepository } = useGnoswapContext();
   const { tokens, isFetched: isFetchedTokens } = useTokenData(true);
   const gnsToken = useMemo(() => tokens.find(token => token.path === GNS_TOKEN_PATH) ?? GNS_TOKEN, [tokens]);
-  const { getMessage } = useMessage();
 
   const [openedConfirmModal] = useState(false);
-  const { enqueueEvent } = useTransactionEventStore();
-  const { beginBroadcast } = useBroadcastHandler();
+  const { processTx } = useBroadcastHandler();
 
   usePreventScroll(openedConfirmModal);
-
-  const processTx = (
-    func: () => Promise<
-      WalletResponse<{
-        hash: string;
-      }>
-    >,
-    eventType: DexEventType,
-    messageData: {
-      tokenASymbol?: string;
-      tokenBSymbol?: string;
-      tokenAAmount?: string;
-      tokenBAmount?: string;
-      target?: string;
-      memo0?: string;
-    },
-    formatData: (result: string[] | null) => {
-      tokenASymbol?: string;
-      tokenBSymbol?: string;
-      tokenAAmount?: string;
-      tokenBAmount?: string;
-      target?: string;
-      memo0?: string;
-    },
-    emitCallback?: () => Promise<void>,
-    onSuccess?: () => void,
-  ) => {
-    const { broadcastSuccess, broadcastLoading, broadcastError, broadcastRejected } = beginBroadcast();
-    broadcastLoading(getMessage(eventType, "pending", messageData));
-
-    func()
-      .then(response => {
-        if (response?.code === 0 || response?.code === ERROR_VALUE.TRANSACTION_FAILED.status) {
-          enqueueEvent({
-            txHash: response?.data?.hash,
-            action: eventType,
-            checkWugnotTransfer: true,
-            formatData,
-            visibleEmitResult: true,
-            onEmit: async () => {
-              if (emitCallback) await emitCallback();
-            },
-          });
-        }
-
-        if (response?.code === 0) {
-          broadcastSuccess(getMessage(eventType, "success", messageData, response.data?.hash));
-
-          if (onSuccess) {
-            onSuccess();
-          }
-        } else if (
-          response?.code === ERROR_VALUE.TRANSACTION_REJECTED.status // 4000
-        ) {
-          broadcastRejected(getMessage(eventType, "error", messageData));
-        } else {
-          broadcastError(BROADCAST_ERROR_VALUE.DEFAULT);
-        }
-      })
-      .catch(e => {
-        console.warn(`Something wrong in ${eventType}: ${e}`);
-      });
-  };
 
   const delegateGNS = (toName: string, toAddress: string, amount: string, emitCallback: () => Promise<void>) => {
     if (!account || !isFetchedTokens) {
@@ -136,6 +66,7 @@ export const useGovernanceTx = () => {
         };
       },
       emitCallback,
+      undefined,
       removeReferrerFromLocalStorage,
     );
   };
@@ -172,6 +103,7 @@ export const useGovernanceTx = () => {
         };
       },
       emitCallback,
+      undefined,
     );
   };
 
@@ -194,6 +126,7 @@ export const useGovernanceTx = () => {
         return messageData;
       },
       emitCallback,
+      undefined,
     );
   };
 
@@ -217,6 +150,7 @@ export const useGovernanceTx = () => {
       messageData,
       () => messageData,
       emitCallback,
+      undefined,
     );
   };
 
@@ -239,6 +173,7 @@ export const useGovernanceTx = () => {
       messageData,
       () => messageData,
       emitCallback,
+      undefined,
     );
   };
 
@@ -272,6 +207,7 @@ export const useGovernanceTx = () => {
       messageData,
       () => messageData,
       emitCallback,
+      undefined,
     );
   };
 
@@ -304,6 +240,7 @@ export const useGovernanceTx = () => {
       messageData,
       () => messageData,
       emitCallback,
+      undefined,
     );
   };
 
@@ -327,6 +264,7 @@ export const useGovernanceTx = () => {
       messageData,
       () => messageData,
       emitCallback,
+      undefined,
     );
   };
 
@@ -348,6 +286,7 @@ export const useGovernanceTx = () => {
       messageData,
       () => messageData,
       emitCallback,
+      undefined,
     );
   };
 
@@ -369,6 +308,7 @@ export const useGovernanceTx = () => {
       messageData,
       () => messageData,
       emitCallback,
+      undefined,
     );
   };
 
