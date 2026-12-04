@@ -165,7 +165,7 @@ const StakePositionModalContainer = ({ positions, refetchPositions }: StakePosit
         broadcastRejected(getMessage(DexEvent.STAKE, "error", messageData));
         break;
       default:
-        // On-chain failures and errors (including missing responses and exceptions).
+        // On-chain failures and errors, including missing responses and repository exceptions.
         broadcastError(BROADCAST_ERROR_VALUE.DEFAULT);
     }
   };

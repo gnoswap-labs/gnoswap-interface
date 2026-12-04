@@ -181,3 +181,9 @@ it("restores the form after closing a repository error", async () => {
   expect(screen.getByRole("button", { name: "Confirm incentive" })).toBeVisible();
   expect(push).not.toHaveBeenCalled();
 });
+
+it("shows the default error when the repository returns null", async () => {
+  createExternalIncentive.mockResolvedValueOnce(null);
+  submitIncentive();
+  expect(await screen.findByText("Modal:confirm.general.failed.title")).toBeVisible();
+});
