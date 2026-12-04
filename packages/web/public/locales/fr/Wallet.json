@@ -64,10 +64,10 @@
         "date": "Date du piquetage",
         "totalValue": "Valeur totale"
       },
-      "label": "Solde en staking",
-      "lpLabel": "Positions LP en staking",
-      "gnsLabel": "GNS en staking",
-      "tooltip": "Valeur totale des positions LP et des GNS en staking, évalués au prix du GNS."
+      "label": "Solde mis en jeu",
+      "lpLabel": "Positions LP mises en jeu",
+      "gnsLabel": "GNS mis en jeu",
+      "tooltip": "Valeur totale des positions LP mises en jeu et des GNS mis en jeu. Les GNS mis en jeu sont évalués au prix du GNS."
     },
     "totalBal": "Solde total",
     "totalClaimed": {

@@ -64,10 +64,10 @@
         "date": "杭打ち日",
         "totalValue": "総額"
       },
-      "label": "ステーキング残高",
-      "lpLabel": "ステーキング中のLPポジション",
-      "gnsLabel": "ステーキング中のGNS",
-      "tooltip": "ステーキング中のLPポジションとGNSの評価額の合計です。GNSはGNS価格で評価します。"
+      "label": "ステーク済み残高",
+      "lpLabel": "ステーク済みLPポジション",
+      "gnsLabel": "ステーク済みGNS",
+      "tooltip": "ステーク済みのLPポジションとステーク済みGNSの合計価値です。ステーク済みGNSはGNSの価格で評価されています。"
     },
     "totalBal": "合計残高",
     "totalClaimed": {

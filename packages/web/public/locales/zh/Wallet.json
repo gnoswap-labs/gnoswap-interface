@@ -64,10 +64,10 @@
         "date": "定标日期",
         "totalValue": "总价值"
       },
-      "label": "质押余额",
-      "lpLabel": "已质押的LP仓位",
-      "gnsLabel": "已质押的GNS",
-      "tooltip": "已质押LP仓位与GNS的总估值。GNS按GNS价格估值。"
+      "label": "已质押余额",
+      "lpLabel": "已质押 LP 仓位",
+      "gnsLabel": "已质押 GNS",
+      "tooltip": "已质押 LP 仓位和已质押 GNS 的总价值。已质押的 GNS 按 GNS 价格计价。"
     },
     "totalBal": "总余额",
     "totalClaimed": {

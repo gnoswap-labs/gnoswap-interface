@@ -64,10 +64,10 @@
         "date": "Ngày đặt cọc",
         "totalValue": "Tổng giá trị"
       },
-      "label": "Số dư staking",
-      "lpLabel": "Vị thế LP đang staking",
-      "gnsLabel": "GNS đang staking",
-      "tooltip": "Tổng giá trị các vị thế LP và GNS đang staking. GNS được định giá theo giá GNS."
+      "label": "Số dư đã đặt cược",
+      "lpLabel": "Vị thế LP đã đặt cược",
+      "gnsLabel": "GNS đã đặt cược",
+      "tooltip": "Tổng giá trị của các vị thế LP đã đặt cược và GNS đã đặt cược. GNS đã đặt cược được định giá theo giá GNS."
     },
     "totalBal": "Số dư tổng cộng",
     "totalClaimed": {
