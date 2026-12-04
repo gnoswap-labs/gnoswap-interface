@@ -26,7 +26,7 @@
     "@emotion/css": "11.13.5",
     "@emotion/react": "11.14.0",
     "@emotion/styled": "11.14.1",
-    "@floating-ui/react": "0.21.1",
+    "@floating-ui/react": "0.27.20",
     "@gnolang/gno-js-client": "3.1.0",
     "@gnolang/tm2-js-client": "3.3.0",
     "@gnolang/tm2-rpc": "2.0.2",
