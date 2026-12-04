@@ -103,6 +103,7 @@ const LaunchpadDetail: React.FC = () => {
     data: projectDetailData,
     refetch: projectDetailRefetch,
     isLoading: isLoadingProjectDetail,
+    isFetching: isFetchingProjectDetail,
   } = useGetLaunchpadProjectDetails(projectPath);
 
   const breadcrumbsSteps = React.useMemo(() => {
@@ -224,15 +225,22 @@ const LaunchpadDetail: React.FC = () => {
   /**
    * @dev Launchpad My Participation section data
    */
-  const { data: myParticipationData, refetch: myParticipationRefetch } = useGetLaunchpadParticipationInfos(
-    projectPath ?? "",
-    address,
-    { enabled: !!projectPath && !!address },
-  );
+  const isMyParticipationEnabled = !!projectPath && !!address;
+  const {
+    data: myParticipationData,
+    refetch: myParticipationRefetch,
+    isFetching: isFetchingMyParticipation,
+  } = useGetLaunchpadParticipationInfos(projectPath ?? "", address, { enabled: isMyParticipationEnabled });
   // Deposits are listed and claimable only once this account's participation and this project's reward
   // decimals have both loaded; neither query hands over another account's or project's data meanwhile, and a
   // failed details request resolves to an empty project without an ID or reward decimals.
-  const isLoadingMyParticipation = !projectDetailData?.projectID || !myParticipationData;
+  const isMyParticipationReady = !!projectDetailData?.projectID && !!myParticipationData;
+  // A request still running for missing data, including a retry, keeps the skeleton; once the requests have
+  // settled without that data, the section is unavailable rather than loading forever.
+  const isLoadingMyParticipation =
+    !isMyParticipationReady &&
+    ((!projectDetailData?.projectID && isFetchingProjectDetail) || (!myParticipationData && isFetchingMyParticipation));
+  const isUnavailableMyParticipation = !isMyParticipationReady && !isLoadingMyParticipation;
 
   /**
    * @dev Refetchs
@@ -248,6 +256,13 @@ const LaunchpadDetail: React.FC = () => {
     await myParticipationRefetch();
     await refetchGrc20Balances();
     await updateBalances();
+  };
+  // Retries only what this scope is missing, so a loaded project is not reloaded behind its skeleton.
+  const retryMyParticipation = async () => {
+    await Promise.all([
+      projectDetailData?.projectID ? undefined : projectDetailRefetch(),
+      myParticipationData || !isMyParticipationEnabled ? undefined : myParticipationRefetch(),
+    ]);
   };
 
   // Only this project's conditions may gate a deposit, so the previous project's are dropped while it loads.
@@ -307,6 +322,8 @@ const LaunchpadDetail: React.FC = () => {
           refetch={refetchClaimAll}
           rewardInfo={projectRewardInfo}
           isLoading={isLoadingMyParticipation}
+          isUnavailable={isUnavailableMyParticipation}
+          onRetry={retryMyParticipation}
         />
       }
       clickHere={<LaunchpadDetailClickHereContainer />}

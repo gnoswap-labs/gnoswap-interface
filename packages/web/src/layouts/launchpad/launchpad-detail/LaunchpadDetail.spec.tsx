@@ -124,6 +124,8 @@ const PAST = "2020-01-01T00:00:00Z";
 const FUTURE = "2099-01-01T00:00:00Z";
 
 const CLAIM = "Launchpad:common.button.claim";
+const LOAD_FAILED = "Launchpad:myParticipation.loadFailed";
+const RETRY = "Modal:connectWallet.tryAgain";
 const CLAIM_ALL = "Launchpad:common.button.claimAll";
 const CONFIRM = "Launchpad:modal.confirm.button";
 const DEPOSIT = "Launchpad:common.button.deposit";
@@ -407,13 +409,12 @@ describe("account and chain changes", () => {
 
     expect(screen.queryByText("#1")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: CLAIM_ALL })).not.toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent(LOAD_FAILED);
 
     respondParticipation(PROJECT_A, accountB.address, {
       participationInfos: [makeDeposit(PROJECT_A, REWARD_A, "deposit-current")],
     });
-    await act(async () => {
-      await page.queryClient.refetchQueries();
-    });
+    fireEvent.click(screen.getByRole("button", { name: RETRY }));
     fireEvent.click(await screen.findByRole("button", { name: CLAIM_ALL }));
     fireEvent.click(screen.getByRole("button", { name: CONFIRM }));
 
@@ -603,6 +604,80 @@ describe("project changes", () => {
 
     expect(screen.queryByText("#1")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: CLAIM_ALL })).not.toBeInTheDocument();
+  });
+});
+
+describe("unavailable participation", () => {
+  it.each([
+    ["resolves to an empty project", nullLaunchpadProjectDetailsInfo],
+    ["fails", new Error("details unavailable")],
+  ])("offers a retry instead of loading forever once the project's details request %s", async (_, failedDetails) => {
+    respondDetails(PROJECT_A, failedDetails);
+    respondParticipation(PROJECT_A, accountA.address, {
+      participationInfos: [makeDeposit(PROJECT_A, REWARD_A, "deposit-current")],
+    });
+    const page = renderLaunchpadDetail(PROJECT_A);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(LOAD_FAILED);
+    await waitFor(() => expect(page.queryClient.isFetching()).toBe(0));
+    expect(screen.queryByText("#1")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: CLAIM_ALL })).not.toBeInTheDocument();
+
+    respondDetails(PROJECT_A, makeProject(PROJECT_A, REWARD_A, poolsA));
+    fireEvent.click(screen.getByRole("button", { name: RETRY }));
+
+    fireEvent.click(await screen.findByRole("button", { name: CLAIM_ALL }));
+    fireEvent.click(screen.getByRole("button", { name: CONFIRM }));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(mockLaunchpadRepository.collectRewardByDepositIds).toHaveBeenCalledWith(
+      ["deposit-current"],
+      accountA.address,
+    );
+  });
+
+  it("offers a retry when the participation request fails and recovers once it succeeds", async () => {
+    respondDetails(PROJECT_A, makeProject(PROJECT_A, REWARD_A, poolsA));
+    respondParticipation(PROJECT_A, accountA.address, new Error("participation unavailable"));
+    const page = renderLaunchpadDetail(PROJECT_A);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(LOAD_FAILED);
+    await waitFor(() => expect(page.queryClient.isFetching()).toBe(0));
+    expect(screen.queryByRole("button", { name: CLAIM_ALL })).not.toBeInTheDocument();
+
+    const retried = Promise.withResolvers<LaunchpadParticipationInfo>();
+    respondParticipation(PROJECT_A, accountA.address, retried.promise);
+    fireEvent.click(screen.getByRole("button", { name: RETRY }));
+
+    // The retry shows loading again rather than the stale failure.
+    await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
+    expect(screen.queryByRole("button", { name: CLAIM_ALL })).not.toBeInTheDocument();
+
+    await act(async () => {
+      retried.resolve({ participationInfos: [makeDeposit(PROJECT_A, REWARD_A, "deposit-current")] });
+    });
+    fireEvent.click(await screen.findByRole("button", { name: CLAIM_ALL }));
+    fireEvent.click(screen.getByRole("button", { name: CONFIRM }));
+    expect(mockLaunchpadRepository.collectRewardByDepositIds).toHaveBeenCalledWith(
+      ["deposit-current"],
+      accountA.address,
+    );
+  });
+
+  it("never resurfaces the previous account's deposits behind the unavailable state", async () => {
+    respondDetails(PROJECT_A, makeProject(PROJECT_A, REWARD_A, poolsA));
+    respondParticipation(PROJECT_A, accountA.address, {
+      participationInfos: [makeDeposit(PROJECT_A, REWARD_A, "deposit-previous")],
+    });
+    const page = renderLaunchpadDetail(PROJECT_A);
+    expect(await screen.findByRole("button", { name: CLAIM_ALL })).toBeInTheDocument();
+
+    respondParticipation(PROJECT_A, accountB.address, new Error("participation unavailable"));
+    page.switchAccount(accountB);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(LOAD_FAILED);
+    expect(screen.queryByText("#1")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: CLAIM_ALL })).not.toBeInTheDocument();
+    expect(mockLaunchpadRepository.collectRewardByDepositIds).not.toHaveBeenCalled();
   });
 });
 

@@ -84,6 +84,14 @@ const LaunchpadParticipate: React.FC<LaunchpadParticipateProps> = ({
   const depositConfirmPool = isPoolDepositable && poolInfo?.id === depositConfirmPoolId ? poolInfo : undefined;
   const claimableTimeFormat = claimableTimeStamp ? getDateUtcToLocal(claimableTimeStamp).value : "-";
 
+  // A confirmation for a pool that stopped being the selected, depositable pool is dropped for good, so it cannot
+  // reopen if that pool comes back (e.g. after a refresh that briefly omits it).
+  React.useEffect(() => {
+    if (depositConfirmPoolId !== null && !depositConfirmPool) {
+      setDepositConfirmPoolId(null);
+    }
+  }, [depositConfirmPoolId, depositConfirmPool]);
+
   // Initialize Page State
   React.useEffect(() => {
     if (depositConditions.length > 0) {

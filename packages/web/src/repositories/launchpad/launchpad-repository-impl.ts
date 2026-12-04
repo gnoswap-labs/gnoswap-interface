@@ -29,7 +29,6 @@ import {
   LaunchpadProjectDetailsInfo,
   nullLaunchpadProjectDetailsInfo,
   LaunchpadParticipationInfo,
-  nullLaunchpadParticipationInfo,
   nullLaunchpadSummaryInfo,
 } from "./model";
 import { LaunchpadProjectSummaryModel } from "@models/launchpad";
@@ -129,22 +128,21 @@ export class LaunchpadRepositoryImpl implements LaunchpadRepository {
 
     const encodedProjectId = encodeURIComponent(projectID);
 
-    const response = await this.networkClient
-      .get<APIResponse<GetLaunchpadParticipationInfosResponse>>({
-        url: `launchpad/projects/${encodedProjectId}/participation/${address}`,
-      })
-      .catch(e => {
-        console.error("Launchpad: Failed to fetch GetLaunchpadParticipationInfos", e);
-        return null;
-      });
+    // A failed request must reach the caller: an empty list means the account has no deposits.
+    const response = await this.networkClient.get<APIResponse<GetLaunchpadParticipationInfosResponse>>({
+      url: `launchpad/projects/${encodedProjectId}/participation/${address}`,
+    });
 
-    if (!response?.data?.data) {
-      return nullLaunchpadParticipationInfo;
+    const data = response?.data?.data;
+    if (!data || typeof data !== "object") {
+      throw new Error("Invalid launchpad participation response");
+    }
+    // Normalize empty participation entries without masking a request failure.
+    if (data.participationInfos != null && !Array.isArray(data.participationInfos)) {
+      throw new Error("Invalid launchpad participation response");
     }
 
-    const data: LaunchpadParticipationInfo = response.data.data;
-
-    return data;
+    return { participationInfos: data.participationInfos ?? [] };
   };
 
   async depositLaunchpadPoolBy(

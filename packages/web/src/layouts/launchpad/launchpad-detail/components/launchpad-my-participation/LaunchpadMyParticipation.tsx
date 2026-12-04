@@ -11,6 +11,7 @@ import Button, { ButtonHierarchy } from "@components/common/button/Button";
 import LaunchpadMyParticipationBox from "./launchpad-my-participation-box/LaunchpadMyParticipationBox";
 import LaunchpadMyParticipationUnconnected from "./launchpad-my-participation-unconnected/LaunchpadMyParticipationUnconnected";
 import LaunchpadMyParticipationNoData from "./launchpad-my-participation-no-data/LaunchpadMyParticipationNoData";
+import LaunchpadMyParticipationUnavailable from "./launchpad-my-participation-unavailable/LaunchpadMyParticipationUnavailable";
 import { rawToDisplayAmount } from "@utils/number-utils";
 import LaunchpadMyParticipationSkeleton from "./launchpad-my-participation-skeleton/LaunchpadMyParticipationSkeleton";
 import LaunchpadClaimAllModal from "@components/common/launchpad-modal/launchpad-claim-all-modal/LaunchpadClaimAllModal";
@@ -24,9 +25,12 @@ interface LaunchpadMyParticipationProps {
   isSwitchNetwork: boolean;
   /** True until the connected account's participation and the project's reward decimals have both loaded. */
   isLoading: boolean;
+  /** True once loading has settled without the participation and project data that deposits and claims need. */
+  isUnavailable: boolean;
 
   claimAll: (participationInfos: LaunchpadParticipationModel[]) => void;
   refetch: () => Promise<void>;
+  onRetry: () => void;
 }
 
 const LaunchpadMyParticipation = ({
@@ -36,8 +40,10 @@ const LaunchpadMyParticipation = ({
   isWalletConnected,
   isSwitchNetwork,
   isLoading,
+  isUnavailable,
   claimAll,
   refetch,
+  onRetry,
 }: LaunchpadMyParticipationProps) => {
   const { t } = useTranslation();
 
@@ -94,6 +100,17 @@ const LaunchpadMyParticipation = ({
           <h3 className="my-participation-title">{t("Launchpad:myParticipation.title")}</h3>
         </div>
         <LaunchpadMyParticipationSkeleton />
+      </MyParticipationWrapper>
+    );
+  }
+
+  if (isUnavailable) {
+    return (
+      <MyParticipationWrapper>
+        <div className="my-participation-header">
+          <h3 className="my-participation-title">{t("Launchpad:myParticipation.title")}</h3>
+        </div>
+        <LaunchpadMyParticipationUnavailable onRetry={onRetry} />
       </MyParticipationWrapper>
     );
   }

@@ -136,6 +136,7 @@
       "claimableDate": "請求可能日",
       "claimed": "請求済み"
     },
+    "loadFailed": "参加状況を読み込めませんでした。",
     "nodata": {
       "text1": "デポジット<span>GNS</span>",
       "text2": "を獲得できます。",

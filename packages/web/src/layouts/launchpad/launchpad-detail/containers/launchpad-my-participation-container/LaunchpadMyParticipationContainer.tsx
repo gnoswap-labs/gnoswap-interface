@@ -12,8 +12,10 @@ interface LaunchpadMyParticipationContainerProps {
   data: LaunchpadParticipationModel[];
   rewardInfo: ProjectRewardInfoModel;
   isLoading: boolean;
+  isUnavailable: boolean;
 
   refetch: () => Promise<void>;
+  onRetry: () => void;
 }
 
 const LaunchpadMyParticipationContainer = ({
@@ -21,7 +23,9 @@ const LaunchpadMyParticipationContainer = ({
   data,
   rewardInfo,
   isLoading,
+  isUnavailable,
   refetch,
+  onRetry,
 }: LaunchpadMyParticipationContainerProps) => {
   const { connected, isSwitchNetwork } = useWallet();
   const { claimAll } = useLaunchpadHandler();
@@ -33,7 +37,9 @@ const LaunchpadMyParticipationContainer = ({
       rewardInfo={rewardInfo}
       isWalletConnected={connected}
       isLoading={isLoading}
+      isUnavailable={isUnavailable}
       refetch={refetch}
+      onRetry={onRetry}
       isSwitchNetwork={isSwitchNetwork}
       claimAll={(...params) => claimAll(...params, refetch)}
     />

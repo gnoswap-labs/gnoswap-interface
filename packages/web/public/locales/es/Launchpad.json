@@ -136,6 +136,7 @@
       "claimableDate": "Fecha reclamable",
       "claimed": "Reclamado"
     },
+    "loadFailed": "No se pudo cargar su participación.",
     "nodata": {
       "text1": "Depósito <span>GNS</span>",
       "text2": "ahora para ganar hasta",
