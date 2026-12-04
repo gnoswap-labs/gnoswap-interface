@@ -9,6 +9,7 @@ import { GNS_TOKEN } from "@common/values/token-constant";
 import { PoolMapper } from "@models/pool/mapper/pool-mapper";
 import { ExtendedPoolStakingModel } from "@models/pool/pool-staking";
 import { useGetPoolDetailByPath } from "@query/pools";
+import { useRemoveExternalIncentive } from "@query/pools/use-remove-external-incentive";
 import { toNumberFormat } from "@utils/number-utils";
 import { capitalize } from "@utils/string-utils";
 
@@ -25,10 +26,9 @@ export interface IncentivizePoolHistoryBoxProps {
   stakingData: ExtendedPoolStakingModel;
   poolPath: string;
   isClaiming: boolean;
-  onClaim: (poolPath: string, incentiveID: string, isRefunded: boolean) => void;
 }
 
-const IncentivizePoolHistoryBox = ({ stakingData, poolPath, onClaim, isClaiming }: IncentivizePoolHistoryBoxProps) => {
+const IncentivizePoolHistoryBox = ({ stakingData, poolPath, isClaiming }: IncentivizePoolHistoryBoxProps) => {
   const { t } = useTranslation();
 
   const { rewardToken, incentiveId } = stakingData;
@@ -83,6 +83,18 @@ const IncentivizePoolHistoryBox = ({ stakingData, poolPath, onClaim, isClaiming 
     return toNumberFormat(amount, decimals);
   };
 
+  const {
+    removeExternalIncentive,
+    collectExternalIncentivePenalty,
+    isRecoveryPending,
+    canRetryRecovery,
+    retryRecovery,
+  } = useRemoveExternalIncentive(
+    poolPath,
+    incentiveId ?? "",
+    `${formatAmount(stakingData.claimableUnvestedAmount, rewardToken.decimals)} ${rewardToken.symbol}`,
+  );
+
   const isClaimableTime = React.useMemo(() => {
     const endDate = new Date(stakingData.endTimestamp);
     const now = new Date();
@@ -97,15 +109,32 @@ const IncentivizePoolHistoryBox = ({ stakingData, poolPath, onClaim, isClaiming 
   const isExternalIncentiveNotRefunded = stakingData.isRefunded === YN_TYPE.NO;
   const hasKnownExternalIncentiveRefundState = isExternalIncentiveRefunded || isExternalIncentiveNotRefunded;
 
-  const isClaimDisabled = isClaiming || !hasClaimableUnvestedAmount || !hasKnownExternalIncentiveRefundState;
+  const isClaimDisabled =
+    isClaiming || !hasClaimableUnvestedAmount || !hasKnownExternalIncentiveRefundState || isRecoveryPending;
 
   const handleClaim = React.useCallback(() => {
+    if (canRetryRecovery) {
+      void retryRecovery();
+      return;
+    }
     if (isClaimDisabled) {
       return;
     }
 
-    onClaim(poolPath, incentiveId ?? "", isExternalIncentiveRefunded);
-  }, [isClaimDisabled, onClaim, poolPath, incentiveId, isExternalIncentiveRefunded]);
+    if (isExternalIncentiveRefunded) {
+      void collectExternalIncentivePenalty();
+      return;
+    }
+
+    void removeExternalIncentive();
+  }, [
+    canRetryRecovery,
+    retryRecovery,
+    collectExternalIncentivePenalty,
+    isClaimDisabled,
+    isExternalIncentiveRefunded,
+    removeExternalIncentive,
+  ]);
 
   const renderDataMapping = () => {
     return (
@@ -245,9 +274,9 @@ const IncentivizePoolHistoryBox = ({ stakingData, poolPath, onClaim, isClaiming 
         {isClaimableTime && !!incentiveId && (
           <div className="button-wrapper">
             <Button
-              text={"Claim"}
+              text={canRetryRecovery ? t("Modal:connectWallet.tryAgain") : "Claim"}
               style={{ hierarchy: ButtonHierarchy.Primary, fullWidth: true }}
-              disabled={isClaimDisabled}
+              disabled={!canRetryRecovery && isClaimDisabled}
               onClick={handleClaim}
             />
           </div>
