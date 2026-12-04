@@ -16,11 +16,7 @@ const RemoveLiquidityContainer: React.FC = () => {
   const poolPath = router.getPoolPath();
   const positionId = router.getPositionId();
   const [checkedList, setCheckedList] = useState<number[]>(positionId ? [Number(positionId)] : []);
-  const {
-    positions: allPosition,
-    loading: isLoadingPositions,
-    refetch: refetchPositions,
-  } = usePositionData({
+  const { positions: allPosition, loading: isLoadingPositions } = usePositionData({
     poolPath,
     withClosed: false,
     queryOption: {
@@ -59,9 +55,6 @@ const RemoveLiquidityContainer: React.FC = () => {
     positions: positionList,
     positionLiquidities,
     selectedIds: checkedList,
-    refetchPositions: async () => {
-      await refetchPositions();
-    },
   });
 
   const checkedAll = useMemo(() => {

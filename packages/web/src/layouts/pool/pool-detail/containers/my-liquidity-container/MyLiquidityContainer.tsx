@@ -214,7 +214,7 @@ const MyLiquidityContainer: React.FC<MyLiquidityContainerProps> = ({ isStakable,
 
   const claimReward = useCallback(
     async (position: PoolPositionModel) => {
-      const { broadcastSuccess, broadcastError, broadcastRejected, broadcastLoading, openModal } = beginBroadcast();
+      const { broadcastSuccess, broadcastError, broadcastRejected, broadcastLoading } = beginBroadcast();
       if (!position) return;
 
       const amount = position.rewards.reduce((acc, item) => acc + Number(item.claimableUsd || 0), 0);
@@ -251,13 +251,10 @@ const MyLiquidityContainer: React.FC<MyLiquidityContainerProps> = ({ isStakable,
           if (response.code === 0) {
             broadcastSuccess(getMessage(DexEvent.CLAIM_FEE, "success", messageData, response?.data?.hash));
             setLoadingTransactionClaim(false);
-            openModal();
           } else if (response.code === ERROR_VALUE.TRANSACTION_REJECTED.status) {
             broadcastRejected(getMessage(DexEvent.CLAIM_FEE, "error", messageData), () => {});
             setLoadingTransactionClaim(false);
-            openModal();
           } else {
-            openModal();
             broadcastError(BROADCAST_ERROR_VALUE.DEFAULT);
             setLoadingTransactionClaim(false);
           }
@@ -268,7 +265,7 @@ const MyLiquidityContainer: React.FC<MyLiquidityContainerProps> = ({ isStakable,
   );
 
   const claimAllReward = () => {
-    const { broadcastSuccess, broadcastError, broadcastRejected, broadcastLoading, openModal } = beginBroadcast();
+    const { broadcastSuccess, broadcastError, broadcastRejected, broadcastLoading } = beginBroadcast();
     const amount = openedPosition
       .filter(item => !item.closed)
       .flatMap(item => item.rewards)
@@ -307,13 +304,10 @@ const MyLiquidityContainer: React.FC<MyLiquidityContainerProps> = ({ isStakable,
         if (response.code === 0) {
           broadcastSuccess(getMessage(DexEvent.CLAIM_FEE, "success", messageData, response?.data?.hash));
           setLoadingTransactionClaim(false);
-          openModal();
         } else if (response.code === ERROR_VALUE.TRANSACTION_REJECTED.status) {
           broadcastRejected(getMessage(DexEvent.CLAIM_FEE, "error", messageData), () => {});
           setLoadingTransactionClaim(false);
-          openModal();
         } else {
-          openModal();
           broadcastError(BROADCAST_ERROR_VALUE.DEFAULT);
           setLoadingTransactionClaim(false);
         }

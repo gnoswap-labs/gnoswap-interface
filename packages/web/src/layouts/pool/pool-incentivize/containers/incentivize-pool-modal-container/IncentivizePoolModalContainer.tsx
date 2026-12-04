@@ -109,13 +109,7 @@ const IncentivizePoolModalContainer: React.FC<IncentivizePoolModalContainerProps
   };
 
   const createExternalIncentive = async (): Promise<void> => {
-    const {
-      broadcastSuccess,
-      broadcastError,
-      broadcastRejected,
-      broadcastLoading,
-      openModal: openTransactionConfirmModal,
-    } = beginBroadcast();
+    const { broadcastSuccess, broadcastError, broadcastRejected, broadcastLoading } = beginBroadcast();
     if (
       !canSubmit ||
       !pool ||
@@ -178,7 +172,6 @@ const IncentivizePoolModalContainer: React.FC<IncentivizePoolModalContainerProps
       });
     }
 
-    openTransactionConfirmModal();
     switch (outcome.kind) {
       case "success":
         broadcastSuccess(

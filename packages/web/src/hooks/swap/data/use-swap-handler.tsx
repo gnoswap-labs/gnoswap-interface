@@ -1022,13 +1022,7 @@ export const useSwapHandler = ({ resetSlippageOnMount = true }: UseSwapHandlerOp
   };
 
   const handleWrapAndUnwrap = () => {
-    const {
-      broadcastSuccess,
-      broadcastLoading,
-      broadcastError,
-      broadcastRejected,
-      openModal: openTransactionConfirmModal,
-    } = beginBroadcast();
+    const { broadcastSuccess, broadcastLoading, broadcastError, broadcastRejected } = beginBroadcast();
     if (!tokenA || !tokenB) {
       return;
     }
@@ -1076,7 +1070,6 @@ export const useSwapHandler = ({ resetSlippageOnMount = true }: UseSwapHandlerOp
           }
 
           if (response?.code === 0) {
-            openTransactionConfirmModal();
             const tokenAAmountStr = tokenAAmount;
             const tokenBAmountStr = tokenBAmount;
             broadcastSuccess(
@@ -1096,10 +1089,8 @@ export const useSwapHandler = ({ resetSlippageOnMount = true }: UseSwapHandlerOp
             response?.code === ERROR_VALUE.TRANSACTION_REJECTED.status // 4000
           ) {
             broadcastRejected(getMessage(DexEvent.WRAP, "error", messageData));
-            openTransactionConfirmModal();
           } else {
             broadcastError(BROADCAST_ERROR_VALUE.DEFAULT);
-            openTransactionConfirmModal();
           }
         })
         .catch(() => {
@@ -1132,7 +1123,6 @@ export const useSwapHandler = ({ resetSlippageOnMount = true }: UseSwapHandlerOp
           if (response?.status === "success") {
             const tokenAAmountStr = tokenAAmount;
             const tokenBAmountStr = tokenBAmount;
-            openTransactionConfirmModal();
             broadcastSuccess(
               getMessage(
                 DexEvent.UNWRAP,
@@ -1150,9 +1140,7 @@ export const useSwapHandler = ({ resetSlippageOnMount = true }: UseSwapHandlerOp
             response?.code === ERROR_VALUE.TRANSACTION_REJECTED.status // 4000
           ) {
             broadcastRejected(getMessage(DexEvent.UNWRAP, "error", messageData));
-            openTransactionConfirmModal();
           } else {
-            openTransactionConfirmModal();
             broadcastError(BROADCAST_ERROR_VALUE.DEFAULT);
           }
         })
@@ -1167,13 +1155,7 @@ export const useSwapHandler = ({ resetSlippageOnMount = true }: UseSwapHandlerOp
   };
 
   function executeSwap(swapTokenInfo: SwapTokenInfo, estimatedAmount: string | null) {
-    const {
-      broadcastSuccess,
-      broadcastLoading,
-      broadcastError,
-      broadcastRejected,
-      openModal: openTransactionConfirmModal,
-    } = beginBroadcast();
+    const { broadcastSuccess, broadcastLoading, broadcastError, broadcastRejected } = beginBroadcast();
     if (!tokenA || !tokenB || isIdenticalToken) {
       return;
     }
@@ -1244,17 +1226,14 @@ export const useSwapHandler = ({ resetSlippageOnMount = true }: UseSwapHandlerOp
           if (response.code === 0) {
             void invalidatePoolQueries(queryClient, swappedPoolPaths);
             const responseData = response?.data as SwapRouteSuccessResponse;
-            openTransactionConfirmModal();
             broadcastSuccess(getMessage(DexEvent.SWAP, "success", broadcastMessage, responseData.hash), onFinishSwap);
             removeReferrerFromLocalStorage();
           } else if (
             response.code === ERROR_VALUE.TRANSACTION_REJECTED.status // 4000
           ) {
             broadcastRejected(getMessage(DexEvent.SWAP, "error", broadcastMessage, response.data?.hash));
-            openTransactionConfirmModal();
           } else {
             broadcastError(BROADCAST_ERROR_VALUE.DEFAULT);
-            openTransactionConfirmModal();
           }
         }
 

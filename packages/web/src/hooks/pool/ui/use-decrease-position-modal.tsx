@@ -108,13 +108,7 @@ export const useDecreasePositionModal = ({
   };
 
   const decreaseLiquidity = useCallback(async () => {
-    const {
-      broadcastRejected,
-      broadcastSuccess,
-      broadcastLoading,
-      broadcastError,
-      openModal: openTransactionConfirmModal,
-    } = beginBroadcast();
+    const { broadcastRejected, broadcastSuccess, broadcastLoading, broadcastError } = beginBroadcast();
     if (!address || !tokenA || !tokenB || !availNetwork || !isCurrentWallet(store, account, walletClient)) {
       return false;
     }
@@ -203,7 +197,6 @@ export const useDecreasePositionModal = ({
       }
 
       if (result.code === 0 && result?.data) {
-        openTransactionConfirmModal();
         broadcastSuccess(getMessage(DexEvent.REMOVE, "success", defaultMessageData, result.data.hash), onSuccessClose);
       } else if (
         result.code === ERROR_VALUE.TRANSACTION_REJECTED.status // 4000

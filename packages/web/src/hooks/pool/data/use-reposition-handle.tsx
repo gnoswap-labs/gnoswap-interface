@@ -6,7 +6,6 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { WalletResponse } from "@common/clients/wallet-client/protocols";
 import type { Event } from "@common/modules/event-store/types";
 import { ERROR_VALUE } from "@common/errors/adena";
-import { BROADCAST_ERROR_VALUE } from "@common/errors/broadcast/broadcast-error";
 import {
   DEFAULT_SLIPPAGE,
   PriceRangeMeta,
@@ -601,13 +600,9 @@ export const useRepositionHandle = () => {
       referrerAddress: currentReferralAddress,
     };
 
-    const { broadcastError } = beginBroadcast();
     const poolPaths = request.estimatedRoutes.flatMap(route => route.pools.map(pool => pool.poolPath));
     const result = await (isExactIn ? buildAdenaWalletExactInAction(request) : buildAdenaWalletExactOutAction(request))
-      .catch(() => {
-        broadcastError(BROADCAST_ERROR_VALUE.DEFAULT);
-        return null;
-      });
+      .catch(() => null);
     const { response, receipt } = await trackRepositionTransaction(result, DexEvent.SWAP, poolPaths, true, data => ({
       tokenASymbol: request.inputToken.symbol,
       tokenBSymbol: request.outputToken.symbol,
@@ -639,7 +634,6 @@ export const useRepositionHandle = () => {
     selectedPosition?.pool.tokenA,
     buildAdenaWalletExactInAction,
     buildAdenaWalletExactOutAction,
-    beginBroadcast,
     getNextReferralAddress,
     slippage,
     tokens,
@@ -700,7 +694,7 @@ export const useRepositionHandle = () => {
         caller: address,
       };
 
-      const { broadcastError, broadcastSuccess, broadcastRejected, openModal: openConfirmModal } = beginBroadcast();
+      const { broadcastSuccess } = beginBroadcast();
       const submitted = await positionRepository.repositionLiquidity(request).catch(() => null);
       const messageData = {
         tokenASymbol: request.tokenA.symbol,
@@ -719,16 +713,12 @@ export const useRepositionHandle = () => {
         false,
         () => messageData,
       );
+      // RepositionBroadcastProgress shows rejections and failures.
       if (result?.code === 0) {
         const message = walletType === "ADENA"
           ? getMessage(DexEvent.REPOSITION, "success", messageData, result.data?.hash)
           : { title: "Reposition Complete", txHash: result.data?.hash };
         broadcastSuccess(message, () => router.back());
-        openConfirmModal();
-      } else if (result?.code === ERROR_VALUE.TRANSACTION_REJECTED.status) {
-        broadcastRejected(getMessage(DexEvent.REPOSITION, "error", messageData));
-      } else if (result?.type !== REPOSITION_CONFIRMATION_PENDING) {
-        broadcastError(BROADCAST_ERROR_VALUE.DEFAULT);
       }
       return result;
     },

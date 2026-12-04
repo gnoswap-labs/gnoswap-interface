@@ -62,11 +62,6 @@ const rewards: PositionRewardsResponse = {
 };
 const summary = { stakedUsd: "120", unstakedUsd: "30", stakedCount: 1201, unstakedCount: 2 };
 
-jest.mock("@adena-wallet/sdk", () => ({
-  makeMsgCallMessage: jest.fn(),
-  makeMsgSendMessage: jest.fn(),
-  TransactionBuilder: jest.fn(),
-}));
 jest.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 jest.mock("@hooks/common/use-gnoswap-context", () => ({
   useGnoswapContext: () => ({ positionRepository: { getPositionRewardsByAddress, getPositionSummaryByAddress } }),
@@ -89,7 +84,6 @@ jest.mock("@query/address", () => ({ useGetAvgBlockTime: () => ({ data: { AvgBlo
 jest.mock("@hooks/common/use-broadcast-handler", () => ({
   useBroadcastHandler: () => ({
     beginBroadcast: () => ({
-      openModal: jest.fn(),
       broadcastSuccess: jest.fn(),
       broadcastError: jest.fn(),
       broadcastRejected: jest.fn(),

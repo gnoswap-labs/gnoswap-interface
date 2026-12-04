@@ -1,7 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import BigNumber from "bignumber.js";
 
-import type { BroadcastHandler } from "@hooks/common/use-broadcast-handler";
 import { useClearModal } from "@hooks/common/use-clear-modal";
 import useRouter from "@hooks/common/use-custom-router";
 import { useGnoswapContext } from "@hooks/common/use-gnoswap-context";
@@ -22,15 +21,12 @@ import { toTxOutcome, type TxOutcome } from "@utils/tx-outcome";
 import RemovePositionModal from "../../components/remove-position-modal/RemovePositionModal";
 
 interface RemovePositionModalContainerProps {
-  broadcast: BroadcastHandler;
   selectedPositions: PoolPositionModel[];
   allPosition: PoolPositionModel[];
   positionLiquidities: Record<string, BigNumber>;
-  refetchPositions: () => Promise<void>;
 }
 
 const RemovePositionModalContainer = ({
-  broadcast,
   selectedPositions,
   allPosition,
   positionLiquidities,
@@ -53,7 +49,7 @@ const RemovePositionModalContainer = ({
     clearModal();
     router.push(router.asPath.replace("/remove", ""));
   };
-  const beginFeedback = useTxOutcomeFeedback(broadcast, {
+  const beginFeedback = useTxOutcomeFeedback({
     event: DexEvent.REMOVE,
     onSuccessClose: closeAfterSuccess,
   });

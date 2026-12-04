@@ -65,11 +65,6 @@ let mockSwapExtensionBalanceErrors: Record<string, Error | null> = {};
 let mockSwapExtensionBalanceLoading: Record<string, boolean> = {};
 let mockTokens: TokenModel[] = [mockTokenA, mockTokenB, mockWrappedBubble];
 
-jest.mock("@adena-wallet/sdk", () => ({
-  makeMsgCallMessage: jest.fn(),
-  makeMsgSendMessage: jest.fn(),
-  TransactionBuilder: jest.fn(),
-}));
 jest.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 jest.mock("@tanstack/react-query", () => ({
   ...jest.requireActual("@tanstack/react-query"),
@@ -92,7 +87,6 @@ jest.mock("@hooks/common/use-prevent-scroll", () => ({ usePreventScroll: jest.fn
 jest.mock("@hooks/common/use-broadcast-handler", () => ({
   useBroadcastHandler: () => ({
     beginBroadcast: () => ({
-      openModal: jest.fn(),
       broadcastLoading: jest.fn(),
       broadcastSuccess: jest.fn(),
       broadcastError: jest.fn(),

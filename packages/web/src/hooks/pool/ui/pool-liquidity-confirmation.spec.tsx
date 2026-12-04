@@ -32,7 +32,6 @@ const mockGetMessage = jest.fn(() => "Transaction pending");
 const mockBroadcast = jest.fn();
 const mockBroadcastLoading = jest.fn();
 const mockBroadcastError = jest.fn();
-const mockOpenTransactionModal = jest.fn();
 const mockRouterBack = jest.fn();
 const mockWalletClient = { getWalletType: () => "ADENA" } as WalletClient;
 let mockAccount = { address: "g1test", chainId: "test" };
@@ -72,9 +71,6 @@ jest.mock("@query/pools", () => ({
 }));
 jest.mock("@hooks/common/use-address", () => ({ useAddress: () => ({ address: "g1test" }) }));
 jest.mock("@hooks/common/use-referral", () => ({ useReferral: () => ({ removeReferrerFromLocalStorage: jest.fn() }) }));
-jest.mock("@hooks/common/use-invalidate-queries", () => ({
-  useInvalidateQueries: () => ({ invalidateQueryKey: jest.fn() }),
-}));
 jest.mock("@hooks/common/use-transaction-event-store", () => ({
   useTransactionEventStore: () => ({ enqueueEvent: jest.fn() }),
 }));
@@ -82,7 +78,6 @@ jest.mock("@hooks/common/use-message", () => ({ useMessage: () => ({ getMessage:
 jest.mock("@hooks/common/use-broadcast-handler", () => ({
   useBroadcastHandler: () => ({
     beginBroadcast: () => ({
-      openModal: mockOpenTransactionModal,
       broadcastLoading: mockBroadcastLoading,
       broadcastSuccess: mockBroadcast,
       broadcastRejected: mockBroadcast,
@@ -293,14 +288,13 @@ describe.each(["add", "increase"] as const)("%s liquidity confirmation freshness
         description: BROADCAST_ERROR_VALUE.POOL_STATE_CHANGED.description,
       });
       expect(mockBroadcastError).not.toHaveBeenCalled();
-      expect(mockOpenTransactionModal).not.toHaveBeenCalled();
+      expect(mockBroadcast).not.toHaveBeenCalled();
       act(() => notice.props.close());
       expect(view.result.current.opened).toBe(false);
     } else {
       expect(view.result.current.opened).toBe(false);
       expect(mockBroadcastError).toHaveBeenCalledTimes(1);
       expect(mockBroadcastError).toHaveBeenCalledWith(BROADCAST_ERROR_VALUE.POOL_STATE_CHANGED);
-      expect(mockOpenTransactionModal).toHaveBeenCalledTimes(1);
     }
   }
 
@@ -426,7 +420,7 @@ describe.each(["add", "increase"] as const)("%s liquidity confirmation freshness
     expect(mockIncreaseLiquidity).not.toHaveBeenCalled();
     expect(mockBroadcastLoading).not.toHaveBeenCalled();
     expect(mockBroadcastError).not.toHaveBeenCalled();
-    expect(mockOpenTransactionModal).not.toHaveBeenCalled();
+    expect(mockBroadcast).not.toHaveBeenCalled();
     expect(view.result.current.modal).toBe(replacement);
     expect(view.result.current.opened).toBe(action === "replace");
   });
@@ -520,8 +514,8 @@ describe.each(["add", "increase"] as const)("%s liquidity confirmation freshness
       });
 
       expect(mockIncreaseLiquidity).toHaveBeenCalledTimes(1);
+      expect(mockBroadcastError).toHaveBeenCalledTimes(1);
       expect(mockBroadcastError).toHaveBeenCalledWith(BROADCAST_ERROR_VALUE.DEFAULT, mockRouterBack);
-      expect(mockOpenTransactionModal).toHaveBeenCalledTimes(1);
     });
 
     it("keeps the increase form and the edited input when the pool read fails", async () => {

@@ -43,18 +43,10 @@ jest.mock("@hooks/common/use-custom-router", () => ({
 jest.mock("@hooks/common/use-address", () => ({ useAddress: jest.fn() }));
 jest.mock("@hooks/common/use-broadcast-handler", () => ({
   useBroadcastHandler: () => ({
-    beginBroadcast: () => ({
-      openModal: jest.fn(),
-      broadcastError: jest.fn(),
-      broadcastSuccess: jest.fn(),
-      broadcastRejected: jest.fn(),
-    }),
+    beginBroadcast: () => ({ broadcastSuccess: jest.fn() }),
   }),
 }));
 jest.mock("@hooks/common/use-gnoswap-context", () => ({ useGnoswapContext: jest.fn() }));
-jest.mock("@hooks/common/use-invalidate-queries", () => ({
-  useInvalidateQueries: () => ({ invalidateQueryKey: jest.fn() }),
-}));
 jest.mock("@hooks/common/use-message", () => ({ useMessage: () => ({ getMessage: jest.fn() }) }));
 jest.mock("@hooks/common/use-referral", () => ({ useReferral: () => ({ getNextReferralAddress: () => null }) }));
 jest.mock("@hooks/common/use-transaction-event-store", () => ({

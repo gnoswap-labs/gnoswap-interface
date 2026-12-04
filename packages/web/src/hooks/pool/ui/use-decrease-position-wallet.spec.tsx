@@ -24,17 +24,15 @@ jest.mock("@hooks/token/data/use-token-data", () => ({ useTokenData: () => ({ up
 jest.mock("@hooks/common/use-gnoswap-context", () => ({
   useGnoswapContext: () => ({ positionRepository: { decreaseLiquidity: mockDecreaseLiquidity } }),
 }));
-jest.mock("@hooks/common/use-broadcast-handler", () => ({ useBroadcastHandler: () => ({ beginBroadcast: () => ({}) }) }));
 jest.mock("@hooks/common/use-custom-router", () => ({ __esModule: true, default: () => ({ back: jest.fn() }) }));
-jest.mock("@hooks/common/use-invalidate-queries", () => ({ useInvalidateQueries: () => ({}) }));
-jest.mock("@hooks/common/use-message", () => ({ useMessage: () => ({}) }));
+jest.mock("@hooks/common/use-message", () => ({ useMessage: () => ({ getMessage: jest.fn() }) }));
 jest.mock("@hooks/common/use-transaction-event-store", () => ({ useTransactionEventStore: () => ({}) }));
 jest.mock("@layouts/pool/pool-decrease-liquidity/containers/decrease-position-modal-container/DecreasePositionModalContainer", () => ({
   __esModule: true,
   default: () => null,
 }));
 
-it("rejects a decrease confirmation after an account switch and submits a reopened one with the current caller", async () => {
+function setup() {
   const store = createStore();
   store.set(WalletState.account, { address: "g1first", chainId: "dev" } as AccountModel);
   store.set(WalletState.client, { getWalletType: () => "SOCIAL_WALLET" } as WalletClient);
@@ -51,6 +49,11 @@ it("rejects a decrease confirmation after an account switch and submits a reopen
     <QueryClientProvider client={queryClient}><Provider store={store}>{children}</Provider></QueryClientProvider>
   );
   const { result } = renderHook(() => useDecreasePositionModal(props), { wrapper });
+  return { store, result };
+}
+
+it("rejects a decrease confirmation after an account switch and submits a reopened one with the current caller", async () => {
+  const { store, result } = setup();
   act(() => result.current.openModal());
   const oldModal = store.get(CommonState.modalContent) as React.ReactElement<{ confirm: () => Promise<boolean> }>;
 
@@ -62,4 +65,20 @@ it("rejects a decrease confirmation after an account switch and submits a reopen
   const newModal = store.get(CommonState.modalContent) as typeof oldModal;
   await act(async () => { await newModal.props.confirm(); });
   expect(mockDecreaseLiquidity).toHaveBeenCalledWith(expect.objectContaining({ caller: "g1second" }));
+});
+
+it("opens the rejected result modal when a social wallet declines a decrease", async () => {
+  const { store, result } = setup();
+  mockDecreaseLiquidity.mockResolvedValueOnce({ code: 4000 });
+  act(() => result.current.openModal());
+  const modal = store.get(CommonState.modalContent) as React.ReactElement<{ confirm: () => Promise<boolean> }>;
+
+  await act(async () => {
+    const confirmation = modal.props.confirm();
+    expect(store.get(CommonState.openedTransactionModal)).toBe(false);
+    await confirmation;
+  });
+
+  expect(store.get(CommonState.transactionModalData)?.status).toBe("rejected");
+  expect(store.get(CommonState.openedTransactionModal)).toBe(true);
 });

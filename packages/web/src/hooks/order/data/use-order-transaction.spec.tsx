@@ -22,7 +22,6 @@ jest.mock("@hooks/common/use-message", () => ({ useMessage: () => ({ getMessage:
 jest.mock("@hooks/common/use-broadcast-handler", () => ({
   useBroadcastHandler: () => ({
     beginBroadcast: () => ({
-      openModal: jest.fn(),
       broadcastLoading: jest.fn(),
       broadcastSuccess: jest.fn(),
       broadcastError: mockBroadcastError,

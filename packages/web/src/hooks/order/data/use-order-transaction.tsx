@@ -75,13 +75,7 @@ export const useOrderTransaction = () => {
     ({ action, messageData, send, onBroadcast }: SubmitOrderTransactionParams) => {
       if (!isCurrentWallet(store, account, walletClient)) return;
 
-      const {
-        broadcastLoading,
-        broadcastSuccess,
-        broadcastError,
-        broadcastRejected,
-        openModal: openTransactionConfirmModal,
-      } = beginBroadcast();
+      const { broadcastLoading, broadcastSuccess, broadcastError, broadcastRejected } = beginBroadcast();
       broadcastLoading(getMessage(action, "pending", messageData));
 
       send()
@@ -104,7 +98,6 @@ export const useOrderTransaction = () => {
           if (response?.code === 0) {
             onBroadcast?.();
             broadcastSuccess(getMessage(action, "success", messageData, response.data?.hash));
-            openTransactionConfirmModal();
             return;
           }
 
@@ -113,12 +106,10 @@ export const useOrderTransaction = () => {
           } else {
             broadcastError(getOrderBroadcastError(action, response?.message));
           }
-          openTransactionConfirmModal();
         })
         .catch(error => {
           console.error(`Failed to broadcast ${action}`, error);
           broadcastError(getOrderBroadcastError(action, error instanceof Error ? error.message : null));
-          openTransactionConfirmModal();
         });
     },
     [
