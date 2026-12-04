@@ -204,7 +204,6 @@ describe("liquidity mutation event refresh", () => {
           selectedPositions={[{ ...position, liquidity: 10n } as never, { ...position, id: 2, lpTokenId: "2", poolPath: secondPool, liquidity: 10n } as never]}
           allPosition={[{ ...position, liquidity: 10n } as never, { ...position, id: 2, lpTokenId: "2", poolPath: secondPool, liquidity: 10n } as never]}
           positionLiquidities={{ "1": BigNumber(10), "2": BigNumber(10) }}
-          refetchPositions={jest.fn()}
         />);
         fireEvent.click(screen.getByText("remove"));
       }
@@ -265,7 +264,6 @@ describe("liquidity mutation event refresh", () => {
       selectedPositions={[removed as never]}
       allPosition={[removed as never, retained as never]}
       positionLiquidities={{ "165": BigNumber("138854") }}
-      refetchPositions={jest.fn()}
     />);
     fireEvent.click(screen.getByText("remove"));
     await waitFor(() => expect(mockEnqueueEvent).toHaveBeenCalledTimes(1));
@@ -349,7 +347,6 @@ describe("liquidity mutation event refresh", () => {
       selectedPositions={[failedPosition as never]}
       allPosition={[failedPosition as never]}
       positionLiquidities={{ "165": BigNumber(10) }}
-      refetchPositions={jest.fn()}
     />);
     fireEvent.click(screen.getByText("remove"));
     await waitFor(() => expect(mockEnqueueEvent).toHaveBeenCalledTimes(1));
@@ -373,7 +370,6 @@ describe("liquidity mutation event refresh", () => {
       selectedPositions={[partialPosition as never]}
       allPosition={[partialPosition as never]}
       positionLiquidities={{ "165": BigNumber(9) }}
-      refetchPositions={jest.fn()}
     />);
     fireEvent.click(screen.getByText("remove"));
     await waitFor(() => expect(mockEnqueueEvent).toHaveBeenCalledTimes(1));

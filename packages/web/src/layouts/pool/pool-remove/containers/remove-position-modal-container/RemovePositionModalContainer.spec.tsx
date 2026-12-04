@@ -84,7 +84,6 @@ function RemovePage() {
     positions: [],
     selectedIds: [],
     positionLiquidities: {},
-    refetchPositions: jest.fn(),
   });
   return <button onClick={openModal}>Remove</button>;
 }

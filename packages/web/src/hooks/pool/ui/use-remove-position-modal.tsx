@@ -11,10 +11,9 @@ export interface Props {
   positions: PoolPositionModel[];
   selectedIds: number[];
   positionLiquidities: Record<string, BigNumber>;
-  refetchPositions: () => Promise<void>;
 }
 
-export const useRemovePositionModal = ({ positions, selectedIds, positionLiquidities, refetchPositions }: Props) => {
+export const useRemovePositionModal = ({ positions, selectedIds, positionLiquidities }: Props) => {
   const [, setOpenedModal] = useAtom(CommonState.openedModal);
   const [, setModalContent] = useAtom(CommonState.modalContent);
 
@@ -29,10 +28,9 @@ export const useRemovePositionModal = ({ positions, selectedIds, positionLiquidi
         allPosition={positions}
         selectedPositions={selectedPositions}
         positionLiquidities={positionLiquidities}
-        refetchPositions={refetchPositions}
       />,
     );
-  }, [positions, selectedPositions, positionLiquidities, setModalContent, setOpenedModal, refetchPositions]);
+  }, [positions, selectedPositions, positionLiquidities, setModalContent, setOpenedModal]);
 
   return {
     openModal,

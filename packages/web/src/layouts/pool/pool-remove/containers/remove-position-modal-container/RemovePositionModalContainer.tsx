@@ -24,7 +24,6 @@ interface RemovePositionModalContainerProps {
   selectedPositions: PoolPositionModel[];
   allPosition: PoolPositionModel[];
   positionLiquidities: Record<string, BigNumber>;
-  refetchPositions: () => Promise<void>;
 }
 
 const RemovePositionModalContainer = ({
