@@ -1,0 +1,2 @@
+# Local Lobe credentials/configuration for new Paseo worktrees.
+packages/web/.env.local
