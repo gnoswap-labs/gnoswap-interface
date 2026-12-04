@@ -1,4 +1,4 @@
-import { QueryClient, useIsMutating, useMutation, useQueryClient } from "@tanstack/react-query";
+import { QueryClient, useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { SendTransactionResponse, WalletResponse } from "@common/clients/wallet-client/protocols";
 import { ERROR_VALUE } from "@common/errors/adena";
@@ -21,6 +21,30 @@ interface IncentiveRecoveryRequest {
   caller: string;
 }
 
+interface PendingRecovery {
+  txHash: string;
+  caller: string;
+  indexed: boolean;
+  needsRetry: boolean;
+}
+
+const CONFIRMATION_DEADLINE = 60_000;
+const REFRESH_DEADLINE = 10_000;
+
+async function beforeDeadline(operation: Promise<unknown>, timeout: number): Promise<boolean> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      operation.then(() => true),
+      new Promise<boolean>(resolve => {
+        timer = setTimeout(() => resolve(false), timeout);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /**
  * Refetches the cached views of an incentive whose state a recovery changed: the provider's history across pools and
  * the pool-wide list. Both live under the `poolStakingList` prefix, so each is addressed by its exact key and the
@@ -30,7 +54,10 @@ interface IncentiveRecoveryRequest {
 const refreshIncentiveLists = (queryClient: QueryClient, caller: string, poolPath: string) =>
   Promise.all(
     [caller, poolPath].map(scope =>
-      queryClient.invalidateQueries({ queryKey: [QUERY_KEY.poolStakingList, scope], exact: true, refetchType: "all" }),
+      queryClient.invalidateQueries(
+        { queryKey: [QUERY_KEY.poolStakingList, scope], exact: true, refetchType: "all" },
+        { throwOnError: true },
+      ),
     ),
   );
 
@@ -42,19 +69,13 @@ const refreshBalances = (queryClient: QueryClient, caller: string, chainId: stri
   ]);
 
 /**
- * Removes an ended external incentive, or collects the penalty of one that was already refunded, and follows the
- * transaction through the app's usual lifecycle: the waiting, success, rejected and failed modals, the balances
- * refreshed once the transaction is confirmed, and the incentive lists refreshed once the indexer has reached the
- * transaction's block.
- *
- * A recovery stays pending until that refresh has landed, so the same incentive cannot be claimed again against
- * stale data. A rejected or failed attempt settles at once, which leaves the claim open for a retry.
- *
- * @param claimAmount The claimable amount with its token symbol, as shown in the transaction feedback.
+ * Tracks wallet submission separately from cache synchronization. A bounded wait never makes an accepted,
+ * unverified transaction claimable again: its QueryClient-scoped record survives remounts until confirmation
+ * and a successful history refresh. Retrying that record only reads status and caches, never sends a transaction.
  */
 export const useRemoveExternalIncentive = (poolPath: string, incentiveID: string, claimAmount = "") => {
   const queryClient = useQueryClient();
-  const { poolRepository } = useGnoswapContext();
+  const { poolRepository, eventStore, statusRepository } = useGnoswapContext();
   const { account, currentChainId } = useWallet();
   const { getMessage } = useMessage();
   const { enqueueEvent } = useTransactionEventStore();
@@ -62,16 +83,75 @@ export const useRemoveExternalIncentive = (poolPath: string, incentiveID: string
   const { broadcastLoading, broadcastSuccess, broadcastError, broadcastRejected } = useBroadcastHandler();
 
   const address = account?.address;
-  // The key is shared by every hook instance, so the claim also stays blocked for a remounted claim button.
-  const mutationKey = [QUERY_KEY.removeExternalIncentive, address ?? "", poolPath, incentiveID];
-  const isRecoveryPending = useIsMutating({ mutationKey }) > 0;
+  const mutationKey = [QUERY_KEY.removeExternalIncentive, currentChainId, address ?? "", poolPath, incentiveID];
+  // This client-only record must outlive both the bounded mutation and its mounted observers.
+  const { data: pendingRecovery } = useQuery<PendingRecovery | null>({
+    queryKey: mutationKey,
+    initialData: null,
+    enabled: false,
+    cacheTime: Infinity,
+  });
+  const pendingMutations = useIsMutating({ mutationKey });
+  const isRecoveryPending = pendingMutations > 0 || !!pendingRecovery;
+  const canRetryRecovery = !!pendingRecovery?.needsRetry && pendingMutations === 0;
+
+  const updateRecovery = (txHash: string, update: (pending: PendingRecovery) => PendingRecovery | null) =>
+    queryClient.setQueryData<PendingRecovery | null>(mutationKey, current =>
+      current?.txHash === txHash ? update(current) : current,
+    );
+
+  const reconcile = async (pending: PendingRecovery) => {
+    if (!pending.indexed) {
+      await eventStore.updatePendingEvents();
+      const current = queryClient.getQueryData<PendingRecovery | null>(mutationKey);
+      if (!current || current.txHash !== pending.txHash) return;
+
+      if (!current.indexed) {
+        const event = eventStore.getEvent(pending.txHash);
+        if (event?.status === "FAILED") {
+          updateRecovery(pending.txHash, () => null);
+          return;
+        }
+        if (event?.status !== "SUCCESS" || event.emitNumber === null) return;
+
+        const sync = await statusRepository.getSyncInfo();
+        if (sync.height < event.emitNumber) return;
+        updateRecovery(pending.txHash, state => ({ ...state, indexed: true }));
+      }
+    }
+
+    await Promise.all([
+      refreshIncentiveLists(queryClient, pending.caller, poolPath),
+      refreshBalances(queryClient, pending.caller, currentChainId),
+    ]);
+    updateRecovery(pending.txHash, () => null);
+  };
+
+  const { mutateAsync: retrySynchronization } = useMutation({
+    mutationKey: [...mutationKey, "refresh"],
+    networkMode: "always",
+    mutationFn: async () => {
+      const pending = queryClient.getQueryData<PendingRecovery | null>(mutationKey);
+      if (!pending) return;
+      try {
+        await beforeDeadline(reconcile(pending), REFRESH_DEADLINE);
+      } catch (error) {
+        // A read failure is not a failed transaction. Keep the record available for a cache-only retry.
+        console.error("Failed to synchronize incentive recovery", error);
+      }
+    },
+  });
 
   const recover = async ({ action, caller }: IncentiveRecoveryRequest): Promise<IncentiveRecoveryResponse | null> => {
     const messageData = { tokenAAmount: claimAmount };
+    // Allocate before the wallet call, using APIs available in older module-capable browsers.
+    let settle!: () => void;
+    const settled = new Promise<void>(resolve => {
+      settle = resolve;
+    });
 
     try {
       broadcastLoading(getMessage(DexEvent.CLAIM_FEE, "pending", messageData));
-
       const request = { poolPath, incentiveID };
       const response =
         action === "REMOVE"
@@ -79,34 +159,41 @@ export const useRemoveExternalIncentive = (poolPath: string, incentiveID: string
           : await poolRepository.collectExternalIncentivePenalty(request);
       const txHash = response.data?.hash;
 
-      // Settles once the transaction's outcome has been reflected in the caches.
-      const { promise: settled, resolve: settle } = Promise.withResolvers<void>();
       if (txHash && (response.code === 0 || response.code === ERROR_VALUE.TRANSACTION_FAILED.status)) {
+        if (response.code === 0) {
+          queryClient.setQueryData<PendingRecovery>(mutationKey, { txHash, caller, indexed: false, needsRetry: false });
+        }
         enqueueEvent({
           txHash,
           action: DexEvent.CLAIM_FEE,
           visibleEmitResult: true,
-          // A refunded GNOT incentive is paid back as WUGNOT, which the receipt check offers to unwrap.
           checkWugnotTransfer: true,
           formatData: () => messageData,
-          // The transaction is confirmed: the fee and any payout show on the balances right away.
           onUpdate: async status => {
-            try {
-              await refreshBalances(queryClient, caller, currentChainId);
-            } finally {
-              // A failed transaction changed nothing else, so there is nothing left to wait for.
-              if (status !== "SUCCESS") {
-                settle();
-              }
+            if (status !== "SUCCESS") {
+              updateRecovery(txHash, () => null);
+              settle();
             }
+            await refreshBalances(queryClient, caller, currentChainId);
           },
-          // The indexer has reached the transaction's block, so the lists and balances it serves are current.
           onEmit: async status => {
+            if (status !== "SUCCESS") {
+              updateRecovery(txHash, () => null);
+              settle();
+              await refreshBalances(queryClient, caller, currentChainId);
+              return;
+            }
+
+            updateRecovery(txHash, state => ({ ...state, indexed: true }));
             try {
               await Promise.all([
-                status === "SUCCESS" ? refreshIncentiveLists(queryClient, caller, poolPath) : undefined,
+                refreshIncentiveLists(queryClient, caller, poolPath),
                 refreshBalances(queryClient, caller, currentChainId),
               ]);
+              updateRecovery(txHash, () => null);
+            } catch (error) {
+              updateRecovery(txHash, state => ({ ...state, needsRetry: true }));
+              console.error("Failed to refresh indexed incentive recovery", error);
             } finally {
               settle();
             }
@@ -119,7 +206,21 @@ export const useRemoveExternalIncentive = (poolPath: string, incentiveID: string
       if (response.code === 0) {
         broadcastSuccess(getMessage(DexEvent.CLAIM_FEE, "success", messageData, txHash));
         openTransactionConfirmModal();
-        await settled;
+        if (!(await beforeDeadline(settled, CONFIRMATION_DEADLINE)) && txHash) {
+          updateRecovery(txHash, state => ({ ...state, needsRetry: true }));
+          // Refresh once at the deadline, but fresh pre-confirmation data alone cannot release the send guard.
+          try {
+            await beforeDeadline(
+              Promise.all([
+                refreshIncentiveLists(queryClient, caller, poolPath),
+                refreshBalances(queryClient, caller, currentChainId),
+              ]),
+              REFRESH_DEADLINE,
+            );
+          } catch (error) {
+            console.error("Failed to refresh pending incentive recovery", error);
+          }
+        }
       } else if (response.code === ERROR_VALUE.TRANSACTION_REJECTED.status) {
         broadcastRejected(getMessage(DexEvent.CLAIM_FEE, "error", messageData));
         openTransactionConfirmModal();
@@ -139,21 +240,35 @@ export const useRemoveExternalIncentive = (poolPath: string, incentiveID: string
 
   const { mutateAsync } = useMutation({
     mutationKey,
-    // The wallet answers on its own, so a recovery must not wait for the browser to report being online.
     networkMode: "always",
     mutationFn: recover,
   });
 
   const startRecovery = async (action: IncentiveRecoveryAction) => {
-    if (!address || !poolPath || !incentiveID || queryClient.isMutating({ mutationKey }) > 0) {
+    if (
+      !address ||
+      !poolPath ||
+      !incentiveID ||
+      queryClient.isMutating({ mutationKey }) > 0 ||
+      queryClient.getQueryData<PendingRecovery | null>(mutationKey)
+    ) {
       return null;
     }
-
     return mutateAsync({ action, caller: address });
   };
 
+  const retryRecovery = () => {
+    if (!canRetryRecovery || queryClient.isMutating({ mutationKey }) > 0) return;
+    return retrySynchronization();
+  };
   const removeExternalIncentive = () => startRecovery("REMOVE");
   const collectExternalIncentivePenalty = () => startRecovery("COLLECT_PENALTY");
 
-  return { removeExternalIncentive, collectExternalIncentivePenalty, isRecoveryPending };
+  return {
+    removeExternalIncentive,
+    collectExternalIncentivePenalty,
+    isRecoveryPending,
+    canRetryRecovery,
+    retryRecovery,
+  };
 };

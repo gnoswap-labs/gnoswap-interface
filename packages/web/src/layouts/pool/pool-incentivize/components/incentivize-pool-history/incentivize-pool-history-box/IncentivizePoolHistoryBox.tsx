@@ -82,7 +82,13 @@ const IncentivizePoolHistoryBox = ({ stakingData, poolPath }: IncentivizePoolHis
     return toNumberFormat(amount, decimals);
   };
 
-  const { removeExternalIncentive, collectExternalIncentivePenalty, isRecoveryPending } = useRemoveExternalIncentive(
+  const {
+    removeExternalIncentive,
+    collectExternalIncentivePenalty,
+    isRecoveryPending,
+    canRetryRecovery,
+    retryRecovery,
+  } = useRemoveExternalIncentive(
     poolPath,
     incentiveId ?? "",
     `${formatAmount(stakingData.claimableUnvestedAmount, rewardToken.decimals)} ${rewardToken.symbol}`,
@@ -105,6 +111,10 @@ const IncentivizePoolHistoryBox = ({ stakingData, poolPath }: IncentivizePoolHis
   const isClaimDisabled = !hasClaimableUnvestedAmount || !hasKnownExternalIncentiveRefundState || isRecoveryPending;
 
   const handleClaim = React.useCallback(() => {
+    if (canRetryRecovery) {
+      void retryRecovery();
+      return;
+    }
     if (isClaimDisabled) {
       return;
     }
@@ -116,6 +126,8 @@ const IncentivizePoolHistoryBox = ({ stakingData, poolPath }: IncentivizePoolHis
 
     void removeExternalIncentive();
   }, [
+    canRetryRecovery,
+    retryRecovery,
     collectExternalIncentivePenalty,
     isClaimDisabled,
     isExternalIncentiveRefunded,
@@ -260,9 +272,9 @@ const IncentivizePoolHistoryBox = ({ stakingData, poolPath }: IncentivizePoolHis
         {isClaimableTime && !!incentiveId && (
           <div className="button-wrapper">
             <Button
-              text={"Claim"}
+              text={canRetryRecovery ? t("Modal:connectWallet.tryAgain") : "Claim"}
               style={{ hierarchy: ButtonHierarchy.Primary, fullWidth: true }}
-              disabled={isClaimDisabled}
+              disabled={!canRetryRecovery && isClaimDisabled}
               onClick={handleClaim}
             />
           </div>

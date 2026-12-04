@@ -23,7 +23,7 @@ import IncentivizePoolHistoryContainer from "./IncentivizePoolHistoryContainer";
 
 jest.mock("react-i18next", () => {
   const t = (key: string, values?: { tokenAAmount?: string }) =>
-    values?.tokenAAmount ? `${key}|${values.tokenAAmount}` : key;
+    key === "Modal:connectWallet.tryAgain" ? "Try Again" : values?.tokenAAmount ? `${key}|${values.tokenAAmount}` : key;
   return {
     useTranslation: () => ({ t }),
     Trans: ({ i18nKey }: { i18nKey: string }) => <span>{i18nKey}</span>,
@@ -161,6 +161,7 @@ const findTransaction = async (path: string) => {
 };
 
 beforeEach(() => {
+  jest.useFakeTimers();
   world.incentives = [];
   world.grc20Amount = "1000000";
   world.gnotAmount = 5_000_000;
@@ -221,6 +222,11 @@ beforeEach(() => {
     statusRepository,
     eventStore,
   });
+});
+
+afterEach(() => {
+  queryClient.clear();
+  jest.useRealTimers();
 });
 
 /** Drives the production poller once: it confirms pending transactions, then emits those the indexer has reached. */
@@ -491,6 +497,161 @@ describe("IncentivizePoolHistoryContainer incentive recovery", () => {
       await waitFor(() => expect(modal()).toMatchObject({ status: "success", txHash: REMOVE_TX }));
       expect(poolRepository.removeExternalIncentive).toHaveBeenCalledTimes(2);
       consoleError.mockRestore();
+    });
+  });
+
+  describe("recovery synchronization failures", () => {
+    it.each(["remove", "penalty"] as const)("tracks an accepted %s without Promise.withResolvers", async action => {
+      const original = Promise.withResolvers;
+      Object.defineProperty(Promise, "withResolvers", { value: undefined, configurable: true });
+      try {
+        world.incentives = [makeIncentive({ isRefunded: action === "penalty" ? "Y" : "N" })];
+        world.txStatus[REMOVE_TX] = "SUCCESS";
+        const send =
+          action === "remove" ? poolRepository.removeExternalIncentive : poolRepository.collectExternalIncentivePenalty;
+        send.mockResolvedValue(accepted(REMOVE_TX));
+        render(<App pools={false} />);
+        fireEvent.click((await findClaimButtons())[0]);
+
+        await waitFor(() => expect(modal()).toMatchObject({ status: "success", txHash: REMOVE_TX }));
+        expect(eventStore.count()).toBe(1);
+        expect((await findClaimButtons())[0]).toBeDisabled();
+        world.incentives[0] = RECOVERED_A;
+        await tick(TX_HEIGHT);
+        await waitFor(() => expect(claimable()).toBe("0 USDC"));
+        await waitFor(() => expect(queryClient.isMutating()).toBe(0));
+        expect(send).toHaveBeenCalledTimes(1);
+      } finally {
+        Object.defineProperty(Promise, "withResolvers", { value: original });
+      }
+    });
+
+    it.each(["provider", "pool"] as const)(
+      "retains the guard through a failed %s refresh and remount, then retries only caches",
+      async scope => {
+        const consoleError = jest.spyOn(console, "error").mockImplementation(() => undefined);
+        try {
+          world.incentives = [INCENTIVE_A, INCENTIVE_B];
+          world.txStatus[REMOVE_TX] = "SUCCESS";
+          poolRepository.removeExternalIncentive.mockResolvedValue(accepted(REMOVE_TX));
+          const view = render(<App />);
+          const [claim] = await findClaimButtons();
+          await waitFor(() => expect(screen.getByTestId("pool-b-history")).toHaveTextContent("9:N:5000000"));
+          fireEvent.click(claim);
+          await waitFor(() => expect(modal()).toMatchObject({ status: "success" }));
+
+          const read =
+            scope === "provider" ? poolRepository.getPoolStakingListByAddress : poolRepository.getPoolStakingList;
+          read.mockRejectedValueOnce(new Error("history unavailable"));
+          world.incentives[0] = RECOVERED_A;
+          await tick(TX_HEIGHT);
+          await screen.findByRole("button", { name: "Try Again" });
+          await waitFor(() => expect(queryClient.isMutating()).toBe(0));
+          if (scope === "provider") expect(claimable()).toBe("5 USDC");
+
+          view.unmount();
+          render(<App />);
+          fireEvent.click(await screen.findByRole("button", { name: "Try Again" }));
+          await waitFor(() => expect(claimable()).toBe("0 USDC"));
+          await waitFor(() => expect(queryClient.isMutating()).toBe(0));
+          expect(screen.queryByRole("button", { name: "Try Again" })).not.toBeInTheDocument();
+          expect((await findClaimButtons())[0]).toBeDisabled();
+          expect((await findClaimButtons())[1]).toBeEnabled();
+          expect(screen.getByTestId("pool-a-history")).toHaveTextContent("7:Y:0");
+          expect(poolRepository.removeExternalIncentive).toHaveBeenCalledTimes(1);
+          expect(poolRepository.collectExternalIncentivePenalty).not.toHaveBeenCalled();
+          expect(
+            poolRepository.getPoolStakingList.mock.calls.filter(([path]) => path === encodeURIComponent(POOL_B)),
+          ).toHaveLength(1);
+        } finally {
+          consoleError.mockRestore();
+        }
+      },
+    );
+
+    it.each(["rpc", "indexer", "lag"] as const)(
+      "bounds the wallet wait during %s trouble and reconciles without another send",
+      async trouble => {
+        const consoleError = jest.spyOn(console, "error").mockImplementation(() => undefined);
+        try {
+          world.incentives = [INCENTIVE_A];
+          poolRepository.removeExternalIncentive.mockResolvedValue(accepted(REMOVE_TX));
+          render(<App pools={false} />);
+          fireEvent.click((await findClaimButtons())[0]);
+          await waitFor(() => expect(modal()).toMatchObject({ status: "success" }));
+          if (trouble !== "rpc") {
+            world.txStatus[REMOVE_TX] = "SUCCESS";
+            if (trouble === "indexer") statusRepository.getSyncInfo.mockRejectedValue(new Error("indexer unavailable"));
+            await tick(TX_HEIGHT - 1);
+          }
+
+          await act(async () => {
+            jest.advanceTimersByTime(70_000);
+          });
+          await waitFor(() => expect(queryClient.isMutating()).toBe(0));
+          fireEvent.click(await screen.findByRole("button", { name: "Try Again" }));
+          await waitFor(() => expect(queryClient.isMutating()).toBe(0));
+          expect(claimable()).toBe("5 USDC");
+          expect(await screen.findByRole("button", { name: "Try Again" })).toBeEnabled();
+          expect(poolRepository.removeExternalIncentive).toHaveBeenCalledTimes(1);
+
+          world.txStatus[REMOVE_TX] = "SUCCESS";
+          world.incentives[0] = RECOVERED_A;
+          world.syncHeight = TX_HEIGHT;
+          statusRepository.getSyncInfo.mockImplementation(async () => ({ height: world.syncHeight }));
+          fireEvent.click(screen.getByRole("button", { name: "Try Again" }));
+          await waitFor(() => expect(claimable()).toBe("0 USDC"));
+          await waitFor(() => expect(queryClient.isMutating()).toBe(0));
+          expect((await findClaimButtons())[0]).toBeDisabled();
+          expect(poolRepository.removeExternalIncentive).toHaveBeenCalledTimes(1);
+        } finally {
+          consoleError.mockRestore();
+        }
+      },
+    );
+
+    it("allows a new send only after a timed-out transaction is confirmed failed", async () => {
+      world.incentives = [INCENTIVE_A];
+      poolRepository.removeExternalIncentive.mockResolvedValue(accepted(REMOVE_TX));
+      render(<App pools={false} />);
+      fireEvent.click((await findClaimButtons())[0]);
+      await waitFor(() => expect(modal()).toMatchObject({ status: "success" }));
+      await act(async () => {
+        jest.advanceTimersByTime(70_000);
+      });
+
+      world.txStatus[REMOVE_TX] = "FAILED";
+      fireEvent.click(await screen.findByRole("button", { name: "Try Again" }));
+      await waitFor(() => expect(screen.getByRole("button", { name: "Claim" })).toBeEnabled());
+      expect(poolRepository.removeExternalIncentive).toHaveBeenCalledTimes(1);
+      expect(claimable()).toBe("5 USDC");
+      poolRepository.removeExternalIncentive.mockResolvedValue(accepted("retryTxHash"));
+      fireEvent.click(screen.getByRole("button", { name: "Claim" }));
+      await waitFor(() => expect(poolRepository.removeExternalIncentive).toHaveBeenCalledTimes(2));
+    });
+
+    it("bounds a stuck status recheck and leaves another cache-only retry available", async () => {
+      world.incentives = [INCENTIVE_A];
+      poolRepository.removeExternalIncentive.mockResolvedValue(accepted(REMOVE_TX));
+      render(<App pools={false} />);
+      fireEvent.click((await findClaimButtons())[0]);
+      await waitFor(() => expect(modal()).toMatchObject({ status: "success" }));
+      await act(async () => {
+        jest.advanceTimersByTime(70_000);
+      });
+      const update = jest.spyOn(eventStore, "updatePendingEvents").mockImplementation(() => new Promise(() => {}));
+      try {
+        fireEvent.click(await screen.findByRole("button", { name: "Try Again" }));
+        await waitFor(() => expect(queryClient.isMutating()).toBe(1));
+        await act(async () => {
+          jest.advanceTimersByTime(10_001);
+        });
+        await waitFor(() => expect(queryClient.isMutating()).toBe(0));
+        expect(await screen.findByRole("button", { name: "Try Again" })).toBeEnabled();
+        expect(poolRepository.removeExternalIncentive).toHaveBeenCalledTimes(1);
+      } finally {
+        update.mockRestore();
+      }
     });
   });
 
