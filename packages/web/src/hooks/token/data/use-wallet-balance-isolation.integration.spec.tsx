@@ -7,7 +7,6 @@ import { GNOT_TOKEN, GNS_TOKEN } from "@common/values/token-constant";
 import { useLaunchpadHandler } from "@hooks/launchpad/data/use-launchpad-handler";
 import { TokenModel } from "@models/token/token-model";
 import { IBalancesByAddressResponse } from "@repositories/token/response/balance-by-address-response";
-import { LaunchpadState } from "@states/index";
 import { useTokenAmountInput } from "./use-token-amount-input";
 import { useTokenData } from "./use-token-data";
 
@@ -167,7 +166,6 @@ describe("wallet balance consumers", () => {
     });
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const store = createStore();
-    store.set(LaunchpadState.selectLaunchpadPool, 1);
     const wrapper = ({ children }: { children: React.ReactNode }) => (
       <JotaiProvider store={store}><QueryClientProvider client={client}>{children}</QueryClientProvider></JotaiProvider>
     );

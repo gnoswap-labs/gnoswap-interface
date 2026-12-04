@@ -136,6 +136,7 @@
       "claimableDate": "索赔日期",
       "claimed": "已申请"
     },
+    "loadFailed": "无法加载您的参与情况。",
     "nodata": {
       "text1": "存款<span>GNS</span>",
       "text2": "现在即可赚取高达",

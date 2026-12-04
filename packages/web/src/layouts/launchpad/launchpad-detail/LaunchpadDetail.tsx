@@ -6,9 +6,11 @@ import useCustomRouter from "@hooks/common/use-custom-router";
 import { useGetLaunchpadProjectDetails } from "@query/launchpad/use-get-launchpad-project-details";
 import { useGetLaunchpadParticipationInfos } from "@query/launchpad/use-get-launchpad-participation-infos";
 import { useWallet } from "@hooks/wallet/data/use-wallet";
-import { LaunchpadProjectDetailsModel } from "@models/launchpad";
+import { LAUNCHPAD_STATUS, LaunchpadProjectDetailsModel } from "@models/launchpad";
 import { LaunchpadState } from "@states/index";
 import { useTokenData } from "@hooks/token/data/use-token-data";
+import { getTierNumber } from "@utils/launchpad-get-tier-number";
+import { isLaunchpadPoolDepositable } from "@utils/launchpad-get-claimable";
 
 import LaunchpadDetailLayout from "./LaunchpadDetailLayout";
 import HeaderContainer from "@containers/header-container/HeaderContainer";
@@ -58,24 +60,50 @@ export interface ProjectRewardInfoModel {
   rewardTokenLogoURL: string;
 }
 
+interface LaunchpadPoolSelection {
+  scope: string;
+  poolId: number;
+}
+
+const URL_SUFFIX = "Url";
+
+function transformUrls(input: InputObject): OutputObject {
+  const output: OutputObject = {};
+
+  for (const [key, value] of Object.entries(input)) {
+    if (key.endsWith(URL_SUFFIX) && typeof value === "string") {
+      const newKey = key.slice(0, -URL_SUFFIX.length);
+      output[newKey] = value.trim();
+    }
+  }
+
+  return output;
+}
+
 const LaunchpadDetail: React.FC = () => {
   const { t } = useTranslation();
   const { connected } = useAddress();
 
-  const [selectPoolId, setSelectPoolId] = useAtom(LaunchpadState.selectLaunchpadPool);
+  const [poolSelection, setPoolSelection] = React.useState<LaunchpadPoolSelection | null>(null);
   const [, setDepositConditions] = useAtom(LaunchpadState.depositConditions);
   const { updateBalances } = useTokenData(true);
 
   const { breakpoint } = useWindowSize();
   const router = useCustomRouter();
   const projectPath = router.getProjectPath();
-  const { account } = useWallet();
+  const { account, currentChainId } = useWallet();
+  const address = account?.address ?? "";
+
+  // What this page shows and submits belongs to one chain and project, and deposits also to one account.
+  // Sections holding inputs or confirmations are keyed by that scope, so none of them outlives it.
+  const projectScope = JSON.stringify([currentChainId, projectPath]);
+  const participationScope = JSON.stringify([currentChainId, projectPath, address]);
 
   const {
     data: projectDetailData,
     refetch: projectDetailRefetch,
-    isFetched: isFetchedProjectDetail,
     isLoading: isLoadingProjectDetail,
+    isFetching: isFetchingProjectDetail,
   } = useGetLaunchpadProjectDetails(projectPath);
 
   const breadcrumbsSteps = React.useMemo(() => {
@@ -98,8 +126,8 @@ const LaunchpadDetail: React.FC = () => {
   /**
    * @dev Launchpad Detail Contents-header section data
    */
-  const projectStartTime = projectDetailData?.pools[0].startTime;
-  const projectEndTime = projectDetailData?.pools[2].endTime;
+  const projectStartTime = projectDetailData?.pools[0]?.startTime;
+  const projectEndTime = projectDetailData?.pools[projectDetailData.pools.length - 1]?.endTime;
 
   const contentsHeaderData = {
     name: projectDetailData?.name || "-",
@@ -135,28 +163,10 @@ const LaunchpadDetail: React.FC = () => {
   /**
    * @dev Launchpad Project Description(about) section data
    */
-  const [linksInfo, setLinksInfo] = React.useState({});
-
-  const URL_SUFFIX = "Url";
-
-  function transformUrls(input: InputObject): OutputObject {
-    const output: OutputObject = {};
-
-    for (const [key, value] of Object.entries(input)) {
-      if (key.endsWith(URL_SUFFIX) && typeof value === "string") {
-        const newKey = key.slice(0, -URL_SUFFIX.length);
-        output[newKey] = value.trim();
-      }
-    }
-
-    return output;
-  }
-
-  React.useEffect(() => {
-    if (projectDetailData) {
-      setLinksInfo(() => transformUrls(projectDetailData));
-    }
-  }, [projectDetailData]);
+  const linksInfo = React.useMemo<ProjectLinksObject>(
+    () => (projectDetailData ? transformUrls(projectDetailData) : {}),
+    [projectDetailData],
+  );
 
   const projectDescriptionData: ProjectDescriptionDataModel = {
     name: projectDetailData?.name || "-",
@@ -171,14 +181,28 @@ const LaunchpadDetail: React.FC = () => {
    */
   const selectProjectPool = React.useCallback(
     (poolId: number) => {
-      setSelectPoolId(poolId);
+      setPoolSelection({ scope: projectScope, poolId });
     },
-    [setSelectPoolId],
+    [projectScope],
   );
 
+  const projectPools = projectDetailData?.pools;
+  const projectStatus = projectDetailData?.status;
   const currentSelectProjectPoolInfo = React.useMemo(() => {
-    return projectDetailData?.pools.find(pool => pool.id === selectPoolId);
-  }, [selectPoolId, projectDetailData?.pools]);
+    const pools = projectPools ?? [];
+    // A pick only counts in the chain and project it was made in, and only while that pool is still listed.
+    const selectedPool =
+      poolSelection?.scope === projectScope ? pools.find(pool => pool.id === poolSelection.poolId) : undefined;
+
+    if (selectedPool || projectStatus === LAUNCHPAD_STATUS.ENDED) {
+      return selectedPool;
+    }
+
+    // Otherwise suggest this project's longest tier that still takes deposits.
+    return [...pools]
+      .sort((a, b) => getTierNumber(b.poolTier) - getTierNumber(a.poolTier))
+      .find(isLaunchpadPoolDepositable);
+  }, [poolSelection, projectScope, projectPools, projectStatus]);
 
   const projectRewardInfo: ProjectRewardInfoModel = React.useMemo(() => {
     const initProjectRewardInfo = {
@@ -201,11 +225,22 @@ const LaunchpadDetail: React.FC = () => {
   /**
    * @dev Launchpad My Participation section data
    */
-  const { data: myParticipationData, refetch: myParticipationRefetch } = useGetLaunchpadParticipationInfos(
-    projectPath as string,
-    account?.address as string,
-    { enabled: !!projectPath && !!account?.address },
-  );
+  const isMyParticipationEnabled = !!projectPath && !!address;
+  const {
+    data: myParticipationData,
+    refetch: myParticipationRefetch,
+    isFetching: isFetchingMyParticipation,
+  } = useGetLaunchpadParticipationInfos(projectPath ?? "", address, { enabled: isMyParticipationEnabled });
+  // Deposits are listed and claimable only once this account's participation and this project's reward
+  // decimals have both loaded; neither query hands over another account's or project's data meanwhile, and a
+  // failed details request resolves to an empty project without an ID or reward decimals.
+  const isMyParticipationReady = !!projectDetailData?.projectID && !!myParticipationData;
+  // A request still running for missing data, including a retry, keeps the skeleton; once the requests have
+  // settled without that data, the section is unavailable rather than loading forever.
+  const isLoadingMyParticipation =
+    !isMyParticipationReady &&
+    ((!projectDetailData?.projectID && isFetchingProjectDetail) || (!myParticipationData && isFetchingMyParticipation));
+  const isUnavailableMyParticipation = !isMyParticipationReady && !isLoadingMyParticipation;
 
   /**
    * @dev Refetchs
@@ -220,15 +255,19 @@ const LaunchpadDetail: React.FC = () => {
     await myParticipationRefetch();
     await updateBalances();
   };
+  // Retries only what this scope is missing, so a loaded project is not reloaded behind its skeleton.
+  const retryMyParticipation = async () => {
+    await Promise.all([
+      projectDetailData?.projectID ? undefined : projectDetailRefetch(),
+      myParticipationData || !isMyParticipationEnabled ? undefined : myParticipationRefetch(),
+    ]);
+  };
 
+  // Only this project's conditions may gate a deposit, so the previous project's are dropped while it loads.
+  const projectConditions = projectDetailData?.conditions;
   React.useEffect(() => {
-    if (projectDetailData && projectDetailData.conditions.length === 0) {
-      setDepositConditions([]);
-    }
-    if (projectDetailData && projectDetailData.conditions.length > 0) {
-      setDepositConditions(projectDetailData.conditions);
-    }
-  }, [projectDetailData, projectPath, setDepositConditions]);
+    setDepositConditions(projectConditions ?? []);
+  }, [projectConditions, setDepositConditions]);
 
   return (
     <LaunchpadDetailLayout
@@ -247,8 +286,8 @@ const LaunchpadDetail: React.FC = () => {
       poolList={
         <LaunchpadPoolListContainer
           pools={projectDetailData?.pools || []}
+          selectedPoolId={currentSelectProjectPoolInfo?.id ?? null}
           selectProjectPool={selectProjectPool}
-          status={projectDetailData?.status || ""}
           rewardInfo={projectRewardInfo}
           isLoading={isLoadingProjectDetail}
         />
@@ -264,6 +303,7 @@ const LaunchpadDetail: React.FC = () => {
       aboutProject={<LaunchpadAboutProjectContainer data={projectDescriptionData} isLoading={isLoadingProjectDetail} />}
       participate={
         <LaunchpadParticipateContainer
+          key={participationScope}
           connected={connected}
           poolInfo={currentSelectProjectPoolInfo}
           rewardInfo={projectRewardInfo}
@@ -274,12 +314,14 @@ const LaunchpadDetail: React.FC = () => {
       }
       myParticipation={
         <LaunchpadMyParticipationContainer
+          key={participationScope}
           poolInfos={projectDetailData?.pools || []}
           data={myParticipationData || []}
           refetch={refetchClaimAll}
           rewardInfo={projectRewardInfo}
-          isLoading={isLoadingProjectDetail}
-          isFetched={isFetchedProjectDetail}
+          isLoading={isLoadingMyParticipation}
+          isUnavailable={isUnavailableMyParticipation}
+          onRetry={retryMyParticipation}
         />
       }
       clickHere={<LaunchpadDetailClickHereContainer />}

@@ -9,7 +9,7 @@ import LaunchpadPoolList from "../../components/launchpad-pool-list/LaunchpadPoo
 
 interface LaunchpadPoolListContainerProps {
   pools: LaunchpadPoolModel[];
-  status: string;
+  selectedPoolId: number | null;
   rewardInfo: ProjectRewardInfoModel;
   isLoading: boolean;
 
@@ -18,7 +18,7 @@ interface LaunchpadPoolListContainerProps {
 
 const LaunchpadPoolListContainer: React.FC<LaunchpadPoolListContainerProps> = ({
   pools,
-  status,
+  selectedPoolId,
   rewardInfo,
   isLoading,
   selectProjectPool,
@@ -39,7 +39,7 @@ const LaunchpadPoolListContainer: React.FC<LaunchpadPoolListContainerProps> = ({
   return (
     <LaunchpadPoolList
       pools={displayLaunchpadPoolList}
-      status={status}
+      selectedPoolId={selectedPoolId}
       rewardInfo={rewardInfo}
       isLoading={isLoading}
       selectProjectPool={selectProjectPool}

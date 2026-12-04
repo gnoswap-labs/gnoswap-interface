@@ -136,6 +136,7 @@
       "claimableDate": "Claimable Date",
       "claimed": "Claimed"
     },
+    "loadFailed": "Could not load your participation.",
     "nodata": {
       "text1": "Deposit <span>GNS</span>",
       "text2": "now to earn up to",

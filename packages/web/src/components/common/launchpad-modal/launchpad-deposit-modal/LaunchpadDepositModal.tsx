@@ -28,13 +28,13 @@ interface ExtendedPoolInfo extends LaunchpadPoolModelWithoutClaimableTime {
 
 interface LaunchpadDepositModalProps {
   depositAmount: string;
-  poolInfo?: ExtendedPoolInfo;
+  poolInfo: ExtendedPoolInfo;
   rewardInfo: ProjectRewardInfoModel;
   projectPath: string;
   isWalletConnected: boolean;
   refetch: () => Promise<void>;
   onSubmit: (projectPoolID: string, depositAmount: string) => void;
-  setIsOpen: React.Dispatch<React.SetStateAction<boolean>>;
+  setIsOpen: (isOpen: boolean) => void;
 }
 
 const ORANGE_COLOR = "#F97316";
@@ -52,9 +52,9 @@ const LaunchpadDepositModal = ({
 
   const Modal = React.useMemo(() => withLocalModal(LaunchpadDepositModalWrapper, setIsOpen), [setIsOpen]);
 
-  const claimableTime = getClaimableTime(poolInfo?.claimableThreshold, poolInfo?.startTime, poolInfo?.endTime);
+  const claimableTime = getClaimableTime(poolInfo.claimableThreshold, poolInfo.startTime, poolInfo.endTime);
 
-  const poolDuration = getTierNumber(poolInfo?.poolTier);
+  const poolDuration = getTierNumber(poolInfo.poolTier);
 
   const confirm = React.useCallback(() => {
     setIsOpen(false);
