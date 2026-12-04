@@ -14,6 +14,7 @@ import {
   SwapFeeTierMaxPriceRangeMap,
   SwapFeeTierType,
 } from "@constants/option.constant";
+import { REPOSITION_CONFIRMATION_PENDING } from "@constants/reposition.constant";
 import { useAddress } from "@hooks/common/use-address";
 import { useBroadcastHandler } from "@hooks/common/use-broadcast-handler";
 import useRouter from "@hooks/common/use-custom-router";
@@ -64,6 +65,8 @@ export type RepositionSwapResponse = WalletResponse<{
 }>;
 
 export type REPOSITION_BUTTON_TYPE = "REPOSITION" | "LOADING" | "NON_SELECTED_RANGE" | "INSUFFICIENT_LIQUIDITY";
+
+const REPOSITION_CONFIRMATION_TIMEOUT_MS = 60_000;
 
 export const useRepositionHandle = () => {
   const router = useRouter();
@@ -457,7 +460,9 @@ export const useRepositionHandle = () => {
       if (!result || (result.code !== 0 && result.code !== ERROR_VALUE.TRANSACTION_FAILED.status)) {
         return { response: result, receipt: null };
       }
-      if (!result.data?.hash) return { response: result.code === 0 ? null : result, receipt: null };
+      const data = result.data;
+      if (!data?.hash) return { response: result.code === 0 ? null : result, receipt: null };
+      const txHash = data.hash;
 
       const refresh = createPoolMutationRefresh(queryClient, {
         poolPaths,
@@ -466,26 +471,37 @@ export const useRepositionHandle = () => {
         priceChanged,
         updateBalances,
       });
-      const { promise, resolve } = Promise.withResolvers<{
-        response: WalletResponse<T> | null;
-        receipt: Event<string[]>["data"];
-      }>();
-      enqueueEvent({
-        txHash: result.data.hash,
-        action,
-        visibleEmitResult: true,
-        checkWugnotTransfer: true,
-        formatData,
-        ...refresh,
-        onUpdate: async (status, receipt) => {
+      return new Promise(resolve => {
+        const timeout = setTimeout(() => {
+          // A missing receipt is not a failed transaction and must not unlock Retry.
           resolve({
-            response: status === "SUCCESS" ? { ...result, code: 0, status: "success" } : null,
-            receipt,
+            response: {
+              ...result,
+              code: ERROR_VALUE.TRANSACTION_FAILED.status,
+              status: "pending",
+              type: REPOSITION_CONFIRMATION_PENDING,
+            },
+            receipt: null,
           });
-          await refresh.onUpdate(status);
-        },
+        }, REPOSITION_CONFIRMATION_TIMEOUT_MS);
+        enqueueEvent({
+          txHash,
+          action,
+          visibleEmitResult: true,
+          checkWugnotTransfer: true,
+          formatData,
+          ...refresh,
+          onUpdate: async (status, receipt) => {
+            clearTimeout(timeout);
+            resolve({
+              response: status === "SUCCESS" ? { ...result, code: 0, status: "success" } : null,
+              receipt,
+            });
+            // Keep the global refresh even if the Reposition UI has already stopped waiting.
+            await refresh.onUpdate(status);
+          },
+        });
       });
-      return promise;
     },
     [address, currentChainId, enqueueEvent, queryClient, updateBalances],
   );
@@ -710,7 +726,7 @@ export const useRepositionHandle = () => {
         openConfirmModal();
       } else if (result?.code === ERROR_VALUE.TRANSACTION_REJECTED.status) {
         broadcastRejected(getMessage(DexEvent.REPOSITION, "error", messageData));
-      } else if (!result || result.code !== 0) {
+      } else if (result?.type !== REPOSITION_CONFIRMATION_PENDING) {
         broadcastError(BROADCAST_ERROR_VALUE.DEFAULT);
       }
       return result;

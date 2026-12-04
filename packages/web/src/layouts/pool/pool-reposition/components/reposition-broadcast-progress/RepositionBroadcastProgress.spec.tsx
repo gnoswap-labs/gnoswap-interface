@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import React from "react";
 
+import { REPOSITION_CONFIRMATION_PENDING } from "@constants/reposition.constant";
 import { initialPool } from "@models/pool/pool-model";
 import RepositionBroadcastProgress from "./RepositionBroadcastProgress";
 
@@ -99,6 +100,32 @@ describe("RepositionBroadcastProgress", () => {
     await waitFor(() => expect(screen.getByText("FAIL")).toBeInTheDocument());
     expect(swapRemainToken).not.toHaveBeenCalled();
     expect(reposition).not.toHaveBeenCalled();
+  });
+
+  it.each(["remove", "swap", "add"])("does not retry or advance after %s confirmation times out", async step => {
+    const pending = { ...response, code: 4001, type: REPOSITION_CONFIRMATION_PENDING, status: "pending" };
+    const removePosition = jest.fn().mockResolvedValue(step === "remove" ? pending : response);
+    const swapRemainToken = jest.fn().mockResolvedValue(step === "swap" ? pending : {
+      ...response,
+      data: { hash: "swap", resultToken: tokenB, resultAmount: "2.345678" },
+    });
+    const reposition = jest.fn().mockResolvedValue(pending);
+    render(<RepositionBroadcastProgress
+      tokenA={tokenA}
+      tokenB={tokenB}
+      swapAtoB
+      isSkipSwap={false}
+      closeModal={jest.fn()}
+      removePosition={removePosition}
+      swapRemainToken={swapRemainToken}
+      reposition={reposition}
+    />);
+
+    expect(await screen.findByText("CONFIRMATION_PENDING")).toBeInTheDocument();
+    expect(screen.queryByText("Retry")).not.toBeInTheDocument();
+    expect(removePosition).toHaveBeenCalledTimes(1);
+    expect(swapRemainToken).toHaveBeenCalledTimes(step === "remove" ? 0 : 1);
+    expect(reposition).toHaveBeenCalledTimes(step === "add" ? 1 : 0);
   });
 
   it.each([true, false])("retries only a failed add after confirmed removal (skip swap: %s)", async isSkipSwap => {

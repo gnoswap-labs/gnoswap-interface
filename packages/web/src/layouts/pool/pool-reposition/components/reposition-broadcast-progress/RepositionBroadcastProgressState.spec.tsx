@@ -9,11 +9,14 @@ jest.mock("./RepositionBroadcastProgressState.styles", () => ({
   RepositionBroadcastProgressStateWrapper: ({ children }: React.PropsWithChildren) => <div>{children}</div>,
 }));
 
-test("a confirmed swap without a usable receipt offers exit rather than a second swap", () => {
+test.each([
+  ["CONFIRMED_NO_RECEIPT", "swapConfirmedNoReceipt"],
+  ["CONFIRMATION_PENDING", "confirmationPending"],
+] as const)("%s offers exit rather than resubmission", (state, messageKey) => {
   const retry = jest.fn();
   const exit = jest.fn();
-  render(<RepositionBroadcastProgressState state="CONFIRMED_NO_RECEIPT" retry={retry} exit={exit} />);
-  expect(screen.getByText("Reposition:repos.status.swapConfirmedNoReceipt", { exact: false })).toBeInTheDocument();
+  render(<RepositionBroadcastProgressState state={state} retry={retry} exit={exit} />);
+  expect(screen.getByText(`Reposition:repos.status.${messageKey}`, { exact: false })).toBeInTheDocument();
   expect(screen.queryByText("Reposition:repos.action.retry")).not.toBeInTheDocument();
   fireEvent.click(screen.getByText("Reposition:repos.action.exit"));
   expect(exit).toHaveBeenCalledTimes(1);

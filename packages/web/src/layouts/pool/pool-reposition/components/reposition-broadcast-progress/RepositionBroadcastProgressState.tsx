@@ -16,10 +16,11 @@ export type ProgressStateType =
   | "FAIL"
   | "REJECTED"
   | "CONFIRMED_NO_RECEIPT"
+  | "CONFIRMATION_PENDING"
   | "INSUFFICIENT_LIQUIDITY";
 
 const loadingStates: ProgressStateType[] = ["WAIT"];
-const broadCastStates: ProgressStateType[] = ["BROADCAST"];
+const broadCastStates: ProgressStateType[] = ["BROADCAST", "CONFIRMATION_PENDING"];
 const successStates: ProgressStateType[] = ["SUCCESS", "CONFIRMED_NO_RECEIPT"];
 const failStates: ProgressStateType[] = ["FAIL", "REJECTED", "INSUFFICIENT_LIQUIDITY"];
 
@@ -60,6 +61,13 @@ const RepositionBroadcastProgressState: React.FC<RepositionBroadcastProgressStat
         return {
           text: t("Reposition:repos.status.swapConfirmedNoReceipt", {
             defaultValue: "Swap confirmed, but the received amount could not be read. No position was added. Your tokens remain in your wallet.",
+          }),
+          type: "EXIT" as const,
+        };
+      case "CONFIRMATION_PENDING":
+        return {
+          text: t("Reposition:repos.status.confirmationPending", {
+            defaultValue: "Confirmation is taking longer than expected. Check the transaction status before starting again.",
           }),
           type: "EXIT" as const,
         };

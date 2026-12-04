@@ -5,6 +5,7 @@ import { WalletResponse } from "@common/clients/wallet-client/protocols";
 import IconAddPositionCircle from "@components/common/icons/IconAddPositionCircle";
 import IconRemovePositionCircle from "@components/common/icons/IconRemovePositionCircle";
 import IconSwapCircle from "@components/common/icons/IconSwapCircle";
+import { REPOSITION_CONFIRMATION_PENDING } from "@constants/reposition.constant";
 import type { RepositionSwapResponse } from "@hooks/pool/data/use-reposition-handle";
 import { TokenModel } from "@models/token/token-model";
 import { RepositionLiquidityFailedResponse, RepositionLiquiditySuccessResponse } from "@repositories/position/response";
@@ -66,6 +67,10 @@ const RepositionBroadcastProgress: React.FC<RepositionBroadcastProgressProps> = 
         setRemovePositionState("FAIL");
         return;
       }
+      if (response.type === REPOSITION_CONFIRMATION_PENDING) {
+        setRemovePositionState("CONFIRMATION_PENDING");
+        return;
+      }
 
       if (response.code === 4000) {
         setRemovePositionState("REJECTED");
@@ -93,6 +98,10 @@ const RepositionBroadcastProgress: React.FC<RepositionBroadcastProgressProps> = 
     swapRemainToken().then(result => {
       if (!result) {
         setSwapState("FAIL");
+        return;
+      }
+      if (result.type === REPOSITION_CONFIRMATION_PENDING) {
+        setSwapState("CONFIRMATION_PENDING");
         return;
       }
       if (result.code === 4000) {
@@ -130,6 +139,10 @@ const RepositionBroadcastProgress: React.FC<RepositionBroadcastProgressProps> = 
     reposition(swapResult?.token || null, swapResult?.amount || null).then(response => {
       if (!response) {
         setAddPositionState("FAIL");
+        return;
+      }
+      if (response.type === REPOSITION_CONFIRMATION_PENDING) {
+        setAddPositionState("CONFIRMATION_PENDING");
         return;
       }
 

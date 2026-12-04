@@ -42,6 +42,7 @@
       "insuffLiqui": "유동성 부족",
       "rejected": "거부됨",
       "swapConfirmedNoReceipt": "스왑은 확정됐지만 수령량을 확인하지 못했습니다. 포지션은 추가되지 않았으며 토큰은 지갑에 남아 있습니다.",
+      "confirmationPending": "거래 확정이 지연되고 있습니다. 다시 시작하기 전에 거래 상태를 확인하세요.",
       "waitingConf": "승인 대기 중",
       "waitingConfMobile": "대기 중"
     },

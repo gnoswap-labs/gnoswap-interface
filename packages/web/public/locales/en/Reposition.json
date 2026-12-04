@@ -42,6 +42,7 @@
       "insuffLiqui": "Insufficient Liquidity",
       "rejected": "Rejected",
       "swapConfirmedNoReceipt": "Swap confirmed, but the received amount could not be read. No position was added. Your tokens remain in your wallet.",
+      "confirmationPending": "Confirmation is taking longer than expected. Check the transaction status before starting again.",
       "waitingConf": "Waiting for confirmation",
       "waitingConfMobile": "Waiting"
     },

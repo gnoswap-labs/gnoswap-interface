@@ -6,6 +6,7 @@ import React from "react";
 import type { WalletClient } from "@common/clients/wallet-client";
 import { TransactionEventStore } from "@common/modules/event-store/transaction-event-store";
 import { EventStatus } from "@common/modules/event-store/types";
+import { REPOSITION_CONFIRMATION_PENDING } from "@constants/reposition.constant";
 import { useAddress } from "@hooks/common/use-address";
 import { useGnoswapContext } from "@hooks/common/use-gnoswap-context";
 import { usePositionData } from "@hooks/pool/data/use-position-data";
@@ -155,6 +156,7 @@ const mockUpdateBalances = jest.fn();
 let queryClient: QueryClient;
 let eventStore: TransactionEventStore;
 let rpcFailed: boolean;
+let rpcHeight: string;
 let rpcReceipt: string[] | null;
 const account = { address: "g1owner", chainId: "chain-1" } as AccountModel;
 const walletClient = { getWalletType: () => "ADENA" } as WalletClient;
@@ -187,10 +189,11 @@ describe("useRepositionHandle raw position units", () => {
   beforeEach(() => {
     queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, cacheTime: Infinity } } });
     rpcFailed = false;
+    rpcHeight = "41";
     rpcReceipt = ["1000000", "2345678"];
     eventStore = new TransactionEventStore({
       get: async () => ({
-        data: { result: { height: "41", tx_result: { ResponseBase: {
+        data: { result: { height: rpcHeight, tx_result: { ResponseBase: {
           Error: rpcFailed ? "failed" : null,
           Data: rpcReceipt ? btoa(rpcReceipt.map(value => `("${value}" string)`).join("\n")) : null,
         } } } },
@@ -408,6 +411,36 @@ describe("useRepositionHandle raw position units", () => {
     mockRemoveLiquidity.mockResolvedValue(walletResult(""));
     expect(await result.current.removePosition()).toBeNull();
     expect(mockEnqueueEvent).toHaveBeenCalledTimes(1);
+  });
+
+  it("stops waiting for an unknown removal but refreshes when it is later confirmed", async () => {
+    jest.useFakeTimers();
+    try {
+      const positionsKey = [QUERY_KEY.positions, "chain-1", "g1owner", poolPath, 2, 10, true];
+      queryClient.setQueryData(positionsKey, "before");
+      mockRemoveLiquidity.mockResolvedValue(walletResult("pending"));
+      rpcHeight = "";
+      const { result } = renderReposition(position);
+
+      const removal = result.current.removePosition();
+      await waitFor(() => expect(mockEnqueueEvent).toHaveBeenCalledTimes(1));
+      await eventStore.updatePendingEvents();
+      jest.advanceTimersByTime(60_000);
+      expect(await removal).toMatchObject({
+        type: REPOSITION_CONFIRMATION_PENDING,
+        status: "pending",
+        data: { hash: "pending" },
+      });
+      expect(queryClient.getQueryState(positionsKey)?.isInvalidated).toBe(false);
+
+      rpcHeight = "41";
+      await eventStore.updatePendingEvents();
+      await eventStore.emitAllEvents(41);
+      expect(queryClient.getQueryState(positionsKey)?.isInvalidated).toBe(true);
+      expect(mockRemoveLiquidity).toHaveBeenCalledTimes(1);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it("does not start or finish an old reposition after a wallet network change", async () => {
