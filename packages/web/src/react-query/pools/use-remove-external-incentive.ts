@@ -6,7 +6,6 @@ import { BROADCAST_ERROR_VALUE } from "@common/errors/broadcast/broadcast-error"
 import { useBroadcastHandler } from "@hooks/common/use-broadcast-handler";
 import { useGnoswapContext } from "@hooks/common/use-gnoswap-context";
 import { useMessage } from "@hooks/common/use-message";
-import { useTransactionConfirmModal } from "@hooks/common/use-transaction-confirm-modal";
 import { useTransactionEventStore } from "@hooks/common/use-transaction-event-store";
 import { useWallet } from "@hooks/wallet/data/use-wallet";
 import { DexEvent } from "@repositories/common";
@@ -79,8 +78,7 @@ export const useRemoveExternalIncentive = (poolPath: string, incentiveID: string
   const { account, currentChainId } = useWallet();
   const { getMessage } = useMessage();
   const { enqueueEvent } = useTransactionEventStore();
-  const { openModal: openTransactionConfirmModal } = useTransactionConfirmModal();
-  const { broadcastLoading, broadcastSuccess, broadcastError, broadcastRejected } = useBroadcastHandler();
+  const { beginBroadcast } = useBroadcastHandler();
 
   const address = account?.address;
   const mutationKey = [QUERY_KEY.removeExternalIncentive, currentChainId, address ?? "", poolPath, incentiveID];
@@ -143,6 +141,13 @@ export const useRemoveExternalIncentive = (poolPath: string, incentiveID: string
   });
 
   const recover = async ({ action, caller }: IncentiveRecoveryRequest): Promise<IncentiveRecoveryResponse | null> => {
+    const {
+      broadcastLoading,
+      broadcastSuccess,
+      broadcastError,
+      broadcastRejected,
+      openModal: openTransactionConfirmModal,
+    } = beginBroadcast();
     const messageData = { tokenAAmount: claimAmount };
     // Allocate before the wallet call, using APIs available in older module-capable browsers.
     let settle!: () => void;

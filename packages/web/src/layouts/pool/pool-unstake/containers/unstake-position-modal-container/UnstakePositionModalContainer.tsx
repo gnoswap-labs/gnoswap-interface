@@ -48,7 +48,7 @@ const UnstakePositionModalContainer = ({
     clearModal();
     router.push(router.asPath.replace("/unstake", ""));
   };
-  const { show, showPending } = useTxOutcomeFeedback(broadcast, {
+  const beginFeedback = useTxOutcomeFeedback(broadcast, {
     event: DexEvent.UNSTAKE,
     onSuccessClose: closeAfterSuccess,
   });
@@ -59,6 +59,7 @@ const UnstakePositionModalContainer = ({
       return;
     }
 
+    const { show, showPending } = beginFeedback();
     const messageData = toPoolPairMessageData(pooledTokenInfos);
     if (!messageData) {
       show({ kind: "error" });

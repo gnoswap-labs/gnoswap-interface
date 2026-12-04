@@ -9,7 +9,6 @@ import { useGnoswapContext } from "@hooks/common/use-gnoswap-context";
 import { useInvalidateQueries } from "@hooks/common/use-invalidate-queries";
 import { useMessage } from "@hooks/common/use-message";
 import { useReferral } from "@hooks/common/use-referral";
-import { useTransactionConfirmModal } from "@hooks/common/use-transaction-confirm-modal";
 import { useTransactionEventStore } from "@hooks/common/use-transaction-event-store";
 import { useTokenData } from "@hooks/token/data/use-token-data";
 import { useWallet } from "@hooks/wallet/data/use-wallet";
@@ -34,7 +33,7 @@ const StakePositionModalContainer = ({ positions, refetchPositions }: StakePosit
   const router = useCustomRouter();
   const { account, walletClient, currentChainId } = useWallet();
   const { address } = useAddress();
-  const { broadcastRejected, broadcastSuccess, broadcastLoading, broadcastError } = useBroadcastHandler();
+  const { beginBroadcast } = useBroadcastHandler();
   const { enqueueEvent } = useTransactionEventStore();
 
   const poolPath = router.getPoolPath();
@@ -71,8 +70,6 @@ const StakePositionModalContainer = ({ positions, refetchPositions }: StakePosit
     }
   };
 
-  const { openModal: openTransactionConfirmModal } = useTransactionConfirmModal();
-
   // Group balances by token path across the selected positions. With same-pool
   // selection this collapses to the pool's tokenA/tokenB exactly as before;
   // with a mixed-pool selection it keeps the (symbol, amount) pairs consistent
@@ -102,6 +99,13 @@ const StakePositionModalContainer = ({ positions, refetchPositions }: StakePosit
   }, [positions]);
 
   const stakeOnSubmit = async (): Promise<void> => {
+    const {
+      broadcastRejected,
+      broadcastSuccess,
+      broadcastLoading,
+      broadcastError,
+      openModal: openTransactionConfirmModal,
+    } = beginBroadcast();
     const address = account?.address;
     if (!address) {
       return;

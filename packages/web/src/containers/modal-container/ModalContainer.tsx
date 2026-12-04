@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo } from "react";
-import { useAtom } from "jotai";
+import Router from "next/router";
+import { useAtom, useSetAtom } from "jotai";
 
-import useRouter from "@hooks/common/use-custom-router";
 import { usePreventScroll } from "@hooks/common/use-prevent-scroll";
 import useEscCloseModal from "@hooks/common/use-esc-close-modal";
 import { useTransactionConfirmModal } from "@hooks/common/use-transaction-confirm-modal";
@@ -16,7 +16,7 @@ import TransactionApprovalModalContainer from "@containers/transaction-approval-
 import { eventBus } from "@utils/event-bus";
 
 const ModalContainer: React.FC = () => {
-  const router = useRouter();
+  const setRouteVisit = useSetAtom(CommonState.routeVisit);
   const [openedModal, setOpendModal] = useAtom(CommonState.openedModal);
   const [modalContent, setModalContent] = useAtom(CommonState.modalContent);
   const [openedTransactionModal] = useAtom(CommonState.openedTransactionModal);
@@ -104,8 +104,14 @@ const ModalContainer: React.FC = () => {
   useEscCloseModal(closeTransactionModal);
 
   useEffect(() => {
-    closeTransactionModal();
-  }, [router.pathname, closeTransactionModal]);
+    const onNavigate = () => {
+      setRouteVisit(visit => visit + 1);
+      closeTransactionModal();
+    };
+    // Hash-only changes (e.g. closing a governance proposal after voting) stay on the same visit.
+    Router.events.on("routeChangeComplete", onNavigate);
+    return () => Router.events.off("routeChangeComplete", onNavigate);
+  }, [closeTransactionModal, setRouteVisit]);
 
   return (
     <React.Fragment>

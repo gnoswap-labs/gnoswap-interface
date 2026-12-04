@@ -14,7 +14,6 @@ import { useMessage } from "@hooks/common/use-message";
 import { usePreventScroll } from "@hooks/common/use-prevent-scroll";
 import { useReferral } from "@hooks/common/use-referral";
 import { useSlippage } from "@hooks/common/use-slippage";
-import { useTransactionConfirmModal } from "@hooks/common/use-transaction-confirm-modal";
 import { useTokenData } from "@hooks/token/data/use-token-data";
 import { useWallet } from "@hooks/wallet/data/use-wallet";
 import { useConnectWalletModal } from "@hooks/wallet/ui/use-connect-wallet-modal";
@@ -212,8 +211,7 @@ export const useSwapHandler = ({ resetSlippageOnMount = true }: UseSwapHandlerOp
     swapFee,
   });
 
-  const { openModal: openTransactionConfirmModal } = useTransactionConfirmModal();
-  const { broadcastSuccess, broadcastLoading, broadcastError, broadcastRejected } = useBroadcastHandler();
+  const { beginBroadcast } = useBroadcastHandler();
 
   usePreventScroll(openedConfirmModal);
 
@@ -1024,6 +1022,13 @@ export const useSwapHandler = ({ resetSlippageOnMount = true }: UseSwapHandlerOp
   };
 
   const handleWrapAndUnwrap = () => {
+    const {
+      broadcastSuccess,
+      broadcastLoading,
+      broadcastError,
+      broadcastRejected,
+      openModal: openTransactionConfirmModal,
+    } = beginBroadcast();
     if (!tokenA || !tokenB) {
       return;
     }
@@ -1164,6 +1169,13 @@ export const useSwapHandler = ({ resetSlippageOnMount = true }: UseSwapHandlerOp
   };
 
   function executeSwap(swapTokenInfo: SwapTokenInfo, estimatedAmount: string | null) {
+    const {
+      broadcastSuccess,
+      broadcastLoading,
+      broadcastError,
+      broadcastRejected,
+      openModal: openTransactionConfirmModal,
+    } = beginBroadcast();
     if (!tokenA || !tokenB || isIdenticalToken) {
       return;
     }

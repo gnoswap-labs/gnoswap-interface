@@ -32,6 +32,7 @@ let mockQueryClient: QueryClient;
 const mockBroadcast = {
   broadcastLoading: jest.fn(), broadcastRejected: jest.fn(), broadcastSuccess: jest.fn(), broadcastError: jest.fn(), openModal: jest.fn(),
 };
+const mockBroadcastHandler = { beginBroadcast: () => mockBroadcast };
 let mockWalletType: "ADENA" | "SOCIAL_WALLET";
 const mockAccount = { address: "g1owner", chainId: "chain-1" };
 const mockWalletClient = { getWalletType: () => mockWalletType };
@@ -67,15 +68,15 @@ jest.mock("@hooks/common/use-custom-router", () => ({
 }));
 jest.mock("@hooks/common/use-broadcast-handler", () => ({
   useBroadcastHandler: () => ({
-    broadcastLoading: jest.fn(), broadcastRejected: jest.fn(), broadcastSuccess: jest.fn(), broadcastError: jest.fn(),
+    beginBroadcast: () => ({
+      openModal: jest.fn(),
+      broadcastLoading: jest.fn(), broadcastRejected: jest.fn(), broadcastSuccess: jest.fn(), broadcastError: jest.fn(),
+    }),
   }),
 }));
 jest.mock("@hooks/common/use-clear-modal", () => ({ useClearModal: () => jest.fn() }));
 jest.mock("@hooks/common/use-message", () => ({ useMessage: () => ({ getMessage: () => ({}) }) }));
 jest.mock("@hooks/common/use-referral", () => ({ useReferral: () => ({ removeReferrerFromLocalStorage: jest.fn() }) }));
-jest.mock("@hooks/common/use-transaction-confirm-modal", () => ({
-  useTransactionConfirmModal: () => ({ openModal: jest.fn() }),
-}));
 jest.mock("@hooks/common/use-transaction-event-store", () => ({
   useTransactionEventStore: () => ({ enqueueEvent: mockEnqueueEvent }),
 }));
@@ -205,7 +206,7 @@ describe("liquidity mutation event refresh", () => {
         act(() => result.current.openModal());
       } else {
         render(<RemovePositionModalContainer
-          broadcast={mockBroadcast}
+          broadcast={mockBroadcastHandler}
           selectedPositions={[{ ...position, liquidity: 10n } as never, { ...position, id: 2, lpTokenId: "2", poolPath: secondPool, liquidity: 10n } as never]}
           allPosition={[{ ...position, liquidity: 10n } as never, { ...position, id: 2, lpTokenId: "2", poolPath: secondPool, liquidity: 10n } as never]}
           positionLiquidities={{ "1": BigNumber(10), "2": BigNumber(10) }}
@@ -267,7 +268,7 @@ describe("liquidity mutation event refresh", () => {
     await waitFor(() => expect(result.current.all.data?.positions).toHaveLength(2));
 
     render(<RemovePositionModalContainer
-      broadcast={mockBroadcast}
+      broadcast={mockBroadcastHandler}
       selectedPositions={[removed as never]}
       allPosition={[removed as never, retained as never]}
       positionLiquidities={{ "165": BigNumber("138854") }}
@@ -352,7 +353,7 @@ describe("liquidity mutation event refresh", () => {
     );
     await waitFor(() => expect(result.current.data?.positions).toHaveLength(1));
     render(<RemovePositionModalContainer
-      broadcast={mockBroadcast}
+      broadcast={mockBroadcastHandler}
       selectedPositions={[failedPosition as never]}
       allPosition={[failedPosition as never]}
       positionLiquidities={{ "165": BigNumber(10) }}
@@ -377,7 +378,7 @@ describe("liquidity mutation event refresh", () => {
     );
     await waitFor(() => expect(result.current.data?.positions).toHaveLength(1));
     render(<RemovePositionModalContainer
-      broadcast={mockBroadcast}
+      broadcast={mockBroadcastHandler}
       selectedPositions={[partialPosition as never]}
       allPosition={[partialPosition as never]}
       positionLiquidities={{ "165": BigNumber(9) }}

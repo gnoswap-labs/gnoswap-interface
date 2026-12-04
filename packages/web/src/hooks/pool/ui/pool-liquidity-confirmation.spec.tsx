@@ -78,16 +78,16 @@ jest.mock("@hooks/common/use-invalidate-queries", () => ({
 jest.mock("@hooks/common/use-transaction-event-store", () => ({
   useTransactionEventStore: () => ({ enqueueEvent: jest.fn() }),
 }));
-jest.mock("@hooks/common/use-transaction-confirm-modal", () => ({
-  useTransactionConfirmModal: () => ({ openModal: mockOpenTransactionModal }),
-}));
 jest.mock("@hooks/common/use-message", () => ({ useMessage: () => ({ getMessage: mockGetMessage }) }));
 jest.mock("@hooks/common/use-broadcast-handler", () => ({
   useBroadcastHandler: () => ({
-    broadcastLoading: mockBroadcastLoading,
-    broadcastSuccess: mockBroadcast,
-    broadcastRejected: mockBroadcast,
-    broadcastError: mockBroadcastError,
+    beginBroadcast: () => ({
+      openModal: mockOpenTransactionModal,
+      broadcastLoading: mockBroadcastLoading,
+      broadcastSuccess: mockBroadcast,
+      broadcastRejected: mockBroadcast,
+      broadcastError: mockBroadcastError,
+    }),
   }),
 }));
 jest.mock("@hooks/wallet/data/use-wallet", () => ({

@@ -21,6 +21,8 @@ export const headerToggle = atom<HeaderToggleProps>({
 
 export const openedModal = atom<boolean>(false);
 
+export const routeVisit = atom(0);
+
 export const openedTransactionModal = atom<boolean>(false);
 
 export const openedApproveTransactionModal = atom<boolean>(false);

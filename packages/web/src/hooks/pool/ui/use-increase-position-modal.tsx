@@ -9,7 +9,6 @@ import { useBroadcastHandler } from "@hooks/common/use-broadcast-handler";
 import useRouter from "@hooks/common/use-custom-router";
 import { useGnoswapContext } from "@hooks/common/use-gnoswap-context";
 import { useMessage } from "@hooks/common/use-message";
-import { useTransactionConfirmModal } from "@hooks/common/use-transaction-confirm-modal";
 import { TokenAmountInputModel } from "@hooks/token/data/use-token-amount-input";
 import { PoolPositionModel } from "@models/position/pool-position-model";
 import { TokenModel } from "@models/token/token-model";
@@ -66,7 +65,7 @@ export const useIncreasePositionModal = ({
   const { account, walletClient, currentChainId, isSwitchNetwork } = useWallet();
   const queryClient = useQueryClient();
   const store = useStore();
-  const { broadcastRejected, broadcastSuccess, broadcastLoading, broadcastError } = useBroadcastHandler();
+  const { beginBroadcast } = useBroadcastHandler();
   const { enqueueEvent } = useTransactionEventStore();
 
   const router = useRouter();
@@ -89,8 +88,6 @@ export const useIncreasePositionModal = ({
   currentWallet.current = { account, isSwitchNetwork, displayBalanceStringMap, balanceQuerySnapshot };
 
   const confirmationInFlightRef = useRef(false);
-
-  const { openModal: openTransactionConfirmModal } = useTransactionConfirmModal();
 
   const { getMessage } = useMessage();
 
@@ -117,6 +114,13 @@ export const useIncreasePositionModal = ({
     if (!address || !selectedPosition || !isFetchedTokens) {
       return;
     }
+    const {
+      broadcastRejected,
+      broadcastSuccess,
+      broadcastLoading,
+      broadcastError,
+      openModal: openTransactionConfirmModal,
+    } = beginBroadcast();
     const poolStateBeforeRefresh = getReadyPoolState(queryClient, poolPath, currentChainId);
     const poolStateAfterRefresh = await refreshReadyPoolState(queryClient, poolPath, currentChainId);
     if (!isActive()) return;

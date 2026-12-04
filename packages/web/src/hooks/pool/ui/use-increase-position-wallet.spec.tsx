@@ -28,14 +28,18 @@ jest.mock("@hooks/common/use-gnoswap-context", () => ({
   useGnoswapContext: () => ({ positionRepository: { increaseLiquidity } }),
 }));
 jest.mock("@hooks/common/use-broadcast-handler", () => ({
-  useBroadcastHandler: () => ({ broadcastLoading: jest.fn(), broadcastRejected: jest.fn(), broadcastSuccess: jest.fn(), broadcastError: jest.fn() }),
+  useBroadcastHandler: () => ({
+    beginBroadcast: () => ({
+      openModal: jest.fn(),
+      broadcastLoading: jest.fn(), broadcastRejected: jest.fn(), broadcastSuccess: jest.fn(), broadcastError: jest.fn(),
+    }),
+  }),
 }));
 jest.mock("@hooks/common/use-transaction-event-store", () => ({ useTransactionEventStore: () => ({ enqueueEvent: jest.fn() }) }));
 jest.mock("@hooks/common/use-message", () => ({ useMessage: () => ({ getMessage: jest.fn() }) }));
 jest.mock("@hooks/common/use-invalidate-queries", () => ({ useInvalidateQueries: () => ({ invalidateQueryKey: jest.fn() }) }));
 jest.mock("@hooks/common/use-address", () => ({ useAddress: () => ({ address: wallet.account.address }) }));
 jest.mock("@hooks/common/use-custom-router", () => ({ __esModule: true, default: () => ({ back: jest.fn() }) }));
-jest.mock("@hooks/common/use-transaction-confirm-modal", () => ({ useTransactionConfirmModal: () => ({ openModal: jest.fn() }) }));
 jest.mock("@layouts/pool/pool-increase-liquidity/containers/increase-position-modal-container/IncreasePositionModalContainer", () => ({
   __esModule: true,
   default: ({ confirm }: { confirm: () => void }) => <button onClick={confirm}>Confirm increase</button>,

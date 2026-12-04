@@ -88,17 +88,17 @@ jest.mock("@query/token", () => ({ useGetAllTokenPrices: () => priceQuery }));
 jest.mock("@query/address", () => ({ useGetAvgBlockTime: () => ({ data: { AvgBlockTime: 2 } }) }));
 jest.mock("@hooks/common/use-broadcast-handler", () => ({
   useBroadcastHandler: () => ({
-    broadcastSuccess: jest.fn(),
-    broadcastError: jest.fn(),
-    broadcastRejected: jest.fn(),
-    broadcastLoading: jest.fn(),
+    beginBroadcast: () => ({
+      openModal: jest.fn(),
+      broadcastSuccess: jest.fn(),
+      broadcastError: jest.fn(),
+      broadcastRejected: jest.fn(),
+      broadcastLoading: jest.fn(),
+    }),
   }),
 }));
 jest.mock("@hooks/common/use-message", () => ({ useMessage: () => ({ getMessage: jest.fn() }) }));
 jest.mock("@hooks/common/use-prevent-scroll", () => ({ usePreventScroll: jest.fn() }));
-jest.mock("@hooks/common/use-transaction-confirm-modal", () => ({
-  useTransactionConfirmModal: () => ({ openModal: jest.fn() }),
-}));
 jest.mock("@hooks/common/use-transaction-event-store", () => ({
   useTransactionEventStore: () => ({ enqueueEvent: jest.fn() }),
 }));

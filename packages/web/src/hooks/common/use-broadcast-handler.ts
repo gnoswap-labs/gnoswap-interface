@@ -43,23 +43,21 @@ import { useTransactionEventStore } from "./use-transaction-event-store";
 
 export const useBroadcastHandler = () => {
   const { clear } = useSnackbar();
-  const { openModal, closeModal, update: setTransactionModalData } = useTransactionConfirmModal();
+  const { begin, closeModal } = useTransactionConfirmModal();
   const { getMessage } = useMessage();
   const { enqueueEvent } = useTransactionEventStore();
 
-  const broadcastLoading = useCallback(
-    (content?: SnackbarContent) => {
+  const beginBroadcast = useCallback(() => {
+    const { openModal, update: setTransactionModalData } = begin();
+    const broadcastLoading = (content?: SnackbarContent) => {
       setTransactionModalData({
         status: "loading",
         description: content?.description || "",
       });
       openModal();
-    },
-    [openModal, setTransactionModalData],
-  );
+    };
 
-  const broadcastSuccess = useCallback(
-    (content: SnackbarContent, callback?: () => void) => {
+    const broadcastSuccess = (content: SnackbarContent, callback?: () => void) => {
       if (!content.txHash) {
         setTransactionModalData({
           status: "error",
@@ -75,31 +73,26 @@ export const useBroadcastHandler = () => {
         txHash: content.txHash,
         callback,
       });
-    },
-    [setTransactionModalData],
-  );
+    };
 
-  const broadcastError = useCallback(
-    (errorContent: BroadcastErrorContent, callback?: () => void) => {
+    const broadcastError = (errorContent: BroadcastErrorContent, callback?: () => void) => {
       setTransactionModalData({
         status: "error",
         title: errorContent.title || BROADCAST_ERROR_VALUE.DEFAULT.title,
         description: errorContent.description || BROADCAST_ERROR_VALUE.DEFAULT.description,
         callback,
       });
-    },
-    [setTransactionModalData],
-  );
+    };
 
-  const broadcastRejected = useCallback(
-    (_content?: SnackbarContent, callback?: () => void) => {
+    const broadcastRejected = (_content?: SnackbarContent, callback?: () => void) => {
       setTransactionModalData({
         status: "rejected",
         callback,
       });
-    },
-    [setTransactionModalData],
-  );
+    };
+
+    return { broadcastLoading, broadcastSuccess, broadcastError, broadcastRejected, openModal };
+  }, [begin]);
 
   const clearBroadcast = useCallback(() => {
     clear();
@@ -135,6 +128,7 @@ export const useBroadcastHandler = () => {
     updateCallback?: () => Promise<void>,
     onSuccess?: () => void,
   ) => {
+    const { broadcastLoading, broadcastSuccess, broadcastRejected, broadcastError, openModal } = beginBroadcast();
     broadcastLoading(getMessage(eventType, "pending", messageData));
     openModal();
 
@@ -178,18 +172,7 @@ export const useBroadcastHandler = () => {
       });
   };
 
-  return {
-    broadcastLoading,
-    broadcastSuccess,
-    broadcastError,
-    clearBroadcast,
-    broadcastRejected,
-    processTx,
-    openModal,
-  };
+  return { beginBroadcast, clearBroadcast, processTx };
 };
 
-export type BroadcastHandler = Pick<
-  ReturnType<typeof useBroadcastHandler>,
-  "broadcastLoading" | "broadcastSuccess" | "broadcastRejected" | "broadcastError" | "openModal"
->;
+export type BroadcastHandler = Pick<ReturnType<typeof useBroadcastHandler>, "beginBroadcast">;

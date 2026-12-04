@@ -12,7 +12,6 @@ import useRouter from "@hooks/common/use-custom-router";
 import { useGnoswapContext } from "@hooks/common/use-gnoswap-context";
 import { useMessage } from "@hooks/common/use-message";
 import { usePositionData } from "@hooks/pool/data/use-position-data";
-import { useTransactionConfirmModal } from "@hooks/common/use-transaction-confirm-modal";
 import { useTransactionEventStore } from "@hooks/common/use-transaction-event-store";
 import {
   useGetIncentiveCreationDeposit,
@@ -41,7 +40,7 @@ interface IncentivizePoolModalContainerProps {
 }
 
 const IncentivizePoolModalContainer: React.FC<IncentivizePoolModalContainerProps> = ({ poolPath }) => {
-  const { broadcastSuccess, broadcastError, broadcastRejected, broadcastLoading } = useBroadcastHandler();
+  const { beginBroadcast } = useBroadcastHandler();
   const { enqueueEvent } = useTransactionEventStore();
   const router = useRouter();
   const clearModal = useClearModal();
@@ -109,9 +108,14 @@ const IncentivizePoolModalContainer: React.FC<IncentivizePoolModalContainerProps
     }
   };
 
-  const { openModal: openTransactionConfirmModal } = useTransactionConfirmModal();
-
   const createExternalIncentive = async (): Promise<void> => {
+    const {
+      broadcastSuccess,
+      broadcastError,
+      broadcastRejected,
+      broadcastLoading,
+      openModal: openTransactionConfirmModal,
+    } = beginBroadcast();
     if (
       !canSubmit ||
       !pool ||

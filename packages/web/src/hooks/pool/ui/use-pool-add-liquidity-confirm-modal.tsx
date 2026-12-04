@@ -95,7 +95,7 @@ export const usePoolAddLiquidityConfirmModal = ({
 }: EarnAddLiquidityConfirmModalProps): SelectTokenModalModel => {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
-  const { broadcastLoading, broadcastRejected, broadcastSuccess, broadcastError } = useBroadcastHandler();
+  const { beginBroadcast } = useBroadcastHandler();
   const { enqueueEvent } = useTransactionEventStore();
   const { removeReferrerFromLocalStorage } = useReferral();
   const { account, currentChainId, isSwitchNetwork, walletClient } = useWallet();
@@ -304,6 +304,7 @@ export const usePoolAddLiquidityConfirmModal = ({
 
   const confirm = useCallback(
     async (quotedPoolState: ReadyPoolState | null, isActive: () => boolean) => {
+      const { broadcastLoading, broadcastRejected, broadcastSuccess, broadcastError } = beginBroadcast();
       if (!tokenA || !tokenB || !swapFeeTier) {
         return;
       }
@@ -527,7 +528,7 @@ export const usePoolAddLiquidityConfirmModal = ({
       tokenBAmount,
       slippage,
       createPool,
-      broadcastError,
+      beginBroadcast,
       setModalContent,
       setOpenedModal,
     ],

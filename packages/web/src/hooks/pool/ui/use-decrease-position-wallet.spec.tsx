@@ -24,11 +24,10 @@ jest.mock("@hooks/token/data/use-token-data", () => ({ useTokenData: () => ({ up
 jest.mock("@hooks/common/use-gnoswap-context", () => ({
   useGnoswapContext: () => ({ positionRepository: { decreaseLiquidity: mockDecreaseLiquidity } }),
 }));
-jest.mock("@hooks/common/use-broadcast-handler", () => ({ useBroadcastHandler: () => ({}) }));
+jest.mock("@hooks/common/use-broadcast-handler", () => ({ useBroadcastHandler: () => ({ beginBroadcast: () => ({}) }) }));
 jest.mock("@hooks/common/use-custom-router", () => ({ __esModule: true, default: () => ({ back: jest.fn() }) }));
 jest.mock("@hooks/common/use-invalidate-queries", () => ({ useInvalidateQueries: () => ({}) }));
 jest.mock("@hooks/common/use-message", () => ({ useMessage: () => ({}) }));
-jest.mock("@hooks/common/use-transaction-confirm-modal", () => ({ useTransactionConfirmModal: () => ({}) }));
 jest.mock("@hooks/common/use-transaction-event-store", () => ({ useTransactionEventStore: () => ({}) }));
 jest.mock("@layouts/pool/pool-decrease-liquidity/containers/decrease-position-modal-container/DecreasePositionModalContainer", () => ({
   __esModule: true,

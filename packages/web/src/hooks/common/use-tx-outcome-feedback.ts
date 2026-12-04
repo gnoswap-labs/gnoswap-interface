@@ -19,37 +19,42 @@ export function useTxOutcomeFeedback(broadcast: BroadcastHandler, { event, onSuc
   const { getMessage } = useMessage();
   const clearModal = useClearModal();
 
-  // The social wallet shows its own approval modal, so only Adena gets the pending modal.
-  function showPending(messageData: TxMessageData) {
-    if (walletClient?.getWalletType() !== "ADENA") {
-      return;
-    }
-    broadcast.broadcastLoading(getMessage(event, "pending", messageData));
-  }
+  return () => {
+    const { broadcastLoading, broadcastSuccess, broadcastError, broadcastRejected, openModal } =
+      broadcast.beginBroadcast();
 
-  function show(outcome: TxOutcome, messageData: TxMessageData = {}) {
-    switch (outcome.kind) {
-      case "success":
-        setTimeout(() => {
-          if (outcome.txHash) {
-            broadcast.broadcastSuccess(getMessage(event, "success", messageData, outcome.txHash), onSuccessClose);
-          } else {
-            broadcast.broadcastError(BROADCAST_ERROR_VALUE.DEFAULT, onSuccessClose);
-          }
-          broadcast.openModal();
-        }, 1000);
-        break;
-      case "rejected":
-        broadcast.broadcastRejected(getMessage(event, "error", messageData), clearModal);
-        broadcast.openModal();
-        break;
-      case "failed":
-      case "error":
-        broadcast.broadcastError(BROADCAST_ERROR_VALUE.DEFAULT, clearModal);
-        broadcast.openModal();
-        break;
+    // The social wallet shows its own approval modal, so only Adena gets the pending modal.
+    function showPending(messageData: TxMessageData) {
+      if (walletClient?.getWalletType() !== "ADENA") {
+        return;
+      }
+      broadcastLoading(getMessage(event, "pending", messageData));
     }
-  }
 
-  return { show, showPending };
+    function show(outcome: TxOutcome, messageData: TxMessageData = {}) {
+      switch (outcome.kind) {
+        case "success":
+          setTimeout(() => {
+            if (outcome.txHash) {
+              broadcastSuccess(getMessage(event, "success", messageData, outcome.txHash), onSuccessClose);
+            } else {
+              broadcastError(BROADCAST_ERROR_VALUE.DEFAULT, onSuccessClose);
+            }
+            openModal();
+          }, 1000);
+          break;
+        case "rejected":
+          broadcastRejected(getMessage(event, "error", messageData), clearModal);
+          openModal();
+          break;
+        case "failed":
+        case "error":
+          broadcastError(BROADCAST_ERROR_VALUE.DEFAULT, clearModal);
+          openModal();
+          break;
+      }
+    }
+
+    return { show, showPending };
+  };
 }

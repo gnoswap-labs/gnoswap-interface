@@ -91,18 +91,18 @@ jest.mock("@hooks/common/use-referral", () => ({
 jest.mock("@hooks/common/use-prevent-scroll", () => ({ usePreventScroll: jest.fn() }));
 jest.mock("@hooks/common/use-broadcast-handler", () => ({
   useBroadcastHandler: () => ({
-    broadcastLoading: jest.fn(),
-    broadcastSuccess: jest.fn(),
-    broadcastError: jest.fn(),
-    broadcastRejected: jest.fn(),
+    beginBroadcast: () => ({
+      openModal: jest.fn(),
+      broadcastLoading: jest.fn(),
+      broadcastSuccess: jest.fn(),
+      broadcastError: jest.fn(),
+      broadcastRejected: jest.fn(),
+    }),
   }),
 }));
 jest.mock("@hooks/common/use-message", () => ({ useMessage: () => ({ getMessage: jest.fn() }) }));
 jest.mock("@hooks/common/use-slippage", () => ({
   useSlippage: () => ({ slippage: 0.5, changeSlippage: jest.fn() }),
-}));
-jest.mock("@hooks/common/use-transaction-confirm-modal", () => ({
-  useTransactionConfirmModal: () => ({ openModal: jest.fn() }),
 }));
 jest.mock("@hooks/common/use-transaction-event-store", () => ({
   useTransactionEventStore: () => ({ enqueueEvent: mockEnqueueEvent }),
