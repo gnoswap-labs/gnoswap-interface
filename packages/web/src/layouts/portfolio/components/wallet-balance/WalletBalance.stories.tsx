@@ -45,7 +45,8 @@ export const ConnectionSucceeded: Story = {
     },
     balanceDetailInfo: {
       availableBalance: "$1.10",
-      stakedLP: "$1.20",
+      stakedBalance: "$1.20",
+      stakedGns: "0",
       unstakedLP: "$1.30",
       claimableRewards: "$1.40",
       loadingBalance: false,
@@ -71,7 +72,8 @@ export const ConnectionFailed: Story = {
     },
     balanceDetailInfo: {
       availableBalance: "$0.00",
-      stakedLP: "$0.00",
+      stakedBalance: "$0.00",
+      stakedGns: "0",
       unstakedLP: "$0.00",
       claimableRewards: "$0.00",
       loadingBalance: false,
@@ -95,7 +97,8 @@ export const LoadingData: Story = {
     },
     balanceDetailInfo: {
       availableBalance: "$0.00",
-      stakedLP: "$0.00",
+      stakedBalance: "$0.00",
+      stakedGns: "0",
       unstakedLP: "$0.00",
       claimableRewards: "$0.00",
       loadingBalance: false,

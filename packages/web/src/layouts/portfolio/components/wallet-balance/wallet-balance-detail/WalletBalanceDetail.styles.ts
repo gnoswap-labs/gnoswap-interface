@@ -1,4 +1,5 @@
 import styled from "@emotion/styled";
+import { fonts } from "@constants/font.constant";
 
 import { media } from "@styles/media";
 import mixins from "@styles/mixins";
@@ -33,5 +34,20 @@ export const WalletBalanceDetailWrapper = styled.div`
 
   ${media.mobile} {
     flex-direction: column;
+  }
+`;
+
+export const StakedBalanceBreakdown = styled.div`
+  ${fonts.body12}
+  width: min(300px, calc(100vw - 42px));
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 16px;
+  color: ${({ theme }) => theme.color.text01};
+  > div {
+    display: flex;
+    justify-content: space-between;
+    gap: 16px;
   }
 `;

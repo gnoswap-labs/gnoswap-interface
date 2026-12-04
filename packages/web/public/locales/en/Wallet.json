@@ -64,8 +64,10 @@
         "date": "Staked Date",
         "totalValue": "Total Value"
       },
-      "label": "Staked Positions",
-      "tooltip": "Total sum of staked positions."
+      "label": "Staked Balance",
+      "lpLabel": "Staked LP Positions",
+      "gnsLabel": "Staked GNS",
+      "tooltip": "Total value of staked LP positions and staked GNS. Staked GNS is valued at the GNS price."
     },
     "totalBal": "Total Balance",
     "totalClaimed": {

@@ -64,8 +64,10 @@
         "date": "스테이킹 완료일",
         "totalValue": "총 가치"
       },
-      "label": "포지션 스테이킹",
-      "tooltip": "스테이킹된 포지션의 총합"
+      "label": "스테이킹 잔액",
+      "lpLabel": "스테이킹된 LP 포지션",
+      "gnsLabel": "스테이킹된 GNS",
+      "tooltip": "스테이킹된 LP 포지션과 GNS의 평가액 합계입니다. 스테이킹된 GNS는 GNS 가격으로 평가합니다."
     },
     "totalBal": "보유 잔액",
     "totalClaimed": {

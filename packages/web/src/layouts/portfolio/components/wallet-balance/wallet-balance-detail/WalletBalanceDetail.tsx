@@ -1,3 +1,4 @@
+import BigNumber from "bignumber.js";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -19,15 +20,17 @@ import {
 import { AmountConverter } from "@services/converters/common/amount";
 import { DEVICE_TYPE } from "@styles/media";
 import { buildClaimedRewardInfo } from "@utils/position-reward-utils";
+import { formatOtherPrice } from "@utils/new-number-utils";
 
 import StakedPostionsTooltipContent from "./sateked-positions-tooltip/StakedPositinosTooltipContent";
 import WalletBalanceDetailInfo from "./wallet-balance-detail-info/WalletBalanceDetailInfo";
 
-import { WalletBalanceDetailWrapper } from "./WalletBalanceDetail.styles";
+import { StakedBalanceBreakdown, WalletBalanceDetailWrapper } from "./WalletBalanceDetail.styles";
 
 export interface BalanceDetailInfo {
   availableBalance: string;
-  stakedLP: string;
+  stakedBalance: string;
+  stakedGns: string;
   unstakedLP: string;
   claimableRewards: string;
   loadingBalance: boolean;
@@ -77,15 +80,20 @@ const WalletBalanceDetail: React.FC<WalletBalanceDetailProps> = ({
 }) => {
   const { t } = useTranslation();
   const [stakedTooltipActive, setStakedTooltipActive] = useState(false);
+  const hasStakedGns = BigNumber(balanceDetailInfo.stakedGns).isGreaterThan(0);
   const canShowStakedTooltip =
-    connected && !isSwitchNetwork && balanceDetailInfo.stakedLP !== "-" && (positionSummary?.stakedCount ?? 0) > 0;
-  const stakedPositions = useGetStakedPositionsInfinite({ enabled: canShowStakedTooltip && stakedTooltipActive });
+    connected &&
+    !isSwitchNetwork &&
+    balanceDetailInfo.stakedBalance !== "-" &&
+    (hasStakedGns || (positionSummary?.stakedCount ?? 0) > 0);
+  const canShowStakedPositions = canShowStakedTooltip && (positionSummary?.stakedCount ?? 0) > 0;
+  const stakedPositions = useGetStakedPositionsInfinite({ enabled: canShowStakedPositions && stakedTooltipActive });
   const { positions, data, hasNextPage, isFetching, isError, fetchNextPage } = stakedPositions;
 
   // Filtered raw pages must advance even before there is any floating content to measure.
   useEffect(() => {
     if (
-      canShowStakedTooltip &&
+      canShowStakedPositions &&
       stakedTooltipActive &&
       positions.length === 0 &&
       data &&
@@ -96,7 +104,7 @@ const WalletBalanceDetail: React.FC<WalletBalanceDetailProps> = ({
       void fetchNextPage();
     }
   }, [
-    canShowStakedTooltip,
+    canShowStakedPositions,
     stakedTooltipActive,
     positions.length,
     data,
@@ -181,17 +189,31 @@ const WalletBalanceDetail: React.FC<WalletBalanceDetailProps> = ({
       <WalletBalanceDetailInfo
         loading={balanceDetailInfo.loadingPositions}
         title={t("Wallet:overral.stakedPosi.label")}
-        value={balanceDetailInfo.stakedLP}
+        value={balanceDetailInfo.stakedBalance}
         tooltip={t("Wallet:overral.stakedPosi.tooltip")}
         connected={connected}
         isSwitchNetwork={isSwitchNetwork}
         valueTooltip={
           canShowStakedTooltip ? (
-            <StakedPostionsTooltipContent count={positionSummary?.stakedCount ?? 0} query={stakedPositions} />
+            <div>
+              <StakedBalanceBreakdown>
+                <div>
+                  <span>{t("Wallet:overral.stakedPosi.lpLabel")}</span>
+                  <span>{formatOtherPrice(positionSummary?.stakedUsd ?? "0", { isKMB: false })}</span>
+                </div>
+                <div>
+                  <span>{t("Wallet:overral.stakedPosi.gnsLabel")}</span>
+                  <span>{formatOtherPrice(balanceDetailInfo.stakedGns, { isKMB: false })}</span>
+                </div>
+              </StakedBalanceBreakdown>
+              {canShowStakedPositions && (
+                <StakedPostionsTooltipContent count={positionSummary?.stakedCount ?? 0} query={stakedPositions} />
+              )}
+            </div>
           ) : undefined
         }
         interactiveValueTooltip
-        valueTooltipReady={stakedPositions.positions.length > 0}
+        valueTooltipReady={hasStakedGns || stakedPositions.positions.length > 0}
         valueTooltipActive={stakedTooltipActive}
         valueTooltipScope={stakedPositions.scopeKey}
         onValueTooltipInteractionChange={setStakedTooltipActive}

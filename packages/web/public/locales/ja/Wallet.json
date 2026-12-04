@@ -64,8 +64,10 @@
         "date": "杭打ち日",
         "totalValue": "総額"
       },
-      "label": "ステイクドポジション",
-      "tooltip": "賭けたポジションの合計。"
+      "label": "ステーキング残高",
+      "lpLabel": "ステーキング中のLPポジション",
+      "gnsLabel": "ステーキング中のGNS",
+      "tooltip": "ステーキング中のLPポジションとGNSの評価額の合計です。GNSはGNS価格で評価します。"
     },
     "totalBal": "合計残高",
     "totalClaimed": {

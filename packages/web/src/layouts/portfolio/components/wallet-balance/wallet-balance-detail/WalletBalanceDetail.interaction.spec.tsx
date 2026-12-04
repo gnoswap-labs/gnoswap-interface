@@ -50,7 +50,8 @@ const deferred = () => {
 const props: WalletBalanceDetailProps = {
   balanceDetailInfo: {
     availableBalance: "1",
-    stakedLP: "12.5",
+    stakedBalance: "12.5",
+    stakedGns: "0",
     unstakedLP: "0",
     claimableRewards: "0",
     totalClaimedRewards: "0",
@@ -165,6 +166,21 @@ describe("staked amount tooltip first usable data", () => {
     await user.hover(view.trigger);
     expect(screen.getByText("ID #1")).toBeInTheDocument();
     expect(mockGetPositions).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows the GNS breakdown without requesting LP positions for a GNS-only balance", async () => {
+    const user = userEvent.setup();
+    const view = renderDetail({
+      balanceDetailInfo: { ...props.balanceDetailInfo, stakedGns: "12.5" },
+      positionSummary: { stakedUsd: "0", unstakedUsd: "0", stakedCount: 0, unstakedCount: 0 },
+    });
+    await user.hover(view.trigger);
+    const tooltip = await screen.findByRole("tooltip");
+    expect(tooltip).toHaveTextContent("Wallet:overral.stakedPosi.gnsLabel");
+    expect(tooltip).toHaveTextContent("$12.5");
+    expect(tooltip).toHaveTextContent("Wallet:overral.stakedPosi.lpLabel");
+    expect(tooltip).toHaveTextContent("$0");
+    expect(mockGetPositions).not.toHaveBeenCalled();
   });
 
   it("keeps shown rows usable when the pointer moves into floating content and scrolls", async () => {

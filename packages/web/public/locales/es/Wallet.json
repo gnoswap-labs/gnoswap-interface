@@ -64,8 +64,10 @@
         "date": "Fecha apostada",
         "totalValue": "Valor total"
       },
-      "label": "Posiciones apostadas",
-      "tooltip": "Suma total de posiciones apostadas."
+      "label": "Saldo en staking",
+      "lpLabel": "Posiciones LP en staking",
+      "gnsLabel": "GNS en staking",
+      "tooltip": "Valor total de las posiciones LP y los GNS en staking, valorados al precio de GNS."
     },
     "totalBal": "Balance total",
     "totalClaimed": {

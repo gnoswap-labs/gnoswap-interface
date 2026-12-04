@@ -2,7 +2,7 @@ import BigNumber from "bignumber.js";
 import React, { useCallback, useMemo, useState } from "react";
 
 import { ERROR_VALUE } from "@common/errors/adena";
-import { GNOT_TOKEN } from "@common/values/token-constant";
+import { GNOT_TOKEN, GNS_TOKEN, XGNS_TOKEN } from "@common/values/token-constant";
 import AssetReceiveModal from "@components/wallet/asset-receive-modal/AssetReceiveModal";
 import { WRAPPED_GNOT_PATH } from "@constants/environment.constant";
 import { useAddress } from "@hooks/common/use-address";
@@ -19,6 +19,7 @@ import { useWallet } from "@hooks/wallet/data/use-wallet";
 import { TokenModel } from "@models/token/token-model";
 import { useGetAvgBlockTime } from "@query/address";
 import { useGetPositionRewards, useGetPositionSummary } from "@query/positions";
+import { useGetMyDelegation } from "@query/governance/use-get-my-delegation";
 import { QUERY_KEY } from "@query/query-keys";
 import { useGetAllTokenPrices } from "@query/token";
 import { DexEvent } from "@repositories/common";
@@ -61,6 +62,10 @@ const WalletBalanceContainer: React.FC = () => {
   const { data: positionRewards, isLoading: loadingPositionRewards } = useGetPositionRewards();
   const { data: positionSummary, isLoading: loadingPositionSummary } = useGetPositionSummary();
   const isPositionDataAvailable = !!positionSummary;
+  const { data: delegation, isLoading: loadingDelegation } = useGetMyDelegation(
+    { address: userAddress },
+    { enabled: connected && !isSwitchNetwork && !!userAddress },
+  );
 
   const { invalidateQueryKey } = useInvalidateQueries();
 
@@ -70,6 +75,7 @@ const WalletBalanceContainer: React.FC = () => {
       [QUERY_KEY.positions, currentChainId, userAddress],
       [QUERY_KEY.positionRewards, currentChainId, userAddress],
       [QUERY_KEY.positionSummary, currentChainId, userAddress],
+      [QUERY_KEY.governanceMyDelegation, currentChainId, userAddress],
     ]);
   }, [invalidateQueryKey, currentChainId, userAddress]);
 
@@ -178,11 +184,23 @@ const WalletBalanceContainer: React.FC = () => {
     });
   }, [claimAll, setLoadingTransactionClaim, claimAllInput, positionRewards, openModal]);
 
+  const delegatedAmount = delegation?.delegatedAmount;
+  const gnsPrice = tokenPrices[GNS_TOKEN.path]?.pricesBefore?.latestPrice;
+  const stakedGnsBalance =
+    delegatedAmount === undefined || (!BigNumber(delegatedAmount).isZero() && gnsPrice == null)
+      ? undefined
+      : BigNumber(delegatedAmount)
+          .shiftedBy(-GNS_TOKEN.decimals)
+          .multipliedBy(gnsPrice ?? 0);
+  const isLoadingGns =
+    connected && ((!delegation && loadingDelegation) || (stakedGnsBalance === undefined && isLoadingTokenPrices));
+
   const hasAvailableBalance =
     hasBalanceData &&
     hasTokenPriceData &&
     !isEmptyObject(balancesPrice) &&
     Object.entries(balancesPrice).every(([key, value]) => {
+      if (key === XGNS_TOKEN.path) return true;
       const path = key === "ugnot" ? WRAPPED_GNOT_PATH : key;
       return value != null && (BigNumber(value).isZero() || tokenPrices[path]?.pricesBefore?.latestPrice != null);
     });
@@ -195,11 +213,14 @@ const WalletBalanceContainer: React.FC = () => {
   const loadingTotalBalance =
     isLoadingPosition ||
     isLoadingRewards ||
+    isLoadingGns ||
     isLoadingAvailableBalance ||
     (loadingConnect === "loading" && (!isPositionDataAvailable || !positionRewards));
 
   const availableBalance = useMemo(() => {
     return Object.entries(balancesPrice).reduce((acc, [key, value]) => {
+      // Governance principal is valued separately; its xGNS receipt is not another asset.
+      if (key === XGNS_TOKEN.path) return acc;
       const path = key === "ugnot" ? WRAPPED_GNOT_PATH : key;
       const token = tokens.find(token => token.priceID === key || token.path === key || token.path === path);
       const decimals = token?.decimals ?? GNOT_TOKEN.decimals;
@@ -216,7 +237,10 @@ const WalletBalanceContainer: React.FC = () => {
     return availableBalance;
   }, [availableBalance]);
 
-  const stakedBalance = positionSummary?.stakedUsd;
+  const stakedBalance =
+    positionSummary && stakedGnsBalance !== undefined
+      ? BigNumber(positionSummary.stakedUsd).plus(stakedGnsBalance)
+      : undefined;
   const unStakedBalance = positionSummary?.unstakedUsd;
 
   const claimableRewards = Number(positionRewards?.totalUsd.claimable.total ?? "0");
@@ -296,7 +320,8 @@ const WalletBalanceContainer: React.FC = () => {
       return {
         availableBalance: "-",
         claimableRewards: "-",
-        stakedLP: "-",
+        stakedBalance: "-",
+        stakedGns: "-",
         unstakedLP: "-",
         loadingBalance: false,
         loadingPositions: false,
@@ -307,10 +332,11 @@ const WalletBalanceContainer: React.FC = () => {
     return {
       availableBalance: hasAvailableBalance ? `${availableBalanceStr}` : "-",
       claimableRewards: positionRewards ? `${claimableRewards}` : "-",
-      stakedLP: isPositionDataAvailable ? `${stakedBalance}` : "-",
+      stakedBalance: stakedBalance?.toFixed() ?? "-",
+      stakedGns: stakedGnsBalance?.toFixed() ?? "-",
       unstakedLP: isPositionDataAvailable ? `${unStakedBalance}` : "-",
       loadingBalance: isLoadingAvailableBalance,
-      loadingPositions: isLoadingPosition,
+      loadingPositions: isLoadingPosition || isLoadingGns,
       loadingRewards: isLoadingRewards,
       totalClaimedRewards: positionRewards ? `${totalClaimedRewards}` : "-",
     };
@@ -320,9 +346,11 @@ const WalletBalanceContainer: React.FC = () => {
     availableBalanceStr,
     claimableRewards,
     stakedBalance,
+    stakedGnsBalance,
     unStakedBalance,
     isLoadingAvailableBalance,
     isLoadingPosition,
+    isLoadingGns,
     isLoadingRewards,
     totalClaimedRewards,
     hasAvailableBalance,

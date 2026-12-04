@@ -34,11 +34,12 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof WalletBalanceDetail>;
 
-export const Default: Story = {
+export const Default = {
   args: {
     balanceDetailInfo: {
       availableBalance: "$1.10",
-      stakedLP: "$1.20",
+      stakedBalance: "$1.20",
+      stakedGns: "0",
       unstakedLP: "$1.30",
       claimableRewards: "$1.40",
       loadingBalance: false,
@@ -50,5 +51,17 @@ export const Default: Story = {
     positionSummary: { stakedUsd: "1.20", unstakedUsd: "1.30", stakedCount: 1, unstakedCount: 1 },
     claimAll: fn(),
     breakpoint: DEVICE_TYPE.WEB,
+  },
+} satisfies Story;
+
+export const WithStakedGns: Story = {
+  args: {
+    ...Default.args,
+    balanceDetailInfo: {
+      ...Default.args.balanceDetailInfo,
+      stakedBalance: "170",
+      stakedGns: "50",
+    },
+    positionSummary: { stakedUsd: "120", unstakedUsd: "30", stakedCount: 1, unstakedCount: 1 },
   },
 };
