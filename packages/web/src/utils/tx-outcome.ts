@@ -1,20 +1,23 @@
 import { ERROR_VALUE } from "@common/errors/adena";
 
-export type TxOutcome = "success" | "rejected" | "error";
+export type TxOutcome =
+  | { kind: "success"; txHash?: string }
+  | { kind: "failed"; txHash?: string } // recorded on chain but failed
+  | { kind: "rejected" }
+  | { kind: "error" }; // guard failure (5000), unknown codes, no response, or a thrown error
 
-export function getTxOutcome(code: number | undefined | null): TxOutcome {
-  switch (code) {
+type TxResponse = { code: number; data?: { hash?: string } | null } | null | undefined;
+
+export function toTxOutcome(response: TxResponse): TxOutcome {
+  const txHash = response?.data?.hash;
+  switch (response?.code) {
     case 0:
-      return "success";
+      return { kind: "success", txHash };
+    case ERROR_VALUE.TRANSACTION_FAILED.status:
+      return { kind: "failed", txHash };
     case ERROR_VALUE.TRANSACTION_REJECTED.status:
-      return "rejected";
-    case ERROR_VALUE.TRANSACTION_FAILED.status: // on-chain failure
-      return "error";
-    default: // guard failure (5000), unknown codes, or no response
-      return "error";
+      return { kind: "rejected" };
+    default:
+      return { kind: "error" };
   }
-}
-
-export function shouldTrackTx(code: number | undefined | null): boolean {
-  return code === 0 || code === ERROR_VALUE.TRANSACTION_FAILED.status;
 }

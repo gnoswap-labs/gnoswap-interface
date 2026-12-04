@@ -14,7 +14,7 @@ import { QUERY_KEY } from "@query/query-keys";
 import { DexEvent } from "@repositories/common";
 import { UnstakePositionsRequest } from "@repositories/position/request";
 import { toPoolPairMessageData } from "@utils/pool-tx-message";
-import { getTxOutcome, shouldTrackTx, type TxOutcome } from "@utils/tx-outcome";
+import { toTxOutcome, type TxOutcome } from "@utils/tx-outcome";
 
 import UnstakePositionModal from "../../components/unstake-position-modal/UnstakePositionModal";
 
@@ -56,9 +56,8 @@ const UnstakePositionModalContainer = ({
       return;
     }
 
-    let outcome: TxOutcome;
+    let outcome: TxOutcome = { kind: "error" };
     let messageData: TxMessageData = {};
-    let txHash: string | undefined;
 
     try {
       const request: UnstakePositionsRequest = {
@@ -71,11 +70,9 @@ const UnstakePositionModalContainer = ({
         showPending(DexEvent.UNSTAKE, messageData);
       }
 
-      const result = await positionRepository.unstakePositions(request);
-
-      txHash = result?.data?.hash;
-      const code = result?.code;
-      if (shouldTrackTx(code)) {
+      outcome = toTxOutcome(await positionRepository.unstakePositions(request));
+      if (outcome.kind === "success" || outcome.kind === "failed") {
+        const txHash = outcome.txHash;
         enqueueEvent({
           txHash,
           action: DexEvent.UNSTAKE,
@@ -97,13 +94,12 @@ const UnstakePositionModalContainer = ({
           },
         });
       }
-      outcome = getTxOutcome(code);
     } catch (err) {
       console.error("UnStakePositions Error: ", err);
-      outcome = "error";
+      outcome = { kind: "error" };
     }
 
-    show({ outcome, event: DexEvent.UNSTAKE, messageData, txHash, onSuccessClose: closeAfterSuccess });
+    show(outcome, { event: DexEvent.UNSTAKE, messageData, onSuccessClose: closeAfterSuccess });
   };
 
   return <UnstakePositionModal positions={positions} close={clearModal} onSubmit={unstakeOnSubmit} />;

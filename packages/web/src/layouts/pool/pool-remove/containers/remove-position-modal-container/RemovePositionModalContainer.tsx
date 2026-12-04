@@ -19,7 +19,7 @@ import { checkGnotPath } from "@utils/common";
 import { createPoolMutationRefresh } from "@utils/pool-cache";
 import { toPoolPairMessageData } from "@utils/pool-tx-message";
 import { markPositionRemovalsIndexed, recordConfirmedPositionRemovals } from "@utils/position-removal-cache";
-import { getTxOutcome, shouldTrackTx, type TxOutcome } from "@utils/tx-outcome";
+import { toTxOutcome, type TxOutcome } from "@utils/tx-outcome";
 
 import RemovePositionModal from "../../components/remove-position-modal/RemovePositionModal";
 
@@ -67,9 +67,8 @@ const RemovePositionModalContainer = ({
       return;
     }
 
-    let outcome: TxOutcome;
+    let outcome: TxOutcome = { kind: "error" };
     let messageData: TxMessageData = {};
-    let txHash: string | undefined;
 
     try {
       const lpTokenIds = selectedPositions.map(position => position.lpTokenId);
@@ -94,11 +93,9 @@ const RemovePositionModalContainer = ({
         showPending(DexEvent.REMOVE, messageData);
       }
 
-      const result = await positionRepository.removeLiquidity(request);
-
-      txHash = result?.data?.hash;
-      const code = result?.code;
-      if (shouldTrackTx(code)) {
+      outcome = toTxOutcome(await positionRepository.removeLiquidity(request));
+      if (outcome.kind === "success" || outcome.kind === "failed") {
+        const txHash = outcome.txHash;
         const refresh = createPoolMutationRefresh(queryClient, {
           poolPaths: selectedPositions.map(position => position.poolPath),
           chainId: currentChainId,
@@ -132,13 +129,12 @@ const RemovePositionModalContainer = ({
           },
         });
       }
-      outcome = getTxOutcome(code);
     } catch (err) {
       console.error("RemoveLiquidity Error: ", err);
-      outcome = "error";
+      outcome = { kind: "error" };
     }
 
-    show({ outcome, event: DexEvent.REMOVE, messageData, txHash, onSuccessClose: closeAfterSuccess });
+    show(outcome, { event: DexEvent.REMOVE, messageData, onSuccessClose: closeAfterSuccess });
   };
 
   return (

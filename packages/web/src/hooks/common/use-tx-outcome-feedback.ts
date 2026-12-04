@@ -8,11 +8,9 @@ import { useMessage } from "./use-message";
 
 export type TxMessageData = Parameters<ReturnType<typeof useMessage>["getMessage"]>[2];
 
-interface TxFeedback {
-  outcome: TxOutcome;
+interface TxFeedbackOptions {
   event: DexEventType;
   messageData: TxMessageData;
-  txHash?: string;
   onSuccessClose: () => void;
 }
 
@@ -24,12 +22,12 @@ export function useTxOutcomeFeedback(broadcast: BroadcastHandler) {
     broadcast.broadcastLoading(getMessage(event, "pending", messageData));
   }
 
-  function show({ outcome, event, messageData, txHash, onSuccessClose }: TxFeedback) {
-    switch (outcome) {
+  function show(outcome: TxOutcome, { event, messageData, onSuccessClose }: TxFeedbackOptions) {
+    switch (outcome.kind) {
       case "success":
         setTimeout(() => {
-          if (txHash) {
-            broadcast.broadcastSuccess(getMessage(event, "success", messageData, txHash), onSuccessClose);
+          if (outcome.txHash) {
+            broadcast.broadcastSuccess(getMessage(event, "success", messageData, outcome.txHash), onSuccessClose);
           } else {
             broadcast.broadcastError(BROADCAST_ERROR_VALUE.DEFAULT, onSuccessClose);
           }
@@ -39,6 +37,7 @@ export function useTxOutcomeFeedback(broadcast: BroadcastHandler) {
       case "rejected":
         broadcast.broadcastRejected(getMessage(event, "error", messageData), clearModal);
         break;
+      case "failed":
       case "error":
         broadcast.broadcastError(BROADCAST_ERROR_VALUE.DEFAULT, clearModal);
         break;
