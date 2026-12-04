@@ -130,7 +130,6 @@ export const useBroadcastHandler = () => {
   ) => {
     const { broadcastLoading, broadcastSuccess, broadcastRejected, broadcastError, openModal } = beginBroadcast();
     broadcastLoading(getMessage(eventType, "pending", messageData));
-    openModal();
 
     func()
       .then(response => {

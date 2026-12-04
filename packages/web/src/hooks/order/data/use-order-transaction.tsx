@@ -83,7 +83,6 @@ export const useOrderTransaction = () => {
         openModal: openTransactionConfirmModal,
       } = beginBroadcast();
       broadcastLoading(getMessage(action, "pending", messageData));
-      openTransactionConfirmModal();
 
       send()
         .then(response => {

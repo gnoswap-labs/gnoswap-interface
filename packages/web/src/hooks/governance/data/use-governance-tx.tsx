@@ -71,7 +71,6 @@ export const useGovernanceTx = () => {
       openModal: openTransactionConfirmModal,
     } = beginBroadcast();
     broadcastLoading(getMessage(eventType, "pending", messageData));
-    openTransactionConfirmModal();
 
     func()
       .then(response => {

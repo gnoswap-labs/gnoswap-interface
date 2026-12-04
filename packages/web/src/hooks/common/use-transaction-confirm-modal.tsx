@@ -8,12 +8,13 @@ export const useTransactionConfirmModal = () => {
 
   const begin = useCallback(() => {
     const visit = store.get(CommonState.routeVisit);
+    const isSameVisit = () => store.get(CommonState.routeVisit) === visit;
     return {
       openModal: () => {
-        if (store.get(CommonState.routeVisit) === visit) store.set(CommonState.openedTransactionModal, true);
+        if (isSameVisit()) store.set(CommonState.openedTransactionModal, true);
       },
       update: (data: CommonState.TransactionModal) => {
-        if (store.get(CommonState.routeVisit) === visit) store.set(CommonState.transactionModalData, data);
+        if (isSameVisit()) store.set(CommonState.transactionModalData, data);
       },
     };
   }, [store]);

@@ -1046,7 +1046,6 @@ export const useSwapHandler = ({ resetSlippageOnMount = true }: UseSwapHandlerOp
     const isWrap = swapExtensionOperation === "wrap" || (swapExtensionOperation === null && isNativeToken(tokenA));
     if (isWrap) {
       broadcastLoading(getMessage(DexEvent.WRAP, "pending", messageData));
-      openTransactionConfirmModal();
 
       wrap(swapAmount)
         .then(response => {
@@ -1111,7 +1110,6 @@ export const useSwapHandler = ({ resetSlippageOnMount = true }: UseSwapHandlerOp
         });
     } else {
       broadcastLoading(getMessage(DexEvent.UNWRAP, "pending", messageData));
-      openTransactionConfirmModal();
 
       unwrap(swapAmount)
         .then(response => {
@@ -1203,7 +1201,6 @@ export const useSwapHandler = ({ resetSlippageOnMount = true }: UseSwapHandlerOp
     }
 
     broadcastLoading(getMessage(DexEvent.SWAP, "pending", broadcastMessage));
-    openTransactionConfirmModal();
 
     // Snapshot the submitted paths before later quotes can change the route.
     const swappedPoolPaths = estimatedRoutes.flatMap(route => route.pools.map(pool => pool.poolPath));

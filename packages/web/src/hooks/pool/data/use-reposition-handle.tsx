@@ -119,7 +119,6 @@ export const useRepositionHandle = () => {
     return tickToPrice(selectedPosition.tickUpper);
   }, [selectedPosition]);
 
-
   const [priceRange, setPriceRange] = useState<PriceRangeMeta>({
     type: "Custom",
   });
