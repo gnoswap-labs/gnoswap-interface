@@ -490,7 +490,7 @@ describe("fixed xGNS asset", () => {
       expect.stringContaining("(GNOT)"),
       expect.stringContaining(`(${WUGNOT_TOKEN.symbol})`),
       expect.stringContaining("(GNS)"),
-      expect.stringContaining("(xGNS)"),
+      expect.stringContaining("xGNS (xGNS)"),
     ]);
     expect(xgnsRow()).toHaveTextContent("9,007,199,254.740993");
     expect(xgnsRow()).not.toHaveTextContent("999");
