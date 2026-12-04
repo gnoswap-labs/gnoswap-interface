@@ -94,7 +94,7 @@ const WalletBalanceDetail: React.FC<WalletBalanceDetailProps> = ({
     balanceDetailInfo.stakedBalance !== "-" &&
     (hasStakedGns || (positionSummary?.stakedCount ?? 0) > 0);
   const canShowStakedPositions = canShowStakedTooltip && (positionSummary?.stakedCount ?? 0) > 0;
-  const stakedPositions = useGetStakedPositionsInfinite({ enabled: canShowStakedPositions && stakedTooltipActive });
+  const stakedPositions = useGetStakedPositionsInfinite({ enabled: canShowStakedPositions });
   const { positions, data, hasNextPage, isFetching, isError, fetchNextPage } = stakedPositions;
 
   // Filtered raw pages must advance even before there is any floating content to measure.
@@ -236,7 +236,9 @@ const WalletBalanceDetail: React.FC<WalletBalanceDetailProps> = ({
           ) : undefined
         }
         interactiveValueTooltip
-        valueTooltipReady={hasStakedGns || stakedPositions.positions.length > 0}
+        valueTooltipReady={
+          positions.length > 0 || (hasStakedGns && (!canShowStakedPositions || isError || (!!data && !hasNextPage)))
+        }
         valueTooltipActive={stakedTooltipActive}
         valueTooltipScope={stakedPositions.scopeKey}
         onValueTooltipInteractionChange={setStakedTooltipActive}

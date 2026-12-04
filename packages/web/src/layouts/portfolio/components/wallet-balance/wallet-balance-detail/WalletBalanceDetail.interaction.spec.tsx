@@ -148,18 +148,21 @@ describe("staked amount tooltip first usable data", () => {
     jest.restoreAllMocks();
   });
 
-  it("has no floating frame while pending, opens on response, and reopens cached rows immediately", async () => {
+  it("preloads LP positions, shows both sections together, and reopens cached rows immediately", async () => {
     const pending = deferred();
     mockGetPositions.mockReturnValue(pending.promise);
     const user = userEvent.setup();
-    const view = renderDetail();
-    expect(mockGetPositions).not.toHaveBeenCalled();
+    const view = renderDetail({
+      balanceDetailInfo: { ...props.balanceDetailInfo, stakedGns: "12.5", stakedXgnsAmount: "10" },
+    });
+    await waitFor(() => expect(mockGetPositions).toHaveBeenCalledTimes(1));
     await user.hover(view.trigger);
     await waitFor(() => expect(mockGetPositions).toHaveBeenCalledTimes(1));
     expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
     expect(document.querySelector("svg[data-floating-ui-arrow]")).not.toBeInTheDocument();
     await act(async () => pending.resolve(page()));
     await screen.findByText("ID #1");
+    expect(screen.getByRole("tooltip")).toHaveTextContent("xGNS");
     expect(screen.getByRole("tooltip")).toBeInTheDocument();
     await user.unhover(view.trigger);
     await waitFor(() => expect(screen.queryByRole("tooltip")).not.toBeInTheDocument());
