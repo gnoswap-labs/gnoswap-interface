@@ -263,16 +263,16 @@ const AssetListContainer: React.FC = () => {
     if (sortOption?.key === ASSET_HEAD.AMOUNT) {
       mappedTokens = mappedTokens.sort((x, y) =>
         sortOption?.direction === "desc"
-          ? BigNumber(y.sortAmount).comparedTo(x.sortAmount)
-          : BigNumber(x.sortAmount).comparedTo(y.sortAmount),
+          ? (BigNumber(y.sortAmount).comparedTo(x.sortAmount) ?? 0)
+          : (BigNumber(x.sortAmount).comparedTo(y.sortAmount) ?? 0),
       );
     }
 
     if (sortOption?.key === ASSET_HEAD.BALANCE) {
       mappedTokens = mappedTokens.sort((x, y) =>
         sortOption?.direction === "desc"
-          ? BigNumber(y.sortPrice).comparedTo(x.sortPrice)
-          : BigNumber(x.sortPrice).comparedTo(y.sortPrice),
+          ? (BigNumber(y.sortPrice).comparedTo(x.sortPrice) ?? 0)
+          : (BigNumber(x.sortPrice).comparedTo(y.sortPrice) ?? 0),
       );
     }
 
