@@ -118,18 +118,7 @@ export const useBroadcastHandler = () => {
       target?: string;
       memo0?: string;
     },
-    formatData: (
-      result: string[] | null,
-    ) => {
-      tokenASymbol?: string;
-      tokenBSymbol?: string;
-      tokenAAmount?: string;
-      tokenBAmount?: string;
-      target?: string;
-      memo0?: string;
-    },
     emitCallback?: () => Promise<void>,
-    updateCallback?: () => Promise<void>,
     onSuccess?: () => void,
   ) => {
     const { broadcastLoading, broadcastSuccess, broadcastRejected, broadcastError } = beginBroadcast();
@@ -148,11 +137,8 @@ export const useBroadcastHandler = () => {
         txHash: outcome.txHash,
         action: eventType,
         checkWugnotTransfer: true,
-        formatData,
+        formatData: () => messageData,
         visibleEmitResult: true,
-        onUpdate: async () => {
-          if (updateCallback) await updateCallback();
-        },
         onEmit: async () => {
           if (emitCallback) await emitCallback();
         },

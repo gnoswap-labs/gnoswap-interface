@@ -60,7 +60,6 @@ it("opens the default error result modal when processTx submission throws", asyn
       },
       DexEvent.DELEGATE,
       {},
-      () => ({}),
     );
   });
 
@@ -81,8 +80,6 @@ it("keeps the success result modal when onSuccess throws", async () => {
       async () => ({ code: 0, status: "success", type: "", message: "", data: { hash: "abc123" } }),
       DexEvent.DELEGATE,
       {},
-      () => ({}),
-      undefined,
       undefined,
       () => {
         throw error;

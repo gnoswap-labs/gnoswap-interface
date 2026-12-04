@@ -138,16 +138,7 @@ export const useLaunchpadHandler = () => {
         ),
       DexEvent.LAUNCHPAD_DEPOSIT,
       messageData,
-      response => {
-        if (!response) {
-          return messageData;
-        }
-        return {
-          ...messageData,
-        };
-      },
       emitCallback,
-      undefined,
       removeReferrerFromLocalStorage,
     );
   };
@@ -192,14 +183,6 @@ export const useLaunchpadHandler = () => {
       },
       DexEvent.LAUNCHPAD_COLLECT_REWARD,
       messageData,
-      response => {
-        if (!response) {
-          return messageData;
-        }
-        return {
-          ...messageData,
-        };
-      },
       emitCallback,
     );
   };
@@ -270,14 +253,6 @@ export const useLaunchpadHandler = () => {
       },
       DexEvent.LAUNCHPAD_COLLECT_REWARD,
       messageData,
-      response => {
-        if (!response) {
-          return messageData;
-        }
-        return {
-          ...messageData,
-        };
-      },
       emitCallback,
     );
   };
