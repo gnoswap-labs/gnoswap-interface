@@ -35,11 +35,7 @@ const RemoveLiquiditySelectResult: React.FC<RemoveLiquiditySelectResultProps> = 
               <p>
                 {t("RemovePosition:overview.pooled")} {pooledTokenInfo.token.displaySymbol}
               </p>
-              <strong>
-                {formatPoolPairAmount(pooledTokenInfo.amount, {
-                  decimals: pooledTokenInfo.token.decimals,
-                })}
-              </strong>
+              <strong>{pooledTokenInfo.amount}</strong>
             </div>
             <span className="dallor">{pooledTokenInfo.amountUSD}</span>
           </li>
