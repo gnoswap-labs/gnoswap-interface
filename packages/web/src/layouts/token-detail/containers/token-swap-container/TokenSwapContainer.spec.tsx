@@ -9,11 +9,6 @@ import { useGetToken } from "@query/token";
 
 import TokenSwapContainer from "./TokenSwapContainer";
 
-jest.mock("@constants/environment.constant", () => ({
-  ...jest.requireActual("@constants/environment.constant"),
-  XGNS_TOKEN_PATH: "gno.land/r/gnoswap/v1/gov/xgns.xGNS",
-}));
-
 let mockSwapExtensionTokens: TokenModel[] = [];
 const mockTokenSwap = jest.fn<null, [TokenSwapProps]>(() => null);
 
@@ -95,30 +90,6 @@ const getLastTokenSwapProps = (): TokenSwapProps => {
 beforeEach(() => {
   mockSwapExtensionTokens = [];
   mockTokenSwap.mockClear();
-});
-
-it.each(["tokenA", "tokenB"])("does not select xGNS from the token page %s URL", side => {
-  const xgns = { ...gns, path: "gno.land/r/gnoswap/v1/gov/xgns.xGNS", symbol: "xGNS" };
-  const from = side === "tokenA" ? xgns : gns;
-  const to = side === "tokenB" ? xgns : gns;
-  let swapValue: MockSwapValue = { tokenA: xgns, tokenB: xgns, type: "EXACT_IN" };
-  const setSwapValue = jest.fn(updater => {
-    swapValue = typeof updater === "function" ? updater(swapValue) : updater;
-  });
-  (useCustomRouter as jest.Mock).mockReturnValue({
-    query: { tokenA: from.path, path: to.path },
-    getTokenPath: () => to.path,
-    getParameter: () => from.path,
-  });
-  (useGetToken as jest.Mock).mockImplementation((path: string) => ({ data: path === xgns.path ? xgns : gns }));
-  (useSwapHandler as jest.Mock).mockReturnValue({
-    setSwapValue,
-    initializeSwapTokenInputAmount: jest.fn(),
-    swapValue,
-  });
-  render(<TokenSwapContainer />);
-  expect(side === "tokenA" ? swapValue.tokenA : swapValue.tokenB).toBeNull();
-  expect(side === "tokenA" ? swapValue.tokenB : swapValue.tokenA).toEqual(gns);
 });
 
 it.each([

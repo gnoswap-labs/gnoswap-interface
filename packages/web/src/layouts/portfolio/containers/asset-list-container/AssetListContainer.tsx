@@ -3,7 +3,7 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { ValuesType } from "utility-types";
 import { useAtom } from "jotai";
 
-import { GNOT_TOKEN, GNOT_TOKEN_DEFAULT, GNS_TOKEN, WUGNOT_TOKEN } from "@common/values/token-constant";
+import { GNOT_TOKEN, GNOT_TOKEN_DEFAULT, GNS_TOKEN, WUGNOT_TOKEN, XGNS_TOKEN } from "@common/values/token-constant";
 import AssetReceiveModal from "@components/wallet/asset-receive-modal/AssetReceiveModal";
 import useClickOutside from "@hooks/common/use-click-outside";
 import useCustomRouter from "@hooks/common/use-custom-router";
@@ -18,7 +18,7 @@ import { useGetTokens } from "@query/token";
 import { TokenState } from "@states/index";
 import { checkGnotPath } from "@utils/common";
 import { formatPoolPairAmount, formatPrice } from "@utils/new-number-utils";
-import { isXGnsTokenPath, makeRawTokenAmount } from "@utils/token-utils";
+import { makeRawTokenAmount } from "@utils/token-utils";
 import { keepVerified } from "@utils/token-verification-filter";
 import { isEmptyObject } from "@utils/validation-utils";
 
@@ -111,15 +111,12 @@ const AssetListContainer: React.FC = () => {
 
   const [sendAssetAmount, setSendAssetAmount] = useState("");
 
-  // xGNS is a read-only portfolio row; the shared token picker must not turn it into a send/receive target.
   const changeTokenDeposit = useCallback((token: TokenModel) => {
-    if (isXGnsTokenPath(token.path)) return;
     setDepositInfo(token);
     setIsShowDepositModal(true);
   }, []);
 
   const changeTokenWithdraw = useCallback((token: TokenModel) => {
-    if (isXGnsTokenPath(token.path)) return;
     setWithDrawInfo(token);
     setIsShowWithDrawModal(true);
   }, []);
@@ -222,13 +219,7 @@ const AssetListContainer: React.FC = () => {
   const filteredTokens = useMemo(() => {
     const COLLAPSED_LENGTH = 15;
     let mappedTokens: SortedProps[] = tokens
-      .filter(
-        item =>
-          item.path !== GNOT_TOKEN.path &&
-          item.path !== GNS_TOKEN.path &&
-          item.path !== WUGNOT_TOKEN.path &&
-          !isXGnsTokenPath(item.path),
-      )
+      .filter(item => item.path !== GNOT_TOKEN.path && item.path !== GNS_TOKEN.path && item.path !== WUGNOT_TOKEN.path && item.path !== XGNS_TOKEN.path)
       .map(item => {
         const tokenPrice = balances[item.priceID];
         const displayAmount = displayBalanceStringMap[item.priceID];
@@ -337,7 +328,7 @@ const AssetListContainer: React.FC = () => {
 
   const deposit = useCallback(
     (asset: Asset) => {
-      if (!connected || isXGnsTokenPath(asset.path)) return;
+      if (!connected) return;
       setIsShowDepositModal(true);
       setDepositInfo(asset);
       if (!address) return;
@@ -347,7 +338,7 @@ const AssetListContainer: React.FC = () => {
 
   const withdraw = useCallback(
     (asset: Asset) => {
-      if (!connected || isXGnsTokenPath(asset.path)) return;
+      if (!connected) return;
       setIsShowWithDrawModal(true);
       setWithDrawInfo(asset);
       if (!address) return;
@@ -395,12 +386,11 @@ const AssetListContainer: React.FC = () => {
   const { isConfirm, setIsConfirm, onSubmit: handleSubmit } = useSendAsset();
 
   const moveTokenPage = useCallback((tokenPath: string) => {
-    if (isXGnsTokenPath(tokenPath)) return;
     router.movePageWithTokenPath("TOKEN", tokenPath);
   }, []);
 
   const onSubmit = (amount: string, address: string) => {
-    if (!withdrawInfo || !account?.address || isXGnsTokenPath(withdrawInfo.path)) return;
+    if (!withdrawInfo || !account?.address) return;
     handleSubmit(
       {
         fromAddress: account.address,

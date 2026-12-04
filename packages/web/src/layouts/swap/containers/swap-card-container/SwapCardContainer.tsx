@@ -13,7 +13,6 @@ import {
 } from "@resources/swap-extension";
 import { SwapCardType } from "@models/order/order-type";
 import { ThemeState } from "@states/index";
-import { isXGnsTokenPath } from "@utils/token-utils";
 
 import SwapCard from "../../components/swap-card/SwapCard";
 
@@ -117,8 +116,8 @@ const SwapCardContainer: React.FC<SwapCardContainerProps> = ({ swapType, changeS
       return;
     }
     const query = router.query;
-    let currentTokenA = [...tokens, ...originTokens].find(token => token.path === query.from && !isXGnsTokenPath(token.path)) || null;
-    let currentTokenB = [...tokens, ...originTokens].find(token => token.path === query.to && !isXGnsTokenPath(token.path)) || null;
+    let currentTokenA = [...tokens, ...originTokens].find(token => token.path === query.from) || null;
+    let currentTokenB = [...tokens, ...originTokens].find(token => token.path === query.to) || null;
     const tokenAExtension = getSwapExtensionByOriginPath(currentTokenA?.path);
     const tokenBExtension = getSwapExtensionByOriginPath(currentTokenB?.path);
     if (tokenAExtension && currentTokenB?.path !== tokenAExtension.grc20WrappedTokenPath) {
@@ -130,7 +129,7 @@ const SwapCardContainer: React.FC<SwapCardContainerProps> = ({ swapType, changeS
     const tokenAAmountQuery = (query.token_a_amount ?? "") as string;
     const tokenBAmountQuery = (query.token_b_amount ?? "") as string;
     const direction = tokenAAmountQuery || tokenAExtension || tokenBExtension ? "EXACT_IN" : tokenBAmountQuery ? "EXACT_OUT" : "EXACT_IN";
-    if (!currentTokenA && !currentTokenB && !query.from && !query.to) return;
+    if (!currentTokenA && !currentTokenB) return;
     setSwapValue({
       tokenA: currentTokenA,
       tokenB: currentTokenB,

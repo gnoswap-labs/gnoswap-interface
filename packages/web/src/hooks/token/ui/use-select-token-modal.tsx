@@ -8,7 +8,6 @@ export interface SelectTokenModalProps {
   changeToken?: (token: TokenModel) => void;
   callback?: (value: boolean) => void;
   additionalTokens?: TokenModel[];
-  excludeXGns?: boolean;
 }
 export interface SelectTokenModalModel {
   openModal: () => void;
@@ -18,7 +17,6 @@ export const useSelectTokenModal = ({
   changeToken,
   callback,
   additionalTokens,
-  excludeXGns,
 }: SelectTokenModalProps): SelectTokenModalModel => {
   const [, setOpenedModal] = useAtom(CommonState.openedModal);
   const [, setModalContent] = useAtom(CommonState.modalContent);
@@ -26,9 +24,9 @@ export const useSelectTokenModal = ({
   const openModal = useCallback(() => {
     setOpenedModal(true);
     setModalContent(
-      <SelectTokenContainer changeToken={changeToken} callback={callback} additionalTokens={additionalTokens} excludeXGns={excludeXGns} />,
+      <SelectTokenContainer changeToken={changeToken} callback={callback} additionalTokens={additionalTokens} />,
     );
-  }, [additionalTokens, callback, changeToken, excludeXGns, setModalContent, setOpenedModal]);
+  }, [additionalTokens, callback, changeToken, setModalContent, setOpenedModal]);
 
   return {
     openModal,

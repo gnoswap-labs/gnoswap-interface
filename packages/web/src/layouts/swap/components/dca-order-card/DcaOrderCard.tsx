@@ -171,7 +171,7 @@ const DcaOrderCard: React.FC<DcaOrderCardProps> = ({
             <div className="amount-container">
               <span className="buy-label">{t("Swap:dca.toBuy")}</span>
               <div className="token-selector">
-                <SelectPairButton token={tokenB} changeToken={changeTokenB} excludeXGns />
+                <SelectPairButton token={tokenB} changeToken={changeTokenB} />
               </div>
             </div>
           </OrderToBuySection>

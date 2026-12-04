@@ -99,7 +99,7 @@ const OrderSellInput: React.FC<OrderSellInputProps> = ({
           inputMode="decimal"
         />
         <div className="token-selector">
-          <SelectPairButton token={token} changeToken={changeToken} excludeXGns />
+          <SelectPairButton token={token} changeToken={changeToken} />
         </div>
       </div>
       <div className="amount-info">

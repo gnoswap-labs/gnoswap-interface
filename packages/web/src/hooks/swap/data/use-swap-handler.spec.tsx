@@ -11,11 +11,6 @@ import { formatRouterFeeStr } from "@utils/swap-utils";
 
 import { useSwapHandler } from "./use-swap-handler";
 
-jest.mock("@constants/environment.constant", () => ({
-  ...jest.requireActual("@constants/environment.constant"),
-  XGNS_TOKEN_PATH: "gno.land/r/gnoswap/v1/gov/xgns.xGNS",
-}));
-
 const mockGetRoutes = jest.fn();
 const mockUpdateBalances = jest.fn();
 const mockQueryClient = new QueryClient({ defaultOptions: { queries: { retry: false, cacheTime: Infinity } } });
@@ -172,23 +167,6 @@ describe("useSwapHandler quote consistency", () => {
   afterEach(() => {
     mockQueryClient.clear();
     jest.useRealTimers();
-  });
-
-  it("rejects xGNS on either selected side and disables a pre-existing xGNS pair", () => {
-    const xgns = { ...mockTokenA, path: "gno.land/r/gnoswap/v1/gov/xgns.xGNS", symbol: "xGNS" };
-    const { result, unmount } = renderSwapHandler();
-    act(() => {
-      result.current.changeTokenA(xgns);
-      result.current.changeTokenB(xgns);
-    });
-    expect(result.current.tokenA).toBe(mockTokenA);
-    expect(result.current.tokenB).toBe(mockTokenB);
-    unmount();
-    const existing = renderSwapHandler("EXACT_IN", xgns, mockTokenB);
-    expect(existing.result.current.isAvailSwap).toBe(false);
-    act(() => existing.result.current.executeSwap(existing.result.current.swapTokenInfo, "1"));
-    expect(mockSendSwap).not.toHaveBeenCalled();
-    existing.unmount();
   });
 
   it("changes only the selected side when choosing a wrapped extension token", () => {

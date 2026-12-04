@@ -206,7 +206,7 @@ const SwapCardContent: React.FC<ContentProps> = ({
             inputMode={"decimal"}
           />
           <div className="token-selector">
-            <SelectPairButton token={tokenA} changeToken={changeTokenA} additionalTokens={additionalTokenATokens} excludeXGns />
+            <SelectPairButton token={tokenA} changeToken={changeTokenA} additionalTokens={additionalTokenATokens} />
           </div>
         </div>
         <div className="amount-info">
@@ -251,7 +251,7 @@ const SwapCardContent: React.FC<ContentProps> = ({
             inputMode={"decimal"}
           />
           <div className="token-selector">
-            <SelectPairButton token={tokenB} changeToken={changeTokenB} additionalTokens={additionalTokenBTokens} excludeXGns />
+            <SelectPairButton token={tokenB} changeToken={changeTokenB} additionalTokens={additionalTokenBTokens} />
           </div>
         </div>
         <div className="amount-info">

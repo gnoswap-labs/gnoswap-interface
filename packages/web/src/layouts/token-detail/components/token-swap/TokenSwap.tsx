@@ -223,7 +223,7 @@ const TokenSwap: React.FC<TokenSwapProps> = ({
               inputMode={"decimal"}
             />
             <div className="token">
-              <SelectPairButton token={tokenA} changeToken={changeTokenA} additionalTokens={additionalTokenATokens} excludeXGns />
+              <SelectPairButton token={tokenA} changeToken={changeTokenA} additionalTokens={additionalTokenATokens} />
             </div>
           </div>
           <div className="info">
@@ -262,7 +262,7 @@ const TokenSwap: React.FC<TokenSwapProps> = ({
               inputMode={"decimal"}
             />
             <div className="token">
-              <SelectPairButton token={tokenB} changeToken={changeTokenB} additionalTokens={additionalTokenBTokens} excludeXGns />
+              <SelectPairButton token={tokenB} changeToken={changeTokenB} additionalTokens={additionalTokenBTokens} />
             </div>
           </div>
           <div className="info">

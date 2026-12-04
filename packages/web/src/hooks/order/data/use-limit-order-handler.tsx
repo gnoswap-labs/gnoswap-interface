@@ -29,7 +29,7 @@ import {
   trimFractionZeros,
 } from "@utils/order-format-utils";
 import { getSwapTokenPath } from "@utils/swap-route-utils";
-import { isNativeTokenPath, isXGnsTokenPath, makeDisplayTokenAmountString, makeRawTokenAmount } from "@utils/token-utils";
+import { isNativeTokenPath, makeDisplayTokenAmountString, makeRawTokenAmount } from "@utils/token-utils";
 
 import { useConfirmOrderModal } from "../ui/use-confirm-order-modal";
 import { getOrderButtonText, useOrderFormCommon } from "./use-order-form-common";
@@ -279,7 +279,7 @@ export const useLimitOrderHandler = () => {
     connected,
     isSwitchNetwork,
     isPaused: !!config?.halted?.execute,
-    hasTokens: !!tokenA && !!tokenB && !isXGnsTokenPath(tokenA.path) && !isXGnsTokenPath(tokenB.path),
+    hasTokens: !!tokenA && !!tokenB,
     // Without a price there is nothing to order yet.
     amount: isValidPrice ? enteredAmount : "",
     requiredAmount: sellAmount,
@@ -311,10 +311,7 @@ export const useLimitOrderHandler = () => {
   );
 
   const createRequest = useMemo((): Omit<CreateLimitOrderRequest, "expiresAt"> | null => {
-    if (
-      buttonState !== "PLACE_ORDER" || !tokenA || !tokenB ||
-      isXGnsTokenPath(tokenA.path) || isXGnsTokenPath(tokenB.path) || !hasRawAmounts || hasWhitelistedPool !== true
-    ) {
+    if (buttonState !== "PLACE_ORDER" || !tokenA || !tokenB || !hasRawAmounts || hasWhitelistedPool !== true) {
       return null;
     }
     return {
@@ -459,7 +456,6 @@ export const useLimitOrderHandler = () => {
 
   const changeTokenA = useCallback(
     (token: TokenModel) => {
-      if (isXGnsTokenPath(token.path)) return;
       resetPairInputs();
       setSwapValue(prev => ({
         ...prev,
@@ -472,7 +468,6 @@ export const useLimitOrderHandler = () => {
 
   const changeTokenB = useCallback(
     (token: TokenModel) => {
-      if (isXGnsTokenPath(token.path)) return;
       resetPairInputs();
       setSwapValue(prev => ({
         ...prev,

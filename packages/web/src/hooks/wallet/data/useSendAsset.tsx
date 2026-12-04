@@ -12,7 +12,7 @@ import { DexEvent } from "@repositories/common";
 import { TransferGRC20TokenRequest, TransferNativeTokenRequest } from "@repositories/wallet/request";
 import { CommonState, WalletState } from "@states/index";
 import { formatPoolPairAmount } from "@utils/new-number-utils";
-import { isXGnsTokenPath, makeDisplayTokenAmount } from "@utils/token-utils";
+import { makeDisplayTokenAmount } from "@utils/token-utils";
 
 type Request = TransferGRC20TokenRequest | TransferNativeTokenRequest;
 export type WithdrawResponse = {
@@ -66,8 +66,6 @@ const useSendAsset = () => {
   );
 
   const onSubmit = async (request: Request, type: "Native" | "GRC20") => {
-    if (isXGnsTokenPath(request.token.path)) return false;
-
     setLoading(true);
 
     const walletType = walletClient?.getWalletType();

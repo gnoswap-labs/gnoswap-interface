@@ -14,7 +14,6 @@ import {
   getSwapExtensionForTokenSelector,
   isSwapExtensionPair,
 } from "@resources/swap-extension";
-import { isXGnsTokenPath } from "@utils/token-utils";
 
 import TokenSwap from "../../components/token-swap/TokenSwap";
 
@@ -28,11 +27,9 @@ const TokenSwapContainer: React.FC = () => {
   const { data: tokenB } = useGetToken(path, {
     enabled: !!path,
   });
-  const { data: queriedTokenA = null } = useGetToken(tokenAPath, {
+  const { data: tokenA = null } = useGetToken(tokenAPath, {
     enabled: !!tokenAPath,
   });
-  const safeTokenA = isXGnsTokenPath(queriedTokenA?.path) ? null : queriedTokenA;
-  const safeTokenB = isXGnsTokenPath(tokenB?.path) ? null : tokenB;
   const { swapExtensionTokens } = useTokenData(true);
 
   const {
@@ -91,12 +88,6 @@ const TokenSwapContainer: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    if (isXGnsTokenPath(tokenAPath) || isXGnsTokenPath(path)) {
-      setSwapValue(prev => ({ ...prev, tokenA: safeTokenA, tokenB: safeTokenB ?? null }));
-      return;
-    }
-    const tokenA = safeTokenA;
-    const tokenB = safeTokenB;
     if (!tokenA && !tokenB) return;
 
     const extension = getSwapExtensionByWrappedPath(tokenB?.path);
@@ -135,7 +126,7 @@ const TokenSwapContainer: React.FC = () => {
       ...prev,
       ...request,
     }));
-  }, [path, tokenAPath, setSwapValue, swapExtensionTokens, safeTokenA, safeTokenB]);
+  }, [setSwapValue, swapExtensionTokens, tokenA, tokenB]);
 
   // Initialize token information when component mounts/unmounts
   useEffect(() => {
@@ -145,7 +136,6 @@ const TokenSwapContainer: React.FC = () => {
   }, []);
 
   const handleChangeTokenB = (token: TokenModel) => {
-    if (isXGnsTokenPath(token.path)) return;
     if (token.path === swapTokenInfo.tokenB?.path) return;
 
     const extension = getSwapExtensionByOriginPath(token.path);

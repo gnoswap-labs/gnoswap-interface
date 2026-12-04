@@ -25,7 +25,7 @@ import { DexEvent } from "@repositories/common";
 import { delay } from "@utils/common";
 import { formatOtherPrice } from "@utils/new-number-utils";
 import { toUnitFormat } from "@utils/number-utils";
-import { isXGnsTokenPath, makeRawTokenAmount } from "@utils/token-utils";
+import { makeRawTokenAmount } from "@utils/token-utils";
 import { isEmptyObject } from "@utils/validation-utils";
 
 import { BROADCAST_ERROR_VALUE } from "@common/errors/broadcast/broadcast-error";
@@ -201,7 +201,7 @@ const WalletBalanceContainer: React.FC = () => {
     hasTokenPriceData &&
     !isEmptyObject(balancesPrice) &&
     Object.entries(balancesPrice).every(([key, value]) => {
-      if (isXGnsTokenPath(key)) return true;
+      if (key === XGNS_TOKEN.path) return true;
       const path = key === "ugnot" ? WRAPPED_GNOT_PATH : key;
       return value != null && (BigNumber(value).isZero() || tokenPrices[path]?.pricesBefore?.latestPrice != null);
     });
@@ -221,7 +221,7 @@ const WalletBalanceContainer: React.FC = () => {
   const availableBalance = useMemo(() => {
     return Object.entries(balancesPrice).reduce((acc, [key, value]) => {
       // Governance principal is valued separately; its xGNS receipt is not another asset.
-      if (isXGnsTokenPath(key)) return acc;
+      if (key === XGNS_TOKEN.path) return acc;
       const path = key === "ugnot" ? WRAPPED_GNOT_PATH : key;
       const token = tokens.find(token => token.priceID === key || token.path === key || token.path === path);
       const decimals = token?.decimals ?? GNOT_TOKEN.decimals;

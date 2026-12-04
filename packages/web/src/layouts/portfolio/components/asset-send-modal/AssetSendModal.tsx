@@ -282,12 +282,7 @@ const AssetSendModal: React.FC<Props> = ({
                     inputMode={"decimal"}
                   />
                   <div className="token">
-                    <SelectPairButton
-                      token={withdrawInfo ?? null}
-                      changeToken={changeToken}
-                      callback={callback}
-                      excludeXGns
-                    />
+                    <SelectPairButton token={withdrawInfo ?? null} changeToken={changeToken} callback={callback} />
                   </div>
                 </div>
                 <div className="info">

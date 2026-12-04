@@ -84,11 +84,7 @@ jest.mock("@hooks/common/use-prevent-scroll", () => ({
 
 jest.mock("@layouts/portfolio/components/asset-list/asset-list-table/asset-info/AssetInfo", () => ({
   __esModule: true,
-  default: ({
-    asset,
-  }: {
-    asset: { name: string; symbol: string; price: string; balance: string };
-  }) => (
+  default: ({ asset }: { asset: { name: string; symbol: string; price: string; balance: string } }) => (
     <div data-testid="asset-row">
       {asset.name} ({asset.symbol}) <span data-testid="asset-price">{asset.price}</span>
       <span data-testid="asset-amount">{asset.balance}</span>
