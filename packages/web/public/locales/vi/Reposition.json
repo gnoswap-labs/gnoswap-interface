@@ -38,9 +38,11 @@
     "status": {
       "broadcasting": "Giao dịch phát sóng",
       "broadcastingMobile": "Phát sóng",
+      "confirmationPending": "Việc xác nhận đang mất nhiều thời gian hơn dự kiến. Kiểm tra trạng thái giao dịch trước khi bắt đầu lại.",
       "failed": "Không thành công",
       "insuffLiqui": "Thiếu thanh khoản",
       "rejected": "Bị từ chối",
+      "swapConfirmedNoReceipt": "Swap đã được xác nhận, nhưng không thể đọc được số lượng nhận được. Không có vị trí nào được thêm. Token của bạn vẫn còn trong ví.",
       "waitingConf": "Đang chờ xác nhận",
       "waitingConfMobile": "Chờ đợi"
     },
