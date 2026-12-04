@@ -67,7 +67,7 @@
       "label": "Staked Balance",
       "lpLabel": "Staked LP Positions",
       "gnsLabel": "Staked GNS",
-      "tooltip": "Total value of staked LP positions and wallet xGNS. Wallet xGNS is valued at the GNS price and includes GNS that has been undelegated until it is collected."
+      "tooltip": "Includes your staked LP positions and your xGNS balance, valued at the GNS price. After you undelegate, the amount stays in your balance until you collect your GNS."
     },
     "totalBal": "Total Balance",
     "totalClaimed": {

@@ -67,7 +67,7 @@
       "label": "Saldo apostado",
       "lpLabel": "Posiciones LP apostadas",
       "gnsLabel": "GNS apostados",
-      "tooltip": "Valor total de las posiciones LP apostadas y del xGNS en la cartera. El xGNS de la cartera se valora al precio de GNS e incluye GNS desdelegado hasta que se reclame."
+      "tooltip": "Incluye tus posiciones de LP apostadas y tu saldo de xGNS. Tu xGNS se valora al precio de GNS. Después de que desdelegues, la cantidad permanece en tu saldo hasta que reclames tus GNS."
     },
     "totalBal": "Balance total",
     "totalClaimed": {
