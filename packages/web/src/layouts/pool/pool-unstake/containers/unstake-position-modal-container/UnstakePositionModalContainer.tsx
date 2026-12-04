@@ -54,11 +54,16 @@ const UnstakePositionModalContainer = ({
     router.push(router.asPath.replace("/unstake", ""));
   }, [clearModal, router]);
 
-  const unstakeOnSubmit = useCallback(async () => {
+  const unstakeOnSubmit = useCallback(async (): Promise<void> => {
     const address = account?.address;
     if (!address) {
-      return null;
+      return;
     }
+
+    type Outcome = "success" | "rejected" | "error";
+    let outcome: Outcome;
+    let messageData: Parameters<typeof getMessage>[2] = {};
+    let txHash: string | undefined;
 
     try {
       const walletType = walletClient?.getWalletType();
@@ -74,7 +79,7 @@ const UnstakePositionModalContainer = ({
         throw new Error("Missing pooled token information");
       }
 
-      const messageData = {
+      messageData = {
         tokenASymbol: tokenA.token.symbol,
         tokenBSymbol: tokenB.token.symbol,
         tokenAAmount: tokenA.amount,
@@ -87,9 +92,10 @@ const UnstakePositionModalContainer = ({
 
       const result = await positionRepository.unstakePositions(request);
 
-      if (result?.code === 0 || result?.code === ERROR_VALUE.TRANSACTION_FAILED.status) {
+      txHash = result?.data?.hash;
+      const enqueueTransaction = () => {
         enqueueEvent({
-          txHash: result.data?.hash,
+          txHash,
           action: DexEvent.UNSTAKE,
           visibleEmitResult: true,
           checkWugnotTransfer: true,
@@ -108,28 +114,48 @@ const UnstakePositionModalContainer = ({
             updateBalances();
           },
         });
+      };
+
+      switch (result?.code) {
+        case 0:
+          enqueueTransaction();
+          outcome = "success";
+          break;
+        case ERROR_VALUE.TRANSACTION_FAILED.status:
+          enqueueTransaction(); // Track the on-chain failure.
+          outcome = "error";
+          break;
+        case ERROR_VALUE.TRANSACTION_REJECTED.status:
+          outcome = "rejected";
+          break;
+        default:
+          outcome = "error";
       }
-      if (result?.code === 0) {
+    } catch (err) {
+      console.error("UnStakePositions Error: ", err);
+      outcome = "error";
+    }
+
+    switch (outcome) {
+      case "success":
         setTimeout(() => {
-          if (result.data?.hash) {
-            broadcastSuccess(getMessage(DexEvent.UNSTAKE, "success", messageData, result.data.hash), closeAfterSuccess);
+          if (txHash) {
+            broadcastSuccess(getMessage(DexEvent.UNSTAKE, "success", messageData, txHash), closeAfterSuccess);
           } else {
             broadcastError(BROADCAST_ERROR_VALUE.DEFAULT, closeAfterSuccess);
           }
           openModal();
         }, 1000);
-        return result;
-      }
-      if (result?.code === ERROR_VALUE.TRANSACTION_REJECTED.status) {
+        break;
+      case "rejected":
         broadcastRejected(getMessage(DexEvent.UNSTAKE, "error", messageData), clearModal);
         openModal();
-        return result;
-      }
-    } catch (err) {
-      console.log("UnStakePositions Error: ", err);
+        break;
+      case "error":
+        broadcastError(BROADCAST_ERROR_VALUE.DEFAULT, clearModal);
+        openModal();
+        break;
     }
-    broadcastError(BROADCAST_ERROR_VALUE.DEFAULT, clearModal);
-    openModal();
   }, [
     account?.address,
     pooledTokenInfos,

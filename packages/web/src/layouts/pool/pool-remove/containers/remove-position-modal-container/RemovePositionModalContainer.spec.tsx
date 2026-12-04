@@ -1,16 +1,20 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen } from "@testing-library/react";
-import { Provider } from "jotai";
+import { createStore, Provider } from "jotai";
 
 import { ERROR_VALUE } from "@common/errors/adena";
 import ModalContainer from "@containers/modal-container/ModalContainer";
+import * as broadcastHooks from "@hooks/common/use-broadcast-handler";
 import { useRemovePositionModal } from "@hooks/pool/ui/use-remove-position-modal";
 import GnoswapThemeProvider from "@providers/gnoswap-theme-provider/GnoswapThemeProvider";
 import { DexEvent } from "@repositories/common";
+import { CommonState } from "@states/index";
 import { showTransactionApprovalModal } from "@utils/transaction-utils";
 
 const removeLiquidity = jest.fn();
 const getWalletType = jest.fn();
+const getAddress = jest.fn((): string | undefined => "caller");
+const enqueueEvent = jest.fn();
 const push = jest.fn();
 const getMessage = jest.fn((_event: string, _status: string, data: object, txHash?: string) => ({ ...data, txHash }));
 
@@ -20,8 +24,11 @@ const pooledTokenInfos = [
 ];
 const getPooledTokenInfos = jest.fn(() => pooledTokenInfos);
 
+jest.mock("@hooks/common/use-broadcast-handler", () => ({
+  ...jest.requireActual("@hooks/common/use-broadcast-handler"),
+}));
 jest.mock("@hooks/wallet/data/use-wallet", () => ({
-  useWallet: () => ({ account: { address: "caller" }, walletClient: { getWalletType } }),
+  useWallet: () => ({ account: { address: getAddress() }, walletClient: { getWalletType } }),
 }));
 jest.mock("@hooks/common/use-address", () => ({ useAddress: () => ({ address: "caller" }) }));
 jest.mock("@hooks/common/use-gnoswap-context", () => ({
@@ -45,7 +52,7 @@ jest.mock("@hooks/common/use-custom-router", () => ({
   default: () => ({ asPath: "/pool/example/remove", push }),
 }));
 jest.mock("@hooks/common/use-transaction-event-store", () => ({
-  useTransactionEventStore: () => ({ enqueueEvent: jest.fn() }),
+  useTransactionEventStore: () => ({ enqueueEvent }),
 }));
 jest.mock("@hooks/token/data/use-token-data", () => ({ useTokenData: () => ({}) }));
 jest.mock("@hooks/pool/data/use-positions-rewards", () => ({
@@ -69,9 +76,10 @@ function RemovePage() {
 }
 
 function openRemovalForm() {
+  const store = createStore();
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <Provider>
+      <Provider store={store}>
         <GnoswapThemeProvider>
           <RemovePage />
           <ModalContainer />
@@ -81,6 +89,7 @@ function openRemovalForm() {
   );
   fireEvent.click(screen.getByRole("button", { name: "Remove" }));
   fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
+  return store;
 }
 
 function closeResultAndExpectToStay() {
@@ -89,17 +98,24 @@ function closeResultAndExpectToStay() {
   expect(screen.queryByRole("button", { name: "Confirm" })).not.toBeInTheDocument();
 }
 
-beforeEach(() => jest.clearAllMocks());
+beforeEach(() => {
+  jest.clearAllMocks();
+  getAddress.mockReturnValue("caller");
+});
+afterEach(() => jest.restoreAllMocks());
 
 it.each([
-  [ERROR_VALUE.TRANSACTION_REJECTED.status, "Modal:confirm.general.rejected.title"],
-  [ERROR_VALUE.TRANSACTION_FAILED.status, "Modal:confirm.general.failed.title"],
-])("shows the removal result for Adena code %i", async (code, title) => {
+  [ERROR_VALUE.TRANSACTION_REJECTED.status, "Modal:confirm.general.rejected.title", 0],
+  [ERROR_VALUE.TRANSACTION_FAILED.status, "Modal:confirm.general.failed.title", 1],
+  [5000, "Modal:confirm.general.failed.title", 0],
+  [1000, "Modal:confirm.general.failed.title", 0],
+] as const)("shows the removal result for Adena code %i", async (code, title, eventCount) => {
   getWalletType.mockReturnValue("ADENA");
   removeLiquidity.mockResolvedValue({ code });
   openRemovalForm();
 
   expect(await screen.findByText(title)).toBeVisible();
+  expect(enqueueEvent).toHaveBeenCalledTimes(eventCount);
   closeResultAndExpectToStay();
 });
 
@@ -116,12 +132,17 @@ it("preserves formatted amounts in the pending removal message", async () => {
   );
 });
 
-it("navigates to the pool detail after closing a successful removal", async () => {
+it.each([
+  ["hash", "Modal:confirm.general.submitted.title"],
+  [undefined, "Modal:confirm.general.failed.title"],
+] as const)("navigates to the pool detail after closing a successful removal with hash %s", async (hash, title) => {
   getWalletType.mockReturnValue("ADENA");
-  removeLiquidity.mockResolvedValue({ code: 0, data: { hash: "hash" } });
+  removeLiquidity.mockResolvedValue({ code: 0, data: { hash } });
   openRemovalForm();
 
-  expect(await screen.findByText("Modal:confirm.general.submitted.title", {}, { timeout: 2000 })).toBeVisible();
+  expect(await screen.findByText(title, {}, { timeout: 2000 })).toBeVisible();
+  expect(enqueueEvent).toHaveBeenCalledTimes(1);
+  expect(enqueueEvent).toHaveBeenCalledWith(expect.objectContaining({ txHash: hash }));
   fireEvent.click(screen.getByRole("button", { name: "common:action.close" }));
   expect(push).toHaveBeenCalledWith("/pool/example");
 });
@@ -150,6 +171,7 @@ it("shows the removal result after the user rejects social-wallet approval", asy
 it.each(["rejected promise", "synchronous exception", "null result"])(
   "shows the remove error for a %s",
   async failure => {
+    const logError = jest.spyOn(console, "error").mockReturnValue(undefined);
     const error = new Error("Wallet unavailable");
     if (failure === "rejected promise") {
       removeLiquidity.mockRejectedValueOnce(error);
@@ -165,17 +187,39 @@ it.each(["rejected promise", "synchronous exception", "null result"])(
     openRemovalForm();
 
     expect(await screen.findByText("Modal:confirm.general.failed.title")).toBeVisible();
+    if (failure !== "null result") {
+      expect(logError).toHaveBeenCalledWith(expect.any(String), error);
+    }
+    expect(enqueueEvent).not.toHaveBeenCalled();
     closeResultAndExpectToStay();
   },
 );
 
 it("shows an error before contacting the wallet when pooled token info is empty", async () => {
+  jest.spyOn(console, "error").mockReturnValue(undefined);
+  const useBroadcastHandler = broadcastHooks.useBroadcastHandler;
+  const broadcastLoading = jest.fn();
+  jest.spyOn(broadcastHooks, "useBroadcastHandler").mockImplementation(() => ({
+    ...useBroadcastHandler(),
+    broadcastLoading,
+  }));
   getPooledTokenInfos.mockReturnValueOnce([]);
   getWalletType.mockReturnValue("ADENA");
   removeLiquidity.mockResolvedValue({ code: 0, data: { hash: "hash" } });
   openRemovalForm();
 
   expect(await screen.findByText("Modal:confirm.general.failed.title")).toBeVisible();
+  expect(broadcastLoading).not.toHaveBeenCalled();
   expect(removeLiquidity).not.toHaveBeenCalled();
   closeResultAndExpectToStay();
+});
+
+it("keeps the form open without submitting or showing a transaction modal when the address is missing", () => {
+  getAddress.mockReturnValue(undefined);
+  getWalletType.mockReturnValue("ADENA");
+  const store = openRemovalForm();
+
+  expect(removeLiquidity).not.toHaveBeenCalled();
+  expect(store.get(CommonState.openedTransactionModal)).toBe(false);
+  expect(screen.getByRole("button", { name: "Confirm" })).toBeVisible();
 });

@@ -74,11 +74,16 @@ const RemovePositionModalContainer = ({
     return token;
   }, []);
 
-  const removeOnSubmit = useCallback(async () => {
+  const removeOnSubmit = useCallback(async (): Promise<void> => {
     const address = account?.address;
     if (!address) {
-      return null;
+      return;
     }
+
+    type Outcome = "success" | "rejected" | "error";
+    let outcome: Outcome;
+    let messageData: Parameters<typeof getMessage>[2] = {};
+    let txHash: string | undefined;
 
     try {
       const lpTokenIds = selectedPositions.map(position => position.lpTokenId);
@@ -106,7 +111,7 @@ const RemovePositionModalContainer = ({
         throw new Error("Missing pooled token information");
       }
 
-      const broadcastMessageData = {
+      messageData = {
         tokenASymbol: tokenTransform(tokenA.token).symbol,
         tokenBSymbol: tokenTransform(tokenB.token).symbol,
         tokenAAmount: tokenA.amount,
@@ -114,13 +119,13 @@ const RemovePositionModalContainer = ({
       };
 
       if (walletType === "ADENA") {
-        broadcastLoading(getMessage(DexEvent.REMOVE, "pending", broadcastMessageData));
+        broadcastLoading(getMessage(DexEvent.REMOVE, "pending", messageData));
       }
 
       const result = await positionRepository.removeLiquidity(request);
 
-      if (result?.code === 0 || result?.code === ERROR_VALUE.TRANSACTION_FAILED.status) {
-        const txHash = result.data?.hash;
+      txHash = result?.data?.hash;
+      const enqueueTransaction = () => {
         const refresh = createPoolMutationRefresh(queryClient, {
           poolPaths: selectedPositions.map(position => position.poolPath),
           chainId: currentChainId,
@@ -136,12 +141,7 @@ const RemovePositionModalContainer = ({
           action: DexEvent.REMOVE,
           visibleEmitResult: true,
           checkWugnotTransfer: true,
-          formatData: response => {
-            if (!response) {
-              return broadcastMessageData;
-            }
-            return broadcastMessageData;
-          },
+          formatData: () => messageData,
           onUpdate: async status => {
             if (status === "SUCCESS" && txHash) {
               recordConfirmedPositionRemovals(queryClient, currentChainId, address, txHash, fullyRemovedPositions);
@@ -158,12 +158,34 @@ const RemovePositionModalContainer = ({
             }
           },
         });
+      };
+
+      switch (result?.code) {
+        case 0:
+          enqueueTransaction();
+          outcome = "success";
+          break;
+        case ERROR_VALUE.TRANSACTION_FAILED.status:
+          enqueueTransaction(); // Track the on-chain failure.
+          outcome = "error";
+          break;
+        case ERROR_VALUE.TRANSACTION_REJECTED.status:
+          outcome = "rejected";
+          break;
+        default:
+          outcome = "error";
       }
-      if (result?.code === 0) {
-        setTimeout(async () => {
-          if (result.data?.hash) {
+    } catch (err) {
+      console.error("RemoveLiquidity Error: ", err);
+      outcome = "error";
+    }
+
+    switch (outcome) {
+      case "success":
+        setTimeout(() => {
+          if (txHash) {
             broadcastSuccess(
-              getMessage(DexEvent.REMOVE, "success", broadcastMessageData, result.data.hash),
+              getMessage(DexEvent.REMOVE, "success", messageData, txHash),
               onCloseConfirmTransactionModal,
             );
           } else {
@@ -171,18 +193,16 @@ const RemovePositionModalContainer = ({
           }
           openTransactionConfirmModal();
         }, 1000);
-        return result;
-      }
-      if (result?.code === ERROR_VALUE.TRANSACTION_REJECTED.status) {
-        broadcastRejected(getMessage(DexEvent.REMOVE, "error", broadcastMessageData), clearModal);
+        break;
+      case "rejected":
+        broadcastRejected(getMessage(DexEvent.REMOVE, "error", messageData), clearModal);
         openTransactionConfirmModal();
-        return result;
-      }
-    } catch (err) {
-      console.log("RemoveLiquidity Error: ", err);
+        break;
+      case "error":
+        broadcastError(BROADCAST_ERROR_VALUE.DEFAULT, clearModal);
+        openTransactionConfirmModal();
+        break;
     }
-    broadcastError(BROADCAST_ERROR_VALUE.DEFAULT, clearModal);
-    openTransactionConfirmModal();
   }, [
     account?.address,
     walletClient,
