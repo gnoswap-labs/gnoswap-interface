@@ -30,7 +30,6 @@ const IncreaseLiquidityContainer: React.FC = () => {
     isDepositTokenA,
     isDepositTokenB,
     loading,
-    refetchPositions,
     makeMaxAmountMessages,
     maxAmountDependsOn,
   } = useIncreaseHandle();
@@ -49,9 +48,6 @@ const IncreaseLiquidityContainer: React.FC = () => {
     rangeStatus,
     isDepositTokenA,
     isDepositTokenB,
-    refetchPositions: async () => {
-      await refetchPositions();
-    },
   });
 
   if (!tokenA || !tokenB || loading) return <IncreaseLiquidityLoading />;

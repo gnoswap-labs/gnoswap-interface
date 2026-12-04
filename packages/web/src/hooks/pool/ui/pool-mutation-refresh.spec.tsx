@@ -52,6 +52,7 @@ jest.mock("@tanstack/react-query", () => ({
 }));
 jest.mock("jotai", () => ({
   ...jest.requireActual("jotai"),
+  useSetAtom: (key: string) => key === "modalContent" ? mockSetModalContent : mockSetOpenedModal,
   useAtom: (key: string) => key === "modalContent" ? [null, mockSetModalContent] : [false, mockSetOpenedModal],
   useStore: () => mockWalletStore,
 }));
@@ -190,7 +191,7 @@ describe("liquidity mutation event refresh", () => {
           quotedPoolState: getReadyPoolState(mockQueryClient, poolPath, "chain-1"),
           tokenAAmountInput: amountA, tokenBAmountInput: amountB, slippage: 0.5, swapFeeTier: "FEE_3000",
           minPriceStr: "0.9", maxPriceStr: "1.1", rangeStatus: RANGE_STATUS_OPTION.IN,
-          isDepositTokenA: true, isDepositTokenB: true, refetchPositions: jest.fn(),
+          isDepositTokenA: true, isDepositTokenB: true,
         } as unknown as Parameters<typeof useIncreasePositionModal>[0];
         const { result } = renderHook(() => useIncreasePositionModal(props));
         act(() => result.current.openModal());

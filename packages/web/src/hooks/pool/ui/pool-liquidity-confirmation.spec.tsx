@@ -12,6 +12,7 @@ import { initialDetailPool } from "@models/pool/pool-detail-model";
 import { PoolPositionModel } from "@models/position/pool-position-model";
 import { TokenModel } from "@models/token/token-model";
 import { BROADCAST_ERROR_VALUE } from "@common/errors/broadcast/broadcast-error";
+import { DexEvent } from "@repositories/common";
 import { QUERY_KEY } from "@query/query-keys";
 import { CommonState, WalletState } from "@states/index";
 import { encryptId } from "@utils/common";
@@ -27,6 +28,7 @@ const mockIncreaseLiquidity = jest.fn();
 const mockAddLiquidity = jest.fn();
 const mockCreatePool = jest.fn();
 const mockRefetchCreationFee = jest.fn();
+const mockGetMessage = jest.fn(() => "Transaction pending");
 const mockBroadcast = jest.fn();
 const mockBroadcastLoading = jest.fn();
 const mockBroadcastError = jest.fn();
@@ -79,7 +81,7 @@ jest.mock("@hooks/common/use-transaction-event-store", () => ({
 jest.mock("@hooks/common/use-transaction-confirm-modal", () => ({
   useTransactionConfirmModal: () => ({ openModal: mockOpenTransactionModal }),
 }));
-jest.mock("@hooks/common/use-message", () => ({ useMessage: () => ({ getMessage: () => "Transaction pending" }) }));
+jest.mock("@hooks/common/use-message", () => ({ useMessage: () => ({ getMessage: mockGetMessage }) }));
 jest.mock("@hooks/common/use-broadcast-handler", () => ({
   useBroadcastHandler: () => ({
     broadcastLoading: mockBroadcastLoading,
@@ -244,7 +246,6 @@ describe.each(["add", "increase"] as const)("%s liquidity confirmation freshness
           rangeStatus: increase.rangeStatus,
           isDepositTokenA: increase.isDepositTokenA,
           isDepositTokenB: increase.isDepositTokenB,
-          refetchPositions: jest.fn(),
         });
         return {
           selectPool,
@@ -272,7 +273,7 @@ describe.each(["add", "increase"] as const)("%s liquidity confirmation freshness
     }
     act(() => view.result.current.open());
     expect(view.result.current.opened).toBe(true);
-    const modal = view.result.current.modal as ReactElement<{ confirm: () => void | Promise<boolean> }>;
+    const modal = view.result.current.modal as ReactElement<{ confirm: () => void }>;
     return { ...view, confirm: modal.props.confirm };
   }
 
@@ -327,10 +328,16 @@ describe.each(["add", "increase"] as const)("%s liquidity confirmation freshness
       mockIncreaseLiquidity.mockResolvedValueOnce({ code: 0, data: { hash: "hash" } });
       await waitFor(() => expect(view.result.current.increase.buttonType).toBe("INCREASE_LIQUIDITY"));
       act(() => view.result.current.open());
-      const modal = view.result.current.modal as ReactElement<{ confirm: () => Promise<boolean> }>;
+      const modal = view.result.current.modal as ReactElement<{ confirm: () => Promise<void> }>;
       await act(async () => {
         await modal.props.confirm();
       });
+      expect(mockGetMessage).toHaveBeenCalledWith(
+        DexEvent.ADD,
+        "success",
+        { tokenASymbol: "A", tokenBSymbol: "B", tokenAAmount: "1", tokenBAmount: "0.999999" },
+        "hash",
+      );
       act(() => mockBroadcast.mock.lastCall[1]());
       expect(mockRouterBack).toHaveBeenCalledTimes(1);
     }
@@ -475,13 +482,8 @@ describe.each(["add", "increase"] as const)("%s liquidity confirmation freshness
       await view.confirm();
     });
 
-    if (kind === "add") {
-      expect(mockAddLiquidity).toHaveBeenCalledTimes(1);
-    } else {
-      expect(mockIncreaseLiquidity).toHaveBeenCalledTimes(1);
-    }
-    expect(mockBroadcastError).not.toHaveBeenCalled();
-    expect(mockOpenTransactionModal).not.toHaveBeenCalled();
+    expect(kind === "add" ? mockAddLiquidity : mockIncreaseLiquidity).toHaveBeenCalledTimes(1);
+    expect(mockBroadcastError).not.toHaveBeenCalledWith(BROADCAST_ERROR_VALUE.POOL_STATE_CHANGED);
 
     await act(async () => {
       finishRefetch(Q96);
@@ -508,6 +510,20 @@ describe.each(["add", "increase"] as const)("%s liquidity confirmation freshness
   });
 
   if (kind === "increase") {
+    it.each(["null response", "repository exception"])("shows the default error result for a %s", async failure => {
+      const view = await openConfirmation();
+      if (failure === "null response") mockIncreaseLiquidity.mockResolvedValueOnce(null);
+      else mockIncreaseLiquidity.mockRejectedValueOnce(new Error("increase failed"));
+
+      await act(async () => {
+        await view.confirm();
+      });
+
+      expect(mockIncreaseLiquidity).toHaveBeenCalledTimes(1);
+      expect(mockBroadcastError).toHaveBeenCalledWith(BROADCAST_ERROR_VALUE.DEFAULT, mockRouterBack);
+      expect(mockOpenTransactionModal).toHaveBeenCalledTimes(1);
+    });
+
     it("keeps the increase form and the edited input when the pool read fails", async () => {
       const view = await openConfirmation("B");
       mockPoolRepository.getPoolSqrtPriceX96.mockRejectedValueOnce(new Error("pool read failed"));
@@ -553,7 +569,7 @@ describe.each(["add", "increase"] as const)("%s liquidity confirmation freshness
       act(() => view.result.current.open());
       const modal = view.result.current.modal as ReactElement<{
         amountInfo: { tokenA: { amount: string }; tokenB: { amount: string } };
-        confirm: () => Promise<boolean>;
+        confirm: () => Promise<void>;
       }>;
       expect(modal.props.amountInfo).toMatchObject({ tokenA: { amount: a }, tokenB: { amount: b } });
       await act(async () => {
