@@ -2,7 +2,7 @@ import Button from "@components/common/button/Button";
 import IconStrokeArrowLeft from "@components/common/icons/IconStrokeArrowLeft";
 import React from "react";
 import { useTranslation } from "react-i18next";
-import { wrapper } from "./Custom500Layout.styles";
+import { wrapper } from "../custom-404/Custom404Layout.styles";
 
 interface Custom500LayoutProps {
   header: React.ReactNode;

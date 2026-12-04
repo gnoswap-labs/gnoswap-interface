@@ -12,6 +12,7 @@ import {
 } from "@constants/graph.constant";
 import { SwapFeeTierInfoMap, SwapFeeTierMaxPriceRangeMap, SwapFeeTierType } from "@constants/option.constant";
 import { MAX_PRICE, MAX_TICK, MIN_PRICE, MIN_TICK } from "@constants/swap.constant";
+import { useGnoswapContext } from "@hooks/common/use-gnoswap-context";
 import { useLoading } from "@hooks/common/use-loading";
 import { PoolLiquiditySegmentModel } from "@models/pool/pool-liquidity-model";
 import { isNativeToken, TokenModel } from "@models/token/token-model";
@@ -165,6 +166,7 @@ export const useSelectPool = ({
   const shouldRefetch = ["/earn/pool/add", "/earn/add"].includes(router.pathname);
 
   const queryClient = useQueryClient();
+  const { currentChainId } = useGnoswapContext();
   const poolFromDbQuery = useGetPoolFromDb(convertPath, {
     enabled: !!convertPath && !isCreate,
     refetchInterval: shouldRefetch ? 5_000 : false,
@@ -187,7 +189,7 @@ export const useSelectPool = ({
     refetchInterval: shouldRefetch ? 5_000 : false,
   });
   const { data: rawSqrtPriceX96 } = sqrtPriceQuery;
-  const poolStateReady = isCreate || getReadyPoolState(queryClient, calculatedPoolPath) !== null;
+  const poolStateReady = isCreate || getReadyPoolState(queryClient, calculatedPoolPath, currentChainId) !== null;
   const poolFromDb = poolStateReady ? rawPoolFromDb : undefined;
   const liquidity = poolStateReady ? rawLiquidity : undefined;
   const sqrtPriceX96 = poolStateReady ? rawSqrtPriceX96 : undefined;

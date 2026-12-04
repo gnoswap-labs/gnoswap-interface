@@ -13,7 +13,6 @@ import { SwapFeeTierInfoMap, SwapFeeTierMaxPriceRangeMap, SwapFeeTierType } from
 import { MAX_TICK, MIN_TICK } from "@constants/swap.constant";
 import { useBroadcastHandler } from "@hooks/common/use-broadcast-handler";
 import useRouter from "@hooks/common/use-custom-router";
-import { useInvalidateQueries } from "@hooks/common/use-invalidate-queries";
 import { useMessage } from "@hooks/common/use-message";
 import { useReferral } from "@hooks/common/use-referral";
 import { SelectPool } from "@hooks/pool/data/use-select-pool";
@@ -22,7 +21,6 @@ import { useTokenData } from "@hooks/token/data/use-token-data";
 import { useWallet } from "@hooks/wallet/data/use-wallet";
 import { TokenModel } from "@models/token/token-model";
 import { useGetPoolCreationFee } from "@query/pools";
-import { QUERY_KEY } from "@query/query-keys";
 import { DexEvent } from "@repositories/common";
 import {
   AddLiquidityFailedResponse,
@@ -32,8 +30,9 @@ import { CreatePoolFailedResponse, CreatePoolSuccessResponse } from "@repositori
 import { getWalletBalanceQuerySnapshot, isCurrentWallet } from "@hooks/wallet/data/use-wallet.util";
 import { CommonState } from "@states/index";
 import { subscriptFormat } from "@utils/number-utils";
-import { makeDisplayPrice } from "@utils/pool-utils";
+import { createPoolMutationRefresh } from "@utils/pool-cache";
 import { getReadyPoolState, isSamePoolState, ReadyPoolState, refreshReadyPoolState } from "@utils/pool-state-utils";
+import { makeDisplayPrice, makePoolPath } from "@utils/pool-utils";
 import { sortTokenPaths } from "@utils/sort-utils";
 import { formatTokenExchangeRate } from "@utils/stake-position-utils";
 import { priceToNearTick } from "@utils/swap-utils";
@@ -43,7 +42,7 @@ import { BROADCAST_ERROR_VALUE } from "@common/errors/broadcast/broadcast-error"
 import { useAddress } from "@hooks/common/use-address";
 import { useTransactionEventStore } from "@hooks/common/use-transaction-event-store";
 import PoolAddConfirmModal from "@layouts/pool/pool-add/components/pool-add-confirm-modal/PoolAddConfirmModal";
-import { checkGnotPath, delay } from "@utils/common";
+import { checkGnotPath } from "@utils/common";
 
 export interface EarnAddLiquidityConfirmModalProps {
   tokenA: TokenModel | null;
@@ -118,19 +117,6 @@ export const usePoolAddLiquidityConfirmModal = ({
 
   const [openedModal, setOpenedModal] = useAtom(CommonState.openedModal);
   const [, setModalContent] = useAtom(CommonState.modalContent);
-  const { invalidateQueryKey } = useInvalidateQueries();
-
-  const handleRefreshData = useCallback(async () => {
-    const poolPath = selectPool.poolPath || "";
-
-    invalidateQueryKey("AddLiquidity", [
-      [QUERY_KEY.positions, currentChainId, address],
-      [QUERY_KEY.positionSummary, currentChainId, address],
-      [QUERY_KEY.pools],
-      [QUERY_KEY.poolDetail, poolPath],
-      [QUERY_KEY.poolLiquidityTicks],
-    ]);
-  }, [invalidateQueryKey, selectPool.poolPath, currentChainId, address]);
 
   const tokenAAmount = useMemo(() => {
     const depositRatio = selectPool.depositRatio;
@@ -321,8 +307,12 @@ export const usePoolAddLiquidityConfirmModal = ({
       if (!tokenA || !tokenB || !swapFeeTier) {
         return;
       }
-      const poolStateBeforeRefresh = selectPool.isCreate ? null : getReadyPoolState(queryClient, selectPool.poolPath);
-      const poolStateAfterRefresh = selectPool.isCreate ? null : await refreshReadyPoolState(queryClient, selectPool.poolPath);
+      const poolStateBeforeRefresh = selectPool.isCreate
+        ? null
+        : getReadyPoolState(queryClient, selectPool.poolPath, currentChainId);
+      const poolStateAfterRefresh = selectPool.isCreate
+        ? null
+        : await refreshReadyPoolState(queryClient, selectPool.poolPath, currentChainId);
       if (!isActive()) return;
       if (
         !selectPool.isCreate &&
@@ -460,14 +450,13 @@ export const usePoolAddLiquidityConfirmModal = ({
                   }),
                 };
               },
-              onUpdate: async () => {
-                updateBalances();
-              },
-              onEmit: async () => {
-                await delay(1000);
-                handleRefreshData();
-              },
-              onSuccess: handleRefreshData,
+              ...createPoolMutationRefresh(queryClient, {
+                poolPaths: [makePoolPath(tokenA, tokenB, swapFeeTier)],
+                chainId: currentChainId,
+                address,
+                priceChanged: selectPool.isCreate,
+                updateBalances,
+              }),
             });
           }
 
@@ -514,6 +503,9 @@ export const usePoolAddLiquidityConfirmModal = ({
       });
     },
     [
+      address,
+      currentChainId,
+      updateBalances,
       account,
       store,
       walletClient,
@@ -556,7 +548,7 @@ export const usePoolAddLiquidityConfirmModal = ({
     if (!amountInfo || !priceRangeInfo) {
       return;
     }
-    const quotedPoolState = getReadyPoolState(queryClient, selectPool.poolPath);
+    const quotedPoolState = getReadyPoolState(queryClient, selectPool.poolPath, currentChainId);
     if (!selectPool.isCreate && !quotedPoolState) return;
     // The stored element identifies this opening, even when another dialog replaces it.
     const isActive = (): boolean => store.get(CommonState.openedModal) && store.get(CommonState.modalContent) === modal;
@@ -574,6 +566,7 @@ export const usePoolAddLiquidityConfirmModal = ({
     setModalContent(modal);
   }, [
     amountInfo,
+    currentChainId,
     close,
     confirmOnce,
     feeInfo,

@@ -16,7 +16,7 @@ const mockPoolRepository = {
 };
 
 jest.mock("@hooks/common/use-gnoswap-context", () => ({
-  useGnoswapContext: () => ({ poolRepository: mockPoolRepository }),
+  useGnoswapContext: () => ({ poolRepository: mockPoolRepository, currentChainId: "test" }),
 }));
 jest.mock("next/router", () => ({ useRouter: () => ({ pathname: "/earn/pool/add" }) }));
 jest.mock("@hooks/common/use-loading", () => ({ useLoading: () => ({ isLoading: false }) }));
@@ -40,8 +40,8 @@ const tokenA: TokenModel = {
 const tokenB: TokenModel = { ...tokenA, path: "gno.land/r/test/token_b", symbol: "B", priceID: "token_b" };
 const poolPath = `${tokenA.path}:${tokenB.path}:3000`;
 const poolKey = [QUERY_KEY.poolFromDb, encryptId(poolPath)];
-const liquidityKey = [QUERY_KEY.poolLiquidity, poolPath];
-const sqrtPriceKey = [QUERY_KEY.poolSqrtPriceX96, poolPath];
+const liquidityKey = [QUERY_KEY.poolLiquidity, poolPath, "test"];
+const sqrtPriceKey = [QUERY_KEY.poolSqrtPriceX96, poolPath, "test"];
 const Q96 = 2n ** 96n;
 const previousPool = { ...initialDetailPool, tokenA, tokenB, price: 1, currentTick: 0 };
 const updatedPool = { ...previousPool, price: 4, currentTick: 13863 };

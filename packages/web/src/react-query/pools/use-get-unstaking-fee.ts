@@ -5,10 +5,10 @@ import { useGnoswapContext } from "@hooks/common/use-gnoswap-context";
 import { QUERY_KEY } from "../query-keys";
 
 export const useGetUnstakingFee = (options?: UseQueryOptions<number, Error>) => {
-  const { poolRepository } = useGnoswapContext();
+  const { poolRepository, currentChainId } = useGnoswapContext();
 
   return useQuery<number, Error>({
-    queryKey: [QUERY_KEY.unstakingFee],
+    queryKey: [QUERY_KEY.unstakingFee, currentChainId],
     queryFn: async () => {
       const res = await poolRepository.getUnstakingFee();
 

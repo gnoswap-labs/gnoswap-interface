@@ -39,6 +39,7 @@ let mockBalances: Record<string, string | null> = {};
 
 jest.mock("@hooks/common/use-gnoswap-context", () => ({
   useGnoswapContext: () => ({
+    currentChainId: mockAccount.chainId,
     poolRepository: mockPoolRepository,
     positionRepository: { increaseLiquidity: mockIncreaseLiquidity },
   }),
@@ -136,7 +137,7 @@ const tokenA: TokenModel = {
 const tokenB: TokenModel = { ...tokenA, path: "gno.land/r/test/token_b", symbol: "B", priceID: "token_b" };
 const poolPath = `${tokenA.path}:${tokenB.path}:3000`;
 const pool = { ...initialDetailPool, tokenA, tokenB, fee: "3000", price: 1, currentTick: 0 };
-const sqrtPriceKey = [QUERY_KEY.poolSqrtPriceX96, poolPath];
+const sqrtPriceKey = [QUERY_KEY.poolSqrtPriceX96, poolPath, "test"];
 const Q96 = 2n ** 96n;
 const selectedPosition: PoolPositionModel = {
   id: 1,
@@ -197,7 +198,7 @@ describe.each(["add", "increase"] as const)("%s liquidity confirmation freshness
     mockPoolRepository.getPoolSqrtPriceX96.mockReset().mockResolvedValue(Q96);
     client = new QueryClient({ defaultOptions: { queries: { retry: false, refetchOnMount: false } } });
     client.setQueryData([QUERY_KEY.poolFromDb, encryptId(poolPath)], pool);
-    client.setQueryData([QUERY_KEY.poolLiquidity, poolPath], 1000n);
+    client.setQueryData([QUERY_KEY.poolLiquidity, poolPath, "test"], 1000n);
     client.setQueryData(sqrtPriceKey, Q96);
     mockIncreaseLiquidity.mockResolvedValue(null);
     mockAddLiquidity.mockResolvedValue(null);

@@ -3,7 +3,7 @@ import React from "react";
 import axios from "axios";
 
 import { GNOT_TOKEN } from "@common/values/token-constant";
-import type { EventStatus } from "@common/modules/event-store/types";
+import type { Event, EventStatus } from "@common/modules/event-store/types";
 import type { PositionModel } from "@models/position/position-model";
 import { WRAPPED_GNOT_PATH } from "@constants/environment.constant";
 import { PAGE_PATH } from "@constants/page.constant";
@@ -121,7 +121,7 @@ export const useTransactionEventStore = () => {
       tokenBAmount?: string;
       target?: string;
     };
-    onUpdate?: (status: EventStatus) => Promise<void>;
+    onUpdate?: (status: EventStatus, data: Event<string[]>["data"]) => Promise<void>;
     onEmit?: (status: EventStatus) => Promise<void>;
     onSuccess?: () => Promise<void>;
   }) {
@@ -154,7 +154,7 @@ export const useTransactionEventStore = () => {
         const messageType = event.status === "SUCCESS" ? "success" : "error";
         const message = getMessage(action, messageType, formatData(event.data), txHash);
         enqueue(message, makeSnackbarConfig(messageType, TX_RESULT_SNACKBAR_TIMEOUT));
-        await onUpdate(event.status);
+        await onUpdate(event.status, event.data);
 
         if (visibleEmitResult && event.status === "SUCCESS") {
           // Show updating snackbar after TX_RESULT_SNACKBAR_TIMEOUT

@@ -74,7 +74,7 @@ const tokenA: TokenModel = {
 };
 const tokenB: TokenModel = { ...tokenA, path: "gno.land/r/test/token_b", symbol: "B", displaySymbol: "B" };
 const poolPath = `${tokenA.path}:${tokenB.path}:3000`;
-const sqrtPriceKey = [QUERY_KEY.poolSqrtPriceX96, poolPath];
+const sqrtPriceKey = [QUERY_KEY.poolSqrtPriceX96, poolPath, "test"];
 const Q96 = 2n ** 96n;
 const selectPool = {
   poolPath,
@@ -151,7 +151,7 @@ it.each([false, true])("shows a stale-quote explanation even with a cached local
   jest.clearAllMocks();
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const poolKey = [QUERY_KEY.poolFromDb, encryptId(poolPath)];
-  const liquidityKey = [QUERY_KEY.poolLiquidity, poolPath];
+  const liquidityKey = [QUERY_KEY.poolLiquidity, poolPath, "test"];
   const pool = { ...initialDetailPool, tokenA, tokenB, price: 1, currentTick: 0 };
   client.setQueryDefaults(poolKey, { queryFn: async () => pool });
   client.setQueryDefaults(liquidityKey, { queryFn: async () => 1000n });

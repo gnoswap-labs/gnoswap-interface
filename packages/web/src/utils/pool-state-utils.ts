@@ -12,12 +12,16 @@ export interface ReadyPoolState {
   sqrtPriceX96: bigint;
 }
 
-export function getReadyPoolState(queryClient: QueryClient, poolPath: string | null): ReadyPoolState | null {
+export function getReadyPoolState(
+  queryClient: QueryClient,
+  poolPath: string | null,
+  chainId: string,
+): ReadyPoolState | null {
   if (!poolPath) return null;
 
   const pool = queryClient.getQueryState<PoolDetailModel | null>([QUERY_KEY.poolFromDb, encryptId(poolPath)]);
-  const liquidity = queryClient.getQueryState<bigint>([QUERY_KEY.poolLiquidity, poolPath]);
-  const sqrtPrice = queryClient.getQueryState<bigint | null>([QUERY_KEY.poolSqrtPriceX96, poolPath]);
+  const liquidity = queryClient.getQueryState<bigint>([QUERY_KEY.poolLiquidity, poolPath, chainId]);
+  const sqrtPrice = queryClient.getQueryState<bigint | null>([QUERY_KEY.poolSqrtPriceX96, poolPath, chainId]);
 
   if (
     !pool ||
@@ -47,13 +51,14 @@ export function getReadyPoolState(queryClient: QueryClient, poolPath: string | n
 export async function refreshReadyPoolState(
   queryClient: QueryClient,
   poolPath: string | null,
+  chainId: string,
 ): Promise<ReadyPoolState | null> {
   if (!poolPath) return null;
 
   const queryKeys = [
     [QUERY_KEY.poolFromDb, encryptId(poolPath)],
-    [QUERY_KEY.poolLiquidity, poolPath],
-    [QUERY_KEY.poolSqrtPriceX96, poolPath],
+    [QUERY_KEY.poolLiquidity, poolPath, chainId],
+    [QUERY_KEY.poolSqrtPriceX96, poolPath, chainId],
   ];
   const cache = queryClient.getQueryCache();
   if (queryKeys.some(queryKey => {
@@ -71,7 +76,7 @@ export async function refreshReadyPoolState(
     return null;
   }
 
-  return getReadyPoolState(queryClient, poolPath);
+  return getReadyPoolState(queryClient, poolPath, chainId);
 }
 
 export function isSamePoolState(expected: ReadyPoolState | null, current: ReadyPoolState | null): boolean {

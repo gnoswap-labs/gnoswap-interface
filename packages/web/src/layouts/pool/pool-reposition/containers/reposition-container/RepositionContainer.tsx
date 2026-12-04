@@ -5,7 +5,6 @@ import { PriceRangeMeta, SwapFeeTierType } from "@constants/option.constant";
 import RepositionContent from "../../components/reposition-content/RepositionContent";
 import { useRepositionHandle } from "@hooks/pool/data/use-reposition-handle";
 import { useRepositionModalContainer } from "@hooks/pool/ui/use-reposition-position-modal";
-import { useTokenData } from "@hooks/token/data/use-token-data";
 
 const PRICE_RANGES: PriceRangeMeta[] = [{ type: "Active" }, { type: "Passive" }, { type: "Custom" }];
 
@@ -39,10 +38,7 @@ const RepositionContainer: React.FC = () => {
     selectedPosition,
     isLoadingPosition,
     isSkipSwap,
-    refetchPositions,
   } = useRepositionHandle();
-
-  const { updateBalances } = useTokenData(true);
 
   const concentratedFeeApr =
     priceRangeSummary.feeBoost && priceRangeSummary.feeBoost !== "-"
@@ -66,10 +62,6 @@ const RepositionContainer: React.FC = () => {
     swapRemainToken,
     reposition,
     isSkipSwap,
-    refetchPositions: async () => {
-      await refetchPositions();
-      updateBalances();
-    },
   });
 
   const onSubmit = () => {

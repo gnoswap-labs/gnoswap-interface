@@ -16,11 +16,11 @@ const tickSpacingMap: Record<string, number> = {
 };
 
 export const useGetPoolTickSpacing = (poolPath: string | null, options?: UseGetPoolTickSpacingOptions) => {
-  const { poolRepository } = useGnoswapContext();
+  const { poolRepository, currentChainId } = useGnoswapContext();
   const { enabled = true, fallbackFeeTier } = options || {};
 
   return useQuery({
-    queryKey: [QUERY_KEY.poolTickSpacing, poolPath],
+    queryKey: [QUERY_KEY.poolTickSpacing, poolPath, currentChainId],
     queryFn: async (): Promise<number> => {
       if (!poolPath) {
         return fallbackFeeTier ? SwapFeeTierInfoMap[fallbackFeeTier].tickSpacing : 1;

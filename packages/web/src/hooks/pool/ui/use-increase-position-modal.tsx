@@ -9,7 +9,6 @@ import { useAddress } from "@hooks/common/use-address";
 import { useBroadcastHandler } from "@hooks/common/use-broadcast-handler";
 import useRouter from "@hooks/common/use-custom-router";
 import { useGnoswapContext } from "@hooks/common/use-gnoswap-context";
-import { useInvalidateQueries } from "@hooks/common/use-invalidate-queries";
 import { useMessage } from "@hooks/common/use-message";
 import { useTransactionConfirmModal } from "@hooks/common/use-transaction-confirm-modal";
 import { TokenAmountInputModel } from "@hooks/token/data/use-token-amount-input";
@@ -23,9 +22,8 @@ import { BROADCAST_ERROR_VALUE } from "@common/errors/broadcast/broadcast-error"
 import { useTransactionEventStore } from "@hooks/common/use-transaction-event-store";
 import { useTokenData } from "@hooks/token/data/use-token-data";
 import { useWallet } from "@hooks/wallet/data/use-wallet";
-import { QUERY_KEY } from "@query/query-keys";
 import { IncreaseLiquidityRequest } from "@repositories/position/request";
-import { delay } from "@utils/common";
+import { createPoolMutationRefresh } from "@utils/pool-cache";
 import { makeDisplayTokenAmount, withTokenRouteMetadata } from "@utils/token-utils";
 import { getReadyPoolState, isSamePoolState, ReadyPoolState, refreshReadyPoolState } from "@utils/pool-state-utils";
 import IncreasePositionModalContainer from "../../../layouts/pool/pool-increase-liquidity/containers/increase-position-modal-container/IncreasePositionModalContainer";
@@ -71,7 +69,6 @@ export const useIncreasePositionModal = ({
   const store = useStore();
   const { broadcastRejected, broadcastSuccess, broadcastLoading, broadcastError } = useBroadcastHandler();
   const { enqueueEvent } = useTransactionEventStore();
-  const { invalidateQueryKey } = useInvalidateQueries();
 
   const router = useRouter();
   const { positionRepository } = useGnoswapContext();
@@ -79,7 +76,7 @@ export const useIncreasePositionModal = ({
   const [, setOpenedModal] = useAtom(CommonState.openedModal);
   const [, setModalContent] = useAtom(CommonState.modalContent);
 
-  const poolPath = selectedPosition?.poolPath || "";
+  const poolPath = selectedPosition?.poolPath ?? "";
 
   // Refetch functions
   const { tokens, isFetched: isFetchedTokens, updateBalances, displayBalanceStringMap } = useTokenData(true);
@@ -91,16 +88,6 @@ export const useIncreasePositionModal = ({
   );
   const currentWallet = useRef({ account, isSwitchNetwork, displayBalanceStringMap, balanceQuerySnapshot });
   currentWallet.current = { account, isSwitchNetwork, displayBalanceStringMap, balanceQuerySnapshot };
-
-  const handleRefreshData = useCallback(async () => {
-    invalidateQueryKey("IncreasePosition", [
-      [QUERY_KEY.pools],
-      [QUERY_KEY.positions, currentChainId, address],
-      [QUERY_KEY.positionSummary, currentChainId, address],
-      [QUERY_KEY.poolDetail, poolPath],
-      [QUERY_KEY.poolLiquidityTicks],
-    ]);
-  }, [invalidateQueryKey, poolPath, currentChainId, address]);
 
   const stayOnPageAfterNoticeRef = useRef(false);
   const confirmationInFlightRef = useRef(false);
@@ -146,8 +133,8 @@ export const useIncreasePositionModal = ({
     if (!address || !selectedPosition || !isFetchedTokens) {
       return false;
     }
-    const poolStateBeforeRefresh = getReadyPoolState(queryClient, poolPath);
-    const poolStateAfterRefresh = await refreshReadyPoolState(queryClient, poolPath);
+    const poolStateBeforeRefresh = getReadyPoolState(queryClient, poolPath, currentChainId);
+    const poolStateAfterRefresh = await refreshReadyPoolState(queryClient, poolPath, currentChainId);
     if (!isActive()) return false;
     if (
       !isSamePoolState(quotedPoolState, poolStateBeforeRefresh) ||
@@ -237,14 +224,12 @@ export const useIncreasePositionModal = ({
               }),
             };
           },
-          onUpdate: async () => {
-            updateBalances();
-          },
-          onEmit: async () => {
-            await delay(1000);
-            handleRefreshData();
-          },
-          onSuccess: handleRefreshData,
+          ...createPoolMutationRefresh(queryClient, {
+            poolPaths: [selectedPosition.poolPath],
+            chainId: currentChainId,
+            address,
+            updateBalances,
+          }),
         });
       }
 
@@ -304,7 +289,7 @@ export const useIncreasePositionModal = ({
     if (
       !amountInfo ||
       !quotedPoolState ||
-      !isSamePoolState(quotedPoolState, getReadyPoolState(queryClient, poolPath))
+      !isSamePoolState(quotedPoolState, getReadyPoolState(queryClient, poolPath, currentChainId))
     ) {
       return;
     }

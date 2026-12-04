@@ -57,7 +57,7 @@ jest.mock("react-i18next", () => ({
 }));
 jest.mock("@hooks/common/use-custom-router", () => ({ __esModule: true, default: () => mockRouter }));
 jest.mock("@hooks/common/use-gnoswap-context", () => ({
-  useGnoswapContext: () => ({ poolRepository: mockPoolRepository }),
+  useGnoswapContext: () => ({ poolRepository: mockPoolRepository, currentChainId: "test" }),
 }));
 jest.mock("@hooks/common/use-router-back", () => ({ useRouterBack: () => undefined }));
 jest.mock("@hooks/common/use-loading", () => ({ useLoading: () => ({ isLoading: false }) }));
@@ -105,7 +105,7 @@ jest.mock("@components/common/token-amount-input/TokenAmountInput", () => ({
 }));
 jest.mock("@layouts/pool/common/components/select-price-range/SelectPriceRange", () => ({
   __esModule: true,
-  default: ({ tokenA, tokenB, selectPool }: {
+  default: function MockSelectPriceRange({ tokenA, tokenB, selectPool }: {
     tokenA: TokenModel | null;
     tokenB: TokenModel | null;
     selectPool: {
@@ -113,7 +113,7 @@ jest.mock("@layouts/pool/common/components/select-price-range/SelectPriceRange",
       setMinPosition: (price: number) => void;
       setMaxPosition: (price: number) => void;
     };
-  }) => {
+  }) {
     const { useEffect } = jest.requireActual("react") as typeof React;
     useEffect(() => {
       if (tokenA && tokenB) {
@@ -140,8 +140,8 @@ jest.mock("@layouts/pool/pool-add/components/pool-add-liquidity/select-price-ran
 
 const Q96 = 2n ** 96n;
 const poolKey = [QUERY_KEY.poolFromDb, encryptId(mockPoolPath)];
-const liquidityKey = [QUERY_KEY.poolLiquidity, mockPoolPath];
-const sqrtPriceKey = [QUERY_KEY.poolSqrtPriceX96, mockPoolPath];
+const liquidityKey = [QUERY_KEY.poolLiquidity, mockPoolPath, "test"];
+const sqrtPriceKey = [QUERY_KEY.poolSqrtPriceX96, mockPoolPath, "test"];
 const failures = [
   ["pool API", "getPoolDetailByPoolPath", poolKey, mockPool],
   ["liquidity RPC", "getPoolLiquidity", liquidityKey, "1000"],

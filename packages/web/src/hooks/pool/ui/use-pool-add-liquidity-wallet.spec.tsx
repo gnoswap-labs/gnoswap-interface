@@ -75,8 +75,8 @@ describe("pool confirmation wallet identity", () => {
   it.each(["account", "chain"])("rechecks a saved confirmation when the %s changes", async identity => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const poolKey = [QUERY_KEY.poolFromDb, encryptId("pool")];
-    const liquidityKey = [QUERY_KEY.poolLiquidity, "pool"];
-    const sqrtPriceKey = [QUERY_KEY.poolSqrtPriceX96, "pool"];
+    const liquidityKey = [QUERY_KEY.poolLiquidity, "pool", "chain-a"];
+    const sqrtPriceKey = [QUERY_KEY.poolSqrtPriceX96, "pool", "chain-a"];
     const pool = { price: 1, currentTick: 0 };
     client.setQueryDefaults(poolKey, { queryFn: async () => pool });
     client.setQueryDefaults(liquidityKey, { queryFn: async () => 1000n });
@@ -116,6 +116,15 @@ describe("pool confirmation wallet identity", () => {
     hook.rerender();
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Confirm" })); });
     expect(addLiquidity).not.toHaveBeenCalled();
+
+    if (identity === "chain") {
+      const nextLiquidityKey = [QUERY_KEY.poolLiquidity, "pool", "chain-b"];
+      const nextSqrtPriceKey = [QUERY_KEY.poolSqrtPriceX96, "pool", "chain-b"];
+      client.setQueryDefaults(nextLiquidityKey, { queryFn: async () => 1000n });
+      client.setQueryDefaults(nextSqrtPriceKey, { queryFn: async () => 1n });
+      client.setQueryData(nextLiquidityKey, 1000n);
+      client.setQueryData(nextSqrtPriceKey, 1n);
+    }
 
     act(() => hook.result.current.openAddPositionModal());
     const currentModal = store.get(CommonState.modalContent);

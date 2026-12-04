@@ -8,10 +8,10 @@ interface UseGetPoolLiquidityOptions {
 }
 
 export const useGetPoolLiquidity = (poolPath: string | null, options?: UseGetPoolLiquidityOptions) => {
-  const { poolRepository } = useGnoswapContext();
+  const { poolRepository, currentChainId } = useGnoswapContext();
 
   return useQuery({
-    queryKey: [QUERY_KEY.poolLiquidity, poolPath],
+    queryKey: [QUERY_KEY.poolLiquidity, poolPath, currentChainId],
     queryFn: async (): Promise<bigint> => {
       if (!poolPath) return 0n;
       const result = await poolRepository.getPoolLiquidity(poolPath);
