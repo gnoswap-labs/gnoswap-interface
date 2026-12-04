@@ -61,7 +61,7 @@ import {
   GetProposalsResponse,
   GetVerifiedDelegatesResponse,
 } from "./response";
-import { generateSendTransactionParams, withTransactionGuard } from "@utils/transaction-utils";
+import { sendGuardedTransaction } from "@utils/transaction-utils";
 
 import { getGRC20Allowance } from "@common/clients/gno-provider";
 import { DEFAULT_GAS_FEE } from "@common/values";
@@ -340,11 +340,7 @@ export class GovernanceRepositoryImpl implements GovernanceRepository {
     const caller = await this.getAddress();
     const messages = makeProposalTextMessages({ ...request, caller });
 
-    const sendTransactionParams = generateSendTransactionParams({ messages, gasFee: DEFAULT_GAS_FEE, memo: "" });
-
-    return withTransactionGuard(this.walletClient, sendTransactionParams, updatedSendTransactionParams => {
-      return this.walletClient!.sendTransaction(updatedSendTransactionParams || sendTransactionParams);
-    });
+    return sendGuardedTransaction(this.walletClient, { messages, gasFee: DEFAULT_GAS_FEE });
   };
 
   public sendProposeCommunityPoolSpend = async (
@@ -353,11 +349,7 @@ export class GovernanceRepositoryImpl implements GovernanceRepository {
     const caller = await this.getAddress();
     const messages = makeProposeCommunityPoolSpendMessages({ ...request, caller });
 
-    const sendTransactionParams = generateSendTransactionParams({ messages, gasFee: DEFAULT_GAS_FEE, memo: "" });
-
-    return withTransactionGuard(this.walletClient, sendTransactionParams, updatedSendTransactionParams => {
-      return this.walletClient!.sendTransaction(updatedSendTransactionParams || sendTransactionParams);
-    });
+    return sendGuardedTransaction(this.walletClient, { messages, gasFee: DEFAULT_GAS_FEE });
   };
 
   public sendProposeParameterChange = async (
@@ -366,44 +358,28 @@ export class GovernanceRepositoryImpl implements GovernanceRepository {
     const caller = await this.getAddress();
     const messages = makeProposeParameterChangeMessages({ ...request, caller });
 
-    const sendTransactionParams = generateSendTransactionParams({ messages, gasFee: DEFAULT_GAS_FEE, memo: "" });
-
-    return withTransactionGuard(this.walletClient, sendTransactionParams, updatedSendTransactionParams => {
-      return this.walletClient!.sendTransaction(updatedSendTransactionParams || sendTransactionParams);
-    });
+    return sendGuardedTransaction(this.walletClient, { messages, gasFee: DEFAULT_GAS_FEE });
   };
 
   public sendVote = async (request: SendVoteReqeust): Promise<WalletResponse<{ hash: string }>> => {
     const caller = await this.getAddress();
     const messages = makeVoteMessages({ ...request, caller });
 
-    const sendTransactionParams = generateSendTransactionParams({ messages, gasFee: DEFAULT_GAS_FEE, memo: "" });
-
-    return withTransactionGuard(this.walletClient, sendTransactionParams, updatedSendTransactionParams => {
-      return this.walletClient!.sendTransaction(updatedSendTransactionParams || sendTransactionParams);
-    });
+    return sendGuardedTransaction(this.walletClient, { messages, gasFee: DEFAULT_GAS_FEE });
   };
 
   public sendCancel = async (request: SendCancelReqeust): Promise<WalletResponse<{ hash: string }>> => {
     const caller = await this.getAddress();
     const messages = makeCancelMessages({ ...request, caller });
 
-    const sendTransactionParams = generateSendTransactionParams({ messages, gasFee: DEFAULT_GAS_FEE, memo: "" });
-
-    return withTransactionGuard(this.walletClient, sendTransactionParams, updatedSendTransactionParams => {
-      return this.walletClient!.sendTransaction(updatedSendTransactionParams || sendTransactionParams);
-    });
+    return sendGuardedTransaction(this.walletClient, { messages, gasFee: DEFAULT_GAS_FEE });
   };
 
   public sendExecute = async (request: SendExecuteReqeust): Promise<WalletResponse<{ hash: string }>> => {
     const caller = await this.getAddress();
     const messages = makeExecuteMessages({ ...request, caller });
 
-    const sendTransactionParams = generateSendTransactionParams({ messages, gasFee: DEFAULT_GAS_FEE, memo: "" });
-
-    return withTransactionGuard(this.walletClient, sendTransactionParams, updatedSendTransactionParams => {
-      return this.walletClient!.sendTransaction(updatedSendTransactionParams || sendTransactionParams);
-    });
+    return sendGuardedTransaction(this.walletClient, { messages, gasFee: DEFAULT_GAS_FEE });
   };
 
   public sendDelegate = async (request: SendDelegateReqeust): Promise<WalletResponse<{ hash: string }>> => {
@@ -416,22 +392,14 @@ export class GovernanceRepositoryImpl implements GovernanceRepository {
       getGRC20Allowance(this.gnoProvider!, tokenKey, owner, spender),
     );
 
-    const sendTransactionParams = generateSendTransactionParams({ messages, gasFee: DEFAULT_GAS_FEE, memo: "" });
-
-    return withTransactionGuard(this.walletClient, sendTransactionParams, updatedSendTransactionParams => {
-      return this.walletClient!.sendTransaction(updatedSendTransactionParams || sendTransactionParams);
-    });
+    return sendGuardedTransaction(this.walletClient, { messages, gasFee: DEFAULT_GAS_FEE });
   };
 
   public sendUndelegate = async (request: SendUndelegateReqeust): Promise<WalletResponse<{ hash: string }>> => {
     const caller = await this.getAddress();
     const messages = makeUnDelegateMessages({ ...request, caller });
 
-    const sendTransactionParams = generateSendTransactionParams({ messages, gasFee: DEFAULT_GAS_FEE, memo: "" });
-
-    return withTransactionGuard(this.walletClient, sendTransactionParams, updatedSendTransactionParams => {
-      return this.walletClient!.sendTransaction(updatedSendTransactionParams || sendTransactionParams);
-    });
+    return sendGuardedTransaction(this.walletClient, { messages, gasFee: DEFAULT_GAS_FEE });
   };
 
   public sendRedelegate = async (request: SendRedelegateReqeust): Promise<WalletResponse<{ hash: string }>> => {
@@ -444,22 +412,14 @@ export class GovernanceRepositoryImpl implements GovernanceRepository {
       getGRC20Allowance(this.gnoProvider!, tokenKey, owner, spender),
     );
 
-    const sendTransactionParams = generateSendTransactionParams({ messages, gasFee: DEFAULT_GAS_FEE, memo: "" });
-
-    return withTransactionGuard(this.walletClient, sendTransactionParams, updatedSendTransactionParams => {
-      return this.walletClient!.sendTransaction(updatedSendTransactionParams || sendTransactionParams);
-    });
+    return sendGuardedTransaction(this.walletClient, { messages, gasFee: DEFAULT_GAS_FEE });
   };
 
   public sendCollectUndelegated = async (): Promise<WalletResponse<{ hash: string }>> => {
     const caller = await this.getAddress();
     const messages = makeCollectUnDelegatedGNSMessages({ caller });
 
-    const sendTransactionParams = generateSendTransactionParams({ messages, gasFee: DEFAULT_GAS_FEE, memo: "" });
-
-    return withTransactionGuard(this.walletClient, sendTransactionParams, updatedSendTransactionParams => {
-      return this.walletClient!.sendTransaction(updatedSendTransactionParams || sendTransactionParams);
-    });
+    return sendGuardedTransaction(this.walletClient, { messages, gasFee: DEFAULT_GAS_FEE });
   };
 
   public sendCollectReward = async (
@@ -488,11 +448,7 @@ export class GovernanceRepositoryImpl implements GovernanceRepository {
       }),
     ];
 
-    const sendTransactionParams = generateSendTransactionParams({ messages, gasFee: DEFAULT_GAS_FEE, memo: "" });
-
-    return withTransactionGuard(this.walletClient, sendTransactionParams, updatedSendTransactionParams => {
-      return this.walletClient!.sendTransaction(updatedSendTransactionParams || sendTransactionParams);
-    });
+    return sendGuardedTransaction(this.walletClient, { messages, gasFee: DEFAULT_GAS_FEE });
   };
 
   private async getAddress(): Promise<string> {

@@ -186,13 +186,14 @@ const PoolAddLiquidity: React.FC<PoolAddLiquidityProps> = ({
     switch (submitType) {
       case "CREATE_POOL":
       case "ADD_LIQUIDITY":
+        return selectPool.renderState() === "DONE";
       case "CONNECT_WALLET":
       case "SWITCH_NETWORK":
         return true;
       default:
         return false;
     }
-  }, [submitType, showDim]);
+  }, [submitType, showDim, selectPool]);
 
   const submitButtonStr = useMemo(() => {
     switch (submitType) {
@@ -279,10 +280,10 @@ const PoolAddLiquidity: React.FC<PoolAddLiquidityProps> = ({
     );
   }, [selectPool.selectedFullRange, selectPool.minPrice, selectPool.maxPrice, selectPool.currentPrice, tokenA, tokenB]);
 
-  const isLoading = useMemo(() => selectPool.renderState() === "LOADING" || isLoadingCommon, [
-    selectPool.renderState,
-    isLoadingCommon,
-  ]);
+  const isLoading = useMemo(
+    () => selectPool.renderState() === "LOADING" || isLoadingCommon,
+    [selectPool.renderState, isLoadingCommon],
+  );
 
   const tokenPair = useMemo(() => {
     return [isKeepToken ? tokenA : tokenB, !isKeepToken ? tokenA : tokenB].filter(

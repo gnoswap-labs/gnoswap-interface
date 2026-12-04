@@ -563,11 +563,11 @@ describe("useSwapHandler pool cache lifecycle", () => {
       await act(async () => result.current.executeSwap(result.current.swapTokenInfo, "1"));
       const event = mockEnqueueEvent.mock.calls[0][0];
       await act(async () => {
-        await event.onUpdate("FAILED");
+        await event.onUpdate("FAILED", null);
         await event.onEmit("FAILED");
       });
       expect(mockQueryClient.getQueryState(key)?.isInvalidated).toBe(false);
-      await act(async () => event.onUpdate("SUCCESS"));
+      await act(async () => event.onUpdate("SUCCESS", null));
       expect(mockQueryClient.getQueryState(key)?.isInvalidated).toBe(true);
     } finally {
       unmount();

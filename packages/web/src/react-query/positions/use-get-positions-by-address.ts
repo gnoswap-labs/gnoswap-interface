@@ -1,13 +1,20 @@
-import { useQuery, UseQueryOptions } from "@tanstack/react-query";
-import { useMemo } from "react";
+import { useQuery, useQueryClient, UseQueryOptions } from "@tanstack/react-query";
+import { useEffect, useMemo } from "react";
 
 import { useGnoswapContext } from "@hooks/common/use-gnoswap-context";
 import { useWallet } from "@hooks/wallet/data/use-wallet";
 import { GetPositionsByAddressResult } from "@repositories/position/response";
+import {
+  confirmedPositionRemovalsKey,
+  ConfirmedPositionRemoval,
+  projectConfirmedPositionRemovals,
+  reconcileConfirmedPositionRemovals,
+} from "@utils/position-removal-cache";
 
 import { QUERY_KEY } from "../query-keys";
 
 const REFETCH_INTERVAL = 5_000;
+const NO_REMOVALS: ConfirmedPositionRemoval[] = [];
 
 interface UseGetPositionsByAddressProps {
   address?: string;
@@ -32,6 +39,7 @@ export const useGetPositionsByAddress = (
 ) => {
   const { positionRepository } = useGnoswapContext();
   const { account, currentChainId } = useWallet();
+  const queryClient = useQueryClient();
 
   const address = useMemo(() => {
     return props?.address || account?.address || "";
@@ -41,7 +49,16 @@ export const useGetPositionsByAddress = (
     return props?.poolPath || "";
   }, [props?.poolPath]);
 
-  return useQuery<GetPositionsByAddressResult, Error, GetPositionsByAddressResult>(
+  const { data: removals = NO_REMOVALS } = useQuery<ConfirmedPositionRemoval[]>({
+    queryKey: confirmedPositionRemovalsKey(currentChainId, address),
+    queryFn: async () => NO_REMOVALS,
+    enabled: false,
+    initialData: NO_REMOVALS,
+    staleTime: Infinity,
+    cacheTime: Infinity,
+  });
+
+  const query = useQuery<GetPositionsByAddressResult, Error, GetPositionsByAddressResult>(
     [
       QUERY_KEY.positions,
       currentChainId,
@@ -70,11 +87,30 @@ export const useGetPositionsByAddress = (
         if (props?.fetchAll) {
           return await positionRepository.getAllPositionsByAddress(address, filterOptions);
         }
-        return await positionRepository.getPositionsByAddress(address, {
+        const window = await positionRepository.getPositionsByAddress(address, {
           ...filterOptions,
           page: props?.page,
           limit: props?.limit,
         });
+        if ((props?.page ?? 1) === 1 && window.positions.length === window.totalCount) return window;
+        const pending = queryClient.getQueryData<ConfirmedPositionRemoval[]>(confirmedPositionRemovalsKey(currentChainId, address));
+        const missing = pending?.some(removal =>
+          (!poolPath || poolPath === removal.poolPath) &&
+          !window.positions.some(position => position.lpTokenId === removal.lpTokenId && position.poolPath === removal.poolPath),
+        );
+        if (!missing) return window;
+
+        // A partial page cannot tell whether an off-page position is still in
+        // the server total. Read the full result only while that is ambiguous.
+        const full = await positionRepository.getAllPositionsByAddress(address, filterOptions).catch(() => undefined);
+        if (!full) return window;
+        if (full.positions.length !== full.totalCount) return window;
+        const start = ((props?.page ?? 1) - 1) * (props?.limit ?? 0);
+        return {
+          positions: props?.limit ? full.positions.slice(start, start + props.limit) : window.positions,
+          totalCount: full.totalCount,
+          completePositions: full.positions,
+        };
       } catch (error) {
         console.error("Failed to fetch positions:", error);
         throw error;
@@ -88,4 +124,22 @@ export const useGetPositionsByAddress = (
       ...options,
     },
   );
+
+  useEffect(() => {
+    if (!query.data || !removals.length) return;
+    reconcileConfirmedPositionRemovals(queryClient, currentChainId, address, removals);
+  }, [
+    address,
+    currentChainId,
+    query.data,
+    query.dataUpdatedAt,
+    queryClient,
+    removals,
+  ]);
+
+  const data = useMemo(
+    () => projectConfirmedPositionRemovals(query.data, removals, props?.withClosed),
+    [props?.withClosed, query.data, removals],
+  );
+  return { ...query, data };
 };

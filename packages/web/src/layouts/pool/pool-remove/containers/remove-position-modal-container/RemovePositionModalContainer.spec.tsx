@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { Provider } from "jotai";
 import React from "react";
@@ -36,15 +37,10 @@ jest.mock("@hooks/common/use-custom-router", () => ({
   __esModule: true,
   default: () => ({ asPath: "/pool/example/remove", push }),
 }));
-jest.mock("@hooks/common/use-invalidate-queries", () => ({ useInvalidateQueries: () => ({}) }));
 jest.mock("@hooks/common/use-transaction-event-store", () => ({
   useTransactionEventStore: () => ({ enqueueEvent: jest.fn() }),
 }));
 jest.mock("@hooks/token/data/use-token-data", () => ({ useTokenData: () => ({}) }));
-jest.mock("@query/pools", () => ({
-  useGetPoolList: () => ({}),
-  useRefetchGetPoolDetailByPath: () => ({}),
-}));
 jest.mock("@hooks/pool/data/use-positions-rewards", () => ({
   usePositionsRewards: () => ({
     pooledTokenInfos: [
@@ -70,12 +66,14 @@ function RemovePage() {
 
 function openRemovalForm() {
   render(
-    <Provider>
-      <GnoswapThemeProvider>
-        <RemovePage />
-        <ModalContainer />
-      </GnoswapThemeProvider>
-    </Provider>,
+    <QueryClientProvider client={new QueryClient()}>
+      <Provider>
+        <GnoswapThemeProvider>
+          <RemovePage />
+          <ModalContainer />
+        </GnoswapThemeProvider>
+      </Provider>
+    </QueryClientProvider>,
   );
   fireEvent.click(screen.getByRole("button", { name: "Remove" }));
   fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
