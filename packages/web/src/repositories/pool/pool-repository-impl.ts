@@ -3,7 +3,6 @@ import { NetworkClient } from "@common/clients/network-client";
 import { WalletClient } from "@common/clients/wallet-client";
 import {
   SendTransactionResponse,
-  SendTransactionSuccessResponse,
   TransactionMessage,
   WalletResponse,
 } from "@common/clients/wallet-client/protocols";
@@ -456,7 +455,9 @@ export class PoolRepositoryImpl implements PoolRepository {
     });
   };
 
-  removeExternalIncentive = async (request: RemoveExternalIncentiveRequest): Promise<string | null> => {
+  removeExternalIncentive = async (
+    request: RemoveExternalIncentiveRequest,
+  ): Promise<WalletResponse<SendTransactionResponse<string[] | null>>> => {
     if (!this.rpcProvider) {
       throw new CommonError("FAILED_INITIALIZE_GNO_PROVIDER");
     }
@@ -483,16 +484,12 @@ export class PoolRepositoryImpl implements PoolRepository {
       messages,
       gasFee: Number(gasFee) || DEFAULT_GAS_FEE,
       gasWanted: Number(gasWanted.toFixed()),
-    }).then(response => {
-      if (response.code !== 0 || !response.data) {
-        throw new PoolError("FAILED_TO_REMOVE_INCENTIVE");
-      }
-      const data = response?.data as SendTransactionSuccessResponse<string[]>;
-      return data?.hash || null;
     });
   };
 
-  collectExternalIncentivePenalty = async (request: CollectExternalIncentivePenaltyRequest): Promise<string | null> => {
+  collectExternalIncentivePenalty = async (
+    request: CollectExternalIncentivePenaltyRequest,
+  ): Promise<WalletResponse<SendTransactionResponse<string[] | null>>> => {
     if (!this.rpcProvider) {
       throw new CommonError("FAILED_INITIALIZE_GNO_PROVIDER");
     }
@@ -516,12 +513,6 @@ export class PoolRepositoryImpl implements PoolRepository {
       messages,
       gasFee: Number(gasFee) || DEFAULT_GAS_FEE,
       gasWanted: Number(gasWanted.toFixed()),
-    }).then(response => {
-      if (response.code !== 0 || !response.data) {
-        throw new PoolError("FAILED_TO_COLLECT_INCENTIVE");
-      }
-      const data = response?.data as SendTransactionSuccessResponse<string[]>;
-      return data?.hash || null;
     });
   };
 

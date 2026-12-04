@@ -19,25 +19,22 @@ import IconOpenLink from "@components/common/icons/IconOpenLink";
 import MissingLogo from "@components/common/missing-logo/MissingLogo";
 import Tooltip from "@components/common/tooltip/Tooltip";
 import { useGnotToGnot } from "@hooks/token/data/use-gnot-wugnot";
-import { useRemoveExternalIncentive } from "@query/pools/use-remove-external-incentive";
 import { historyTooltipContent, IncentivizePoolHistoryBoxWrapper } from "./IncentivizePoolHistoryBox.styles";
 
-interface IncentivizePoolHistoryBoxProps {
+export interface IncentivizePoolHistoryBoxProps {
   stakingData: ExtendedPoolStakingModel;
   poolPath: string;
+  isClaiming: boolean;
+  onClaim: (poolPath: string, incentiveID: string, isRefunded: boolean) => void;
 }
 
-const IncentivizePoolHistoryBox = ({ stakingData, poolPath }: IncentivizePoolHistoryBoxProps) => {
+const IncentivizePoolHistoryBox = ({ stakingData, poolPath, onClaim, isClaiming }: IncentivizePoolHistoryBoxProps) => {
   const { t } = useTranslation();
 
   const { rewardToken, incentiveId } = stakingData;
 
   const { data: pool = null } = useGetPoolDetailByPath(poolPath || null);
 
-  const { removeExternalIncentive, collectExternalIncentivePenalty } = useRemoveExternalIncentive(
-    poolPath,
-    incentiveId ?? "",
-  );
   const { getGnotPath } = useGnotToGnot();
   const currentPool = React.useMemo(() => {
     if (!pool) {
@@ -100,25 +97,15 @@ const IncentivizePoolHistoryBox = ({ stakingData, poolPath }: IncentivizePoolHis
   const isExternalIncentiveNotRefunded = stakingData.isRefunded === YN_TYPE.NO;
   const hasKnownExternalIncentiveRefundState = isExternalIncentiveRefunded || isExternalIncentiveNotRefunded;
 
-  const isClaimDisabled = !hasClaimableUnvestedAmount || !hasKnownExternalIncentiveRefundState;
+  const isClaimDisabled = isClaiming || !hasClaimableUnvestedAmount || !hasKnownExternalIncentiveRefundState;
 
   const handleClaim = React.useCallback(() => {
     if (isClaimDisabled) {
       return;
     }
 
-    if (isExternalIncentiveRefunded) {
-      void collectExternalIncentivePenalty();
-      return;
-    }
-
-    void removeExternalIncentive();
-  }, [
-    collectExternalIncentivePenalty,
-    isClaimDisabled,
-    isExternalIncentiveRefunded,
-    removeExternalIncentive,
-  ]);
+    onClaim(poolPath, incentiveId ?? "", isExternalIncentiveRefunded);
+  }, [isClaimDisabled, onClaim, poolPath, incentiveId, isExternalIncentiveRefunded]);
 
   const renderDataMapping = () => {
     return (

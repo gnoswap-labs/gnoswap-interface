@@ -29,6 +29,9 @@ const mockRemove = jest.fn();
 const mockGetPositionsByAddress = jest.fn();
 const mockGetAllPositionsByAddress = jest.fn();
 let mockQueryClient: QueryClient;
+const mockBroadcast = {
+  broadcastLoading: jest.fn(), broadcastRejected: jest.fn(), broadcastSuccess: jest.fn(), broadcastError: jest.fn(), openModal: jest.fn(),
+};
 let mockWalletType: "ADENA" | "SOCIAL_WALLET";
 const mockAccount = { address: "g1owner", chainId: "chain-1" };
 const mockWalletClient = { getWalletType: () => mockWalletType };
@@ -201,6 +204,7 @@ describe("liquidity mutation event refresh", () => {
         act(() => result.current.openModal());
       } else {
         render(<RemovePositionModalContainer
+          broadcast={mockBroadcast}
           selectedPositions={[{ ...position, liquidity: 10n } as never, { ...position, id: 2, lpTokenId: "2", poolPath: secondPool, liquidity: 10n } as never]}
           allPosition={[{ ...position, liquidity: 10n } as never, { ...position, id: 2, lpTokenId: "2", poolPath: secondPool, liquidity: 10n } as never]}
           positionLiquidities={{ "1": BigNumber(10), "2": BigNumber(10) }}
@@ -262,6 +266,7 @@ describe("liquidity mutation event refresh", () => {
     await waitFor(() => expect(result.current.all.data?.positions).toHaveLength(2));
 
     render(<RemovePositionModalContainer
+      broadcast={mockBroadcast}
       selectedPositions={[removed as never]}
       allPosition={[removed as never, retained as never]}
       positionLiquidities={{ "165": BigNumber("138854") }}
@@ -346,6 +351,7 @@ describe("liquidity mutation event refresh", () => {
     );
     await waitFor(() => expect(result.current.data?.positions).toHaveLength(1));
     render(<RemovePositionModalContainer
+      broadcast={mockBroadcast}
       selectedPositions={[failedPosition as never]}
       allPosition={[failedPosition as never]}
       positionLiquidities={{ "165": BigNumber(10) }}
@@ -370,6 +376,7 @@ describe("liquidity mutation event refresh", () => {
     );
     await waitFor(() => expect(result.current.data?.positions).toHaveLength(1));
     render(<RemovePositionModalContainer
+      broadcast={mockBroadcast}
       selectedPositions={[partialPosition as never]}
       allPosition={[partialPosition as never]}
       positionLiquidities={{ "165": BigNumber(9) }}
