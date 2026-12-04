@@ -102,7 +102,7 @@ jest.mock("@hooks/wallet/data/use-wallet", () => ({
   }),
 }));
 jest.mock("@hooks/pool/data/use-positions-rewards", () => ({
-  usePositionsRewards: () => ({ pooledTokenInfos: [{ token: mockTokenA, amount: "1" }, { token: mockTokenB, amount: "1" }] }),
+  usePositionsRewards: () => ({ pooledTokenInfos: [{ token: mockTokenA, displayAmount: "1" }, { token: mockTokenB, displayAmount: "1" }] }),
 }));
 jest.mock("@query/pools", () => ({
   useGetPoolCreationFee: () => ({ data: "0", refetch: jest.fn() }),

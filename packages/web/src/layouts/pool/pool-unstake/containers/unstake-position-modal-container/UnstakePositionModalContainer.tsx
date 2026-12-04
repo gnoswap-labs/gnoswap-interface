@@ -4,7 +4,7 @@ import useRouter from "@hooks/common/use-custom-router";
 import { useGnoswapContext } from "@hooks/common/use-gnoswap-context";
 import { useInvalidateQueries } from "@hooks/common/use-invalidate-queries";
 import { useTransactionEventStore } from "@hooks/common/use-transaction-event-store";
-import { useTxOutcomeFeedback, type TxMessageData } from "@hooks/common/use-tx-outcome-feedback";
+import { useTxOutcomeFeedback } from "@hooks/common/use-tx-outcome-feedback";
 import { usePositionsRewards } from "@hooks/pool/data/use-positions-rewards";
 import { useTokenData } from "@hooks/token/data/use-token-data";
 import { useWallet } from "@hooks/wallet/data/use-wallet";
@@ -29,13 +29,12 @@ const UnstakePositionModalContainer = ({
   positions,
   refetchPositions,
 }: UnstakePositionModalContainerProps) => {
-  const { account, walletClient, currentChainId } = useWallet();
+  const { account, currentChainId } = useWallet();
   const { positionRepository } = useGnoswapContext();
   const { invalidateQueryKey } = useInvalidateQueries();
 
   const router = useRouter();
   const clearModal = useClearModal();
-  const { show, showPending } = useTxOutcomeFeedback(broadcast);
   const { enqueueEvent } = useTransactionEventStore();
 
   // Refetch functions
@@ -49,6 +48,10 @@ const UnstakePositionModalContainer = ({
     clearModal();
     router.push(router.asPath.replace("/unstake", ""));
   };
+  const { show, showPending } = useTxOutcomeFeedback(broadcast, {
+    event: DexEvent.UNSTAKE,
+    onSuccessClose: closeAfterSuccess,
+  });
 
   const unstakeOnSubmit = async (): Promise<void> => {
     const address = account?.address;
@@ -56,25 +59,24 @@ const UnstakePositionModalContainer = ({
       return;
     }
 
-    let outcome: TxOutcome = { kind: "error" };
-    let messageData: TxMessageData = {};
+    const messageData = toPoolPairMessageData(pooledTokenInfos);
+    if (!messageData) {
+      show({ kind: "error" });
+      return;
+    }
 
+    const request: UnstakePositionsRequest = {
+      positions,
+      caller: address,
+    };
+    showPending(messageData);
+
+    let outcome: TxOutcome;
     try {
-      const request: UnstakePositionsRequest = {
-        positions,
-        caller: address,
-      };
-
-      messageData = toPoolPairMessageData(pooledTokenInfos);
-      if (walletClient?.getWalletType() === "ADENA") {
-        showPending(DexEvent.UNSTAKE, messageData);
-      }
-
       outcome = toTxOutcome(await positionRepository.unstakePositions(request));
       if (outcome.kind === "success" || outcome.kind === "failed") {
-        const txHash = outcome.txHash;
         enqueueEvent({
-          txHash,
+          txHash: outcome.txHash,
           action: DexEvent.UNSTAKE,
           visibleEmitResult: true,
           checkWugnotTransfer: true,
@@ -99,7 +101,7 @@ const UnstakePositionModalContainer = ({
       outcome = { kind: "error" };
     }
 
-    show(outcome, { event: DexEvent.UNSTAKE, messageData, onSuccessClose: closeAfterSuccess });
+    show(outcome, messageData);
   };
 
   return <UnstakePositionModal positions={positions} close={clearModal} onSubmit={unstakeOnSubmit} />;

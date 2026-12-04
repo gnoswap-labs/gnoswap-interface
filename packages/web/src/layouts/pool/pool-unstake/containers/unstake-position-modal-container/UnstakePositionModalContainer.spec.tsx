@@ -4,7 +4,6 @@ import { createStore, Provider } from "jotai";
 
 import { ERROR_VALUE } from "@common/errors/adena";
 import ModalContainer from "@containers/modal-container/ModalContainer";
-import * as broadcastHooks from "@hooks/common/use-broadcast-handler";
 import { useUnstakePositionModal } from "@hooks/pool/ui/use-unstake-position-modal";
 import GnoswapThemeProvider from "@providers/gnoswap-theme-provider/GnoswapThemeProvider";
 import { DexEvent } from "@repositories/common";
@@ -19,14 +18,11 @@ const push = jest.fn();
 const getMessage = jest.fn((_event: string, _status: string, data: object, txHash?: string) => ({ ...data, txHash }));
 
 const pooledTokenInfos = [
-  { token: { symbol: "A", path: "a", decimals: 18 }, amount: "<0.01" },
-  { token: { symbol: "B", path: "b", decimals: 6 }, amount: "1.123456" },
+  { token: { symbol: "A", path: "a" }, displayAmount: "<0.01" },
+  { token: { symbol: "B", path: "b" }, displayAmount: "1.123456" },
 ];
 const getPooledTokenInfos = jest.fn(() => pooledTokenInfos);
 
-jest.mock("@hooks/common/use-broadcast-handler", () => ({
-  ...jest.requireActual("@hooks/common/use-broadcast-handler"),
-}));
 jest.mock("@hooks/wallet/data/use-wallet", () => ({
   useWallet: () => ({ account: { address: getAddress() }, walletClient: { getWalletType } }),
 }));
@@ -179,20 +175,13 @@ it("shows the unstake error when the repository throws", async () => {
 });
 
 it("shows an error before contacting the wallet when pooled token info is empty", async () => {
-  jest.spyOn(console, "error").mockReturnValue(undefined);
-  const useBroadcastHandler = broadcastHooks.useBroadcastHandler;
-  const broadcastLoading = jest.fn();
-  jest.spyOn(broadcastHooks, "useBroadcastHandler").mockImplementation(() => ({
-    ...useBroadcastHandler(),
-    broadcastLoading,
-  }));
   getPooledTokenInfos.mockReturnValueOnce([]);
   getWalletType.mockReturnValue("ADENA");
   unstakePositions.mockResolvedValue({ code: 0, data: { hash: "hash" } });
   openUnstakeForm();
 
   expect(await screen.findByText("Modal:confirm.general.failed.title")).toBeVisible();
-  expect(broadcastLoading).not.toHaveBeenCalled();
+  expect(getMessage).not.toHaveBeenCalledWith(DexEvent.UNSTAKE, "pending", expect.anything());
   expect(unstakePositions).not.toHaveBeenCalled();
   closeResultAndExpectToStay();
 });

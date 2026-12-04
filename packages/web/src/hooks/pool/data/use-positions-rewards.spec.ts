@@ -21,5 +21,5 @@ it("preserves token B precision when token A has fewer decimals", () => {
 
   const { result } = renderHook(() => usePositionsRewards({ positions: [position as PoolPositionModel] }));
 
-  expect(result.current.pooledTokenInfos[1].amount).toBe("1.12345678");
+  expect(result.current.pooledTokenInfos[1].displayAmount).toBe("1.12345678");
 });

@@ -8,8 +8,8 @@ jest.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) =>
 jest.mock("@hooks/pool/data/use-positions-rewards", () => ({
   usePositionsRewards: () => ({
     pooledTokenInfos: [
-      { token: { symbol: "A", displaySymbol: "A", decimals: 6 }, amount: "<0.01", amountUSD: "$0" },
-      { token: { symbol: "B", displaySymbol: "B", decimals: 6 }, amount: "1,234,567", amountUSD: "$1" },
+      { token: { symbol: "A", displaySymbol: "A", decimals: 6 }, displayAmount: "<0.01", amountUSD: "$0" },
+      { token: { symbol: "B", displaySymbol: "B", decimals: 6 }, displayAmount: "1,234,567", amountUSD: "$1" },
     ],
     unclaimedFees: [],
     totalLiquidityUSD: "$1",

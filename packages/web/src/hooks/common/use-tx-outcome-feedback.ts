@@ -1,4 +1,5 @@
 import { BROADCAST_ERROR_VALUE } from "@common/errors/broadcast/broadcast-error";
+import { useWallet } from "@hooks/wallet/data/use-wallet";
 import type { DexEventType } from "@repositories/common";
 import type { TxOutcome } from "@utils/tx-outcome";
 
@@ -6,23 +7,27 @@ import type { BroadcastHandler } from "./use-broadcast-handler";
 import { useClearModal } from "./use-clear-modal";
 import { useMessage } from "./use-message";
 
-export type TxMessageData = Parameters<ReturnType<typeof useMessage>["getMessage"]>[2];
+type TxMessageData = Parameters<ReturnType<typeof useMessage>["getMessage"]>[2];
 
 interface TxFeedbackOptions {
   event: DexEventType;
-  messageData: TxMessageData;
   onSuccessClose: () => void;
 }
 
-export function useTxOutcomeFeedback(broadcast: BroadcastHandler) {
+export function useTxOutcomeFeedback(broadcast: BroadcastHandler, { event, onSuccessClose }: TxFeedbackOptions) {
+  const { walletClient } = useWallet();
   const { getMessage } = useMessage();
   const clearModal = useClearModal();
 
-  function showPending(event: DexEventType, messageData: TxMessageData) {
+  // The social wallet shows its own approval modal, so only Adena gets the pending modal.
+  function showPending(messageData: TxMessageData) {
+    if (walletClient?.getWalletType() !== "ADENA") {
+      return;
+    }
     broadcast.broadcastLoading(getMessage(event, "pending", messageData));
   }
 
-  function show(outcome: TxOutcome, { event, messageData, onSuccessClose }: TxFeedbackOptions) {
+  function show(outcome: TxOutcome, messageData: TxMessageData = {}) {
     switch (outcome.kind) {
       case "success":
         setTimeout(() => {
@@ -33,16 +38,17 @@ export function useTxOutcomeFeedback(broadcast: BroadcastHandler) {
           }
           broadcast.openModal();
         }, 1000);
-        return;
+        break;
       case "rejected":
         broadcast.broadcastRejected(getMessage(event, "error", messageData), clearModal);
+        broadcast.openModal();
         break;
       case "failed":
       case "error":
         broadcast.broadcastError(BROADCAST_ERROR_VALUE.DEFAULT, clearModal);
+        broadcast.openModal();
         break;
     }
-    broadcast.openModal();
   }
 
   return { show, showPending };

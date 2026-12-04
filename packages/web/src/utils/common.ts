@@ -1,4 +1,4 @@
-import { GNOT_TOKEN } from "@common/values/token-constant";
+import { GNOT_TOKEN, WUGNOT_TOKEN } from "@common/values/token-constant";
 import { WRAPPED_GNOT_PATH } from "@constants/environment.constant";
 import { MATH_NEGATIVE_TYPE } from "@constants/option.constant";
 import { TokenModel } from "@models/token/token-model";
@@ -213,10 +213,15 @@ export function randomData() {
 export const checkGnotPath = (path: string) => {
   if (path === GNOT_TOKEN.path) {
     return WRAPPED_GNOT_PATH;
-  } else {
-    return path;
   }
+  return path;
 };
+
+/**
+ * Removing or decreasing a GNOT pair pays out wugnot, so tx messages name the token the user receives.
+ */
+export const toReceivedToken = (token: TokenModel): TokenModel =>
+  token.path === GNOT_TOKEN.path ? WUGNOT_TOKEN : token;
 
 export const isGNOTPath = (path: string) => {
   return path === WRAPPED_GNOT_PATH || path === GNOT_TOKEN.path;
@@ -229,9 +234,8 @@ export const isWrapped = (path: string) => {
 export const toNativePath = (path: string) => {
   if (isWrapped(path)) {
     return GNOT_TOKEN.path;
-  } else {
-    return path;
   }
+  return path;
 };
 
 export const isNativeToken = (path: string): boolean => {
@@ -269,15 +273,15 @@ export function removeDuplicatesByWrappedPath(arr: TokenModel[]) {
 export const wrapNativeTokenPath = (path: string) => {
   if (path === GNOT_TOKEN.path) {
     return WRAPPED_GNOT_PATH;
-  } else {
-    return path;
   }
+  return path;
 };
 
 const PRICE_PREFIX_SYMBOL_MAP: Record<string, string> = {
   approx: "≈",
   usd: "$",
 };
+
 /**
  * Helper to build the prefix string based on usd and approx flags.
  */
@@ -295,8 +299,7 @@ export function buildPricePrefix(flags: Partial<Record<keyof typeof PRICE_PREFIX
  * to ensure time ordering while preventing collisions during concurrent requests.
  */
 export function generateJsonRpcRequestId(): number {
-  const timestamp = Date.now();
   const array = new Uint16Array(1);
   crypto.getRandomValues(array);
-  return timestamp * 100000 + array[0];
+  return Date.now() * 100000 + array[0];
 }

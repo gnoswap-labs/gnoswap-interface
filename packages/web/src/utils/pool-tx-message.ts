@@ -2,23 +2,22 @@ import type { TokenModel } from "@models/token/token-model";
 
 interface PooledTokenInfo {
   token: TokenModel;
-  amount: string;
+  displayAmount: string;
 }
 
 export function toPoolPairMessageData(
-  pooledTokenInfos: readonly PooledTokenInfo[] | undefined,
+  pooledTokenInfos: readonly PooledTokenInfo[],
   transformToken: (token: TokenModel) => TokenModel = token => token,
 ) {
-  const tokenA = pooledTokenInfos?.[0];
-  const tokenB = pooledTokenInfos?.[1];
+  const [tokenA, tokenB] = pooledTokenInfos;
   if (!tokenA?.token || !tokenB?.token) {
-    throw new Error("Missing pooled token information");
+    return null;
   }
 
   return {
     tokenASymbol: transformToken(tokenA.token).symbol,
     tokenBSymbol: transformToken(tokenB.token).symbol,
-    tokenAAmount: tokenA.amount,
-    tokenBAmount: tokenB.amount,
+    tokenAAmount: tokenA.displayAmount,
+    tokenBAmount: tokenB.displayAmount,
   };
 }

@@ -64,7 +64,7 @@ export const usePositionsRewards = ({ positions }: PositionsRewardsProps) => {
     return [
       {
         token: tokenA,
-        amount: formatPoolPairAmount(pooledTokenAAmount, {
+        displayAmount: formatPoolPairAmount(pooledTokenAAmount, {
           decimals: tokenA.decimals,
           isKMB: false,
         }),
@@ -78,7 +78,7 @@ export const usePositionsRewards = ({ positions }: PositionsRewardsProps) => {
       },
       {
         token: tokenB,
-        amount: formatPoolPairAmount(pooledTokenBAmount, {
+        displayAmount: formatPoolPairAmount(pooledTokenBAmount, {
           decimals: tokenB.decimals,
           isKMB: false,
         }),
