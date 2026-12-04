@@ -29,8 +29,11 @@ const mockLaunchpadRepository = {
   collectRewardWithDepositByDepositIds: jest.fn(),
 };
 
-function mockT(key: string, options?: { count?: number }) {
-  return options?.count === undefined ? key : `${key}#${options.count}`;
+function mockT(key: string, options?: { count?: number; time?: string; time1?: string; time2?: string }) {
+  if (options?.count !== undefined) return `${key}#${options.count}`;
+  if (options?.time !== undefined) return `${key}|${options.time}`;
+  if (options?.time1 !== undefined) return `${key}|${options.time1}|${options.time2}`;
+  return key;
 }
 
 jest.mock("react-i18next", () => ({
@@ -101,10 +104,6 @@ jest.mock("@components/common/token-amount-input/TokenAmountInput", () => ({
 jest.mock("@containers/header-container/HeaderContainer", () => ({ __esModule: true, default: () => null }));
 jest.mock("@containers/breadcrumbs-container/BreadcrumbsContainer", () => ({ __esModule: true, default: () => null }));
 jest.mock("@components/common/footer/Footer", () => ({ __esModule: true, default: () => null }));
-jest.mock("./containers/launchpad-detail-contents-header-container/LaunchpadDetailContentsHeaderContainer", () => ({
-  __esModule: true,
-  default: () => null,
-}));
 jest.mock("./containers/launchpad-project-summary-container/LaunchpadProjectSummaryContainer", () => ({
   __esModule: true,
   default: () => null,
@@ -463,6 +462,33 @@ describe("account and chain changes", () => {
     expect(screen.queryByRole("button", { name: CONFIRM })).not.toBeInTheDocument();
     expect(screen.getByLabelText("deposit amount")).toHaveValue("0");
     expect(mockLaunchpadRepository.depositLaunchpadPoolBy).not.toHaveBeenCalled();
+  });
+});
+
+describe("project header timing", () => {
+  it.each([0, 1, 2])("shows the last pool's end time when the project has %i pools", async poolCount => {
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date("2025-01-01T00:00:00Z"));
+    try {
+      const pools = [
+        { ...poolsA[0], startTime: PAST, endTime: "2025-01-04T12:00:00Z" },
+        { ...poolsA[1], startTime: PAST, endTime: "2025-01-11T12:00:00Z" },
+      ].slice(0, poolCount);
+      respondDetails(PROJECT_A, makeProject(PROJECT_A, REWARD_A, pools));
+      respondParticipation(PROJECT_A, accountA.address, { participationInfos: [] });
+      renderLaunchpadDetail(PROJECT_A);
+
+      const header = (await screen.findByText(PROJECT_A)).closest(".contents-header");
+      if (poolCount === 0) {
+        expect(header).toHaveTextContent("-");
+        expect(header).not.toHaveTextContent("Launchpad:common.status.ongoing");
+      } else {
+        expect(header).toHaveTextContent("Launchpad:common.status.ongoing");
+        expect(header).toHaveTextContent(`Launchpad:common.time.days#${poolCount === 1 ? 3 : 10}`);
+      }
+    } finally {
+      jest.useRealTimers();
+    }
   });
 });
 
