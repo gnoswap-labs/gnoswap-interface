@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from "react";
+import { useMemo } from "react";
 
 import { ERROR_VALUE } from "@common/errors/adena";
 import { BROADCAST_ERROR_VALUE } from "@common/errors/broadcast/broadcast-error";
@@ -51,7 +51,7 @@ const StakePositionModalContainer = ({ positions, refetchPositions }: StakePosit
 
   const { getMessage } = useMessage();
 
-  const handleRefreshData = useCallback(async () => {
+  const handleRefreshData = async () => {
     invalidateQueryKey("StakePosition", [
       [QUERY_KEY.pools],
       [QUERY_KEY.positions, currentChainId, address],
@@ -61,14 +61,14 @@ const StakePositionModalContainer = ({ positions, refetchPositions }: StakePosit
       [QUERY_KEY.poolStakingSummary],
     ]);
     await Promise.all([refetchPositions(), refetchPools(), refetchPoolDetails()]);
-  }, [invalidateQueryKey, poolPath, currentChainId, address, refetchPoolDetails, refetchPools, refetchPositions]);
+  };
 
-  const onCloseConfirmTransactionModal = useCallback(() => {
+  const onCloseConfirmTransactionModal = () => {
     clearModal();
     if (poolPath) {
       router.push(`/earn/pool?poolPath=${poolPath}`);
     }
-  }, [clearModal, router, poolPath]);
+  };
 
   const { openModal: openTransactionConfirmModal } = useTransactionConfirmModal();
 
@@ -100,7 +100,7 @@ const StakePositionModalContainer = ({ positions, refetchPositions }: StakePosit
     return Array.from(grouped.values());
   }, [positions]);
 
-  const stakeOnSubmit = useCallback(async () => {
+  const stakeOnSubmit = async () => {
     const address = account?.address;
     if (!address) {
       return null;
@@ -216,25 +216,7 @@ const StakePositionModalContainer = ({ positions, refetchPositions }: StakePosit
       broadcastError(BROADCAST_ERROR_VALUE.DEFAULT);
       return null;
     }
-  }, [
-    walletClient,
-    account?.address,
-    positionRepository,
-    handleRefreshData,
-    positions,
-    pooledTokenInfos,
-    getNextReferralAddress,
-    broadcastLoading,
-    broadcastSuccess,
-    broadcastError,
-    broadcastRejected,
-    getMessage,
-    openTransactionConfirmModal,
-    onCloseConfirmTransactionModal,
-    updateBalances,
-    removeReferrerFromLocalStorage,
-    enqueueEvent,
-  ]);
+  };
 
   return <StakePositionModal positions={positions} close={clearModal} onSubmit={stakeOnSubmit} />;
 };

@@ -1,6 +1,6 @@
 import BigNumber from "bignumber.js";
 import { useAtom, useStore } from "jotai";
-import { useCallback, useMemo, useRef } from "react";
+import { useMemo, useRef } from "react";
 
 import { ERROR_VALUE } from "@common/errors/adena";
 import { DEFAULT_INCENTIVE_CREATION_DEPOSIT_GNS_AMOUNT } from "@common/values";
@@ -98,7 +98,7 @@ const IncentivizePoolModalContainer: React.FC<IncentivizePoolModalContainerProps
 
   const { getMessage } = useMessage();
 
-  const onCloseConfirmTransactionModal = useCallback(() => {
+  const onCloseConfirmTransactionModal = () => {
     clearModal();
 
     const pathName = router.pathname;
@@ -107,11 +107,11 @@ const IncentivizePoolModalContainer: React.FC<IncentivizePoolModalContainerProps
     } else {
       router.push(router.asPath.replace("/incentivize", ""));
     }
-  }, [clearModal, router]);
+  };
 
   const { openModal: openTransactionConfirmModal } = useTransactionConfirmModal();
 
-  const createExternalIncentive = useCallback(async () => {
+  const createExternalIncentive = async () => {
     if (
       !canSubmit ||
       !pool ||
@@ -207,38 +207,7 @@ const IncentivizePoolModalContainer: React.FC<IncentivizePoolModalContainerProps
       }
     }
     return result;
-  }, [
-    address,
-    canSubmit,
-    account,
-    store,
-    walletClient,
-    poolRepository,
-    dataModal,
-    incentiveCreationDepositGnsAmount,
-    gnsToken,
-    tokens,
-    isFetchedTokens,
-    period,
-    pool,
-    onCloseConfirmTransactionModal,
-    broadcastError,
-    broadcastLoading,
-    broadcastRejected,
-    broadcastSuccess,
-    enqueueEvent,
-    getMessage,
-    openTransactionConfirmModal,
-    refetchIncentivizePools,
-    refetchPoolDetails,
-    refetchPools,
-    refetchPositions,
-    refetchStakingList,
-    updateBalances,
-    startDate.date,
-    startDate.month,
-    startDate.year,
-  ]);
+  };
 
   return (
     <IncentivizePoolModal
