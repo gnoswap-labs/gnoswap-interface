@@ -10,6 +10,11 @@ import { TokenState } from "@states/index";
 
 import SelectTokenContainer from "./SelectTokenContainer";
 
+jest.mock("@constants/environment.constant", () => ({
+  ...jest.requireActual("@constants/environment.constant"),
+  XGNS_TOKEN_PATH: "gno.land/r/gnoswap/v1/gov/xgns.xGNS",
+}));
+
 jest.mock("@adena-wallet/sdk", () => ({
   makeMsgCallMessage: jest.fn(),
   makeMsgSendMessage: jest.fn(),
@@ -60,12 +65,12 @@ const unverifiedToken = makeToken("UNV", false);
 
 const mockedUseTokenData = useTokenData as jest.Mock;
 
-const renderContainer = (recents: TokenModel[] = [], store = createStore()) => {
+const renderContainer = (recents: TokenModel[] = [], store = createStore(), excludeXGns = false) => {
   store.set(TokenState.selectRecents, JSON.stringify(recents));
   const result = render(
     <JotaiProvider store={store}>
       <GnoswapThemeProvider>
-        <SelectTokenContainer changeToken={jest.fn()} />
+        <SelectTokenContainer changeToken={jest.fn()} excludeXGns={excludeXGns} />
       </GnoswapThemeProvider>
     </JotaiProvider>,
   );
@@ -78,6 +83,23 @@ const chipSymbols = () => Array.from(document.querySelectorAll(".token-select .t
 const toggle = () => fireEvent.click(screen.getByRole("checkbox"));
 const search = (keyword: string) =>
   fireEvent.change(document.querySelector(".search-input")!, { target: { value: keyword } });
+
+it("excludes only configured xGNS from swap lists and recents, not other assets or generic selectors", () => {
+  const xgns = { ...makeToken("xGNS", true), path: "gno.land/r/gnoswap/v1/gov/xgns.xGNS" };
+  const namesake = makeToken("xGNS", true);
+  mockedUseTokenData.mockReturnValue({
+    tokens: [xgns, namesake, verifiedToken],
+    getTokenUSDPrice: () => null,
+    displayBalanceStringMap: {},
+  });
+  const view = renderContainer([xgns, namesake], createStore(), true);
+  expect(listSymbols()).toEqual(expect.arrayContaining(["xGNS", "VER"]));
+  expect(listSymbols().filter(symbol => symbol === "xGNS")).toHaveLength(1);
+  expect(chipSymbols().filter(symbol => symbol === "xGNS")).toHaveLength(1);
+  view.unmount();
+  renderContainer([], createStore());
+  expect(listSymbols().filter(symbol => symbol === "xGNS")).toHaveLength(2);
+});
 
 describe("SelectTokenContainer unverified token filtering", () => {
   beforeEach(() => {

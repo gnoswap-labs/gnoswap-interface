@@ -14,11 +14,13 @@ import { ThemeState, TokenState } from "@states/index";
 import { parseJson } from "@utils/common";
 import { DEFAULT_TOKEN_PATHS, SelectTokenSortable, compareSelectTokens } from "@utils/token-sort";
 import { keepVerified } from "@utils/token-verification-filter";
+import { isXGnsTokenPath } from "@utils/token-utils";
 
 interface SelectTokenContainerProps {
   changeToken?: (token: TokenModel) => void;
   callback?: (value: boolean) => void;
   additionalTokens?: TokenModel[];
+  excludeXGns?: boolean;
 }
 
 const EMPTY_ADDITIONAL_TOKENS: TokenModel[] = [];
@@ -27,6 +29,7 @@ const SelectTokenContainer: React.FC<SelectTokenContainerProps> = ({
   changeToken,
   callback,
   additionalTokens = EMPTY_ADDITIONAL_TOKENS,
+  excludeXGns = false,
 }) => {
   const { breakpoint } = useWindowSize();
   const { tokens, displayBalanceStringMap, getTokenUSDPrice } = useTokenData(true);
@@ -37,9 +40,13 @@ const SelectTokenContainer: React.FC<SelectTokenContainerProps> = ({
   const recentsData = useAtomValue(TokenState.selectRecents);
   const { isSwitchNetwork } = useWallet();
   const availableTokens = useMemo(() => {
-    const tokenPaths = new Set(tokens.map(token => token.path));
-    return [...tokens, ...additionalTokens.filter(token => !tokenPaths.has(token.path))];
-  }, [additionalTokens, tokens]);
+    const eligibleTokens = excludeXGns ? tokens.filter(token => !isXGnsTokenPath(token.path)) : tokens;
+    const tokenPaths = new Set(eligibleTokens.map(token => token.path));
+    return [
+      ...eligibleTokens,
+      ...additionalTokens.filter(token => !tokenPaths.has(token.path) && (!excludeXGns || !isXGnsTokenPath(token.path))),
+    ];
+  }, [additionalTokens, excludeXGns, tokens]);
 
   const visibleTokens = useMemo(
     () => keepVerified(availableTokens, showUnverified),

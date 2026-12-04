@@ -2,6 +2,7 @@ import { css, Theme } from "@emotion/react";
 import type { Meta, StoryObj } from "@storybook/nextjs";
 import { fn } from "@storybook/test";
 
+import { XGNS_TOKEN } from "@common/values/token-constant";
 import { DEVICE_TYPE } from "@styles/media";
 
 import AssetInfo from "./AssetInfo";
@@ -45,6 +46,16 @@ export const Default: Story = {
     },
     deposit: fn(),
     withdraw: fn(),
+    breakpoint: DEVICE_TYPE.WEB,
+  },
+};
+
+export const StakedGnsReceipt: Story = {
+  args: {
+    asset: { ...XGNS_TOKEN, isReadOnly: true, balance: "2,500,000", price: "$250,000" },
+    deposit: fn(),
+    withdraw: fn(),
+    moveTokenPage: fn(),
     breakpoint: DEVICE_TYPE.WEB,
   },
 };

@@ -313,7 +313,7 @@ const LimitOrderCard: React.FC<LimitOrderCardProps> = ({
                 inputMode="decimal"
               />
               <div className="token-selector">
-                <SelectPairButton token={tokenB} changeToken={changeTokenB} />
+                <SelectPairButton token={tokenB} changeToken={changeTokenB} excludeXGns />
               </div>
             </div>
             <div className="amount-info">

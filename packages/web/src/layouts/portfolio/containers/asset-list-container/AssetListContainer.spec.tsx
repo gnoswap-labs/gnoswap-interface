@@ -1,8 +1,8 @@
 import React from "react";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, within } from "@testing-library/react";
 import { createStore, Provider as JotaiProvider } from "jotai";
 
-import { GNOT_TOKEN_DEFAULT, GNS_TOKEN, WUGNOT_TOKEN } from "@common/values/token-constant";
+import { GNOT_TOKEN_DEFAULT, GNS_TOKEN, WUGNOT_TOKEN, XGNS_TOKEN } from "@common/values/token-constant";
 import GnoswapThemeProvider from "@providers/gnoswap-theme-provider/GnoswapThemeProvider";
 import { TokenModel } from "@models/token/token-model";
 
@@ -10,6 +10,12 @@ import AssetListContainer from "./AssetListContainer";
 
 jest.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
+}));
+
+jest.mock("@constants/environment.constant", () => ({
+  ...jest.requireActual("@constants/environment.constant"),
+  GNS_TOKEN_PATH: "gno.land/r/gnoswap/gns.GNS",
+  XGNS_TOKEN_PATH: "gno.land/r/gnoswap/gov/xgns.xGNS",
 }));
 
 jest.mock("@adena-wallet/sdk", () => ({
@@ -78,8 +84,12 @@ jest.mock("@hooks/common/use-prevent-scroll", () => ({
 
 jest.mock("@layouts/portfolio/components/asset-list/asset-list-table/asset-info/AssetInfo", () => ({
   __esModule: true,
-  default: ({ asset }: { asset: { name: string; symbol: string; price: string; balance: string } }) => (
-    <div data-testid="asset-row">
+  default: ({
+    asset,
+  }: {
+    asset: { name: string; symbol: string; price: string; balance: string; isReadOnly?: boolean };
+  }) => (
+    <div data-testid="asset-row" data-read-only={String(!!asset.isReadOnly)}>
       {asset.name} ({asset.symbol}) <span data-testid="asset-price">{asset.price}</span>
       <span data-testid="asset-amount">{asset.balance}</span>
     </div>
@@ -441,5 +451,114 @@ describe("AssetListContainer unverified token filtering", () => {
       expect(rows.some(row => row?.includes(WUGNOT_TOKEN.name))).toBe(true);
       expect(rows.some(row => row?.includes(GNS_TOKEN.name))).toBe(true);
     });
+  });
+});
+
+describe("AssetListContainer xGNS row", () => {
+  const xGnsMetadata: TokenModel = { ...XGNS_TOKEN, isVerified: true };
+
+  const setWallet = ({
+    xGnsAmount,
+    tokens = [...ALL_TEST_TOKENS, xGnsMetadata],
+    gnsUsd = "2",
+  }: {
+    xGnsAmount: string | null;
+    tokens?: TokenModel[];
+    gnsUsd?: string | null;
+  }) => {
+    setTokens(tokens);
+    useTokenData.mockReturnValue({
+      displayBalanceStringMap: { ...displayBalanceStringMap, [xGnsMetadata.priceID]: xGnsAmount },
+      balances: { ugnot: 1 },
+      tokenPrices: gnsUsd === null ? {} : { [GNS_TOKEN.path]: { usd: gnsUsd } },
+      hasBalanceData: true,
+      hasTokenPriceData: true,
+      isFetched: true,
+      updateBalances: jest.fn(),
+    });
+  };
+
+  const getXGnsRows = () => screen.queryAllByTestId("asset-row").filter(row => row.textContent?.includes("(xGNS)"));
+
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  afterEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it("lists a single read-only xGNS row valued at the GNS price for a positive balance", () => {
+    setWallet({ xGnsAmount: "1500.5" });
+    renderContainer();
+
+    const rows = getXGnsRows();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toHaveAttribute("data-read-only", "true");
+    expect(rows[0]).toHaveTextContent("1,500.5");
+    // 1500.5 xGNS * $2 GNS = $3,001
+    expect(rows[0]).toHaveTextContent("$3,001");
+  });
+
+  it("does not mark ordinary tokens read-only", () => {
+    setWallet({ xGnsAmount: "1" });
+    renderContainer();
+
+    const ordinaryRows = screen.getAllByTestId("asset-row").filter(row => !row.textContent?.includes("(xGNS)"));
+    expect(ordinaryRows.length).toBeGreaterThan(0);
+    expect(ordinaryRows.every(row => row.getAttribute("data-read-only") === "false")).toBe(true);
+  });
+
+  it.each([
+    { raw: "0.000001", expected: "0.000001" },
+    { raw: "123456789012.123456", expected: "123,456,789,012.123456" },
+  ])("formats $raw xGNS with the metadata decimals", ({ raw, expected }) => {
+    setWallet({ xGnsAmount: raw });
+    renderContainer();
+
+    expect(within(getXGnsRows()[0]).getByTestId("asset-amount")).toHaveTextContent(new RegExp(`^${expected}$`));
+  });
+
+  it("formats with the decimals of the token metadata rather than assuming 6", () => {
+    setWallet({ xGnsAmount: "0.00000001", tokens: [...ALL_TEST_TOKENS, { ...xGnsMetadata, decimals: 8 }] });
+    renderContainer();
+
+    expect(within(getXGnsRows()[0]).getByTestId("asset-amount")).toHaveTextContent(/^0\.00000001$/);
+  });
+
+  it.each([
+    { label: "zero", xGnsAmount: "0" },
+    { label: "not loaded", xGnsAmount: null },
+  ])("omits the xGNS row, and does not fall back to the generic list, when the balance is $label", ({ xGnsAmount }) => {
+    setWallet({ xGnsAmount });
+    renderContainer();
+    fireEvent.click(getShowUnverifiedToggle());
+
+    expect(getXGnsRows()).toHaveLength(0);
+  });
+
+  it("omits the row when the token list carries no xGNS metadata instead of inventing it", () => {
+    setWallet({ xGnsAmount: "10", tokens: ALL_TEST_TOKENS });
+    renderContainer();
+
+    expect(getXGnsRows()).toHaveLength(0);
+  });
+
+  it("shows no value when the GNS price is unavailable", () => {
+    setWallet({ xGnsAmount: "10", gnsUsd: null });
+    renderContainer();
+
+    expect(within(getXGnsRows()[0]).getByTestId("asset-price")).toHaveTextContent(/^-$/);
+  });
+
+  it("applies the keyword filter to the xGNS row", () => {
+    setWallet({ xGnsAmount: "10" });
+    renderContainer();
+
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "xgns" } });
+    expect(getXGnsRows()).toHaveLength(1);
+
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "no-such-token" } });
+    expect(getXGnsRows()).toHaveLength(0);
   });
 });

@@ -1,5 +1,5 @@
 import { STATIC_TEXT } from "@common/values";
-import { GNOT_TOKEN } from "@common/values/token-constant";
+import { GNOT_TOKEN, XGNS_TOKEN } from "@common/values/token-constant";
 import { RewardType } from "@constants/option.constant";
 import { RewardTokenModel } from "@models/position/reward-model";
 import { isNativeToken, TokenModel } from "@models/token/token-model";
@@ -14,6 +14,8 @@ export interface RewardTokenModelWithMultipleTypes extends Omit<RewardTokenModel
 }
 
 export const TOKEN_DISPLAY_MAX_LENGTH = 9;
+
+export const isXGnsTokenPath = (path: string | null | undefined): boolean => !!path && path === XGNS_TOKEN.path;
 
 export function withTokenRouteMetadata(token: TokenModel, currentTokens: TokenModel[]): TokenModel {
   const transactionPath = token.wrappedPath || token.path;

@@ -37,7 +37,7 @@ import { checkGnotPath, isGNOTPath, toNativePath } from "@utils/common";
 import { formatPrice } from "@utils/new-number-utils";
 import { nullish } from "@utils/nullish-utils";
 import { matchInputNumber } from "@utils/number-utils";
-import { isAmountLessThanTokenMinimum, makeDisplayTokenAmount } from "@utils/token-utils";
+import { isAmountLessThanTokenMinimum, isXGnsTokenPath, makeDisplayTokenAmount } from "@utils/token-utils";
 import { isEmptyObject } from "@utils/validation-utils";
 
 import { handleAmount, invalidateSwapPools } from "./use-swap-handler.utils";
@@ -391,7 +391,7 @@ export const useSwapHandler = ({ resetSlippageOnMount = true }: UseSwapHandlerOp
     if (isSwitchNetwork) {
       return "SWITCH_NETWORK";
     }
-    if (!tokenA || !tokenB) {
+    if (!tokenA || !tokenB || isXGnsTokenPath(tokenA.path) || isXGnsTokenPath(tokenB.path)) {
       return "SELECT_TOKEN";
     }
     if (isIdenticalToken) {
@@ -872,6 +872,7 @@ export const useSwapHandler = ({ resetSlippageOnMount = true }: UseSwapHandlerOp
 
   const changeTokenA = useCallback(
     (token: TokenModel) => {
+      if (isXGnsTokenPath(token.path)) return;
       const selectedExtension = getSwapExtensionByOriginPath(token.path);
       const oppositeExtension = getSwapExtensionByOriginPath(tokenB?.path);
       const selectedWrappedToken = selectedExtension
@@ -911,6 +912,7 @@ export const useSwapHandler = ({ resetSlippageOnMount = true }: UseSwapHandlerOp
 
   const changeTokenB = useCallback(
     (token: TokenModel) => {
+      if (isXGnsTokenPath(token.path)) return;
       const selectedExtension = getSwapExtensionByOriginPath(token.path);
       const oppositeExtension = getSwapExtensionByOriginPath(tokenA?.path);
       const selectedWrappedToken = selectedExtension
@@ -1163,7 +1165,7 @@ export const useSwapHandler = ({ resetSlippageOnMount = true }: UseSwapHandlerOp
   };
 
   function executeSwap(swapTokenInfo: SwapTokenInfo, estimatedAmount: string | null) {
-    if (!tokenA || !tokenB || isIdenticalToken) {
+    if (!tokenA || !tokenB || isIdenticalToken || isXGnsTokenPath(tokenA.path) || isXGnsTokenPath(tokenB.path)) {
       return;
     }
 

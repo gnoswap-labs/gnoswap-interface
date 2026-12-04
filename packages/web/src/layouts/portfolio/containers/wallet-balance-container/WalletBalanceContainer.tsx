@@ -2,7 +2,7 @@ import BigNumber from "bignumber.js";
 import React, { useCallback, useMemo, useState } from "react";
 
 import { ERROR_VALUE } from "@common/errors/adena";
-import { GNOT_TOKEN, GNS_TOKEN, XGNS_TOKEN } from "@common/values/token-constant";
+import { GNOT_TOKEN, GNS_TOKEN } from "@common/values/token-constant";
 import AssetReceiveModal from "@components/wallet/asset-receive-modal/AssetReceiveModal";
 import { WRAPPED_GNOT_PATH } from "@constants/environment.constant";
 import { useAddress } from "@hooks/common/use-address";
@@ -26,7 +26,7 @@ import { DexEvent } from "@repositories/common";
 import { delay } from "@utils/common";
 import { formatOtherPrice } from "@utils/new-number-utils";
 import { toUnitFormat } from "@utils/number-utils";
-import { makeRawTokenAmount } from "@utils/token-utils";
+import { isXGnsTokenPath, makeRawTokenAmount } from "@utils/token-utils";
 import { isEmptyObject } from "@utils/validation-utils";
 
 import { BROADCAST_ERROR_VALUE } from "@common/errors/broadcast/broadcast-error";
@@ -200,7 +200,7 @@ const WalletBalanceContainer: React.FC = () => {
     hasTokenPriceData &&
     !isEmptyObject(balancesPrice) &&
     Object.entries(balancesPrice).every(([key, value]) => {
-      if (key === XGNS_TOKEN.path) return true;
+      if (isXGnsTokenPath(key)) return true;
       const path = key === "ugnot" ? WRAPPED_GNOT_PATH : key;
       return value != null && (BigNumber(value).isZero() || tokenPrices[path]?.pricesBefore?.latestPrice != null);
     });
@@ -220,7 +220,7 @@ const WalletBalanceContainer: React.FC = () => {
   const availableBalance = useMemo(() => {
     return Object.entries(balancesPrice).reduce((acc, [key, value]) => {
       // Governance principal is valued separately; its xGNS receipt is not another asset.
-      if (key === XGNS_TOKEN.path) return acc;
+      if (isXGnsTokenPath(key)) return acc;
       const path = key === "ugnot" ? WRAPPED_GNOT_PATH : key;
       const token = tokens.find(token => token.priceID === key || token.path === key || token.path === path);
       const decimals = token?.decimals ?? GNOT_TOKEN.decimals;

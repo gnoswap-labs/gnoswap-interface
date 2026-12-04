@@ -23,7 +23,7 @@ export interface AssetInfoProps {
 }
 
 const AssetInfo: React.FC<AssetInfoProps> = ({ asset, deposit, withdraw, moveTokenPage, breakpoint }) => {
-  const { balance, type, path, price } = asset;
+  const { balance, type, path, price, isReadOnly } = asset;
 
   const { prefetch } = usePrefetchNavigation({
     pageType: "TOKEN",
@@ -57,14 +57,16 @@ const AssetInfo: React.FC<AssetInfoProps> = ({ asset, deposit, withdraw, moveTok
     return `${GNOT_TOKEN.name} (${type})`;
   }, [type]);
 
+  // Read-only assets (e.g. xGNS) expose neither receive/send actions nor the token page, which hosts swap.
+  const nameColumnHandlers = isReadOnly ? {} : { onClick: handleClickItem, onMouseEnter: handleMouseEnter };
+
   return breakpoint === DEVICE_TYPE.WEB ? (
     <AssetInfoWrapper>
       <TableColumn
         id={asset.symbol}
-        className="name-col left pointer"
+        className={isReadOnly ? "name-col left" : "name-col left pointer"}
         tdWidth={ASSET_INFO.list?.[0].width}
-        onClick={handleClickItem}
-        onMouseEnter={handleMouseEnter}
+        {...nameColumnHandlers}
       >
         {tokenInfoCell}
       </TableColumn>
@@ -78,20 +80,15 @@ const AssetInfo: React.FC<AssetInfoProps> = ({ asset, deposit, withdraw, moveTok
         <span className="balance">{price}</span>
       </TableColumn>
       <TableColumn tdWidth={ASSET_INFO.list?.[4].width}>
-        <AssetReceiveButton onClick={onClickDeposit} />
+        {!isReadOnly && <AssetReceiveButton onClick={onClickDeposit} />}
       </TableColumn>
       <TableColumn tdWidth={ASSET_INFO.list?.[5].width}>
-        <AssetSendButton onClick={onClickWithdraw} />
+        {!isReadOnly && <AssetSendButton onClick={onClickWithdraw} />}
       </TableColumn>
     </AssetInfoWrapper>
   ) : breakpoint !== DEVICE_TYPE.MOBILE ? (
     <AssetInfoWrapper>
-      <TableColumn
-        className="name-col left"
-        tdWidth={ASSET_INFO_TABLET.list[0].width}
-        onClick={handleClickItem}
-        onMouseEnter={handleMouseEnter}
-      >
+      <TableColumn className="name-col left" tdWidth={ASSET_INFO_TABLET.list[0].width} {...nameColumnHandlers}>
         {tokenInfoCell}
       </TableColumn>
       <TableColumn className="left" tdWidth={ASSET_INFO_TABLET.list[1].width}>
@@ -104,20 +101,15 @@ const AssetInfo: React.FC<AssetInfoProps> = ({ asset, deposit, withdraw, moveTok
         <span className="balance">{price}</span>
       </TableColumn>
       <TableColumn tdWidth={ASSET_INFO_TABLET.list[4].width}>
-        <AssetReceiveButton onClick={onClickDeposit} />
+        {!isReadOnly && <AssetReceiveButton onClick={onClickDeposit} />}
       </TableColumn>
       <TableColumn tdWidth={ASSET_INFO_TABLET.list[5].width}>
-        <AssetSendButton onClick={onClickWithdraw} />
+        {!isReadOnly && <AssetSendButton onClick={onClickWithdraw} />}
       </TableColumn>
     </AssetInfoWrapper>
   ) : (
     <AssetInfoWrapper>
-      <TableColumn
-        className="name-col left"
-        tdWidth={ASSET_INFO_MOBILE.list[0].width}
-        onClick={handleClickItem}
-        onMouseEnter={handleMouseEnter}
-      >
+      <TableColumn className="name-col left" tdWidth={ASSET_INFO_MOBILE.list[0].width} {...nameColumnHandlers}>
         {tokenInfoCell}
       </TableColumn>
       <TableColumn className="left" tdWidth={ASSET_INFO_MOBILE.list[1].width}>
@@ -130,10 +122,10 @@ const AssetInfo: React.FC<AssetInfoProps> = ({ asset, deposit, withdraw, moveTok
         <span className="balance">{price}</span>
       </TableColumn>
       <TableColumn tdWidth={ASSET_INFO_MOBILE.list[4].width}>
-        <AssetReceiveButton onClick={onClickDeposit} />
+        {!isReadOnly && <AssetReceiveButton onClick={onClickDeposit} />}
       </TableColumn>
       <TableColumn tdWidth={ASSET_INFO_MOBILE.list[5].width}>
-        <AssetSendButton onClick={onClickWithdraw} />
+        {!isReadOnly && <AssetSendButton onClick={onClickWithdraw} />}
       </TableColumn>
     </AssetInfoWrapper>
   );

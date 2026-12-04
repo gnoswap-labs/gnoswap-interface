@@ -11,6 +11,7 @@ interface SelectPairButtonProps {
   token: TokenModel | null;
   changeToken?: (token: TokenModel) => void;
   additionalTokens?: TokenModel[];
+  excludeXGns?: boolean;
   disabled?: boolean;
   hiddenModal?: boolean;
   callback?: (value: boolean) => void;
@@ -23,6 +24,7 @@ const SelectPairButton: React.FC<SelectPairButtonProps> = ({
   token,
   changeToken,
   additionalTokens,
+  excludeXGns,
   disabled,
   hiddenModal,
   callback,
@@ -31,7 +33,7 @@ const SelectPairButton: React.FC<SelectPairButtonProps> = ({
   isChanging,
 }) => {
   const { t } = useTranslation();
-  const { openModal } = useSelectTokenModal({ changeToken, callback, additionalTokens });
+  const { openModal } = useSelectTokenModal({ changeToken, callback, additionalTokens, excludeXGns });
 
   const onClickButton = useCallback(() => {
     if (disabled || hiddenModal) {

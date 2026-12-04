@@ -23,7 +23,7 @@ import { OrderState, SwapState } from "@states/index";
 import { estimateDcaExecutionFee } from "@utils/order-amount-utils";
 import { formatBps, formatOrderDateTime, formatOrderFeeUsd, trimFractionZeros } from "@utils/order-format-utils";
 import { getSwapTokenPath } from "@utils/swap-route-utils";
-import { isNativeTokenPath, makeDisplayTokenAmountString, makeRawTokenAmount } from "@utils/token-utils";
+import { isNativeTokenPath, isXGnsTokenPath, makeDisplayTokenAmountString, makeRawTokenAmount } from "@utils/token-utils";
 
 import { useConfirmOrderModal } from "../ui/use-confirm-order-modal";
 import { getOrderButtonText, useOrderFormCommon } from "./use-order-form-common";
@@ -297,7 +297,7 @@ export const useDcaOrderHandler = () => {
     connected,
     isSwitchNetwork,
     isPaused: !!config?.halted?.execute,
-    hasTokens: !!tokenA && !!tokenB,
+    hasTokens: !!tokenA && !!tokenB && !isXGnsTokenPath(tokenA.path) && !isXGnsTokenPath(tokenB.path),
     amount: sellAmount,
     balance: tokenABalance,
     hasLiquidity,
@@ -311,7 +311,10 @@ export const useDcaOrderHandler = () => {
 
   const createRequest: CreateDcaOrderRequest | null = useMemo(() => {
     // An unchecked pair (whitelist or pair settings still loading) is never submitted.
-    if (buttonState !== "PLACE_ORDER" || !tokenA || !tokenB || !schedule || isPairOrderable !== true) return null;
+    if (
+      buttonState !== "PLACE_ORDER" || !tokenA || !tokenB ||
+      isXGnsTokenPath(tokenA.path) || isXGnsTokenPath(tokenB.path) || !schedule || isPairOrderable !== true
+    ) return null;
     if (!isScheduleCurrent) return null;
     if (!isExecutionCountWithinLimit(executionCount, realmMaxExecutionCount)) return null;
     return {
@@ -409,6 +412,7 @@ export const useDcaOrderHandler = () => {
 
   const changeTokenA = useCallback(
     (token: TokenModel) => {
+      if (isXGnsTokenPath(token.path)) return;
       setSwapValue(prev => ({
         ...prev,
         tokenA: token,
@@ -420,6 +424,7 @@ export const useDcaOrderHandler = () => {
 
   const changeTokenB = useCallback(
     (token: TokenModel) => {
+      if (isXGnsTokenPath(token.path)) return;
       setSwapValue(prev => ({
         ...prev,
         tokenB: token,
