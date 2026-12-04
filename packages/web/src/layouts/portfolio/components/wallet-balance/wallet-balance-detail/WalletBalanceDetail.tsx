@@ -1,8 +1,11 @@
+import BigNumber from "bignumber.js";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { XGNS_TOKEN } from "@common/values/token-constant";
 import Button, { ButtonHierarchy } from "@components/common/button/Button";
 import LoadingSpinner from "@components/common/loading-spinner/LoadingSpinner";
+import MissingLogo from "@components/common/missing-logo/MissingLogo";
 import RewardTooltipContent, {
   PositionRewardForTooltip,
 } from "@components/common/reward-tooltip-content/RewardTooltipContent";
@@ -18,16 +21,19 @@ import {
 } from "@repositories/position/response";
 import { AmountConverter } from "@services/converters/common/amount";
 import { DEVICE_TYPE } from "@styles/media";
+import { formatOtherPrice } from "@utils/new-number-utils";
 import { buildClaimedRewardInfo } from "@utils/position-reward-utils";
 
 import StakedPostionsTooltipContent from "./sateked-positions-tooltip/StakedPositinosTooltipContent";
 import WalletBalanceDetailInfo from "./wallet-balance-detail-info/WalletBalanceDetailInfo";
 
-import { WalletBalanceDetailWrapper } from "./WalletBalanceDetail.styles";
+import { StakedBalanceBreakdown, WalletBalanceDetailWrapper } from "./WalletBalanceDetail.styles";
 
 export interface BalanceDetailInfo {
   availableBalance: string;
-  stakedLP: string;
+  stakedBalance: string;
+  stakedGns: string;
+  stakedXgnsAmount?: string;
   unstakedLP: string;
   claimableRewards: string;
   loadingBalance: boolean;
@@ -77,15 +83,22 @@ const WalletBalanceDetail: React.FC<WalletBalanceDetailProps> = ({
 }) => {
   const { t } = useTranslation();
   const [stakedTooltipActive, setStakedTooltipActive] = useState(false);
+  const parsedXgnsAmount =
+    balanceDetailInfo.stakedXgnsAmount === undefined ? null : BigNumber(balanceDetailInfo.stakedXgnsAmount);
+  const stakedXgnsAmount = parsedXgnsAmount?.isFinite() ? parsedXgnsAmount : null;
+  const hasStakedXgns = !!stakedXgnsAmount?.isGreaterThan(0);
+  const hasStakedGns = BigNumber(balanceDetailInfo.stakedGns).isGreaterThan(0) || hasStakedXgns;
+  // The aggregate may be "-" while one component is unavailable; real components stay inspectable.
   const canShowStakedTooltip =
-    connected && !isSwitchNetwork && balanceDetailInfo.stakedLP !== "-" && (positionSummary?.stakedCount ?? 0) > 0;
-  const stakedPositions = useGetStakedPositionsInfinite({ enabled: canShowStakedTooltip && stakedTooltipActive });
+    connected && !isSwitchNetwork && (hasStakedGns || (positionSummary?.stakedCount ?? 0) > 0);
+  const canShowStakedPositions = canShowStakedTooltip && (positionSummary?.stakedCount ?? 0) > 0;
+  const stakedPositions = useGetStakedPositionsInfinite({ enabled: canShowStakedPositions });
   const { positions, data, hasNextPage, isFetching, isError, fetchNextPage } = stakedPositions;
 
   // Filtered raw pages must advance even before there is any floating content to measure.
   useEffect(() => {
     if (
-      canShowStakedTooltip &&
+      canShowStakedPositions &&
       stakedTooltipActive &&
       positions.length === 0 &&
       data &&
@@ -96,7 +109,7 @@ const WalletBalanceDetail: React.FC<WalletBalanceDetailProps> = ({
       void fetchNextPage();
     }
   }, [
-    canShowStakedTooltip,
+    canShowStakedPositions,
     stakedTooltipActive,
     positions.length,
     data,
@@ -181,17 +194,49 @@ const WalletBalanceDetail: React.FC<WalletBalanceDetailProps> = ({
       <WalletBalanceDetailInfo
         loading={balanceDetailInfo.loadingPositions}
         title={t("Wallet:overral.stakedPosi.label")}
-        value={balanceDetailInfo.stakedLP}
+        value={balanceDetailInfo.stakedBalance}
         tooltip={t("Wallet:overral.stakedPosi.tooltip")}
         connected={connected}
         isSwitchNetwork={isSwitchNetwork}
         valueTooltip={
           canShowStakedTooltip ? (
-            <StakedPostionsTooltipContent count={positionSummary?.stakedCount ?? 0} query={stakedPositions} />
+            <div>
+              <StakedBalanceBreakdown>
+                <div className="list">
+                  <span className="title">{t("Wallet:overral.stakedPosi.gnsLabel")}</span>
+                  <span className="title">{formatOtherPrice(balanceDetailInfo.stakedGns, { isKMB: false })}</span>
+                </div>
+                {hasStakedXgns && stakedXgnsAmount && (
+                  <div className="list">
+                    <div className="coin-info">
+                      <MissingLogo
+                        symbol={XGNS_TOKEN.symbol}
+                        url={XGNS_TOKEN.logoURI}
+                        className="token-logo"
+                        width={20}
+                        mobileWidth={20}
+                      />
+                      <span className="content">{XGNS_TOKEN.displaySymbol}</span>
+                    </div>
+                    <span className="content">{stakedXgnsAmount.toFormat()}</span>
+                  </div>
+                )}
+                <div className="divider" />
+                <div className="list">
+                  <span className="title">{t("Wallet:overral.stakedPosi.lpLabel")}</span>
+                  <span className="title">{formatOtherPrice(positionSummary?.stakedUsd, { isKMB: false })}</span>
+                </div>
+              </StakedBalanceBreakdown>
+              {canShowStakedPositions && (
+                <StakedPostionsTooltipContent count={positionSummary?.stakedCount ?? 0} query={stakedPositions} />
+              )}
+            </div>
           ) : undefined
         }
         interactiveValueTooltip
-        valueTooltipReady={stakedPositions.positions.length > 0}
+        valueTooltipReady={
+          positions.length > 0 || (hasStakedGns && (!canShowStakedPositions || isError || (!!data && !hasNextPage)))
+        }
         valueTooltipActive={stakedTooltipActive}
         valueTooltipScope={stakedPositions.scopeKey}
         onValueTooltipInteractionChange={setStakedTooltipActive}

@@ -2,7 +2,7 @@ import React from "react";
 import { render, screen, fireEvent } from "@testing-library/react";
 import { createStore, Provider as JotaiProvider } from "jotai";
 
-import { GNOT_TOKEN_DEFAULT, GNS_TOKEN, WUGNOT_TOKEN } from "@common/values/token-constant";
+import { GNOT_TOKEN_DEFAULT, GNS_TOKEN, WUGNOT_TOKEN, XGNS_TOKEN } from "@common/values/token-constant";
 import GnoswapThemeProvider from "@providers/gnoswap-theme-provider/GnoswapThemeProvider";
 import { TokenModel } from "@models/token/token-model";
 
@@ -10,6 +10,12 @@ import AssetListContainer from "./AssetListContainer";
 
 jest.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
+}));
+
+jest.mock("@constants/environment.constant", () => ({
+  ...jest.requireActual("@constants/environment.constant"),
+  GNS_TOKEN_PATH: "gno.land/r/gnoswap/gns.GNS",
+  XGNS_TOKEN_PATH: "gno.land/r/gnoswap/gov/xgns.xGNS",
 }));
 
 jest.mock("@adena-wallet/sdk", () => ({
@@ -442,4 +448,22 @@ describe("AssetListContainer unverified token filtering", () => {
       expect(rows.some(row => row?.includes(GNS_TOKEN.name))).toBe(true);
     });
   });
+});
+
+it("omits xGNS from Assets even with verified metadata and a positive wallet balance", () => {
+  localStorage.clear();
+  setTokens([...ALL_TEST_TOKENS, { ...XGNS_TOKEN, isVerified: true }]);
+  useTokenData.mockReturnValue({
+    displayBalanceStringMap: { ...displayBalanceStringMap, [XGNS_TOKEN.path]: "1500.5" },
+    balances: { [XGNS_TOKEN.path]: 1500500000 },
+    tokenPrices: {},
+    hasBalanceData: true,
+    hasTokenPriceData: true,
+    isFetched: true,
+    updateBalances: jest.fn(),
+  });
+  renderContainer();
+  expect(screen.queryByText(/\(xGNS\)/)).not.toBeInTheDocument();
+  fireEvent.click(getShowUnverifiedToggle());
+  expect(screen.queryByText(/\(xGNS\)/)).not.toBeInTheDocument();
 });

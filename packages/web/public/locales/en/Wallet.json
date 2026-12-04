@@ -64,8 +64,10 @@
         "date": "Staked Date",
         "totalValue": "Total Value"
       },
-      "label": "Staked Positions",
-      "tooltip": "Total sum of staked positions."
+      "label": "Staked Balance",
+      "lpLabel": "Staked LP Positions",
+      "gnsLabel": "Delegated GNS",
+      "tooltip": "Includes your staked LP positions and your xGNS balance, valued at the GNS price. After you undelegate, the amount stays in your balance until you collect your GNS."
     },
     "totalBal": "Total Balance",
     "totalClaimed": {

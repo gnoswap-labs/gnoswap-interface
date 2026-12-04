@@ -64,8 +64,10 @@
         "date": "Date du piquetage",
         "totalValue": "Valeur totale"
       },
-      "label": "Positions piquetées",
-      "tooltip": "Somme totale des positions mises en jeu."
+      "label": "Solde mis en jeu",
+      "lpLabel": "Positions LP mises en jeu",
+      "gnsLabel": "GNS délégués",
+      "tooltip": "Comprend vos positions LP engagées et votre solde xGNS. Votre xGNS est valorisé au prix du GNS. Après avoir retiré la délégation, le montant reste dans votre solde jusqu'à ce que vous récupériez vos GNS."
     },
     "totalBal": "Solde total",
     "totalClaimed": {

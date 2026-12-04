@@ -23,7 +23,8 @@ describe("WalletBalanceSummary Component", () => {
       },
       balanceDetailInfo: {
         availableBalance: "1.10%",
-        stakedLP: "1.20%",
+        stakedBalance: "1.20%",
+        stakedGns: "0",
         unstakedLP: "1.30%",
         claimableRewards: "1.40%",
         loadingBalance: false,

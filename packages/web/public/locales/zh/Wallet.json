@@ -64,8 +64,10 @@
         "date": "定标日期",
         "totalValue": "总价值"
       },
-      "label": "质押位置",
-      "tooltip": "质押仓位总数。"
+      "label": "已质押余额",
+      "lpLabel": "已质押 LP 仓位",
+      "gnsLabel": "已委托 GNS",
+      "tooltip": "包括你已质押的 LP 仓位和你的 xGNS 余额。你的 xGNS 按 GNS 价格估值。解除委托后，该金额会保留在你的余额中，直到你领取 GNS。"
     },
     "totalBal": "总余额",
     "totalClaimed": {
