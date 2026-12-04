@@ -130,7 +130,7 @@ const WalletBalanceContainer: React.FC = () => {
   }, [positionRewards]);
 
   const claimAllReward = useCallback(() => {
-    const { broadcastSuccess, broadcastError, broadcastRejected, broadcastLoading, openModal } = beginBroadcast();
+    const { broadcastSuccess, broadcastError, broadcastRejected, broadcastLoading } = beginBroadcast();
     const amount = Number(positionRewards?.totalUsd.claimable.total ?? "0");
 
     const messageData = {
@@ -159,7 +159,6 @@ const WalletBalanceContainer: React.FC = () => {
           });
         }
         if (response?.code === 0) {
-          openModal();
           broadcastSuccess(getMessage(DexEvent.CLAIM_FEE, "success", messageData, response?.data?.hash));
           setLoadingTransactionClaim(false);
         } else if (
@@ -167,9 +166,7 @@ const WalletBalanceContainer: React.FC = () => {
         ) {
           broadcastRejected(getMessage(DexEvent.CLAIM_FEE, "error", messageData), () => {});
           setLoadingTransactionClaim(false);
-          openModal();
         } else {
-          openModal();
           broadcastError(BROADCAST_ERROR_VALUE.DEFAULT);
           setLoadingTransactionClaim(false);
         }

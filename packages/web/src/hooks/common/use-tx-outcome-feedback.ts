@@ -3,7 +3,7 @@ import { useWallet } from "@hooks/wallet/data/use-wallet";
 import type { DexEventType } from "@repositories/common";
 import type { TxOutcome } from "@utils/tx-outcome";
 
-import type { BroadcastHandler } from "./use-broadcast-handler";
+import { useBroadcastHandler } from "./use-broadcast-handler";
 import { useClearModal } from "./use-clear-modal";
 import { useMessage } from "./use-message";
 
@@ -14,14 +14,14 @@ interface TxFeedbackOptions {
   onSuccessClose: () => void;
 }
 
-export function useTxOutcomeFeedback(broadcast: BroadcastHandler, { event, onSuccessClose }: TxFeedbackOptions) {
+export function useTxOutcomeFeedback({ event, onSuccessClose }: TxFeedbackOptions) {
+  const { beginBroadcast } = useBroadcastHandler();
   const { walletClient } = useWallet();
   const { getMessage } = useMessage();
   const clearModal = useClearModal();
 
   return () => {
-    const { broadcastLoading, broadcastSuccess, broadcastError, broadcastRejected, openModal } =
-      broadcast.beginBroadcast();
+    const { broadcastLoading, broadcastSuccess, broadcastError, broadcastRejected } = beginBroadcast();
 
     // The social wallet shows its own approval modal, so only Adena gets the pending modal.
     function showPending(messageData: TxMessageData) {
@@ -40,17 +40,14 @@ export function useTxOutcomeFeedback(broadcast: BroadcastHandler, { event, onSuc
             } else {
               broadcastError(BROADCAST_ERROR_VALUE.DEFAULT, onSuccessClose);
             }
-            openModal();
           }, 1000);
           break;
         case "rejected":
           broadcastRejected(getMessage(event, "error", messageData), clearModal);
-          openModal();
           break;
         case "failed":
         case "error":
           broadcastError(BROADCAST_ERROR_VALUE.DEFAULT, clearModal);
-          openModal();
           break;
       }
     }

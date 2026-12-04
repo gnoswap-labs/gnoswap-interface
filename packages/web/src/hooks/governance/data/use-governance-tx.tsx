@@ -63,13 +63,7 @@ export const useGovernanceTx = () => {
     emitCallback?: () => Promise<void>,
     onSuccess?: () => void,
   ) => {
-    const {
-      broadcastSuccess,
-      broadcastLoading,
-      broadcastError,
-      broadcastRejected,
-      openModal: openTransactionConfirmModal,
-    } = beginBroadcast();
+    const { broadcastSuccess, broadcastLoading, broadcastError, broadcastRejected } = beginBroadcast();
     broadcastLoading(getMessage(eventType, "pending", messageData));
 
     func()
@@ -88,7 +82,6 @@ export const useGovernanceTx = () => {
         }
 
         if (response?.code === 0) {
-          openTransactionConfirmModal();
           broadcastSuccess(getMessage(eventType, "success", messageData, response.data?.hash));
 
           if (onSuccess) {
@@ -98,10 +91,8 @@ export const useGovernanceTx = () => {
           response?.code === ERROR_VALUE.TRANSACTION_REJECTED.status // 4000
         ) {
           broadcastRejected(getMessage(eventType, "error", messageData));
-          openTransactionConfirmModal();
         } else {
           broadcastError(BROADCAST_ERROR_VALUE.DEFAULT);
-          openTransactionConfirmModal();
         }
       })
       .catch(e => {

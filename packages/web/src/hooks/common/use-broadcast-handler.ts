@@ -64,6 +64,7 @@ export const useBroadcastHandler = () => {
           title: BROADCAST_ERROR_VALUE.DEFAULT.title,
           description: BROADCAST_ERROR_VALUE.DEFAULT.description,
         });
+        openModal();
         return;
       }
       setTransactionModalData({
@@ -73,6 +74,7 @@ export const useBroadcastHandler = () => {
         txHash: content.txHash,
         callback,
       });
+      openModal();
     };
 
     const broadcastError = (errorContent: BroadcastErrorContent, callback?: () => void) => {
@@ -82,6 +84,7 @@ export const useBroadcastHandler = () => {
         description: errorContent.description || BROADCAST_ERROR_VALUE.DEFAULT.description,
         callback,
       });
+      openModal();
     };
 
     const broadcastRejected = (_content?: SnackbarContent, callback?: () => void) => {
@@ -89,9 +92,10 @@ export const useBroadcastHandler = () => {
         status: "rejected",
         callback,
       });
+      openModal();
     };
 
-    return { broadcastLoading, broadcastSuccess, broadcastError, broadcastRejected, openModal };
+    return { broadcastLoading, broadcastSuccess, broadcastError, broadcastRejected };
   }, [begin]);
 
   const clearBroadcast = useCallback(() => {
@@ -128,7 +132,7 @@ export const useBroadcastHandler = () => {
     updateCallback?: () => Promise<void>,
     onSuccess?: () => void,
   ) => {
-    const { broadcastLoading, broadcastSuccess, broadcastRejected, broadcastError, openModal } = beginBroadcast();
+    const { broadcastLoading, broadcastSuccess, broadcastRejected, broadcastError } = beginBroadcast();
     broadcastLoading(getMessage(eventType, "pending", messageData));
 
     func()
@@ -150,7 +154,6 @@ export const useBroadcastHandler = () => {
         }
 
         if (response?.code === 0) {
-          openModal();
           broadcastSuccess(getMessage(eventType, "success", messageData, response.data?.hash));
 
           if (onSuccess) {
@@ -160,10 +163,8 @@ export const useBroadcastHandler = () => {
           response?.code === ERROR_VALUE.TRANSACTION_REJECTED.status // 4000
         ) {
           broadcastRejected(getMessage(eventType, "error", messageData));
-          openModal();
         } else {
           broadcastError(BROADCAST_ERROR_VALUE.DEFAULT);
-          openModal();
         }
       })
       .catch(e => {
@@ -173,5 +174,3 @@ export const useBroadcastHandler = () => {
 
   return { beginBroadcast, clearBroadcast, processTx };
 };
-
-export type BroadcastHandler = Pick<ReturnType<typeof useBroadcastHandler>, "beginBroadcast">;

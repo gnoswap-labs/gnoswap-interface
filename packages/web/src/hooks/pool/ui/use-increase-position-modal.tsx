@@ -114,13 +114,7 @@ export const useIncreasePositionModal = ({
     if (!address || !selectedPosition || !isFetchedTokens) {
       return;
     }
-    const {
-      broadcastRejected,
-      broadcastSuccess,
-      broadcastLoading,
-      broadcastError,
-      openModal: openTransactionConfirmModal,
-    } = beginBroadcast();
+    const { broadcastRejected, broadcastSuccess, broadcastLoading, broadcastError } = beginBroadcast();
     const poolStateBeforeRefresh = getReadyPoolState(queryClient, poolPath, currentChainId);
     const poolStateAfterRefresh = await refreshReadyPoolState(queryClient, poolPath, currentChainId);
     if (!isActive()) return;
@@ -130,7 +124,6 @@ export const useIncreasePositionModal = ({
     ) {
       setOpenedModal(false);
       broadcastError(BROADCAST_ERROR_VALUE.POOL_STATE_CHANGED);
-      openTransactionConfirmModal();
       return;
     }
 
@@ -213,7 +206,6 @@ export const useIncreasePositionModal = ({
       });
     }
 
-    openTransactionConfirmModal();
     switch (outcome.kind) {
       case "success":
         broadcastSuccess(getMessage(DexEvent.ADD, "success", messageData, outcome.txHash), router.back);

@@ -89,7 +89,6 @@ jest.mock("@query/address", () => ({ useGetAvgBlockTime: () => ({ data: { AvgBlo
 jest.mock("@hooks/common/use-broadcast-handler", () => ({
   useBroadcastHandler: () => ({
     beginBroadcast: () => ({
-      openModal: jest.fn(),
       broadcastSuccess: jest.fn(),
       broadcastError: jest.fn(),
       broadcastRejected: jest.fn(),

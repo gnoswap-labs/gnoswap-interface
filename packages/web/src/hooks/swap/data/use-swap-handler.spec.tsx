@@ -92,7 +92,6 @@ jest.mock("@hooks/common/use-prevent-scroll", () => ({ usePreventScroll: jest.fn
 jest.mock("@hooks/common/use-broadcast-handler", () => ({
   useBroadcastHandler: () => ({
     beginBroadcast: () => ({
-      openModal: jest.fn(),
       broadcastLoading: jest.fn(),
       broadcastSuccess: jest.fn(),
       broadcastError: jest.fn(),

@@ -99,13 +99,7 @@ const StakePositionModalContainer = ({ positions, refetchPositions }: StakePosit
   }, [positions]);
 
   const stakeOnSubmit = async (): Promise<void> => {
-    const {
-      broadcastRejected,
-      broadcastSuccess,
-      broadcastLoading,
-      broadcastError,
-      openModal: openTransactionConfirmModal,
-    } = beginBroadcast();
+    const { broadcastRejected, broadcastSuccess, broadcastLoading, broadcastError } = beginBroadcast();
     const address = account?.address;
     if (!address) {
       return;
@@ -118,7 +112,6 @@ const StakePositionModalContainer = ({ positions, refetchPositions }: StakePosit
       })),
     );
     if (!messageData) {
-      openTransactionConfirmModal();
       broadcastError(BROADCAST_ERROR_VALUE.DEFAULT);
       return;
     }
@@ -156,7 +149,6 @@ const StakePositionModalContainer = ({ positions, refetchPositions }: StakePosit
       outcome = { kind: "error" };
     }
 
-    openTransactionConfirmModal();
     switch (outcome.kind) {
       case "success":
         broadcastSuccess(

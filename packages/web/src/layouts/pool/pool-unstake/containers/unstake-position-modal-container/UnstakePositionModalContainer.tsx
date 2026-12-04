@@ -1,4 +1,3 @@
-import type { BroadcastHandler } from "@hooks/common/use-broadcast-handler";
 import { useClearModal } from "@hooks/common/use-clear-modal";
 import useRouter from "@hooks/common/use-custom-router";
 import { useGnoswapContext } from "@hooks/common/use-gnoswap-context";
@@ -19,13 +18,11 @@ import { toTxOutcome, type TxOutcome } from "@utils/tx-outcome";
 import UnstakePositionModal from "../../components/unstake-position-modal/UnstakePositionModal";
 
 interface UnstakePositionModalContainerProps {
-  broadcast: BroadcastHandler;
   positions: PoolPositionModel[];
   refetchPositions: () => Promise<void>;
 }
 
 const UnstakePositionModalContainer = ({
-  broadcast,
   positions,
   refetchPositions,
 }: UnstakePositionModalContainerProps) => {
@@ -48,7 +45,7 @@ const UnstakePositionModalContainer = ({
     clearModal();
     router.push(router.asPath.replace("/unstake", ""));
   };
-  const beginFeedback = useTxOutcomeFeedback(broadcast, {
+  const beginFeedback = useTxOutcomeFeedback({
     event: DexEvent.UNSTAKE,
     onSuccessClose: closeAfterSuccess,
   });

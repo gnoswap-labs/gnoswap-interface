@@ -141,13 +141,7 @@ export const useRemoveExternalIncentive = (poolPath: string, incentiveID: string
   });
 
   const recover = async ({ action, caller }: IncentiveRecoveryRequest): Promise<IncentiveRecoveryResponse | null> => {
-    const {
-      broadcastLoading,
-      broadcastSuccess,
-      broadcastError,
-      broadcastRejected,
-      openModal: openTransactionConfirmModal,
-    } = beginBroadcast();
+    const { broadcastLoading, broadcastSuccess, broadcastError, broadcastRejected } = beginBroadcast();
     const messageData = { tokenAAmount: claimAmount };
     // Allocate before the wallet call, using APIs available in older module-capable browsers.
     let settle!: () => void;
@@ -210,7 +204,6 @@ export const useRemoveExternalIncentive = (poolPath: string, incentiveID: string
 
       if (response.code === 0) {
         broadcastSuccess(getMessage(DexEvent.CLAIM_FEE, "success", messageData, txHash));
-        openTransactionConfirmModal();
         if (!(await beforeDeadline(settled, CONFIRMATION_DEADLINE)) && txHash) {
           updateRecovery(txHash, state => ({ ...state, needsRetry: true }));
           // Refresh once at the deadline, but fresh pre-confirmation data alone cannot release the send guard.
@@ -228,17 +221,14 @@ export const useRemoveExternalIncentive = (poolPath: string, incentiveID: string
         }
       } else if (response.code === ERROR_VALUE.TRANSACTION_REJECTED.status) {
         broadcastRejected(getMessage(DexEvent.CLAIM_FEE, "error", messageData));
-        openTransactionConfirmModal();
       } else {
         broadcastError(BROADCAST_ERROR_VALUE.DEFAULT);
-        openTransactionConfirmModal();
       }
 
       return response;
     } catch (error) {
       console.error(`Failed to ${action} external incentive ${incentiveID} of ${poolPath}`, error);
       broadcastError(BROADCAST_ERROR_VALUE.DEFAULT);
-      openTransactionConfirmModal();
       return null;
     }
   };
