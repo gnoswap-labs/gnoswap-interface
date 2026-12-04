@@ -1,7 +1,4 @@
-import { useSetAtom } from "jotai";
 import { useCallback } from "react";
-
-import { CommonState } from "@states/index";
 
 import { WalletResponse } from "@common/clients/wallet-client/protocols";
 import { ERROR_VALUE } from "@common/errors/adena";
@@ -46,9 +43,8 @@ import { useTransactionEventStore } from "./use-transaction-event-store";
 
 export const useBroadcastHandler = () => {
   const { clear } = useSnackbar();
-  const { openModal, closeModal } = useTransactionConfirmModal();
+  const { openModal, closeModal, update: setTransactionModalData } = useTransactionConfirmModal();
   const { getMessage } = useMessage();
-  const setTransactionModalData = useSetAtom(CommonState.transactionModalData);
   const { enqueueEvent } = useTransactionEventStore();
 
   const broadcastLoading = useCallback(

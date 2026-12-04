@@ -30,6 +30,7 @@ jest.mock("./use-custom-router", () => ({ __esModule: true, default: () => route
 
 function setup() {
   router.pathname = "/swap";
+  window.history.replaceState(null, "", router.pathname);
   const store = createStore();
   const wrapper = ({ children }: React.PropsWithChildren) => (
     <Provider store={store}>
@@ -126,6 +127,28 @@ it("discards the result and callback on a route change", () => {
   expect(store.get(CommonState.transactionModalData)).toBeNull();
   act(() => result.current.openModal());
   expect(screen.queryByText("Modal:confirm.general.rejected.title")).not.toBeInTheDocument();
+  expect(callback).not.toHaveBeenCalled();
+});
+
+it("ignores a result delivered after leaving the caller's page", () => {
+  const { host, result, store, unmount } = setup();
+  const { broadcastLoading, broadcastSuccess, openModal } = result.current;
+  const callback = jest.fn();
+  act(() => broadcastLoading({ description: "Waiting for wallet" }));
+  expect(screen.getByText("Waiting for wallet")).toBeVisible();
+
+  unmount();
+  router.pathname = "/earn";
+  window.history.replaceState(null, "", router.pathname);
+  host.rerender(<ModalContainer />);
+  act(() => {
+    openModal();
+    broadcastSuccess({ txHash: "abc123" }, callback);
+  });
+
+  expect(screen.queryByRole("button", { name: "common:action.close" })).not.toBeInTheDocument();
+  expect(store.get(CommonState.openedTransactionModal)).toBe(false);
+  expect(store.get(CommonState.transactionModalData)).toBeNull();
   expect(callback).not.toHaveBeenCalled();
 });
 

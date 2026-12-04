@@ -1,5 +1,5 @@
 import { useSetAtom } from "jotai";
-import { useCallback } from "react";
+import { useCallback, useRef } from "react";
 
 import { CommonState } from "@states/index";
 
@@ -11,13 +11,24 @@ export interface TransactionConfirmModalResponse {
 
 export const useTransactionConfirmModal = (): TransactionConfirmModalResponse => {
   const setOpenedModal = useSetAtom(CommonState.openedTransactionModal);
-  const update = useSetAtom(CommonState.transactionModalData);
+  const setModalData = useSetAtom(CommonState.transactionModalData);
+  const callerPath = useRef<string>();
+  callerPath.current = globalThis.window?.location.pathname;
+  const isCurrentPage = useCallback(() => callerPath.current === globalThis.window?.location.pathname, []);
 
-  const openModal = useCallback(() => setOpenedModal(true), [setOpenedModal]);
+  const openModal = useCallback(() => {
+    if (isCurrentPage()) setOpenedModal(true);
+  }, [isCurrentPage, setOpenedModal]);
+  const update = useCallback(
+    (data: CommonState.TransactionModal) => {
+      if (isCurrentPage()) setModalData(data);
+    },
+    [isCurrentPage, setModalData],
+  );
   const closeModal = useCallback(() => {
     setOpenedModal(false);
-    update(null);
-  }, [setOpenedModal, update]);
+    setModalData(null);
+  }, [setOpenedModal, setModalData]);
 
   return { openModal, closeModal, update };
 };
