@@ -1,14 +1,14 @@
 import { useQueryClient } from "@tanstack/react-query";
 import BigNumber from "bignumber.js";
 import { useSetAtom, useStore } from "jotai";
-import { useMemo, useRef } from "react";
+import { useRef } from "react";
 
 import { RANGE_STATUS_OPTION, SwapFeeTierInfoMap, SwapFeeTierType } from "@constants/option.constant";
 import { useAddress } from "@hooks/common/use-address";
 import { useBroadcastHandler } from "@hooks/common/use-broadcast-handler";
 import useRouter from "@hooks/common/use-custom-router";
 import { useGnoswapContext } from "@hooks/common/use-gnoswap-context";
-import { useMessage } from "@hooks/common/use-message";
+import { useTxOutcomeFeedback } from "@hooks/common/use-tx-outcome-feedback";
 import { TokenAmountInputModel } from "@hooks/token/data/use-token-amount-input";
 import { PoolPositionModel } from "@models/position/pool-position-model";
 import { TokenModel } from "@models/token/token-model";
@@ -89,32 +89,17 @@ export const useIncreasePositionModal = ({
 
   const confirmationInFlightRef = useRef(false);
 
-  const { getMessage } = useMessage();
-
-  const amountInfo = useMemo(() => {
-    if (!tokenA || !tokenB || !swapFeeTier) {
-      return null;
-    }
-    return {
-      tokenA: {
-        info: tokenA,
-        amount: tokenAAmountInput.amount,
-        usdPrice: tokenAAmountInput.usdValue,
-      },
-      tokenB: {
-        info: tokenB,
-        amount: tokenBAmountInput.amount,
-        usdPrice: tokenBAmountInput.usdValue,
-      },
-      feeRate: SwapFeeTierInfoMap[swapFeeTier].rateStr,
-    };
-  }, [swapFeeTier, tokenA, tokenAAmountInput, tokenBAmountInput, tokenB]);
+  const beginFeedback = useTxOutcomeFeedback({
+    event: DexEvent.ADD,
+    onSuccessClose: router.back,
+  });
 
   const increaseLiquidity = async (quotedPoolState: ReadyPoolState, isActive: () => boolean): Promise<void> => {
     if (!address || !selectedPosition || !isFetchedTokens) {
       return;
     }
-    const { broadcastRejected, broadcastSuccess, broadcastLoading, broadcastError } = beginBroadcast();
+    const { showResult, showPending } = beginFeedback();
+    const { broadcastError } = beginBroadcast();
     const poolStateBeforeRefresh = getReadyPoolState(queryClient, poolPath, currentChainId);
     const poolStateAfterRefresh = await refreshReadyPoolState(queryClient, poolPath, currentChainId);
     if (!isActive()) return;
@@ -160,9 +145,7 @@ export const useIncreasePositionModal = ({
       tokenBAmount: formatAmount(tokenB, tokenBAmountInput.amount),
     };
 
-    if (walletClient?.getWalletType() === "ADENA") {
-      broadcastLoading(getMessage(DexEvent.ADD, "pending", messageData));
-    }
+    showPending(messageData);
 
     const deadline = (Math.floor(Date.now() / 1000) + 60 * 5).toString();
     const request: IncreaseLiquidityRequest = {
@@ -183,6 +166,8 @@ export const useIncreasePositionModal = ({
       console.error("IncreaseLiquidity Error: ", err);
       outcome = { kind: "error" };
     }
+
+    showResult(outcome, messageData);
 
     if (outcome.kind === "success" || outcome.kind === "failed") {
       enqueueEvent({
@@ -205,18 +190,6 @@ export const useIncreasePositionModal = ({
         }),
       });
     }
-
-    switch (outcome.kind) {
-      case "success":
-        broadcastSuccess(getMessage(DexEvent.ADD, "success", messageData, outcome.txHash), router.back);
-        break;
-      case "rejected":
-        broadcastRejected(getMessage(DexEvent.ADD, "error", messageData), router.back);
-        break;
-      default:
-        // On-chain failures and errors, including missing responses and repository exceptions.
-        broadcastError(BROADCAST_ERROR_VALUE.DEFAULT, router.back);
-    }
   };
 
   const confirmIncreaseLiquidity = async (quotedPoolState: ReadyPoolState, isActive: () => boolean): Promise<void> => {
@@ -229,12 +202,27 @@ export const useIncreasePositionModal = ({
 
   const openModal = () => {
     if (
-      !amountInfo ||
+      !tokenA ||
+      !tokenB ||
+      !swapFeeTier ||
       !quotedPoolState ||
       !isSamePoolState(quotedPoolState, getReadyPoolState(queryClient, poolPath, currentChainId))
     ) {
       return;
     }
+    const amountInfo = {
+      tokenA: {
+        info: tokenA,
+        amount: tokenAAmountInput.amount,
+        usdPrice: tokenAAmountInput.usdValue,
+      },
+      tokenB: {
+        info: tokenB,
+        amount: tokenBAmountInput.amount,
+        usdPrice: tokenBAmountInput.usdValue,
+      },
+      feeRate: SwapFeeTierInfoMap[swapFeeTier].rateStr,
+    };
     const isActive = (): boolean => store.get(CommonState.openedModal) && store.get(CommonState.modalContent) === modal;
     const modal = (
       <IncreasePositionModalContainer

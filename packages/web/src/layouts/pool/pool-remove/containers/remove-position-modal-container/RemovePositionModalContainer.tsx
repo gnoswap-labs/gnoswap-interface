@@ -52,6 +52,7 @@ const RemovePositionModalContainer = ({
   const beginFeedback = useTxOutcomeFeedback({
     event: DexEvent.REMOVE,
     onSuccessClose: closeAfterSuccess,
+    closeFormOnFailure: true,
   });
 
   const removeOnSubmit = async (): Promise<void> => {
@@ -60,10 +61,10 @@ const RemovePositionModalContainer = ({
       return;
     }
 
-    const { show, showPending } = beginFeedback();
+    const { showResult, showPending } = beginFeedback();
     const messageData = toPoolPairMessageData(pooledTokenInfos, toReceivedToken);
     if (!messageData) {
-      show({ kind: "error" });
+      showResult({ kind: "error" });
       return;
     }
 
@@ -89,47 +90,48 @@ const RemovePositionModalContainer = ({
     let outcome: TxOutcome;
     try {
       outcome = toTxOutcome(await positionRepository.removeLiquidity(request));
-      if (outcome.kind === "success" || outcome.kind === "failed") {
-        const { txHash } = outcome;
-        const refresh = createPoolMutationRefresh(queryClient, {
-          poolPaths: selectedPositions.map(position => position.poolPath),
-          chainId: currentChainId,
-          address,
-          updateBalances,
-        });
-        const fullyRemovedPositions = selectedPositions.filter(
-          position =>
-            position.liquidity > 0n && positionLiquidities[position.lpTokenId]?.eq(position.liquidity.toString()),
-        );
-        enqueueEvent({
-          txHash,
-          action: DexEvent.REMOVE,
-          visibleEmitResult: true,
-          checkWugnotTransfer: true,
-          formatData: () => messageData,
-          onUpdate: async status => {
-            if (status === "SUCCESS" && txHash) {
-              recordConfirmedPositionRemovals(queryClient, currentChainId, address, txHash, fullyRemovedPositions);
-            }
-            await refresh.onUpdate(status);
-          },
-          onEmit: async status => {
-            try {
-              await refresh.onEmit(status);
-            } finally {
-              if (status === "SUCCESS" && txHash) {
-                markPositionRemovalsIndexed(queryClient, currentChainId, address, txHash);
-              }
-            }
-          },
-        });
-      }
     } catch (err) {
       console.error("RemoveLiquidity Error: ", err);
       outcome = { kind: "error" };
     }
 
-    show(outcome, messageData);
+    showResult(outcome, messageData);
+
+    if (outcome.kind === "success" || outcome.kind === "failed") {
+      const { txHash } = outcome;
+      const refresh = createPoolMutationRefresh(queryClient, {
+        poolPaths: selectedPositions.map(position => position.poolPath),
+        chainId: currentChainId,
+        address,
+        updateBalances,
+      });
+      const fullyRemovedPositions = selectedPositions.filter(
+        position =>
+          position.liquidity > 0n && positionLiquidities[position.lpTokenId]?.eq(position.liquidity.toString()),
+      );
+      enqueueEvent({
+        txHash,
+        action: DexEvent.REMOVE,
+        visibleEmitResult: true,
+        checkWugnotTransfer: true,
+        formatData: () => messageData,
+        onUpdate: async status => {
+          if (status === "SUCCESS") {
+            recordConfirmedPositionRemovals(queryClient, currentChainId, address, txHash, fullyRemovedPositions);
+          }
+          await refresh.onUpdate(status);
+        },
+        onEmit: async status => {
+          try {
+            await refresh.onEmit(status);
+          } finally {
+            if (status === "SUCCESS") {
+              markPositionRemovalsIndexed(queryClient, currentChainId, address, txHash);
+            }
+          }
+        },
+      });
+    }
   };
 
   return (

@@ -48,6 +48,7 @@ const UnstakePositionModalContainer = ({
   const beginFeedback = useTxOutcomeFeedback({
     event: DexEvent.UNSTAKE,
     onSuccessClose: closeAfterSuccess,
+    closeFormOnFailure: true,
   });
 
   const unstakeOnSubmit = async (): Promise<void> => {
@@ -56,10 +57,10 @@ const UnstakePositionModalContainer = ({
       return;
     }
 
-    const { show, showPending } = beginFeedback();
+    const { showResult, showPending } = beginFeedback();
     const messageData = toPoolPairMessageData(pooledTokenInfos);
     if (!messageData) {
-      show({ kind: "error" });
+      showResult({ kind: "error" });
       return;
     }
 
@@ -72,34 +73,35 @@ const UnstakePositionModalContainer = ({
     let outcome: TxOutcome;
     try {
       outcome = toTxOutcome(await positionRepository.unstakePositions(request));
-      if (outcome.kind === "success" || outcome.kind === "failed") {
-        enqueueEvent({
-          txHash: outcome.txHash,
-          action: DexEvent.UNSTAKE,
-          visibleEmitResult: true,
-          checkWugnotTransfer: true,
-          formatData: () => messageData,
-          onEmit: async () => {
-            refetchPools();
-            refetchPositions();
-            refetchPoolDetails();
-            invalidateQueryKey("UnstakePosition", [
-              [QUERY_KEY.positions, currentChainId, address],
-              [QUERY_KEY.positionSummary, currentChainId, address],
-              [QUERY_KEY.poolStakingSummary],
-            ]);
-          },
-          onUpdate: async () => {
-            updateBalances();
-          },
-        });
-      }
     } catch (err) {
       console.error("UnStakePositions Error: ", err);
       outcome = { kind: "error" };
     }
 
-    show(outcome, messageData);
+    showResult(outcome, messageData);
+
+    if (outcome.kind === "success" || outcome.kind === "failed") {
+      enqueueEvent({
+        txHash: outcome.txHash,
+        action: DexEvent.UNSTAKE,
+        visibleEmitResult: true,
+        checkWugnotTransfer: true,
+        formatData: () => messageData,
+        onEmit: async () => {
+          refetchPools();
+          refetchPositions();
+          refetchPoolDetails();
+          invalidateQueryKey("UnstakePosition", [
+            [QUERY_KEY.positions, currentChainId, address],
+            [QUERY_KEY.positionSummary, currentChainId, address],
+            [QUERY_KEY.poolStakingSummary],
+          ]);
+        },
+        onUpdate: async () => {
+          updateBalances();
+        },
+      });
+    }
   };
 
   return <UnstakePositionModal positions={positions} close={clearModal} onSubmit={unstakeOnSubmit} />;
