@@ -504,36 +504,36 @@ describe("fixed xGNS asset", () => {
     expect(screen.getAllByText(/\(xGNS\)/)).toHaveLength(1);
   });
 
-  it("values the receipt using GNS rather than xGNS prices", () => {
+  it("values the receipt using the xGNS quote rather than the GNS quote", () => {
     useTokenData.mockReturnValue({
       ...data,
       rawGrc20Balances: [{ path: XGNS_TOKEN.path, amount: "1500500" }],
     });
     renderContainer();
     expect(xgnsRow()).toHaveTextContent("1.5005");
-    expect(xgnsRow()).toHaveTextContent("$3");
+    expect(xgnsRow()).toHaveTextContent("$150.05");
   });
 
-  it.each([undefined, -1])("shows unknown USD for a nonzero balance without a usable GNS price (%s)", price => {
+  it.each([undefined, -1])("shows unknown USD for a nonzero balance without a usable xGNS price (%s)", price => {
     useTokenData.mockReturnValue({
       ...data,
-      tokenPrices: { [GNS_TOKEN.path]: { pricesBefore: { latestPrice: price } } },
+      tokenPrices: { ...data.tokenPrices, [XGNS_TOKEN.path]: { pricesBefore: { latestPrice: price } } },
     });
     renderContainer();
     expect(xgnsRow().querySelector("[data-testid=\"asset-price\"]")).toHaveTextContent("-");
   });
 
-  it("shows zero amount and USD without an xGNS entry or GNS price", () => {
+  it("shows zero amount and USD without an xGNS entry or quote", () => {
     useTokenData.mockReturnValue({ ...data, rawGrc20Balances: [], tokenPrices: {}, hasTokenPriceData: false });
     renderContainer();
     expect(xgnsRow().querySelector("[data-testid=\"asset-amount\"]")).toHaveTextContent("0");
     expect(xgnsRow().querySelector("[data-testid=\"asset-price\"]")).toHaveTextContent("$0");
   });
 
-  it("treats a zero GNS price as a known zero USD value", () => {
+  it("treats a zero xGNS price as a known zero USD value", () => {
     useTokenData.mockReturnValue({
       ...data,
-      tokenPrices: { [GNS_TOKEN.path]: { pricesBefore: { latestPrice: 0 } } },
+      tokenPrices: { [XGNS_TOKEN.path]: { pricesBefore: { latestPrice: 0 } } },
     });
     renderContainer();
     expect(xgnsRow().querySelector("[data-testid=\"asset-price\"]")).toHaveTextContent("$0");

@@ -228,16 +228,16 @@ describe("WalletBalanceContainer independent principal and reward requests", () 
     tokenData.tokens = [token, XGNS_TOKEN];
     tokenData.walletBalances[XGNS_TOKEN.path] = "34000000";
     const { container } = renderBalance();
-    await waitFor(() => expect(container.querySelector(".amount")).toHaveTextContent("$325"));
-    expect(detailRow("Wallet:overral.stakedPosi.label")).toHaveTextContent("$188");
+    await waitFor(() => expect(container.querySelector(".amount")).toHaveTextContent("$597"));
+    expect(detailRow("Wallet:overral.stakedPosi.label")).toHaveTextContent("$460");
     expect(detailRow("Wallet:overral.availBal.label")).toHaveTextContent("$100");
   });
 
-  it("values xGNS without metadata or a separate xGNS price", async () => {
+  it("values xGNS without token metadata or a GNS quote", async () => {
     getPositionRewardsByAddress.mockResolvedValue(rewards);
     getPositionSummaryByAddress.mockResolvedValue(summary);
     tokenData.rawGrc20Balances = [{ path: XGNS_TOKEN.path, amount: "25000000" }];
-    prices[GNS_TOKEN.path] = { pricesBefore: { latestPrice: 2 } };
+    prices[XGNS_TOKEN.path] = { pricesBefore: { latestPrice: 2 } };
     const { container } = renderBalance();
     await waitFor(() => expect(container.querySelector(".amount")).toHaveTextContent("$307"));
     expect(detailRow("Wallet:overral.stakedPosi.label")).toHaveTextContent("$170");
@@ -255,11 +255,12 @@ describe("WalletBalanceContainer independent principal and reward requests", () 
     );
   });
 
-  it.each([undefined, NaN, Infinity, -1])("leaves totals unavailable for invalid GNS price %s", async price => {
+  it.each([undefined, NaN, Infinity, -1])("leaves totals unavailable for invalid xGNS price %s", async price => {
     getPositionRewardsByAddress.mockResolvedValue(rewards);
     getPositionSummaryByAddress.mockResolvedValue(summary);
     tokenData.rawGrc20Balances = [{ path: XGNS_TOKEN.path, amount: "25000000" }];
-    if (price !== undefined) prices[GNS_TOKEN.path] = { pricesBefore: { latestPrice: price } };
+    prices[GNS_TOKEN.path] = { pricesBefore: { latestPrice: 2 } };
+    if (price !== undefined) prices[XGNS_TOKEN.path] = { pricesBefore: { latestPrice: price } };
     const { container, queryClient } = renderBalance();
     await waitFor(() => expect(queryClient.isFetching()).toBe(0));
     expect(container.querySelector(".amount")).toHaveTextContent("-");
@@ -267,7 +268,7 @@ describe("WalletBalanceContainer independent principal and reward requests", () 
     expect(detailRow("Wallet:overral.claimableReward.label")).toHaveTextContent("$7");
   });
 
-  it("uses zero for an absent xGNS balance without requiring a GNS price", async () => {
+  it("uses zero for an absent xGNS balance without requiring a quote", async () => {
     getPositionRewardsByAddress.mockResolvedValue(rewards);
     getPositionSummaryByAddress.mockResolvedValue(summary);
     tokenData.rawGrc20Balances = [{ path: `${XGNS_TOKEN.path}.other`, amount: "25000000" }];
@@ -276,11 +277,11 @@ describe("WalletBalanceContainer independent principal and reward requests", () 
     expect(detailRow("Wallet:overral.stakedPosi.label")).toHaveTextContent("$120");
   });
 
-  it("accepts a zero GNS price", async () => {
+  it("accepts a zero xGNS price", async () => {
     getPositionRewardsByAddress.mockResolvedValue(rewards);
     getPositionSummaryByAddress.mockResolvedValue(summary);
     tokenData.rawGrc20Balances = [{ path: XGNS_TOKEN.path, amount: "25000000" }];
-    prices[GNS_TOKEN.path] = { pricesBefore: { latestPrice: 0 } };
+    prices[XGNS_TOKEN.path] = { pricesBefore: { latestPrice: 0 } };
     const { container } = renderBalance();
     await waitFor(() => expect(container.querySelector(".amount")).toHaveTextContent("$257"));
     expect(detailRow("Wallet:overral.stakedPosi.label")).toHaveTextContent("$120");
@@ -291,7 +292,7 @@ describe("WalletBalanceContainer independent principal and reward requests", () 
     tokenData.isLoadingGrc20Balances = true;
     getPositionRewardsByAddress.mockResolvedValue(rewards);
     getPositionSummaryByAddress.mockResolvedValue(summary);
-    prices[GNS_TOKEN.path] = { pricesBefore: { latestPrice: 2 } };
+    prices[XGNS_TOKEN.path] = { pricesBefore: { latestPrice: 2 } };
     const { container, rerenderBalance } = renderBalance();
     await waitFor(() => expect(detailRow("Wallet:overral.claimableReward.label")).toHaveTextContent("$7"));
     expect(detailRow("Wallet:overral.stakedPosi.label").querySelector(".loading")).not.toBeNull();
@@ -314,7 +315,7 @@ describe("WalletBalanceContainer independent principal and reward requests", () 
     expect(detailRow("Wallet:overral.stakedPosi.label").querySelector(".value")).toHaveTextContent("-");
   });
 
-  it("waits for a missing GNS price when its query is loading", async () => {
+  it("waits for a missing xGNS price when its query is loading", async () => {
     tokenData.rawGrc20Balances = [{ path: XGNS_TOKEN.path, amount: "25000000" }];
     priceQuery.isLoading = true;
     getPositionRewardsByAddress.mockResolvedValue(rewards);
@@ -322,7 +323,7 @@ describe("WalletBalanceContainer independent principal and reward requests", () 
     const { rerenderBalance } = renderBalance();
     await waitFor(() => expect(detailRow("Wallet:overral.claimableReward.label")).toHaveTextContent("$7"));
     expect(detailRow("Wallet:overral.stakedPosi.label").querySelector(".loading")).not.toBeNull();
-    prices[GNS_TOKEN.path] = { pricesBefore: { latestPrice: 2 } };
+    prices[XGNS_TOKEN.path] = { pricesBefore: { latestPrice: 2 } };
     priceQuery.isLoading = false;
     rerenderBalance();
     await waitFor(() => expect(detailRow("Wallet:overral.stakedPosi.label")).toHaveTextContent("$170"));
