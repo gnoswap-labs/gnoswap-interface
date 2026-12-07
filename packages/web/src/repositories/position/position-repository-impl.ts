@@ -131,6 +131,7 @@ export class PositionRepositoryImpl implements PositionRepository {
     address: string,
     options?: Omit<GetPositionsByAddressOptions, "page" | "limit">,
   ): Promise<GetPositionsByAddressResult> => {
+    let driftError = "Position list total changed during pagination";
     for (let attempt = 0; attempt < ALL_POSITIONS_SCAN_ATTEMPTS; attempt++) {
       const positions: PositionModel[] = [];
       const seen = new Set<string>();
@@ -145,17 +146,25 @@ export class PositionRepositoryImpl implements PositionRepository {
         if (totalCount === undefined) {
           totalCount = result.totalCount;
         } else if (result.totalCount !== totalCount) {
+          driftError = "Position list total changed during pagination";
           break;
         }
 
+        let duplicate = false;
         for (const position of result.positions) {
           if (seen.has(position.lpTokenId)) {
-            throw new Error("Position list contains duplicate entries");
+            duplicate = true;
+            break;
           }
           seen.add(position.lpTokenId);
         }
+        if (duplicate) {
+          driftError = "Position list contains duplicate entries";
+          break;
+        }
         positions.push(...result.positions);
 
+        // Same-count offset churn without duplicates can still omit a position.
         if (positions.length === totalCount) return { positions, totalCount };
         if (
           positions.length > totalCount ||
@@ -167,7 +176,7 @@ export class PositionRepositoryImpl implements PositionRepository {
       }
     }
 
-    throw new Error("Position list total changed during pagination");
+    throw new Error(driftError);
   };
 
   getPositionRewardsByAddress = async (address: string, poolPath?: string): Promise<PositionRewardsResponse> => {

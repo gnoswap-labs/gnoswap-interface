@@ -21,6 +21,7 @@ export interface UsePositionDataOption {
   /** When true, fetch every page instead of a single `page` / `limit` window. */
   fetchAll?: boolean;
   scopeId?: string;
+  queryScope?: number;
   queryOption?: Omit<UseQueryOptions<GetPositionsByAddressResult, Error>, "queryKey" | "queryFn">;
 }
 
@@ -49,6 +50,7 @@ export const usePositionData = (options?: UsePositionDataOption) => {
     stakedOnly: options?.stakedOnly,
     staked: options?.staked,
     fetchAll: options?.fetchAll,
+    queryScope: options?.queryScope,
   }, options?.queryOption);
 
   const { totalCount: totalPositionCount = 0, positions: rawPositions = [] } = data ?? {};

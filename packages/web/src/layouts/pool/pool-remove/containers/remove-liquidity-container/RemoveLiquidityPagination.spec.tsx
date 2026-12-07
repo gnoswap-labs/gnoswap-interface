@@ -8,8 +8,10 @@ import { GNOT_TOKEN, WUGNOT_TOKEN } from "@common/values/token-constant";
 import ModalContainer from "@containers/modal-container/ModalContainer";
 import { initialPool } from "@models/pool/pool-model";
 import GnoswapThemeProvider from "@providers/gnoswap-theme-provider/GnoswapThemeProvider";
+import { QUERY_KEY } from "@query/query-keys";
 import { PositionRepositoryImpl } from "@repositories/position/position-repository-impl";
 import { PositionResponse } from "@repositories/position/response";
+import { createPoolMutationRefresh } from "@utils/pool-cache";
 
 import RemoveLiquidityContainer from "./RemoveLiquidityContainer";
 import RemovePositionModalContainer from "../remove-position-modal-container/RemovePositionModalContainer";
@@ -21,6 +23,7 @@ let width = 1280;
 let failPage: number | null = null;
 let failStakedPage: number | null = null;
 let ignoreUnstakedFilter = false;
+let ignoreClosedFilter = false;
 const wallet = { connected: true, availNetwork: true, account: { address: "caller" }, currentChainId: "chain", walletClient: { getWalletType: () => "ADENA" } };
 const removeLiquidity = jest.fn();
 const push = jest.fn();
@@ -36,7 +39,7 @@ const get = jest.fn(async ({ url }: { url: string }) => {
   if ((staked === "true" ? failStakedPage : failPage) === page) throw new Error("later page unavailable");
   const owner = request.pathname.split("/")[2];
   const filtered = positions.filter(position =>
-    position.owner === owner && position.poolPath === request.searchParams.get("poolPath") && !position.closed &&
+    position.owner === owner && position.poolPath === request.searchParams.get("poolPath") && (!position.closed || ignoreClosedFilter) &&
     (staked === null || (staked === "false" && ignoreUnstakedFilter) || position.staked === (staked === "true")),
   );
   return { data: { data: { positions: filtered.slice((page - 1) * limit, page * limit), totalCount: filtered.length } } };
@@ -111,6 +114,7 @@ beforeEach(() => {
   failPage = null;
   failStakedPage = null;
   ignoreUnstakedFilter = false;
+  ignoreClosedFilter = false;
   wallet.connected = true;
   wallet.account.address = "caller";
   wallet.currentChainId = "chain";
@@ -161,7 +165,7 @@ it.each([1280, 375])("selects and submits later-page eligible positions at width
   fireEvent.click(screen.getByRole("button", { name: "RemovePosition:title" }));
 
   const modal = document.querySelector(".modal-body") as HTMLElement;
-  expect(within(modal).getAllByText("GNOT/GNOT")).toHaveLength(2);
+  await waitFor(() => expect(within(modal).getAllByText("GNOT/GNOT")).toHaveLength(2));
   const confirm = screen.getByRole("button", { name: "RemovePosition:confRemoveModal.title" });
   await waitFor(() => expect(confirm).toBeEnabled());
   fireEvent.click(confirm);
@@ -309,6 +313,171 @@ it("does not show an empty or partial list when a later page fails, and recovers
   expect(checkbox(51)).not.toBeDisabled();
 });
 
+it("does not automatically retry an unrelated full-scan failure", async () => {
+  client.clear();
+  client = new QueryClient({ defaultOptions: { queries: { refetchOnWindowFocus: false } }, logger: { log: jest.fn(), warn: jest.fn(), error: jest.fn() } });
+  positions = Array.from({ length: 51 }, (_, index) => makePosition(index + 1, false));
+  failPage = 2;
+  jest.spyOn(console, "error").mockImplementation(() => undefined);
+  render(page(), { wrapper: Providers });
+
+  expect(await screen.findByRole("alert")).toHaveTextContent("Error:issues");
+  const failedScans = get.mock.calls.filter(([request]) => {
+    const params = new URL(request.url, "https://example.test").searchParams;
+    return params.get("staked") === "false" && params.get("page") === "2";
+  });
+  expect(failedScans).toHaveLength(1);
+  expect(checkbox("all")).toBeDisabled();
+});
+
+it("waits for its own fresh scan even when the page has cached data and an in-flight refresh", async () => {
+  positions = Array.from({ length: 51 }, (_, index) => makePosition(index + 1, false));
+  positionId = "51";
+  const getAll = repository.getAllPositionsByAddress;
+  const pageBlocked = Promise.withResolvers<void>();
+  const releasePage = Promise.withResolvers<void>();
+  const releaseModal = Promise.withResolvers<void>();
+  let gate = false;
+  let blocked = 0;
+  jest.spyOn(repository, "getAllPositionsByAddress").mockImplementation(async (address, options) => {
+    if (gate) {
+      blocked++;
+      if (blocked === 1) {
+        pageBlocked.resolve();
+        await releasePage.promise;
+      } else if (blocked === 2) {
+        await releaseModal.promise;
+      }
+    }
+    return getAll(address, options);
+  });
+  render(page(), { wrapper: Providers });
+  await screen.findByText("common:select_all (1/51)");
+
+  gate = true;
+  let pageRefresh: Promise<void>;
+  act(() => {
+    pageRefresh = client.refetchQueries([QUERY_KEY.positions, "chain", "caller"]);
+  });
+  await pageBlocked.promise;
+  fireEvent.click(screen.getByRole("button", { name: "RemovePosition:title" }));
+  const confirm = screen.getByRole("button", { name: "RemovePosition:confRemoveModal.title" });
+  await waitFor(() => expect(blocked).toBe(2));
+  expect(confirm).toBeDisabled();
+  fireEvent.click(confirm);
+  expect(removeLiquidity).not.toHaveBeenCalled();
+
+  await act(async () => { releasePage.resolve(); await pageRefresh; });
+  expect(confirm).toBeDisabled();
+  await act(async () => { releaseModal.resolve(); });
+  await waitFor(() => expect(confirm).toBeEnabled());
+  fireEvent.click(confirm);
+  await waitFor(() => expect(removeLiquidity).toHaveBeenCalledTimes(1));
+  expect(removeLiquidity.mock.calls[0][0].lpTokenIds).toEqual(["51"]);
+});
+
+it("requires another fresh scan when a confirmation is reopened", async () => {
+  positions = [makePosition(1, false)];
+  positionId = "1";
+  render(page(), { wrapper: Providers });
+  await screen.findByText("common:select_all (1/1)");
+  fireEvent.click(screen.getByRole("button", { name: "RemovePosition:title" }));
+  await waitFor(() => expect(screen.getByRole("button", { name: "RemovePosition:confRemoveModal.title" })).toBeEnabled());
+  fireEvent.click(document.querySelector(".modal-body .close-wrap") as HTMLElement);
+
+  const getAll = repository.getAllPositionsByAddress;
+  const blocked = Promise.withResolvers<void>();
+  const resume = Promise.withResolvers<void>();
+  jest.spyOn(repository, "getAllPositionsByAddress").mockImplementation(async (address, options) => {
+    blocked.resolve();
+    await resume.promise;
+    return getAll(address, options);
+  });
+  fireEvent.click(screen.getByRole("button", { name: "RemovePosition:title" }));
+  const confirm = screen.getByRole("button", { name: "RemovePosition:confRemoveModal.title" });
+  await blocked.promise;
+  expect(confirm).toBeDisabled();
+  await act(async () => { resume.resolve(); });
+  await waitFor(() => expect(confirm).toBeEnabled());
+});
+
+it("keeps a fresh confirmation usable during a later background scan", async () => {
+  positions = [makePosition(1, false)];
+  positionId = "1";
+  const getAll = repository.getAllPositionsByAddress;
+  let blocked = 0;
+  const resume = Promise.withResolvers<void>();
+  let gate = false;
+  jest.spyOn(repository, "getAllPositionsByAddress").mockImplementation(async (address, options) => {
+    if (gate) {
+      blocked++;
+      await resume.promise;
+    }
+    return getAll(address, options);
+  });
+  render(page(), { wrapper: Providers });
+  await screen.findByText("common:select_all (1/1)");
+  fireEvent.click(screen.getByRole("button", { name: "RemovePosition:title" }));
+  const confirm = screen.getByRole("button", { name: "RemovePosition:confRemoveModal.title" });
+  await waitFor(() => expect(confirm).toBeEnabled());
+
+  gate = true;
+  let refresh: Promise<void>;
+  act(() => { refresh = client.refetchQueries([QUERY_KEY.positions, "chain", "caller"]); });
+  await waitFor(() => expect(blocked).toBe(2));
+  expect(confirm).toBeEnabled();
+  fireEvent.click(confirm);
+  await waitFor(() => expect(removeLiquidity).toHaveBeenCalledTimes(1));
+  await act(async () => { resume.resolve(); await refresh; });
+});
+
+it("does not use cached data after the first confirmation scan fails", async () => {
+  positions = Array.from({ length: 51 }, (_, index) => makePosition(index + 1, false));
+  positionId = "51";
+  client.clear();
+  client = new QueryClient({ defaultOptions: { queries: { refetchOnWindowFocus: false } }, logger: { log: jest.fn(), warn: jest.fn(), error: jest.fn() } });
+  jest.spyOn(console, "error").mockImplementation(() => undefined);
+  render(page(), { wrapper: Providers });
+  await screen.findByText("common:select_all (1/51)");
+
+  failPage = 2;
+  fireEvent.click(screen.getByRole("button", { name: "RemovePosition:title" }));
+  const confirm = screen.getByRole("button", { name: "RemovePosition:confRemoveModal.title" });
+  await waitFor(() => expect(console.error).toHaveBeenCalled());
+  await waitFor(() => expect(client.isFetching()).toBe(0));
+  expect(confirm).toBeDisabled();
+  fireEvent.click(confirm);
+  expect(removeLiquidity).not.toHaveBeenCalled();
+
+  failPage = null;
+  await act(async () => { await client.refetchQueries(); });
+  await waitFor(() => expect(confirm).toBeEnabled());
+});
+
+it.each(["staked", "closed"])("rejects a selection that became %s before confirmation opened", async changed => {
+  positions = [makePosition(1, false), makePosition(2, false)];
+  positionId = "1";
+  render(page(), { wrapper: Providers });
+  await screen.findByText("common:select_all (1/2)");
+  ignoreClosedFilter = true;
+  positions = [changed === "staked" ? makePosition(1, true) : { ...makePosition(1, false), closed: true }, makePosition(2, false)];
+  fireEvent.click(screen.getByRole("button", { name: "RemovePosition:title" }));
+  const confirm = screen.getByRole("button", { name: "RemovePosition:confRemoveModal.title" });
+  await waitFor(() => expect(client.isFetching()).toBe(0));
+  expect(confirm).toBeDisabled();
+  fireEvent.click(confirm);
+  expect(removeLiquidity).not.toHaveBeenCalled();
+
+  if (changed === "closed") {
+    await act(async () => { await client.refetchQueries(); });
+    await screen.findByText("common:select_all (0/1)");
+    expect(checkbox(1)).toBeNull();
+  }
+  positions = [makePosition(1, false), makePosition(2, false)];
+  await act(async () => { await client.refetchQueries(); });
+  expect(confirm).toBeDisabled();
+});
+
 it.each([false, true])("invalidates an open confirmation when a selected position becomes staked (filter ignored: %s)", async ignored => {
   ignoreUnstakedFilter = ignored;
   positions = [makePosition(1, false), makePosition(2, false)];
@@ -367,6 +536,78 @@ it("loads read-only staked rows on demand without changing the eligible selectio
   fireEvent.click(screen.getByRole("button", { name: "Earn:viewmore" }));
   await waitFor(() => expect(checkbox(45)).toBeDisabled());
   expect(screen.queryByRole("button", { name: "Earn:viewmore" })).not.toBeInTheDocument();
+});
+
+it("does not poll loaded read-only pages and refreshes them after an indexed mutation", async () => {
+  jest.useFakeTimers();
+  try {
+    positions = [...Array.from({ length: 45 }, (_, index) => makePosition(index + 1, true)), makePosition(46, false)];
+    render(page(), { wrapper: Providers });
+    await screen.findByText("common:select_all (0/1)");
+    await waitFor(() => expect(checkbox(1)).toBeDisabled());
+    fireEvent.click(screen.getByRole("button", { name: "Earn:viewmore" }));
+    await waitFor(() => expect(checkbox(21)).toBeDisabled());
+
+    const stakedRequests = () => get.mock.calls.filter(([request]) =>
+      new URL(request.url, "https://example.test").searchParams.get("staked") === "true",
+    ).length;
+    const requestsBeforeTimePasses = stakedRequests();
+    await act(async () => { jest.advanceTimersByTime(15_001); });
+    expect(stakedRequests()).toBe(requestsBeforeTimePasses);
+
+    positions[0] = makePosition(1, false);
+    const refresh = createPoolMutationRefresh(client, {
+      poolPaths: ["pool"], chainId: "chain", address: "caller", updateBalances: jest.fn(),
+    });
+    await act(async () => { await refresh.onEmit("SUCCESS"); });
+    await waitFor(() => expect(checkbox(41)).toBeDisabled());
+    await waitFor(() => expect(checkbox(1)).toBeEnabled());
+    expect(stakedRequests()).toBe(requestsBeforeTimePasses + 2);
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+it("keeps View more visible during refresh and shows loading only for the next page", async () => {
+  positions = [...Array.from({ length: 45 }, (_, index) => makePosition(index + 1, true)), makePosition(46, false)];
+  render(page(), { wrapper: Providers });
+  await screen.findByText("common:select_all (0/1)");
+  await waitFor(() => expect(checkbox(1)).toBeDisabled());
+
+  const getPage = repository.getPositionsByAddress;
+  const refreshBlocked = Promise.withResolvers<void>();
+  const releaseRefresh = Promise.withResolvers<void>();
+  const nextBlocked = Promise.withResolvers<void>();
+  const releaseNext = Promise.withResolvers<void>();
+  let holdRefresh = true;
+  let holdNext = true;
+  jest.spyOn(repository, "getPositionsByAddress").mockImplementation(async (address, options) => {
+    if (options?.staked === true && options.page === 1 && holdRefresh) {
+      refreshBlocked.resolve();
+      await releaseRefresh.promise;
+    }
+    if (options?.staked === true && options.page === 2 && holdNext) {
+      nextBlocked.resolve();
+      await releaseNext.promise;
+    }
+    return getPage(address, options);
+  });
+
+  let refresh: Promise<void>;
+  act(() => { refresh = client.invalidateQueries([QUERY_KEY.positions, "chain", "caller"]); });
+  await refreshBlocked.promise;
+  expect(screen.getByRole("button", { name: "Earn:viewmore" })).toBeEnabled();
+  holdRefresh = false;
+  await act(async () => { releaseRefresh.resolve(); await refresh; });
+
+  fireEvent.click(screen.getByRole("button", { name: "Earn:viewmore" }));
+  await nextBlocked.promise;
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Earn:viewmore" })).not.toBeInTheDocument());
+  expect(checkbox(46)).toBeEnabled();
+  holdNext = false;
+  await act(async () => { releaseNext.resolve(); });
+  await waitFor(() => expect(checkbox(21)).toBeDisabled());
+  expect(screen.getByRole("button", { name: "Earn:viewmore" })).toBeEnabled();
 });
 
 it("keeps eligible positions usable when the read-only staked list fails and retries it", async () => {

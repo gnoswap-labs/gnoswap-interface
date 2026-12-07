@@ -30,6 +30,8 @@ interface RemovePositionModalContainerProps {
   openedPositionId: string | null;
 }
 
+let nextConfirmationQueryScope = 0;
+
 const RemovePositionModalContainer = ({
   poolPath,
   selectedIds,
@@ -39,6 +41,7 @@ const RemovePositionModalContainer = ({
 }: RemovePositionModalContainerProps) => {
   const { account, connected, currentChainId } = useWallet();
   const [invalidated, setInvalidated] = useState(false);
+  const [confirmationQueryScope] = useState(() => ++nextConfirmationQueryScope);
   const { positionRepository } = useGnoswapContext();
   const queryClient = useQueryClient();
 
@@ -53,19 +56,21 @@ const RemovePositionModalContainer = ({
     currentChainId === openedChainId &&
     router.getPoolPath() === poolPath &&
     router.getPositionId() === openedPositionId;
-  const { positions, loading, isError, isFetchingPosition, isPositionDataAvailable } = usePositionData({
+  const { positions, loading, isError, isPositionDataAvailable } = usePositionData({
     poolPath,
     withClosed: false,
     staked: false,
     fetchAll: true,
-    queryOption: { enabled: !!poolPath && scopeMatches && !invalidated },
+    // Do not reuse the page's cached or already-running scan for a new confirmation.
+    queryScope: confirmationQueryScope,
+    queryOption: { enabled: !!poolPath && scopeMatches && !invalidated, cacheTime: 0, retry: false },
   });
   const selectedIdSet = useMemo(() => new Set(selectedIds), [selectedIds]);
   const selectedPositions = useMemo(
     () =>
       PositionConverter.convertPositions(
         scopeMatches && !invalidated
-          ? positions.filter(position => position.poolPath === poolPath && !position.staked && selectedIdSet.has(position.id))
+          ? positions.filter(position => position.poolPath === poolPath && !position.staked && !position.closed && selectedIdSet.has(position.id))
           : [],
       ),
     [invalidated, positions, poolPath, scopeMatches, selectedIdSet],
@@ -76,18 +81,16 @@ const RemovePositionModalContainer = ({
       (isPositionDataAvailable &&
         !loading &&
         !isError &&
-        !isFetchingPosition &&
         selectedPositions.length !== selectedIds.length)
     ) {
       setInvalidated(true);
     }
-  }, [scopeMatches, isPositionDataAvailable, loading, isError, isFetchingPosition, selectedPositions.length, selectedIds.length]);
+  }, [scopeMatches, isPositionDataAvailable, loading, isError, selectedPositions.length, selectedIds.length]);
   const canSubmit =
     !invalidated &&
     scopeMatches &&
     !loading &&
     !isError &&
-    !isFetchingPosition &&
     isPositionDataAvailable &&
     selectedIds.length > 0 &&
     selectedPositions.length === selectedIds.length;

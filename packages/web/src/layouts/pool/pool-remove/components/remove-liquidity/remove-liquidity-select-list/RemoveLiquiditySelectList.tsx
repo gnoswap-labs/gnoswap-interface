@@ -14,7 +14,7 @@ interface RemoveLiquiditySelectListProps {
   stakedPositions: PoolPositionModel[];
   stakedLoading: boolean;
   stakedError: boolean;
-  stakedFetching: boolean;
+  stakedFetchingNextPage: boolean;
   hasMoreStaked: boolean;
   loadMoreStaked: () => void;
   retryStaked: () => void;
@@ -31,7 +31,7 @@ const RemoveLiquiditySelectList: React.FC<RemoveLiquiditySelectListProps> = ({
   stakedPositions,
   stakedLoading,
   stakedError,
-  stakedFetching,
+  stakedFetchingNextPage,
   hasMoreStaked,
   loadMoreStaked,
   retryStaked,
@@ -101,10 +101,10 @@ const RemoveLiquiditySelectList: React.FC<RemoveLiquiditySelectListProps> = ({
             <button type="button" onClick={retryStaked}>{t("Pool:chart.retry")}</button>
           </li>
         )}
-        {!isError && !isLoading && (stakedLoading || (stakedFetching && hasMoreStaked)) && (
+        {!isError && !isLoading && (stakedLoading || (stakedFetchingNextPage && hasMoreStaked)) && (
           <li css={loadingWrapper}><LoadingSpinner /></li>
         )}
-        {!isError && !isLoading && !stakedError && !stakedFetching && hasMoreStaked && (
+        {!isError && !isLoading && !stakedError && !stakedFetchingNextPage && hasMoreStaked && (
           <li><LoadMoreButton show onClick={loadMoreStaked} /></li>
         )}
         {!isError && !isLoading && !stakedLoading && !stakedError && unstakedPositions.length === 0 && stakedPositions.length === 0 && (

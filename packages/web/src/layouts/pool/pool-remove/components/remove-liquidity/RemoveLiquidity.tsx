@@ -13,7 +13,7 @@ interface RemoveLiquidityProps {
   stakedPositions: PoolPositionModel[];
   stakedLoading: boolean;
   stakedError: boolean;
-  stakedFetching: boolean;
+  stakedFetchingNextPage: boolean;
   hasMoreStaked: boolean;
   loadMoreStaked: () => void;
   retryStaked: () => void;
@@ -31,7 +31,7 @@ const RemoveLiquidity: React.FC<RemoveLiquidityProps> = ({
   stakedPositions,
   stakedLoading,
   stakedError,
-  stakedFetching,
+  stakedFetchingNextPage,
   hasMoreStaked,
   loadMoreStaked,
   retryStaked,
@@ -60,7 +60,7 @@ const RemoveLiquidity: React.FC<RemoveLiquidityProps> = ({
         stakedPositions={stakedPositions}
         stakedLoading={stakedLoading}
         stakedError={stakedError}
-        stakedFetching={stakedFetching}
+        stakedFetchingNextPage={stakedFetchingNextPage}
         hasMoreStaked={hasMoreStaked}
         loadMoreStaked={loadMoreStaked}
         retryStaked={retryStaked}

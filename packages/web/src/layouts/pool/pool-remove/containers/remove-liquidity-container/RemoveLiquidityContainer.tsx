@@ -33,6 +33,7 @@ const RemoveLiquiditySelection: React.FC<RemoveLiquiditySelectionProps> = ({ poo
     fetchAll: true,
     queryOption: {
       enabled: !!poolPath,
+      retry: false,
     },
   });
 
@@ -40,7 +41,6 @@ const RemoveLiquiditySelection: React.FC<RemoveLiquiditySelectionProps> = ({ poo
   const stakedQuery = useGetStakedPositionsInfinite({
     poolPath: poolPath ?? undefined,
     enabled: connected && !!poolPath,
-    refetchInterval: 5_000,
   });
   const retryStakedPage = useRef(false);
   const loadMoreStaked = useCallback(async () => {
@@ -62,7 +62,7 @@ const RemoveLiquiditySelection: React.FC<RemoveLiquiditySelectionProps> = ({ poo
   );
   const unstakedPositions: PoolPositionModel[] = useMemo(
     () => connected
-      ? PositionConverter.convertPositions(eligiblePositions.filter(position => position.poolPath === poolPath && !position.staked))
+      ? PositionConverter.convertPositions(eligiblePositions.filter(position => position.poolPath === poolPath && !position.staked && !position.closed))
       : [],
     [connected, eligiblePositions, poolPath],
   );
@@ -111,7 +111,7 @@ const RemoveLiquiditySelection: React.FC<RemoveLiquiditySelectionProps> = ({ poo
       stakedPositions={stakedPositions}
       stakedLoading={connected && !!poolPath && stakedQuery.isInitialLoading}
       stakedError={stakedQuery.isError}
-      stakedFetching={stakedQuery.isFetching}
+      stakedFetchingNextPage={stakedQuery.isFetchingNextPage}
       hasMoreStaked={!!stakedQuery.hasNextPage}
       loadMoreStaked={() => { void loadMoreStaked(); }}
       retryStaked={() => { void (retryStakedPage.current ? loadMoreStaked() : stakedQuery.refetch()); }}

@@ -147,6 +147,29 @@ describe("PositionRepositoryImpl", () => {
       });
     });
 
+    it("restarts after a duplicate and discards the abandoned scan", async () => {
+      const { repository, getPositionsByAddress } = createRepository([], 51);
+      const first = {
+        positions: Array.from({ length: 50 }, (_, index) => ({ lpTokenId: `${index + 1}` })),
+        totalCount: 51,
+      };
+      getPositionsByAddress
+        .mockResolvedValueOnce(first)
+        .mockResolvedValueOnce({ positions: [{ lpTokenId: "50" }], totalCount: 51 })
+        .mockResolvedValueOnce({
+          positions: Array.from({ length: 50 }, (_, index) => ({ lpTokenId: `${index + 2}` })),
+          totalCount: 51,
+        })
+        .mockResolvedValueOnce({ positions: [{ lpTokenId: "52" }], totalCount: 51 });
+
+      const result = await repository.getAllPositionsByAddress("g1address");
+
+      expect(result.positions.map(position => position.lpTokenId)).toEqual(
+        Array.from({ length: 51 }, (_, index) => `${index + 2}`),
+      );
+      expect(getPositionsByAddress.mock.calls.map(([, options]) => options.page)).toEqual([1, 2, 1, 2]);
+    });
+
     it.each([49, 101])("fails after a bounded retry when the total keeps changing to %i", async changedTotal => {
       const { repository, getPositionsByAddress } = createRepository([], 51);
       const first = {
@@ -178,17 +201,24 @@ describe("PositionRepositoryImpl", () => {
       expect(getPositionsByAddress.mock.calls.map(([, options]) => options.page)).toEqual([1, 2, 1, 2]);
     });
 
-    it("rejects repeated pages and later-page failures", async () => {
-      const { repository, getPositionsByAddress } = createRepository([50], 100);
-      getPositionsByAddress.mockResolvedValueOnce({
+    it("fails after a bounded retry when both scans contain duplicates", async () => {
+      const { repository, getPositionsByAddress } = createRepository([], 100);
+      const page = {
         positions: Array.from({ length: 50 }, (_, index) => ({ lpTokenId: `${index}` })),
         totalCount: 100,
-      });
-      await expect(repository.getAllPositionsByAddress("g1address")).rejects.toThrow("duplicate");
+      };
+      getPositionsByAddress.mockResolvedValue(page);
 
-      const failed = createRepository([50], 51);
-      failed.getPositionsByAddress.mockRejectedValueOnce(new Error("offline"));
-      await expect(failed.repository.getAllPositionsByAddress("g1address")).rejects.toThrow("offline");
+      await expect(repository.getAllPositionsByAddress("g1address")).rejects.toThrow("duplicate");
+      expect(getPositionsByAddress.mock.calls.map(([, options]) => options.page)).toEqual([1, 2, 1, 2]);
+    });
+
+    it("does not retry a later-page failure", async () => {
+      const { repository, getPositionsByAddress } = createRepository([50], 51);
+      getPositionsByAddress.mockRejectedValueOnce(new Error("offline"));
+
+      await expect(repository.getAllPositionsByAddress("g1address")).rejects.toThrow("offline");
+      expect(getPositionsByAddress.mock.calls.map(([, options]) => options.page)).toEqual([1, 2]);
     });
   });
 

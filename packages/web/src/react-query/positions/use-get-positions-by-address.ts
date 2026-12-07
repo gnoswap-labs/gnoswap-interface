@@ -31,6 +31,7 @@ interface UseGetPositionsByAddressProps {
   staked?: boolean;
   /** When true, fetch every page instead of a single `page` / `limit` window. */
   fetchAll?: boolean;
+  queryScope?: number;
 }
 
 export const useGetPositionsByAddress = (
@@ -74,6 +75,7 @@ export const useGetPositionsByAddress = (
       props?.stakedOnly,
       props?.fetchAll,
       props?.staked,
+      ...(props?.queryScope === undefined ? [] : ["scope", props.queryScope]),
     ],
     async () => {
       if (!address) {
