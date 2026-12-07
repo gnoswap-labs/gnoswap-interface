@@ -291,6 +291,12 @@ describe("SelectTokenContainer tradable-only selectors", () => {
     expect(mockedUseGetTradableTokens).toHaveBeenLastCalledWith(true, { enabled: true });
   });
 
+  it("rejects non-tradable additional tokens but allows ones without tradability metadata", () => {
+    renderContainer([], undefined, { tradableOnly: true, additionalTokens: [nonTradableToken, makeToken("AAA", true)] });
+    expect(listSymbols()).toContain("AAA");
+    expect(listSymbols()).not.toContain("NTD");
+  });
+
   it("keeps a non-tradable token out of the chips even when it was chosen elsewhere before", () => {
     renderContainer([nonTradableToken, tradableToken], undefined, { tradableOnly: true });
 

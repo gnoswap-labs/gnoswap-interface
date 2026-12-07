@@ -70,7 +70,7 @@ const SwapCardContainer: React.FC<SwapCardContainerProps> = ({ swapType, changeS
     handleResetEstimatedLiquidity,
     initializeSwapTokenInputAmount,
     makeMaxAmountMessages,
-  } = useSwapHandler({ resetSlippageOnMount: false });
+  } = useSwapHandler({ resetSlippageOnMount: false, selectionTokens: tokens });
   const additionalTokenATokens = useMemo(() => {
     const extension = getSwapExtensionForTokenSelector(swapTokenInfo.tokenA?.path, swapTokenInfo.tokenB?.path);
     if (!extension) return [];

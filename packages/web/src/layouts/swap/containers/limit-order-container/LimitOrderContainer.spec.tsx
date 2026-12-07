@@ -122,6 +122,16 @@ beforeEach(() => {
 });
 
 describe("LimitOrderContainer query restoration", () => {
+  it("applies a shared link even when neither linked token is tradable", async () => {
+    const store = createStore();
+    store.set(SwapState.swap, { tokenA, tokenB, type: "EXACT_IN" });
+    mockTokens = [];
+    mockQuery = { from: tokenA.path, to: tokenB.path, side: "buy" };
+    renderContainer(store);
+    await waitFor(() => expect(store.get(OrderState.limitOrderSide)).toBe("buy"));
+    expect(store.get(SwapState.swap)).toMatchObject({ tokenA: null, tokenB: null });
+  });
+
   it("keeps a Buy form's side, pair-bound manual price, and amount on a same-store remount without side in the query", async () => {
     const store = createStore();
     mockQuery = { from: tokenB.path, to: tokenA.path, side: "buy", buyAmount: "3", price: "6" };

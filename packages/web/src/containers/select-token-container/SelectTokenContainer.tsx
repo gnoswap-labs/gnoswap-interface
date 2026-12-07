@@ -9,7 +9,7 @@ import { useWindowSize } from "@hooks/common/use-window-size";
 import { useTokenData } from "@hooks/token/data/use-token-data";
 import { useTokenWarningModal } from "@hooks/token/ui/use-token-warning-modal";
 import { useWallet } from "@hooks/wallet/data/use-wallet";
-import { TokenModel } from "@models/token/token-model";
+import { isTokenTradable, TokenModel } from "@models/token/token-model";
 import { useGetTradableTokens } from "@query/token";
 import { ThemeState, TokenState } from "@states/index";
 import { parseJson } from "@utils/common";
@@ -47,8 +47,9 @@ const SelectTokenContainer: React.FC<SelectTokenContainerProps> = ({
   const { isSwitchNetwork } = useWallet();
   const availableTokens = useMemo(() => {
     const tokenPaths = new Set(tokens.map(token => token.path));
-    return [...tokens, ...additionalTokens.filter(token => !tokenPaths.has(token.path))];
-  }, [additionalTokens, tokens]);
+    const extras = additionalTokens.filter(token => !tokenPaths.has(token.path) && (!tradableOnly || isTokenTradable(token)));
+    return [...tokens, ...extras];
+  }, [additionalTokens, tokens, tradableOnly]);
 
   const visibleTokens = useMemo(
     () => keepVerified(availableTokens, showUnverified),

@@ -22,13 +22,14 @@ export const useOrderQueryTokens = (onApplied?: (query: Record<string, string | 
   const router = useRouter();
   const [, setSwapValue] = useAtom(SwapState.swap);
   // Order forms trade tokens, so a shared link can only preselect tokens that are tradable.
-  const { data: { tokens = [] } = {} } = useGetTradableTokens(true);
+  const { data } = useGetTradableTokens(true);
+  const tokens = data?.tokens;
   const applied = useRef(false);
   const onAppliedRef = useRef(onApplied);
   onAppliedRef.current = onApplied;
 
   useEffect(() => {
-    if (applied.current || tokens.length === 0) return;
+    if (applied.current || !tokens) return;
     applied.current = true;
 
     const query = router.query;
