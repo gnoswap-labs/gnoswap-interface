@@ -19,15 +19,29 @@ import { DexEvent } from "@repositories/common";
 
 import RemovePositionModal from "../../components/remove-position-modal/RemovePositionModal";
 import RemoveLiquidityContainer from "../remove-liquidity-container/RemoveLiquidityContainer";
+import RemovePositionModalContainer from "./RemovePositionModalContainer";
 
 const getPositionData = jest.fn();
 const removeLiquidity = jest.fn();
+const mockModalProps = jest.fn();
+const mockUpdatePools = jest.fn();
+let mockPoolError = false;
+let mockPoolPath = "pool";
 
 const pooledTokenInfos = [
   { token: { symbol: "GNOT", path: GNOT_TOKEN.path }, displayAmount: "<0.01" },
   { token: { symbol: "B", path: "b" }, displayAmount: "1.123456" },
 ];
 const getPooledTokenInfos = jest.fn(() => pooledTokenInfos);
+
+const position = {
+  id: 42,
+  lpTokenId: "42",
+  poolPath: "pool",
+  pool: { tokenA: GNOT_TOKEN, tokenB: WUGNOT_TOKEN, fee: "3000" },
+  liquidity: 100n,
+  staked: false,
+};
 
 jest.mock("@hooks/wallet/data/use-wallet", () => jest.requireActual("@test/tx-flow").walletMock(true));
 jest.mock("@hooks/common/use-gnoswap-context", () => ({
@@ -43,7 +57,7 @@ jest.mock(
 jest.mock("@hooks/common/use-message", () => jest.requireActual("@test/tx-flow").message);
 jest.mock("@hooks/common/use-custom-router", () => ({
   __esModule: true,
-  default: () => ({ asPath: "/pool/example/remove", push, getPositionId: () => "42", getPoolPath: () => "pool" }),
+  default: () => ({ asPath: "/pool/example/remove", push, getPositionId: () => "42", getPoolPath: () => mockPoolPath }),
 }));
 jest.mock("@hooks/common/use-transaction-event-store", () => jest.requireActual("@test/tx-flow").eventStore);
 jest.mock("@hooks/token/data/use-token-data", () => ({ useTokenData: () => ({}) }));
@@ -53,7 +67,21 @@ jest.mock("@hooks/pool/data/use-positions-rewards", () => ({
     unclaimedFees: [],
   }),
 }));
-jest.mock("@hooks/pool/data/use-position-data", () => ({ usePositionData: () => getPositionData() }));
+jest.mock("@hooks/pool/data/use-position-data", () => ({ usePositionData: (options: unknown) => getPositionData(options) }));
+jest.mock("@hooks/pool/data/use-pool-data", () => ({
+  usePoolData: () => ({ pools: [], isFetchedPools: true, isError: mockPoolError, updatePools: mockUpdatePools }),
+}));
+jest.mock("../../components/remove-position-modal/RemovePositionModal", () => {
+  const React = jest.requireActual("react");
+  const Component = jest.requireActual("../../components/remove-position-modal/RemovePositionModal").default;
+  return { __esModule: true, default: (props: object) => {
+    mockModalProps(props);
+    return React.createElement(Component, props);
+  } };
+});
+jest.mock("@query/positions/use-get-staked-positions-infinite", () => ({
+  useGetStakedPositionsInfinite: () => ({ positions: [], data: { pages: [] }, isInitialLoading: false }),
+}));
 jest.mock("@query/pools", () => ({
   ...jest.requireActual("@query/pools"),
   useGetWithdrawalFee: () => ({}),
@@ -61,9 +89,8 @@ jest.mock("@query/pools", () => ({
 
 function RemovePage() {
   const { openModal } = useRemovePositionModal({
-    positions: [],
-    selectedIds: [],
-    positionLiquidities: {},
+    poolPath: "pool",
+    selectedIds: [42],
   });
   return <button onClick={openModal}>Remove</button>;
 }
@@ -82,6 +109,9 @@ function openRemovalForm() {
 beforeEach(() => {
   jest.clearAllMocks();
   resetTxFlowMocks();
+  mockPoolError = false;
+  mockPoolPath = "pool";
+  getPositionData.mockReturnValue({ loading: false, isPositionDataAvailable: true, positions: [position] });
 });
 afterEach(() => jest.restoreAllMocks());
 
@@ -169,14 +199,6 @@ it("shows an error before contacting the wallet when pooled token info is empty"
 });
 
 it("waits for the URL position before opening remove confirmation", () => {
-  const position = {
-    id: 42,
-    lpTokenId: "42",
-    poolPath: "pool",
-    pool: { tokenA: GNOT_TOKEN, tokenB: WUGNOT_TOKEN, fee: "3000" },
-    liquidity: 100n,
-    staked: false,
-  };
   const page = () => (
     <>
       <RemoveLiquidityContainer />
@@ -189,7 +211,7 @@ it("waits for the URL position before opening remove confirmation", () => {
   expect(button).toBeDisabled();
   expect(button).toHaveAccessibleName("RemovePosition:btn.selectPosi");
 
-  getPositionData.mockReturnValue({ loading: false, positions: [{ ...position, id: 7 }] });
+  getPositionData.mockReturnValue({ loading: false, isPositionDataAvailable: true, positions: [{ ...position, id: 7 }] });
   rerender(page());
   expect(button).toBeDisabled();
   fireEvent.click(button);
@@ -200,7 +222,7 @@ it("waits for the URL position before opening remove confirmation", () => {
   expect(button).toBeDisabled();
   expect(button).toHaveAccessibleName("RemovePosition:btn.selectPosi");
 
-  getPositionData.mockReturnValue({ loading: false, positions: [position] });
+  getPositionData.mockReturnValue({ loading: false, isPositionDataAvailable: true, positions: [position] });
   rerender(page());
   expect(button).toBeEnabled();
   expect(button).toHaveAccessibleName("RemovePosition:title");
@@ -209,8 +231,78 @@ it("waits for the URL position before opening remove confirmation", () => {
 });
 
 it("shows an empty fee APR for an empty removal", () => {
-  render(<RemovePositionModal selectedPositions={[]} allPositions={[]} close={jest.fn()} onSubmit={jest.fn()} />, {
+  render(<RemovePositionModal selectedPositions={[]} disabled close={jest.fn()} onSubmit={jest.fn()} />, {
     wrapper: Providers,
   });
   expect(screen.getByText("confRemoveModal.warning.content -")).toBeVisible();
+});
+
+it("distinguishes a pending scan from failure and retries with a fresh confirmation scope", () => {
+  let firstScope: number | undefined;
+  getPositionData.mockImplementation(options => {
+    firstScope ??= options.queryScope;
+    return options.queryScope === firstScope
+      ? { loading: false, isError: true, positions: [], isPositionDataAvailable: false }
+      : { loading: true, isError: false, positions: [], isPositionDataAvailable: false };
+  });
+  const modal = () => <RemovePositionModalContainer poolPath="pool" selectedIds={[42]} openedAddress="caller"
+    openedChainId={undefined as unknown as string} openedPositionId="42" />;
+  mockPoolError = true;
+  const { rerender } = render(modal(), { wrapper: Providers });
+  const submit = screen.getByRole("button", { name: "RemovePosition:confRemoveModal.title" });
+  expect(submit).toBeDisabled();
+  expect(screen.getByRole("alert")).toHaveTextContent("Error:issues");
+  fireEvent.click(screen.getByRole("button", { name: "Pool:chart.retry" }));
+  expect(mockUpdatePools).toHaveBeenCalledTimes(1);
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  expect(screen.getByRole("status")).toBeVisible();
+  expect(submit).toBeDisabled();
+  expect(getPositionData.mock.calls.at(-1)?.[0].queryScope).not.toBe(firstScope);
+
+  getPositionData.mockReturnValue({ loading: false, isError: false, isPositionDataAvailable: true, positions: [position] });
+  rerender(modal());
+  expect(submit).toBeEnabled();
+});
+
+it("does not let stale retry or submit callbacks bypass scope invalidation", () => {
+  getPositionData.mockReturnValue({ loading: false, isError: true, isPositionDataAvailable: false, positions: [] });
+  const modal = () => <RemovePositionModalContainer poolPath="pool" selectedIds={[42]} openedAddress="caller"
+    openedChainId={undefined as unknown as string} openedPositionId="42" />;
+  const { rerender, unmount } = render(modal(), { wrapper: Providers });
+  const staleRetry = mockModalProps.mock.lastCall[0].onRetry;
+  mockPoolPath = "other";
+  rerender(modal());
+  staleRetry();
+  mockPoolPath = "pool";
+  getPositionData.mockReturnValue({ loading: false, isError: false, isPositionDataAvailable: true, positions: [position] });
+  rerender(modal());
+  expect(screen.getByRole("button", { name: "RemovePosition:confRemoveModal.title" })).toBeDisabled();
+  expect(screen.queryByRole("button", { name: "Pool:chart.retry" })).not.toBeInTheDocument();
+  expect(mockUpdatePools).not.toHaveBeenCalled();
+  unmount();
+
+  const fresh = render(modal(), { wrapper: Providers });
+  const staleSubmit = mockModalProps.mock.lastCall[0].onSubmit;
+  mockPoolPath = "other";
+  fresh.rerender(modal());
+  staleSubmit({ rpcProvider: null });
+  expect(removeLiquidity).not.toHaveBeenCalled();
+  fresh.unmount();
+  staleSubmit({ rpcProvider: null });
+  expect(removeLiquidity).not.toHaveBeenCalled();
+});
+
+it("keeps submission blocked when a retried scan no longer contains the selected position", () => {
+  getPositionData.mockReturnValue({ loading: false, isError: true, isPositionDataAvailable: false, positions: [] });
+  const modal = () => <RemovePositionModalContainer poolPath="pool" selectedIds={[42]} openedAddress="caller"
+    openedChainId={undefined as unknown as string} openedPositionId="42" />;
+  const { rerender } = render(modal(), { wrapper: Providers });
+  getPositionData.mockReturnValue({ loading: true, isError: false, isPositionDataAvailable: false, positions: [] });
+  fireEvent.click(screen.getByRole("button", { name: "Pool:chart.retry" }));
+  getPositionData.mockReturnValue({ loading: false, isError: false, isPositionDataAvailable: true, positions: [] });
+  rerender(modal());
+  expect(screen.getByRole("button", { name: "RemovePosition:confRemoveModal.title" })).toBeDisabled();
+  getPositionData.mockReturnValue({ loading: false, isError: false, isPositionDataAvailable: true, positions: [position] });
+  rerender(modal());
+  expect(screen.getByRole("button", { name: "RemovePosition:confRemoveModal.title" })).toBeDisabled();
 });

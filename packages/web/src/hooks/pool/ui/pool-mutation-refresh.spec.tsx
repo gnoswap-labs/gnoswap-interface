@@ -1,6 +1,5 @@
 import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import BigNumber from "bignumber.js";
 import React from "react";
 
 import { TransactionEventStore } from "@common/modules/event-store/transaction-event-store";
@@ -28,6 +27,7 @@ const mockDecrease = jest.fn();
 const mockRemove = jest.fn();
 const mockGetPositionsByAddress = jest.fn();
 const mockGetAllPositionsByAddress = jest.fn();
+let mockModalPositions: unknown[] = [];
 let mockQueryClient: QueryClient;
 let mockWalletType: "ADENA" | "SOCIAL_WALLET";
 const mockAccount = { address: "g1owner", chainId: "chain-1" };
@@ -60,7 +60,7 @@ jest.mock("@states/index", () => ({
 jest.mock("@hooks/common/use-address", () => ({ useAddress: () => ({ address: "g1owner" }) }));
 jest.mock("@hooks/common/use-custom-router", () => ({
   __esModule: true,
-  default: () => ({ back: jest.fn(), push: jest.fn(), pathname: "/earn/add", asPath: "/remove" }),
+  default: () => ({ back: jest.fn(), push: jest.fn(), pathname: "/earn/add", asPath: "/remove", getPoolPath: () => poolPath, getPositionId: () => null }),
 }));
 jest.mock("@hooks/common/use-broadcast-handler", () => ({
   useBroadcastHandler: () => ({
@@ -95,8 +95,14 @@ jest.mock("@hooks/token/data/use-token-data", () => ({
 jest.mock("@hooks/wallet/data/use-wallet", () => ({
   useWallet: () => ({
     account: mockAccount, currentChainId: "chain-1", walletClient: mockWalletClient,
-    availNetwork: true, isSwitchNetwork: false,
+    connected: true, availNetwork: true, isSwitchNetwork: false,
   }),
+}));
+jest.mock("@hooks/pool/data/use-pool-data", () => ({
+  usePoolData: () => ({ isError: false, updatePools: jest.fn() }),
+}));
+jest.mock("@hooks/pool/data/use-position-data", () => ({
+  usePositionData: () => ({ positions: mockModalPositions, isPositionDataAvailable: true, loading: false, isError: false, isFetchingPosition: false }),
 }));
 jest.mock("@hooks/pool/data/use-positions-rewards", () => ({
   usePositionsRewards: () => ({ pooledTokenInfos: [{ token: mockTokenA, displayAmount: "1" }, { token: mockTokenB, displayAmount: "1" }] }),
@@ -109,8 +115,8 @@ jest.mock("@layouts/pool/pool-add/components/pool-add-confirm-modal/PoolAddConfi
 jest.mock("@layouts/pool/pool-increase-liquidity/containers/increase-position-modal-container/IncreasePositionModalContainer", () => () => null);
 jest.mock("@layouts/pool/pool-decrease-liquidity/containers/decrease-position-modal-container/DecreasePositionModalContainer", () => () => null);
 jest.mock("@layouts/pool/pool-remove/components/remove-position-modal/RemovePositionModal", () =>
-  function MockRemovePositionModal({ onSubmit }: { onSubmit: () => void }) {
-    return <button onClick={onSubmit}>remove</button>;
+  function MockRemovePositionModal({ onSubmit, disabled }: { onSubmit: () => void; disabled: boolean }) {
+    return <button onClick={onSubmit} disabled={disabled}>remove</button>;
   },
 );
 
@@ -133,6 +139,7 @@ describe("liquidity mutation event refresh", () => {
       data: { result: { height: "41", tx_result: { ResponseBase: { Error: null } } } },
     }) });
     mockGetPositionsByAddress.mockReset();
+    mockModalPositions = [];
     mockEnqueueEvent.mockReset().mockImplementation((options: {
       txHash: string;
       onUpdate: (status: EventStatus, data: string[] | null) => Promise<void>;
@@ -200,11 +207,11 @@ describe("liquidity mutation event refresh", () => {
         const { result } = renderHook(() => useDecreasePositionModal(props));
         act(() => result.current.openModal());
       } else {
-        render(<RemovePositionModalContainer
-          selectedPositions={[{ ...position, liquidity: 10n } as never, { ...position, id: 2, lpTokenId: "2", poolPath: secondPool, liquidity: 10n } as never]}
-          allPosition={[{ ...position, liquidity: 10n } as never, { ...position, id: 2, lpTokenId: "2", poolPath: secondPool, liquidity: 10n } as never]}
-          positionLiquidities={{ "1": BigNumber(10), "2": BigNumber(10) }}
-        />);
+        mockModalPositions = [
+          { ...position, staked: false, liquidity: 10n },
+          { ...position, id: 2, lpTokenId: "2", staked: false, liquidity: 10n },
+        ];
+        render(<RemovePositionModalContainer poolPath={poolPath} selectedIds={[1, 2]} openedAddress="g1owner" openedChainId="chain-1" openedPositionId={null} />);
         fireEvent.click(screen.getByText("remove"));
       }
       if (action !== "remove") {
@@ -222,8 +229,8 @@ describe("liquidity mutation event refresh", () => {
       expect(mockQueryClient.getQueryState(positions)?.isInvalidated).toBe(false);
       await events.emitAllEvents(41);
       [indexed, positions, rewards].forEach(key => expect(mockQueryClient.getQueryState(key)?.isInvalidated).toBe(true));
-      expect(mockQueryClient.getQueryState(other)?.isInvalidated).toBe(action === "remove");
-      expect(mockQueryClient.getQueryState(secondIndexed)?.isInvalidated).toBe(action === "remove");
+      expect(mockQueryClient.getQueryState(other)?.isInvalidated).toBe(false);
+      expect(mockQueryClient.getQueryState(secondIndexed)?.isInvalidated).toBe(false);
       expect(mockQueryClient.getQueryState(unrelated)?.isInvalidated).toBe(false);
     },
   );
@@ -260,11 +267,8 @@ describe("liquidity mutation event refresh", () => {
     await waitFor(() => expect(result.current.other.data?.positions).toHaveLength(1));
     await waitFor(() => expect(result.current.all.data?.positions).toHaveLength(2));
 
-    render(<RemovePositionModalContainer
-      selectedPositions={[removed as never]}
-      allPosition={[removed as never, retained as never]}
-      positionLiquidities={{ "165": BigNumber("138854") }}
-    />);
+    mockModalPositions = [{ ...removed, staked: false }, { ...retained, staked: false }];
+    render(<RemovePositionModalContainer poolPath={poolPath} selectedIds={[999]} openedAddress="g1owner" openedChainId="chain-1" openedPositionId={null} />);
     fireEvent.click(screen.getByText("remove"));
     await waitFor(() => expect(mockEnqueueEvent).toHaveBeenCalledTimes(1));
     expect(mockRemove).toHaveBeenCalledWith(expect.objectContaining({ lpTokenIds: ["165"] }));
@@ -343,37 +347,11 @@ describe("liquidity mutation event refresh", () => {
       { wrapper },
     );
     await waitFor(() => expect(result.current.data?.positions).toHaveLength(1));
-    render(<RemovePositionModalContainer
-      selectedPositions={[failedPosition as never]}
-      allPosition={[failedPosition as never]}
-      positionLiquidities={{ "165": BigNumber(10) }}
-    />);
+    mockModalPositions = [{ ...failedPosition, staked: false }];
+    render(<RemovePositionModalContainer poolPath={poolPath} selectedIds={[1]} openedAddress="g1owner" openedChainId="chain-1" openedPositionId={null} />);
     fireEvent.click(screen.getByText("remove"));
     await waitFor(() => expect(mockEnqueueEvent).toHaveBeenCalledTimes(1));
     await act(async () => { await events.updatePendingEvents(); await events.emitAllEvents(41); });
-    expect(result.current.data?.positions.map(item => item.lpTokenId)).toEqual(["165"]);
-    expect(mockQueryClient.getQueryData([QUERY_KEY.confirmedPositionRemovals, "chain-1", "g1owner"])).toEqual([]);
-  });
-
-  it("keeps a position visible when the confirmed request removes only part of its liquidity", async () => {
-    const partialPosition = { ...position, lpTokenId: "165", liquidity: 10n, closed: false };
-    mockGetPositionsByAddress.mockResolvedValue({ positions: [partialPosition], totalCount: 1 });
-    const wrapper = ({ children }: React.PropsWithChildren) => (
-      <QueryClientProvider client={mockQueryClient}>{children}</QueryClientProvider>
-    );
-    const { result } = renderHook(
-      () => useGetPositionsByAddress({ address: "g1owner", poolPath, withClosed: false }, { refetchInterval: false }),
-      { wrapper },
-    );
-    await waitFor(() => expect(result.current.data?.positions).toHaveLength(1));
-    render(<RemovePositionModalContainer
-      selectedPositions={[partialPosition as never]}
-      allPosition={[partialPosition as never]}
-      positionLiquidities={{ "165": BigNumber(9) }}
-    />);
-    fireEvent.click(screen.getByText("remove"));
-    await waitFor(() => expect(mockEnqueueEvent).toHaveBeenCalledTimes(1));
-    await act(async () => { await events.updatePendingEvents(); });
     expect(result.current.data?.positions.map(item => item.lpTokenId)).toEqual(["165"]);
     expect(mockQueryClient.getQueryData([QUERY_KEY.confirmedPositionRemovals, "chain-1", "g1owner"])).toEqual([]);
   });

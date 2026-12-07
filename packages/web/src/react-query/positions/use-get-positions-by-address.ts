@@ -3,6 +3,7 @@ import { useEffect, useMemo } from "react";
 
 import { useGnoswapContext } from "@hooks/common/use-gnoswap-context";
 import { useWallet } from "@hooks/wallet/data/use-wallet";
+import { PositionModel } from "@models/position/position-model";
 import { GetPositionsByAddressResult } from "@repositories/position/response";
 import {
   confirmedPositionRemovalsKey,
@@ -14,6 +15,7 @@ import {
 import { QUERY_KEY } from "../query-keys";
 
 const REFETCH_INTERVAL = 5_000;
+const REMOVAL_EVIDENCE_TIMEOUT = 2_000;
 const NO_REMOVALS: ConfirmedPositionRemoval[] = [];
 
 interface UseGetPositionsByAddressProps {
@@ -26,8 +28,11 @@ interface UseGetPositionsByAddressProps {
   withAvailableStake?: boolean;
   /** API option: when true, only include staked positions. */
   stakedOnly?: boolean;
+  /** API option: true selects staked positions; false selects unstaked positions. */
+  staked?: boolean;
   /** When true, fetch every page instead of a single `page` / `limit` window. */
   fetchAll?: boolean;
+  queryScope?: number;
 }
 
 export const useGetPositionsByAddress = (
@@ -70,8 +75,10 @@ export const useGetPositionsByAddress = (
       props?.withAvailableStake,
       props?.stakedOnly,
       props?.fetchAll,
+      props?.staked,
+      ...(props?.queryScope === undefined ? [] : ["scope", props.queryScope]),
     ],
-    async () => {
+    async ({ signal }) => {
       if (!address) {
         return { positions: [], totalCount: 0 };
       }
@@ -81,18 +88,61 @@ export const useGetPositionsByAddress = (
         withClosed: props?.withClosed,
         withAvailableStake: props?.withAvailableStake,
         stakedOnly: props?.stakedOnly,
+        staked: props?.staked,
+      };
+
+      const addRemovalEvidence = async (result: GetPositionsByAddressResult) => {
+        if (signal?.aborted || (props?.staked === undefined && props?.stakedOnly !== true && !props?.withAvailableStake)) {
+          return result;
+        }
+
+        const pending = queryClient.getQueryData<ConfirmedPositionRemoval[]>(
+          confirmedPositionRemovalsKey(currentChainId, address),
+        );
+        const missingIds = new Set(
+          pending?.filter(removal =>
+            removal.indexedAt !== null &&
+            (!poolPath || poolPath === removal.poolPath) &&
+            !result.positions.some(position => position.lpTokenId === removal.lpTokenId && position.poolPath === removal.poolPath),
+          ).map(removal => removal.lpTokenId),
+        );
+        if (!missingIds.size) return result;
+
+        // Filtered absence alone cannot distinguish a removal from a stake.
+        // Bound only these optional lookups, and keep any evidence that arrives in time.
+        const { promise: deadline, resolve } = Promise.withResolvers<undefined>();
+        const stopWaiting = () => resolve(undefined);
+        const timer = setTimeout(stopWaiting, REMOVAL_EVIDENCE_TIMEOUT);
+        signal?.addEventListener("abort", stopWaiting, { once: true });
+        if (signal?.aborted) stopWaiting();
+        try {
+          const evidence = (await Promise.all(
+            [...missingIds].map(id => Promise.race([
+              positionRepository.getPositionById(id, REMOVAL_EVIDENCE_TIMEOUT).catch(() => undefined),
+              deadline,
+            ])),
+          )).filter((position): position is PositionModel => position !== undefined);
+          return evidence.length ? { ...result, removalEvidence: evidence } : result;
+        } finally {
+          clearTimeout(timer);
+          signal?.removeEventListener("abort", stopWaiting);
+        }
       };
 
       try {
         if (props?.fetchAll) {
-          return await positionRepository.getAllPositionsByAddress(address, filterOptions);
+          const result = await positionRepository.getAllPositionsByAddress(address, filterOptions);
+          return await addRemovalEvidence(result);
         }
         const window = await positionRepository.getPositionsByAddress(address, {
           ...filterOptions,
           page: props?.page,
           limit: props?.limit,
         });
-        if ((props?.page ?? 1) === 1 && window.positions.length === window.totalCount) return window;
+        if (signal?.aborted) return window;
+        if ((props?.page ?? 1) === 1 && window.positions.length === window.totalCount) {
+          return await addRemovalEvidence(window);
+        }
         const pending = queryClient.getQueryData<ConfirmedPositionRemoval[]>(confirmedPositionRemovalsKey(currentChainId, address));
         const missing = pending?.some(removal =>
           (!poolPath || poolPath === removal.poolPath) &&
@@ -106,9 +156,10 @@ export const useGetPositionsByAddress = (
         if (!full) return window;
         if (full.positions.length !== full.totalCount) return window;
         const start = ((props?.page ?? 1) - 1) * (props?.limit ?? 0);
+        const result = await addRemovalEvidence(full);
         return {
+          ...result,
           positions: props?.limit ? full.positions.slice(start, start + props.limit) : window.positions,
-          totalCount: full.totalCount,
           completePositions: full.positions,
         };
       } catch (error) {

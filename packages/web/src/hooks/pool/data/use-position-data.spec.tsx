@@ -100,11 +100,11 @@ describe("usePositionData", () => {
     expect(mockUseMakePoolPositions).toHaveBeenCalledWith([], [], false, true, "");
   });
 
-  it("forwards the caller's query options to the position query", () => {
+  it.each([false, true])("forwards staked=%s and the caller's query options to the position query", staked => {
     const queryOption = { enabled: false, refetchInterval: false as const };
-    renderHook(() => usePositionData({ poolPath: "pool", queryOption }));
+    renderHook(() => usePositionData({ poolPath: "pool", staked, queryOption }));
     expect(mockUseGetPositionsByAddress).toHaveBeenLastCalledWith(
-      expect.objectContaining({ poolPath: "pool" }),
+      expect.objectContaining({ poolPath: "pool", staked }),
       queryOption,
     );
   });

@@ -113,6 +113,7 @@ function supplyPositions(open: PoolPositionModel[], closed: PoolPositionModel[] 
     isError: false,
     hasPositionData: true,
     isFetchingWithoutData: false,
+    isFetchingPosition: false,
     checkStakedPool: jest.fn(),
     getPositions: () => positions,
     isPositionDataAvailable: true,

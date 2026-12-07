@@ -1,36 +1,35 @@
-import BigNumber from "bignumber.js";
 import { useAtom } from "jotai";
-import { useCallback, useMemo } from "react";
+import { useCallback } from "react";
 
-import { PoolPositionModel } from "@models/position/pool-position-model";
+import useCustomRouter from "@hooks/common/use-custom-router";
+import { useWallet } from "@hooks/wallet/data/use-wallet";
 import { CommonState } from "@states/index";
 
 import RemovePositionModalContainer from "../../../layouts/pool/pool-remove/containers/remove-position-modal-container/RemovePositionModalContainer";
 
 export interface Props {
-  positions: PoolPositionModel[];
+  poolPath: string | null;
   selectedIds: number[];
-  positionLiquidities: Record<string, BigNumber>;
 }
 
-export const useRemovePositionModal = ({ positions, selectedIds, positionLiquidities }: Props) => {
+export const useRemovePositionModal = ({ poolPath, selectedIds }: Props) => {
+  const { account, currentChainId } = useWallet();
+  const positionId = useCustomRouter().getPositionId();
   const [, setOpenedModal] = useAtom(CommonState.openedModal);
   const [, setModalContent] = useAtom(CommonState.modalContent);
-
-  const selectedPositions = useMemo(() => {
-    return positions.filter(position => selectedIds.includes(position.id));
-  }, [positions, selectedIds]);
 
   const openModal = useCallback(() => {
     setOpenedModal(true);
     setModalContent(
       <RemovePositionModalContainer
-        allPosition={positions}
-        selectedPositions={selectedPositions}
-        positionLiquidities={positionLiquidities}
+        poolPath={poolPath}
+        selectedIds={selectedIds}
+        openedAddress={account?.address}
+        openedChainId={currentChainId}
+        openedPositionId={positionId}
       />,
     );
-  }, [positions, selectedPositions, positionLiquidities, setModalContent, setOpenedModal]);
+  }, [poolPath, selectedIds, account?.address, currentChainId, positionId, setModalContent, setOpenedModal]);
 
   return {
     openModal,

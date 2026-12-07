@@ -4,7 +4,10 @@ import { PositionModel } from "@models/position/position-model";
 import { QUERY_KEY } from "@query/query-keys";
 import { GetPositionsByAddressResult } from "@repositories/position/response";
 
-type PositionSnapshot = GetPositionsByAddressResult & { completePositions?: readonly PositionModel[] };
+type PositionSnapshot = GetPositionsByAddressResult & {
+  completePositions?: readonly PositionModel[];
+  removalEvidence?: readonly PositionModel[];
+};
 
 export interface ConfirmedPositionRemoval {
   txHash: string;
@@ -107,7 +110,7 @@ export function reconcileConfirmedPositionRemovals(
     const indexedAt = removal.indexedAt;
     let evidence: { at: number; position?: PositionModel } | undefined;
     for (const query of queries) {
-      const [, , , path, page, , , withAvailableStake, stakedOnly, fetchAll] = query.queryKey;
+      const [, , , path, page, , , withAvailableStake, stakedOnly, fetchAll, staked] = query.queryKey;
       if (!query.isActive() || (path && path !== removal.poolPath)) continue;
       const snapshot = query.state.data as PositionSnapshot | undefined;
       const at = query.state.dataUpdatedAt;
@@ -118,9 +121,12 @@ export function reconcileConfirmedPositionRemovals(
         (snapshot.completePositions !== undefined || fetchAll === true || page === undefined || page === 1);
       if (position ? !reflectsRemoval(position, removal) : !complete) return [];
       // A filtered list can catch up without proving what happened to the position.
-      if (!position && (stakedOnly || withAvailableStake)) continue;
-      if (!evidence || at > evidence.at || (at === evidence.at && position && !evidence.position)) {
-        evidence = { at, position };
+      const current = position ?? snapshot.removalEvidence?.find(row => samePosition(row, removal));
+      if (!position && (stakedOnly === true || withAvailableStake === true || staked !== undefined)) {
+        if (!current || !reflectsRemoval(current, removal)) continue;
+      }
+      if (!evidence || at > evidence.at || (at === evidence.at && current && !evidence.position)) {
+        evidence = { at, position: current };
       }
     }
     return evidence ? [{ removal, indexedAt, current: evidence.position }] : [];
@@ -143,7 +149,11 @@ export function reconcileConfirmedPositionRemovals(
         if (dataUpdatedAt >= match.indexedAt && reflectsRemoval(position, match.removal)) return [position];
         changed = true;
         const replacement = match.current ?? asClosed(position);
-        if ((replacement.closed && key[6] !== true) || (key[8] === true && !replacement.staked)) {
+        if (
+          (replacement.closed && key[6] !== true) ||
+          (key[8] === true && !replacement.staked) ||
+          (key[10] !== undefined && replacement.staked !== key[10])
+        ) {
           removed += 1;
           return [];
         }

@@ -16,9 +16,12 @@ export interface UsePositionDataOption {
   withAvailableStake?: boolean;
   /** API option: when true, only include staked positions. */
   stakedOnly?: boolean;
+  /** API option: true selects staked positions; false selects unstaked positions. */
+  staked?: boolean;
   /** When true, fetch every page instead of a single `page` / `limit` window. */
   fetchAll?: boolean;
   scopeId?: string;
+  queryScope?: number;
   queryOption?: Omit<UseQueryOptions<GetPositionsByAddressResult, Error>, "queryKey" | "queryFn">;
 }
 
@@ -45,7 +48,9 @@ export const usePositionData = (options?: UsePositionDataOption) => {
     withClosed: options?.withClosed,
     withAvailableStake: options?.withAvailableStake,
     stakedOnly: options?.stakedOnly,
+    staked: options?.staked,
     fetchAll: options?.fetchAll,
+    queryScope: options?.queryScope,
   }, options?.queryOption);
 
   const { totalCount: totalPositionCount = 0, positions: rawPositions = [] } = data ?? {};
@@ -101,6 +106,7 @@ export const usePositionData = (options?: UsePositionDataOption) => {
     isError: isError || isPoolError,
     hasPositionData,
     isFetchingWithoutData: isFetchingPosition && data === undefined,
+    isFetchingPosition,
     positions,
     totalPositionCount,
     refetch,
