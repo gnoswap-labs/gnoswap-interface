@@ -55,10 +55,6 @@ const MyLiquidityContainer: React.FC<MyLiquidityContainerProps> = ({ isStakable,
   const [isShowClosePosition, setIsShowClosedPosition] = useState(isPositionLink);
   const [hasLoadedPositionOnce, setHasLoadedPositionOnce] = useState(false);
 
-  const positionScopeIdPrefix = useMemo(() => {
-    return ["my-liquidity", address || "", poolPath || "", positionLimit].join("-");
-  }, [address, poolPath, positionLimit]);
-
   useEffect(() => {
     setPositionLimit(DEFAULT_POSITION_LIMIT);
     setHasLoadedPositionOnce(false);
@@ -70,7 +66,6 @@ const MyLiquidityContainer: React.FC<MyLiquidityContainerProps> = ({ isStakable,
     page: 1,
     limit: positionLimit,
     withClosed: false,
-    scopeId: `${positionScopeIdPrefix}-open`,
     queryOption: {
       enabled: !!poolPath,
     },
@@ -83,7 +78,6 @@ const MyLiquidityContainer: React.FC<MyLiquidityContainerProps> = ({ isStakable,
     limit: positionLimit,
     withClosed: true,
     fetchAll: isPositionLink,
-    scopeId: `${positionScopeIdPrefix}-all`,
     queryOption: {
       enabled: !!poolPath,
     },

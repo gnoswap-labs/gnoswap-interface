@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/nextjs";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import { PoolModel } from "@models/pool/pool-model";
 import { TokenBalanceInfo } from "@models/token/token-balance-info";
@@ -32,7 +32,7 @@ const tokenB = {
 
 const tokens = [tokenA, tokenB];
 
-const pools = await poolRepository.getPools();
+const initialPage = await poolRepository.getPoolPage({ page: 1, limit: 10 });
 
 const details = await poolRepository.getPoolDetailByPoolPath();
 
@@ -56,13 +56,34 @@ export const Default: Story = {
     const [period, setPeriod] = useState<number>(90);
     const [token, setToken] = useState<TokenBalanceInfo | null>(tokenA);
     const [pool, setPool] = useState<PoolModel | null>(null);
+    const [page, setPage] = useState(1);
+    const [search, setSearch] = useState("");
+    const [open, setOpen] = useState(false);
+    const [result, setResult] = useState(initialPage);
+    const [loading, setLoading] = useState(false);
 
-    const selectPool = useCallback((poolId: string) => {
-      const pool = pools.find(p => p.id === poolId);
-      if (pool) {
-        setPool(pool);
-      }
-    }, []);
+    useEffect(() => {
+      if (!open) return;
+      let current = true;
+      setLoading(true);
+      void poolRepository.getPoolPage({ page, limit: 10, search }).then(data => {
+        if (current) {
+          setResult(data);
+          setLoading(false);
+        }
+      });
+      return () => {
+        current = false;
+      };
+    }, [open, page, search]);
+
+    const selectPool = useCallback(
+      (poolId: string) => {
+        const selected = result.items.find(item => item.id === poolId);
+        if (selected) setPool(selected);
+      },
+      [result.items],
+    );
 
     const selectToken = useCallback((path: string) => {
       const token = tokens.find(token => token.path === path);
@@ -82,7 +103,20 @@ export const Default: Story = {
         token={token}
         tokens={tokens}
         selectToken={selectToken}
-        pools={pools}
+        pools={result.items}
+        poolPagination={{
+          page,
+          pageSize: 10,
+          totalCount: result.totalCount,
+          search,
+          isLoading: loading,
+          onSearchChange: value => {
+            setSearch(value);
+            setPage(1);
+          },
+          onPageChange: setPage,
+          onOpenChange: setOpen,
+        }}
         selectedPool={pool}
         selectPool={selectPool}
       />

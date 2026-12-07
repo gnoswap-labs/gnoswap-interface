@@ -1,8 +1,6 @@
-import { usePoolData } from "@hooks/pool/data/use-pool-data";
 import { useWallet } from "@hooks/wallet/data/use-wallet";
 import { useCallback, useMemo } from "react";
 import { useGetPositionsByAddress, useMakePoolPositions } from "@query/positions";
-import { useLoading } from "@hooks/common/use-loading";
 import { UseQueryOptions } from "@tanstack/react-query";
 import { GetPositionsByAddressResult } from "@repositories/position/response";
 
@@ -20,14 +18,14 @@ export interface UsePositionDataOption {
   staked?: boolean;
   /** When true, fetch every page instead of a single `page` / `limit` window. */
   fetchAll?: boolean;
-  scopeId?: string;
+  /** Omit pool lookups when only the position count is needed. */
+  includePoolDetails?: boolean;
   queryScope?: number;
   queryOption?: Omit<UseQueryOptions<GetPositionsByAddressResult, Error>, "queryKey" | "queryFn">;
 }
 
 export const usePositionData = (options?: UsePositionDataOption) => {
   const { account, connected: walletConnected } = useWallet();
-  const { pools, loading: isLoadingPool, isFetchedPools, isError: isPoolError } = usePoolData();
 
   const fetchedAddress = useMemo(() => {
     return options?.address || account?.address;
@@ -35,8 +33,8 @@ export const usePositionData = (options?: UsePositionDataOption) => {
 
   const {
     data,
-    refetch,
-    isError,
+    refetch: refetchPositions,
+    isError: isPositionError,
     isFetched: isFetchedPosition,
     isFetching: isFetchingPosition,
     isLoading: isLoadingPosition,
@@ -58,13 +56,19 @@ export const usePositionData = (options?: UsePositionDataOption) => {
   const hasPositionData = data !== undefined;
   const isPositionDataAvailable = hasPositionData;
 
-  const { isLoading: isCommonLoading } = useLoading();
-
   const {
-    data: positions = [],
-    isFetched: isFetchedPoolPositions,
-    isLoading: isLoadingPoolPositions,
-  } = useMakePoolPositions(rawPositions, pools, isPositionDataAvailable, isFetchedPools, options?.scopeId || "");
+    data: positions,
+    isFetched: arePoolDetailsFetched,
+    isLoading: isLoadingPool,
+    isError: isPoolError,
+    refetch: refetchPools,
+  } = useMakePoolPositions(rawPositions, isPositionDataAvailable && options?.includePoolDetails !== false);
+  const isFetchedPoolPositions = options?.includePoolDetails === false || arePoolDetailsFetched;
+
+  const refetch = useCallback(async () => {
+    const [result] = await Promise.all([refetchPositions(), refetchPools()]);
+    return result;
+  }, [refetchPositions, refetchPools]);
 
   const availableStake = useMemo(() => {
     if (!isFetchedPoolPositions) {
@@ -95,21 +99,19 @@ export const usePositionData = (options?: UsePositionDataOption) => {
     return positions;
   }, [isFetchedPoolPositions, positions]);
 
-  const loading = useMemo(() => {
-    return (
-      (isLoadingPool || isLoadingPosition || isCommonLoading || isLoadingPoolPositions) && walletConnected && !!account
-    );
-  }, [isCommonLoading, isLoadingPool, isLoadingPoolPositions, isLoadingPosition, walletConnected, account]);
+  const loading = (isLoadingPool || isLoadingPosition) && (!!options?.address || (walletConnected && !!account));
 
   return {
     availableStake,
-    isError: isError || isPoolError,
+    isError: isPositionError || isPoolError,
+    isPoolError,
     hasPositionData,
     isFetchingWithoutData: isFetchingPosition && data === undefined,
     isFetchingPosition,
     positions,
     totalPositionCount,
     refetch,
+    refetchPools,
     checkStakedPool,
     getPositions,
     isFetchedPosition: isFetchedPosition && hasPositionData && isFetchedPoolPositions,

@@ -1,14 +1,9 @@
 import { render, renderHook, screen } from "@testing-library/react";
 
-import { useLoading } from "@hooks/common/use-loading";
 import { useWallet } from "@hooks/wallet/data/use-wallet";
 import { useMakePoolPositions, useGetPositionsByAddress } from "@query/positions";
-import { usePoolData } from "./use-pool-data";
 import { usePositionData } from "./use-position-data";
 
-jest.mock("@hooks/common/use-loading", () => ({
-  useLoading: jest.fn(),
-}));
 
 jest.mock("@hooks/wallet/data/use-wallet", () => ({
   useWallet: jest.fn(),
@@ -19,15 +14,9 @@ jest.mock("@query/positions", () => ({
   useMakePoolPositions: jest.fn(),
 }));
 
-jest.mock("./use-pool-data", () => ({
-  usePoolData: jest.fn(),
-}));
-
-const mockUseLoading = useLoading as jest.Mock;
 const mockUseWallet = useWallet as jest.Mock;
 const mockUseGetPositionsByAddress = useGetPositionsByAddress as jest.Mock;
 const mockUseMakePoolPositions = useMakePoolPositions as jest.Mock;
-const mockUsePoolData = usePoolData as jest.Mock;
 
 const previousPositions = [{ id: 1 }];
 
@@ -48,9 +37,7 @@ const PositionDataProbe = () => {
 
 describe("usePositionData", () => {
   beforeEach(() => {
-    mockUseLoading.mockReturnValue({ isLoading: false });
     mockUseWallet.mockReturnValue({ account: { address: "g1address" }, connected: true });
-    mockUsePoolData.mockReturnValue({ pools: [], loading: false, isFetchedPools: true });
     mockUseGetPositionsByAddress.mockReturnValue({
       data: { positions: previousPositions, totalCount: 43 },
       isFetched: false,
@@ -59,12 +46,13 @@ describe("usePositionData", () => {
       refetch: jest.fn(),
     });
     mockUseMakePoolPositions.mockImplementation(
-      (positions: unknown[] | undefined, _pools: unknown[], isFetchedPosition: boolean, isFetchedPools: boolean) => {
-        const isFetched = isFetchedPosition && isFetchedPools;
+      (positions: unknown[] | undefined, isFetched: boolean) => {
         return {
           data: isFetched ? positions ?? [] : [],
           isFetched,
-          isLoading: !isFetched,
+          isLoading: false,
+          isError: false,
+          refetch: jest.fn(),
         };
       },
     );
@@ -81,7 +69,7 @@ describe("usePositionData", () => {
     expect(screen.getByTestId("is-data-available")).toHaveTextContent("true");
     expect(screen.getByTestId("position-count")).toHaveTextContent("43");
     expect(screen.getByTestId("mapped-position-count")).toHaveTextContent("1");
-    expect(mockUseMakePoolPositions).toHaveBeenCalledWith(previousPositions, [], true, true, "");
+    expect(mockUseMakePoolPositions).toHaveBeenCalledWith(previousPositions, true);
   });
 
   it("does not mark failed initial position data as available", () => {
@@ -97,7 +85,7 @@ describe("usePositionData", () => {
 
     expect(screen.getByTestId("is-fetched")).toHaveTextContent("false");
     expect(screen.getByTestId("is-data-available")).toHaveTextContent("false");
-    expect(mockUseMakePoolPositions).toHaveBeenCalledWith([], [], false, true, "");
+    expect(mockUseMakePoolPositions).toHaveBeenCalledWith([], false);
   });
 
   it.each([false, true])("forwards staked=%s and the caller's query options to the position query", staked => {
@@ -107,5 +95,12 @@ describe("usePositionData", () => {
       expect.objectContaining({ poolPath: "pool", staked }),
       queryOption,
     );
+  });
+
+  it("can retrieve counts without hydrating pool details", () => {
+    const { result } = renderHook(() => usePositionData({ includePoolDetails: false }));
+    expect(result.current.isPositionDataAvailable).toBe(true);
+    expect(result.current.totalPositionCount).toBe(43);
+    expect(mockUseMakePoolPositions).toHaveBeenCalledWith(previousPositions, false);
   });
 });

@@ -5,7 +5,6 @@ import useCustomRouter from "@hooks/common/use-custom-router";
 import { usePositionData } from "@hooks/pool/data/use-position-data";
 import { usePoolDetailRoute } from "@hooks/pool/ui/use-pool-detail-route";
 import { useWindowSize } from "@hooks/common/use-window-size";
-import { usePoolData } from "@hooks/pool/data/use-pool-data";
 import { useGnotToGnot } from "@hooks/token/data/use-gnot-wugnot";
 import { useWallet } from "@hooks/wallet/data/use-wallet";
 import { PoolPositionModel } from "@models/position/pool-position-model";
@@ -29,7 +28,6 @@ const StakingContainer: React.FC<StakingContainerProps> = ({ hasPoolStaking, onO
   const { breakpoint } = useWindowSize();
   const [mobile, setMobile] = useState(false);
   const { connected: connectedWallet, isSwitchNetwork, account } = useWallet();
-  const { loading: isLoadingPool } = usePoolData();
   const [type, setType] = useState(3);
   const router = useCustomRouter();
   const { poolPath, address } = usePoolDetailRoute();
@@ -173,7 +171,7 @@ const StakingContainer: React.FC<StakingContainerProps> = ({ hasPoolStaking, onO
       type={type}
       handleClickStakeRedirect={handleClickStakeRedirect}
       handleClickUnStakeRedirect={handleClickUnStakeRedirect}
-      loading={isLoadingPool || isLoadingPosition}
+      loading={isLoadingPosition}
       isOtherPosition={!!((address && account?.address && address !== account?.address) || !account?.address)}
       hasPoolStaking={hasPoolStaking}
       onOpenVideoGuide={onOpenVideoGuide}

@@ -67,9 +67,12 @@ jest.mock("@hooks/pool/data/use-positions-rewards", () => ({
     unclaimedFees: [],
   }),
 }));
-jest.mock("@hooks/pool/data/use-position-data", () => ({ usePositionData: (options: unknown) => getPositionData(options) }));
-jest.mock("@hooks/pool/data/use-pool-data", () => ({
-  usePoolData: () => ({ pools: [], isFetchedPools: true, isError: mockPoolError, updatePools: mockUpdatePools }),
+jest.mock("@hooks/pool/data/use-position-data", () => ({
+  usePositionData: (options: unknown) => ({
+    isPoolError: mockPoolError,
+    refetchPools: mockUpdatePools,
+    ...getPositionData(options),
+  }),
 }));
 jest.mock("../../components/remove-position-modal/RemovePositionModal", () => {
   const React = jest.requireActual("react");

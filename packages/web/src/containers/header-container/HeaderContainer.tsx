@@ -1,11 +1,14 @@
 import { useAtomValue } from "jotai";
+import { useQueries } from "@tanstack/react-query";
 import React, { useCallback, useMemo, useState } from "react";
 
 import Header from "@components/common/header/Header";
-import { Token } from "@components/common/header/search-menu-modal/SearchMenuModal";
+import { getSearchPoolPath, Token } from "@components/common/header/search-menu-modal/SearchMenuModal";
 import { MATH_NEGATIVE_TYPE, SwapFeeTierInfoMap, SwapFeeTierType } from "@constants/option.constant";
 import useRouter from "@hooks/common/use-custom-router";
 import useEscCloseModal from "@hooks/common/use-esc-close-modal";
+import useDebounce from "@hooks/common/use-debounce";
+import { useGnoswapContext } from "@hooks/common/use-gnoswap-context";
 import { usePreventScroll } from "@hooks/common/use-prevent-scroll";
 import { useWindowSize } from "@hooks/common/use-window-size";
 import { useGnotToGnot } from "@hooks/token/data/use-gnot-wugnot";
@@ -16,7 +19,8 @@ import { isNativeToken, TokenModel } from "@models/token/token-model";
 import { TOKEN_PRICE_GRADE_TYPE } from "@models/token/token-price-grade";
 import { TokenPriceModel } from "@models/token/token-price-model";
 import { useGetAvgBlockTime } from "@query/address";
-import { useGetPoolList } from "@query/pools";
+import { useGetPoolPage } from "@query/pools/use-get-pool-page";
+import { QUERY_KEY } from "@query/query-keys";
 import { useGetAllTokenPrices, useGetTokens } from "@query/token";
 import { ThemeState, TokenState } from "@states/index";
 import { checkPositivePrice, parseJson } from "@utils/common";
@@ -44,6 +48,24 @@ const HeaderContainer: React.FC = () => {
     resetWeb3authSession,
   } = useWallet();
   const recentsData = useAtomValue(TokenState.recents);
+  const { poolRepository } = useGnoswapContext();
+  const searchTerm = keyword.trim();
+  const debouncedSearch = useDebounce(searchTerm, 300);
+  const searchPending = searchTerm !== debouncedSearch;
+  const storedRecents = useMemo<Token[]>(() => parseJson(recentsData || "[]"), [recentsData]);
+  const recentPoolPaths = useMemo(
+    () => storedRecents.filter(item => item.isLiquid && item.tokenB).map(getSearchPoolPath),
+    [storedRecents],
+  );
+  const recentPoolQueries = useQueries({
+    queries: recentPoolPaths.map(path => ({
+      queryKey: [QUERY_KEY.poolFromDb, path],
+      queryFn: () => poolRepository.getPoolDetailByPoolPath(path),
+      enabled: searchMenuToggle && !searchTerm,
+      staleTime: 5_000,
+      refetchInterval: 5_000,
+    })),
+  });
   const { gnot, wugnotPath, getGnotPath } = useGnotToGnot();
 
   const displayAddress = useMemo(() => {
@@ -54,9 +76,11 @@ const HeaderContainer: React.FC = () => {
   }, [account]);
 
   const { data: blockTimeData } = useGetAvgBlockTime();
-  const { data: poolList = [] } = useGetPoolList({
-    enabled: !!searchMenuToggle,
-  });
+  const poolPage = useGetPoolPage(
+    { page: 1, limit: 3, search: debouncedSearch || undefined, sortBy: "tvl", sortDir: "desc" },
+    { enabled: searchMenuToggle && !searchPending },
+  );
+  const poolList = searchPending ? [] : poolPage.data?.items ?? [];
   const { data: { tokens: listTokens = [] } = {}, isFetched, error } = useGetTokens(true, { enabled: !!searchMenuToggle });
   const { data: tokenPrices = {} } = useGetAllTokenPrices({
     enabled: !!searchMenuToggle,
@@ -76,7 +100,7 @@ const HeaderContainer: React.FC = () => {
 
       return {
         priceGradeType: transferData?.priceGradeType || TOKEN_PRICE_GRADE_TYPE.NONE,
-        path: "",
+        path: item.path,
         searchType: "",
         token: {
           path: item.path,
@@ -107,11 +131,8 @@ const HeaderContainer: React.FC = () => {
   }, [listTokens, tokenPrices, wugnotPath]);
 
   const recents = useMemo(() => {
-    const storageData = parseJson(recentsData ? recentsData : "[]");
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    return storageData.map((item: any) => {
+    return storedRecents.map(item => {
       if (!item.isLiquid) {
-        const currentToken = listTokens.find((token: TokenModel) => token.path === item?.token?.path);
         const temp: TokenPriceModel = tokenPrices[item?.token?.path] ?? {};
         const isGnot = item?.token?.path === "ugnot";
         const tempWuGnot: TokenPriceModel = tokenPrices[wugnotPath] ?? {};
@@ -124,11 +145,6 @@ const HeaderContainer: React.FC = () => {
         const price = formatPrice(transferData.usd);
         return {
           ...item,
-          token: currentToken
-            ? {
-                ...item.token,
-              }
-            : item.token,
           price: price,
           priceOf1d: {
             status: dataToday.status,
@@ -136,9 +152,7 @@ const HeaderContainer: React.FC = () => {
           },
         };
       } else {
-        const item_ = poolList.filter(
-          _ => _.tokenA.symbol === item.token.symbol && _.tokenB.symbol === item.tokenB.symbol,
-        )?.[0];
+        const item_ = recentPoolQueries[recentPoolPaths.indexOf(getSearchPoolPath(item))]?.data;
         if (!item_) return item;
         const price = formatPrice(item_?.tvl);
         return {
@@ -150,67 +164,54 @@ const HeaderContainer: React.FC = () => {
         };
       }
     });
-  }, [recentsData, poolList, listTokens, tokenPrices]);
+  }, [storedRecents, recentPoolPaths, recentPoolQueries, tokenPrices, wugnotPath]);
 
   const mostLiquidity: Token[] = useMemo(() => {
-    let temp = poolList;
-    if (keyword) {
-      temp = poolList.filter(
-        (item: PoolModel) =>
-          item.tokenA.name.toLowerCase().includes(keyword.toLowerCase()) ||
-          item.tokenA.symbol.toLowerCase().includes(keyword.toLowerCase()) ||
-          item.tokenB.name.toLowerCase().includes(keyword.toLowerCase()) ||
-          item.tokenB.symbol.toLowerCase().includes(keyword.toLowerCase()),
-      );
-    }
+    return poolList.map((item: PoolModel) => {
+      const price = formatPrice(item.tvl);
+      const aprRate = formatApr(item.apr);
 
-    return temp
-      .map((item: PoolModel) => {
-        const price = formatPrice(item.tvl);
-        const aprRate = formatApr(item.apr);
-
-        return {
-          priceGradeType: TOKEN_PRICE_GRADE_TYPE.NONE,
-          path: "",
-          searchType: "popular",
-          token: {
-            path: item.tokenA.path,
-            name: item.tokenA.name,
-            symbol: getGnotPath(item.tokenA).symbol,
-            displaySymbol: getGnotPath(item.tokenA).displaySymbol,
-            logoURI: getGnotPath(item.tokenA).logoURI,
-          },
-          price: price,
-          priceOf1d: {
-            status: MATH_NEGATIVE_TYPE.NEGATIVE,
-            value: "",
-          },
-          tokenB: {
-            path: item.tokenB.path,
-            name: item.tokenB.name,
-            symbol: getGnotPath(item.tokenB).symbol,
-            displaySymbol: getGnotPath(item.tokenB).displaySymbol,
-            logoURI: getGnotPath(item.tokenB).logoURI,
-          },
-          fee: SwapFeeTierInfoMap[`FEE_${item.fee}` as SwapFeeTierType].rateStr,
-          isLiquid: true,
-          apr: aprRate === "-" ? aprRate : `${aprRate} APR`,
-          liquidity: Number(item ? item.tvl : "0"),
-          isNative: isNativeToken(item.tokenA),
-        };
-      })
-      .sort((a, b) => b.liquidity - a.liquidity)
-      .slice(0, 3);
-  }, [poolList, keyword, tokenPrices, gnot]);
+      return {
+        priceGradeType: TOKEN_PRICE_GRADE_TYPE.NONE,
+        path: item.poolPath,
+        searchType: "popular",
+        token: {
+          path: item.tokenA.path,
+          name: item.tokenA.name,
+          symbol: getGnotPath(item.tokenA).symbol,
+          displaySymbol: getGnotPath(item.tokenA).displaySymbol,
+          logoURI: getGnotPath(item.tokenA).logoURI,
+        },
+        price: price,
+        priceOf1d: {
+          status: MATH_NEGATIVE_TYPE.NEGATIVE,
+          value: "",
+        },
+        tokenB: {
+          path: item.tokenB.path,
+          name: item.tokenB.name,
+          symbol: getGnotPath(item.tokenB).symbol,
+          displaySymbol: getGnotPath(item.tokenB).displaySymbol,
+          logoURI: getGnotPath(item.tokenB).logoURI,
+        },
+        fee: SwapFeeTierInfoMap[`FEE_${item.fee}` as SwapFeeTierType].rateStr,
+        isLiquid: true,
+        apr: aprRate === "-" ? aprRate : `${aprRate} APR`,
+        liquidity: Number(item.tvl),
+        isNative: isNativeToken(item.tokenA),
+      };
+    });
+  }, [poolList, getGnotPath]);
 
   const popularTokens: Token[] = useMemo(() => {
     let temp = listTokens;
-    if (keyword) {
+    if (searchTerm) {
+      const normalizedSearch = searchTerm.toLowerCase();
       temp = listTokens.filter(
         (item: TokenModel) =>
-          item.name.toLowerCase().includes(keyword.toLowerCase()) ||
-          item.symbol.toLowerCase().includes(keyword.toLowerCase()) ||
-          item.path.toLowerCase().includes(keyword.toLowerCase()),
+          item.name.toLowerCase().includes(normalizedSearch) ||
+          item.symbol.toLowerCase().includes(normalizedSearch) ||
+          item.path.toLowerCase().includes(normalizedSearch),
       );
     }
     return temp
@@ -227,7 +228,7 @@ const HeaderContainer: React.FC = () => {
 
         return {
           priceGradeType: transferData.priceGradeType,
-          path: "",
+          path: item.path,
           searchType: "",
           token: {
             path: item.path,
@@ -256,8 +257,8 @@ const HeaderContainer: React.FC = () => {
         };
       })
       .sort((a, b) => Number(b.volume) - Number(a.volume))
-      .slice(0, keyword ? 6 : 6 - recents.length);
-  }, [listTokens, recents.length, keyword, tokenPrices]);
+      .slice(0, searchTerm ? 6 : Math.max(0, 6 - recents.length));
+  }, [listTokens, recents.length, searchTerm, tokenPrices, wugnotPath]);
 
   const { openModal } = useConnectWalletModal();
 
@@ -308,6 +309,7 @@ const HeaderContainer: React.FC = () => {
       onSearchMenuToggle={onSearchMenuToggle}
       tokens={tokens}
       isFetched={isFetched}
+      isPoolFetched={!searchPending && poolPage.isFetched && !poolPage.isError}
       error={error}
       search={search}
       keyword={keyword}

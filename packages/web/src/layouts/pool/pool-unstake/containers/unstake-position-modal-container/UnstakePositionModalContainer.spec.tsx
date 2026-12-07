@@ -30,7 +30,7 @@ const getPooledTokenInfos = jest.fn(() => pooledTokenInfos);
 
 jest.mock("@hooks/wallet/data/use-wallet", () => jest.requireActual("@test/tx-flow").walletMock());
 jest.mock("@hooks/common/use-gnoswap-context", () => ({
-  useGnoswapContext: () => ({ positionRepository: { unstakePositions }, poolRepository: { getPools: async () => [] } }),
+  useGnoswapContext: () => ({ positionRepository: { unstakePositions } }),
 }));
 jest.mock("@hooks/common/use-snackbar", () => jest.requireActual("@test/tx-flow").snackbar);
 jest.mock("@hooks/common/use-gnoscan-url", () => jest.requireActual("@test/tx-flow").gnoscan);

@@ -13,7 +13,6 @@ import { PoolStakingMapper } from "@models/pool/mapper/pool-staking-mapper";
 import { PoolStakingSummaryMapper } from "@models/pool/mapper/pool-staking-summary-mapper";
 import { PoolDetailModel } from "@models/pool/pool-detail-model";
 import { PoolLiquidityTickModel } from "@models/pool/pool-liquidity-model";
-import { IncentivizePoolModel, PoolModel } from "@models/pool/pool-model";
 import { PoolStakingModel } from "@models/pool/pool-staking";
 import { PoolStakingSummaryModel } from "@models/pool/pool-staking-summary";
 import {
@@ -26,7 +25,9 @@ import {
 import { sendGuardedTransaction } from "@utils/transaction-utils";
 import {
   AllowedExternalRewardTokensResponse,
-  PoolListResponse,
+  PoolPage,
+  PoolPageParams,
+  PoolPageResponse,
   PoolPricesResponse,
   PoolRepository,
   PoolResponse,
@@ -214,32 +215,21 @@ export class PoolRepositoryImpl implements PoolRepository {
     }
   };
 
-  getPools = async (): Promise<PoolModel[]> => {
+  getPoolPage = async (params: PoolPageParams): Promise<PoolPage> => {
     if (!this.networkClient) {
       throw new Error("Pool API unavailable");
     }
-    const response = await this.networkClient.get<PoolListResponse>({
-      url: "/pools",
-    });
-    if (!Array.isArray(response?.data?.data)) {
-      throw new Error("Invalid pool list response");
-    }
-    return response.data.data.map(PoolMapper.fromResponse);
-  };
 
-  getIncentivizePools = async (address?: string): Promise<IncentivizePoolModel[]> => {
-    if (!this.networkClient) {
-      return [];
-    }
-    const url = address
-      ? `/pools?incentivized=true&address=${encodeURIComponent(address)}`
-      : "/pools?incentivized=true";
-    const response = await this.networkClient.get<PoolListResponse>({
-      url,
+    const query = new URLSearchParams();
+    Object.entries(params).forEach(([key, value]) => {
+      if (value !== undefined) query.set(key, String(value));
     });
-
-    const pools = response?.data?.data ? response.data.data.map(PoolMapper.toIncentivePool) : [];
-    return pools;
+    const response = await this.networkClient.get<PoolPageResponse>({ url: `/pools/page?${query}` });
+    const data = response?.data?.data;
+    if (!data || !Array.isArray(data.items) || typeof data.totalCount !== "number") {
+      throw new Error("Invalid pool page response");
+    }
+    return { items: data.items.map(PoolMapper.fromResponse), totalCount: data.totalCount };
   };
 
   getPoolDetailByPoolPath = async (poolPath: string): Promise<PoolDetailModel> => {

@@ -1,16 +1,17 @@
 import { useAtom, useAtomValue } from "jotai";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 
 import { POSITION_CARD_BREAKPOINTS, POSITION_CARD_DISPLAY_COUNT, POSITION_CARD_LIST_BREAKPOINTS } from "@common/values";
 import { QUERY_PARAMETER } from "@constants/page.constant";
 import useCustomRouter from "@hooks/common/use-custom-router";
 import { useWindowSize } from "@hooks/common/use-window-size";
-import { usePoolData } from "@hooks/pool/data/use-pool-data";
 import { usePositionData } from "@hooks/pool/data/use-position-data";
 import { useWallet } from "@hooks/wallet/data/use-wallet";
 import { useConnectWalletModal } from "@hooks/wallet/ui/use-connect-wallet-modal";
 import { PoolPositionModel } from "@models/position/pool-position-model";
 import { useGetUsernameByAddress } from "@query/address";
+import { useGetPoolPage } from "@query/pools/use-get-pool-page";
 import { EarnState, ThemeState } from "@states/index";
 
 import { PositionConverter } from "@services/converters/position";
@@ -28,9 +29,9 @@ const EarnMyPositionContainer: React.FC<EarnMyPositionContainerProps> = ({
   isOtherPosition,
   onOpenVideoGuide,
 }) => {
+  const { t } = useTranslation(["Earn", "Error", "Pool"]);
   const router = useCustomRouter();
   const { connected, connectAdenaClient, isSwitchNetwork, switchNetwork, account } = useWallet();
-  const { isFetchedPools, loading: isLoadingPool, pools } = usePoolData();
   const { width } = useWindowSize();
   const { openModal } = useConnectWalletModal();
   const [isViewMorePositions, setIsViewMorePositions] = useAtom(EarnState.isViewMorePositions);
@@ -56,29 +57,30 @@ const EarnMyPositionContainer: React.FC<EarnMyPositionContainerProps> = ({
     page: 1,
     limit: 1,
     withClosed: false,
-    scopeId: "EarnMyPositionContainer-open",
+    includePoolDetails: false,
   });
   const allPositionData = usePositionData({
     address,
     page: 1,
     limit: 1,
     withClosed: true,
-    scopeId: "EarnMyPositionContainer-all",
+    includePoolDetails: false,
   });
   const {
     isError,
+    isPositionDataAvailable,
     hasPositionData,
     isFetchedPosition,
     isFetchingWithoutData,
     loading: isLoadingPosition,
     positions,
+    refetch,
     totalPositionCount,
   } = usePositionData({
     address,
     page,
     limit,
     withClosed: isClosed,
-    scopeId: "EarnMyPositionContainer",
   });
 
   const hasClosedPositions =
@@ -282,14 +284,18 @@ const EarnMyPositionContainer: React.FC<EarnMyPositionContainerProps> = ({
     return PositionConverter.convertPositions(targetPositions);
   }, [isViewMorePositions, width, showedPosition]);
 
-  const highestApr = useMemo(() => {
-    return pools.reduce((acc, current) => {
-      if (Number(current.totalApr) > acc) {
-        return Number(current.totalApr);
-      }
-      return acc;
-    }, Number(pools?.[0]?.totalApr ?? 0));
-  }, [pools]);
+  const needsHighestApr = connected && !isOtherPosition && isPositionDataAvailable && totalPositionCount === 0;
+  const {
+    data: highestAprPage,
+    isLoading: isLoadingHighestApr,
+    isError: hasHighestAprError,
+    refetch: refetchHighestApr,
+  } = useGetPoolPage(
+    { page: 1, limit: 1, sortBy: "apr", sortDir: "desc" },
+    { enabled: needsHighestApr },
+  );
+  const isHighestAprError = needsHighestApr && !highestAprPage && hasHighestAprError;
+  const highestApr = Number(highestAprPage?.items[0]?.totalApr ?? 0);
 
   /**
    * Calculate total number of pages based on server total count
@@ -316,55 +322,69 @@ const EarnMyPositionContainer: React.FC<EarnMyPositionContainerProps> = ({
     setPage(1);
   }, [isClosed]);
 
-  const loadingPositionCardList = useMemo(() => {
-    return isLoadingPool || isLoadingPosition;
-  }, [isLoadingPool, isLoadingPosition]);
+  const loadingPositionCardList = isLoadingPosition;
 
   return (
-    <EarnMyPositions
-      address={address || account?.address}
-      addressName={addressName}
-      isOtherPosition={!!isOtherPosition}
-      visiblePositions={visiblePositions}
-      positionLength={hasPositionData ? totalPositionCount : undefined}
-      connected={connected}
-      availableStake={true}
-      connect={connect}
-      loading={
-        isLoadingPool ||
-        ((isOtherPosition || connected) &&
-          (isLoadingPosition || isFetchingWithoutData || (!isFetchedPosition && !isError)))
-      }
-      loadingPositionCardList={loadingPositionCardList}
-      fetched={isFetchedPools && isFetchedPosition}
-      isError={isError}
-      positions={mappedData}
-      moveEarnAdd={moveEarnAdd}
-      movePoolDetail={movePoolDetail}
-      moveEarnStake={moveEarnStake}
-      isSwitchNetwork={isSwitchNetwork}
-      mobile={mobile}
-      onScroll={handleScroll}
-      divRef={divRef}
-      currentIndex={currentIndex}
-      maxDisplayCount={maxDisplayCount}
-      showPositionIndicator={showPositionIndicator}
-      showLoadMore={showLoadMore}
-      width={width}
-      loadMore={!isViewMorePositions}
-      onClickLoadMore={handleClickLoadMore}
-      themeKey={themeKey}
-      account={account}
-      isClosed={isClosed}
-      hasClosedPositions={hasClosedPositions}
-      handleChangeClosed={handleChangeClosed}
-      highestApr={highestApr}
-      onOpenVideoGuide={onOpenVideoGuide}
-      currentPage={page}
-      totalPage={totalPage}
-      movePage={movePage}
-      limit={limit}
-    />
+    <>
+      <EarnMyPositions
+        address={address || account?.address}
+        addressName={addressName}
+        isOtherPosition={!!isOtherPosition}
+        visiblePositions={visiblePositions}
+        positionLength={hasPositionData ? totalPositionCount : undefined}
+        connected={connected}
+        availableStake={true}
+        connect={connect}
+        loading={
+          (isOtherPosition || connected) &&
+          (isLoadingPosition || isFetchingWithoutData || (!isFetchedPosition && !isError) ||
+            (needsHighestApr && !highestAprPage && isLoadingHighestApr))
+        }
+        loadingPositionCardList={loadingPositionCardList}
+        fetched={isFetchedPosition && !isHighestAprError}
+        isError={isError || isHighestAprError}
+        positions={mappedData}
+        moveEarnAdd={moveEarnAdd}
+        movePoolDetail={movePoolDetail}
+        moveEarnStake={moveEarnStake}
+        isSwitchNetwork={isSwitchNetwork}
+        mobile={mobile}
+        onScroll={handleScroll}
+        divRef={divRef}
+        currentIndex={currentIndex}
+        maxDisplayCount={maxDisplayCount}
+        showPositionIndicator={showPositionIndicator}
+        showLoadMore={showLoadMore}
+        width={width}
+        loadMore={!isViewMorePositions}
+        onClickLoadMore={handleClickLoadMore}
+        themeKey={themeKey}
+        account={account}
+        isClosed={isClosed}
+        hasClosedPositions={hasClosedPositions}
+        handleChangeClosed={handleChangeClosed}
+        highestApr={highestApr}
+        onOpenVideoGuide={onOpenVideoGuide}
+        currentPage={page}
+        totalPage={totalPage}
+        movePage={movePage}
+        limit={limit}
+      />
+      {((isError && !isFetchedPosition && positions.length === 0) || isHighestAprError) && (
+        <div role="alert">
+          {t("Error:issues")}{" "}
+          <button
+            type="button"
+            onClick={() => {
+              if (isError) void refetch();
+              if (isHighestAprError) void refetchHighestApr();
+            }}
+          >
+            {t("Pool:chart.retry")}
+          </button>
+        </div>
+      )}
+    </>
   );
 };
 

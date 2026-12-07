@@ -1,45 +1,99 @@
-import { useMemo } from "react";
+import { useQueries } from "@tanstack/react-query";
+import { useCallback, useMemo, useRef } from "react";
 
 import { GNOT_TOKEN } from "@common/values/token-constant";
+import { useGnoswapContext } from "@hooks/common/use-gnoswap-context";
 import { PoolModel } from "@models/pool/pool-model";
 import { PositionModel } from "@models/position/position-model";
-import { PoolPositionModel } from "@models/position/pool-position-model";
 import { PositionMapper } from "@models/position/mapper/position-mapper";
 import { isGNOTPath } from "@utils/common";
+import { QUERY_KEY } from "../query-keys";
 
-export const useMakePoolPositions = (
-  positions: PositionModel[] | undefined,
-  pools: PoolModel[],
-  isFetchedPosition: boolean,
-  isFetchedPools: boolean,
-  scopeId?: string,
-) => {
-  const isEnabled = isFetchedPosition && isFetchedPools;
+const MAX_CONCURRENT_POOL_DETAILS = 8;
+const REFETCH_INTERVAL = 5_000;
+let activePoolDetails = 0;
+const waitingPoolDetails: Array<() => void> = [];
+
+const fetchPoolDetail = async (
+  fetch: () => Promise<PoolModel>,
+  signal: AbortSignal | undefined,
+): Promise<PoolModel> => {
+  if (activePoolDetails < MAX_CONCURRENT_POOL_DETAILS) {
+    activePoolDetails++;
+  } else {
+    const { promise, resolve, reject } = Promise.withResolvers<void>();
+    const start = () => {
+      signal?.removeEventListener("abort", cancel);
+      resolve();
+    };
+    const cancel = () => {
+      const index = waitingPoolDetails.indexOf(start);
+      if (index !== -1) waitingPoolDetails.splice(index, 1);
+      reject(new Error("Pool detail request cancelled"));
+    };
+    if (signal?.aborted) {
+      cancel();
+    } else {
+      waitingPoolDetails.push(start);
+      signal?.addEventListener("abort", cancel, { once: true });
+    }
+    await promise;
+  }
+
+  try {
+    if (signal?.aborted) throw new Error("Pool detail request cancelled");
+    return await fetch();
+  } finally {
+    const next = waitingPoolDetails.shift();
+    if (next) next();
+    else activePoolDetails--;
+  }
+};
+
+export const useMakePoolPositions = (positions: PositionModel[] | undefined, isPositionDataAvailable: boolean) => {
+  const { poolRepository } = useGnoswapContext();
+  const poolPaths = useMemo(
+    () => (isPositionDataAvailable ? [...new Set(positions?.map(position => position.poolPath) ?? [])] : []),
+    [isPositionDataAvailable, positions],
+  );
+  const queries = useQueries({
+    queries: poolPaths.map(path => ({
+      queryKey: [QUERY_KEY.poolDetail, path],
+      queryFn: ({ signal }: { signal?: AbortSignal }) =>
+        fetchPoolDetail(() => poolRepository.getPoolDetailByPoolPath(path), signal),
+      retry: false,
+      refetchOnMount: true,
+      refetchOnReconnect: true,
+      refetchInterval: REFETCH_INTERVAL,
+    })),
+  });
+  const poolDataRef = useRef<Array<PoolModel | undefined>>([]);
+  if (
+    poolDataRef.current.length !== queries.length ||
+    queries.some((query, index) => query.data !== poolDataRef.current[index])
+  ) {
+    poolDataRef.current = queries.map(query => query.data);
+  }
+  const pools = poolDataRef.current;
+  const isFetched = isPositionDataAvailable && pools.every(pool => pool !== undefined);
+  const isError = queries.some(query => query.isError);
+  const isLoading = queries.some(query => query.isLoading);
 
   const data = useMemo(() => {
-    if (!isEnabled) return [];
+    if (!isFetched) return [];
 
-    const poolPositions: PoolPositionModel[] = [];
-    positions?.forEach(position => {
-      const pool = pools.find(pool => pool.poolPath === position.poolPath);
-      if (pool) {
-        const tokenA = isGNOTPath(pool.tokenA.path) ? GNOT_TOKEN : pool.tokenA;
-        const tokenB = isGNOTPath(pool.tokenB.path) ? GNOT_TOKEN : pool.tokenB;
-        const currentPool = {
-          ...pool,
-          tokenA,
-          tokenB,
-        };
-        poolPositions.push(PositionMapper.makePoolPosition(position, currentPool));
-      }
+    const poolsByPath = new Map(pools.map(pool => [pool!.poolPath, pool!]));
+    return (positions ?? []).map(position => {
+      const pool = poolsByPath.get(position.poolPath)!;
+      const tokenA = isGNOTPath(pool.tokenA.path) ? GNOT_TOKEN : pool.tokenA;
+      const tokenB = isGNOTPath(pool.tokenB.path) ? GNOT_TOKEN : pool.tokenB;
+      return PositionMapper.makePoolPosition(position, { ...pool, tokenA, tokenB });
     });
+  }, [isFetched, positions, pools]);
 
-    return poolPositions;
-  }, [isEnabled, positions, pools, scopeId]);
+  const refetch = useCallback(async () => {
+    await Promise.all(queries.map(query => query.refetch()));
+  }, [queries]);
 
-  return {
-    data,
-    isFetched: isEnabled,
-    isLoading: !isEnabled,
-  };
+  return { data, isFetched, isLoading, isError, refetch };
 };

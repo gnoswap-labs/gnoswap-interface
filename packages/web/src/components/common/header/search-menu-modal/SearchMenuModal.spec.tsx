@@ -1,10 +1,11 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { Provider as JotaiProvider } from "jotai";
+import { createStore, Provider as JotaiProvider } from "jotai";
 
 import { MATH_NEGATIVE_TYPE } from "@constants/option.constant";
 import { TOKEN_PRICE_GRADE_TYPE } from "@models/token/token-price-grade";
 import GnoswapThemeProvider from "@providers/gnoswap-theme-provider/GnoswapThemeProvider";
 import { swapExtensions } from "@resources/swap-extension";
+import { TokenState } from "@states/index";
 import { DEVICE_TYPE } from "@styles/media";
 
 import SearchMenuModal, { Token } from "./SearchMenuModal";
@@ -88,5 +89,58 @@ describe("SearchMenuModal Component", () => {
       `https://gnoscan.io/realms/details?path=${extension.originTokenPath}`,
       "_blank",
     );
+  });
+
+  it("keeps recent tokens when selecting a pool absent from the token list and routes its exact path", () => {
+    const store = createStore();
+    const pool: Token = {
+      ...originToken,
+      path: "gno.land/r/a:gno.land/r/b:3000",
+      isLiquid: true,
+      fee: "0.3%",
+      tokenB: { path: "gno.land/r/b", name: "Other", symbol: "XYZ", displaySymbol: "XYZ", logoURI: "" },
+    };
+    const movePoolPage = jest.fn();
+    render(
+      <JotaiProvider store={store}>
+        <GnoswapThemeProvider>
+          <SearchMenuModal
+            {...mockProps}
+            keyword="needle"
+            tokens={[]}
+            popularTokens={[]}
+            mostLiquidity={[pool]}
+            recents={[originToken]}
+            movePoolPage={movePoolPage}
+          />
+        </GnoswapThemeProvider>
+      </JotaiProvider>,
+    );
+
+    fireEvent.click(screen.getByText(`${pool.token.displaySymbol}/XYZ`));
+
+    expect(movePoolPage).toHaveBeenCalledWith(pool.path);
+    expect(JSON.parse(store.get(TokenState.recents) || "[]")).toEqual([pool, originToken]);
+  });
+
+  it("shows recent tokens while pool data is pending and treats whitespace as an empty search", () => {
+    render(
+      <JotaiProvider>
+        <GnoswapThemeProvider>
+          <SearchMenuModal
+            {...mockProps}
+            keyword="   "
+            isPoolFetched={false}
+            tokens={[]}
+            popularTokens={[]}
+            mostLiquidity={[]}
+            recents={[originToken]}
+          />
+        </GnoswapThemeProvider>
+      </JotaiProvider>,
+    );
+
+    expect(screen.getByText("Modal:search.recentSearch")).toBeInTheDocument();
+    expect(screen.queryByText("common:noDataFound")).not.toBeInTheDocument();
   });
 });

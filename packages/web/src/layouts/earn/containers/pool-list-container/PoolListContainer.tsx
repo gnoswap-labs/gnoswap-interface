@@ -4,243 +4,150 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { EARN_POOL_LIST_SIZE } from "@constants/table.constant";
 import useClickOutside from "@hooks/common/use-click-outside";
 import useCustomRouter from "@hooks/common/use-custom-router";
-import { usePoolData } from "@hooks/pool/data/use-pool-data";
+import useDebounce from "@hooks/common/use-debounce";
+import { useGnotToGnot } from "@hooks/token/data/use-gnot-wugnot";
+import { PoolMapper } from "@models/pool/mapper/pool-mapper";
+import { TOKEN_PRICE_GRADE_TYPE } from "@models/token/token-price-grade";
+import { useGetPoolPage } from "@query/pools/use-get-pool-page";
 import { useGetAllTokenPrices } from "@query/token";
-import { PoolListInfo } from "@models/pool/info/pool-list-info";
-import { TokenModel } from "@models/token/token-model";
+import { PoolPageParams } from "@repositories/pool/pool-repository";
 import { CommonState, ThemeState } from "@states/index";
 import { checkGnotPath } from "@utils/common";
-import { TOKEN_PRICE_GRADE_TYPE } from "@models/token/token-price-grade";
 
 import PoolList from "../../components/pool-list/PoolList";
 import { PoolSortOption, POOL_TYPE, TABLE_HEAD, SortDirection } from "../../components/pool-list/types";
+
+const getSortBy = (key: TABLE_HEAD): NonNullable<PoolPageParams["sortBy"]> => {
+  switch (key) {
+    case TABLE_HEAD.POOL_NAME:
+      return "name";
+    case TABLE_HEAD.VOLUME:
+      return "volume24h";
+    case TABLE_HEAD.FEES:
+      return "fees24h";
+    case TABLE_HEAD.APR:
+      return "apr";
+    default:
+      return "tvl";
+  }
+};
 
 const PoolListContainer: React.FC = () => {
   const [poolType, setPoolType] = useState<POOL_TYPE>(POOL_TYPE.ALL);
   const [page, setPage] = useState(1);
   const [keyword, setKeyword] = useState("");
-  const [sortOption, setTokenSortOption] = useState<PoolSortOption>({
+  const [sortOption, setSortOption] = useState<PoolSortOption>({
     key: TABLE_HEAD.TVL,
     direction: SortDirection.DESC,
   });
   const [searchIcon, setSearchIcon] = useState(false);
   const [breakpoint] = useAtom(CommonState.breakpoint);
   const router = useCustomRouter();
-  const { poolListInfos, isFetchedPools, isError } = usePoolData();
   const [componentRef, isClickOutside, setIsInside] = useClickOutside();
   const { data: tokenPrices = {} } = useGetAllTokenPrices();
-
+  const { getGnotPath } = useGnotToGnot();
   const themeKey = useAtomValue(ThemeState.themeKey);
+  const searchTerm = keyword.trim();
+  const debouncedSearch = useDebounce(searchTerm, 300);
+  const searchPending = searchTerm !== debouncedSearch;
 
-  /**
-   * Checks if either token has missing price information
-   */
-  const anyEmptyPrice = useCallback(
-    (tokenA: TokenModel, tokenB: TokenModel) =>
-      !tokenPrices?.[checkGnotPath(tokenA.priceID)]?.usd || !tokenPrices?.[checkGnotPath(tokenB.priceID)]?.usd,
-    [tokenPrices],
+  const { data, isFetched, isError } = useGetPoolPage(
+    {
+      page,
+      limit: EARN_POOL_LIST_SIZE,
+      search: debouncedSearch || undefined,
+      incentivized: poolType === POOL_TYPE.ALL ? undefined : poolType === POOL_TYPE.INCENTIVIZED,
+      sortBy: getSortBy(sortOption.key),
+      sortDir: sortOption.direction,
+    },
+    { enabled: !searchPending },
   );
+  const totalPage = data ? Math.ceil(data.totalCount / EARN_POOL_LIST_SIZE) : 0;
+  const maxPage = Math.max(1, totalPage);
 
-  /**
-   * Hide search icon when clicking outside and no keyword is entered
-   */
   useEffect(() => {
     if (!keyword && isClickOutside) {
       setSearchIcon(false);
     }
   }, [isClickOutside, keyword]);
 
-  /**
-   * Reset page to first page when filter criteria change
-   */
   useEffect(() => {
-    setPage(1);
-  }, [keyword, poolType]);
-
-  /**
-   * Check if pool info matches the search keyword
-   */
-  const matchesKeyword = useCallback((info: PoolListInfo, keyword: string) => {
-    if (!keyword) return true;
-
-    const searchTerm = keyword.toLowerCase();
-    return (
-      info.tokenA.name.toLowerCase().includes(searchTerm) ||
-      info.tokenB.name.toLowerCase().includes(searchTerm) ||
-      info.tokenA.symbol.toLowerCase().includes(searchTerm) ||
-      info.tokenB.symbol.toLowerCase().includes(searchTerm)
-    );
-  }, []);
-
-  /**
-   * Transform string values to numbers for sorting
-   */
-  const sortValueTransform = (value: string): number => {
-    if (!value || value === "-") return -Infinity;
-
-    const numericValue = value.replace(/[$,]/g, "");
-    const number = Number(numericValue);
-
-    return isNaN(number) ? -Infinity : number;
-  };
-
-  /**
-   * Create sort function based on column and direction
-   */
-  const getSortFunction = useCallback((key: TABLE_HEAD, direction: SortDirection) => {
-    return (a: PoolListInfo, b: PoolListInfo) => {
-      const multiplier = direction === SortDirection.ASC ? 1 : -1;
-
-      switch (key) {
-        case TABLE_HEAD.POOL_NAME:
-          return multiplier * a.tokenA.name.localeCompare(b.tokenA.name);
-        case TABLE_HEAD.TVL:
-          return multiplier * (sortValueTransform(a.tvl) - sortValueTransform(b.tvl));
-        case TABLE_HEAD.VOLUME:
-          return multiplier * (sortValueTransform(a.volume24h) - sortValueTransform(b.volume24h));
-        case TABLE_HEAD.FEES:
-          return multiplier * (sortValueTransform(a.fees24h) - sortValueTransform(b.fees24h));
-        case TABLE_HEAD.APR:
-          return multiplier * (sortValueTransform(a.apr) - sortValueTransform(b.apr));
-        default:
-          return -sortValueTransform(a.tvl) + sortValueTransform(b.tvl);
-      }
-    };
-  }, []);
-
-  /**
-   * Filter pools based on pool type
-   */
-  const filteredPoolType = useCallback((poolType: POOL_TYPE, incentivized: boolean) => {
-    switch (poolType) {
-      case POOL_TYPE.INCENTIVIZED:
-        return incentivized;
-      case POOL_TYPE.NONE_INCENTIVIZED:
-        return !incentivized;
-      default:
-        return true;
+    if (!searchPending && data && page > maxPage) {
+      setPage(maxPage);
     }
-  }, []);
+  }, [data, maxPage, page, searchPending]);
 
-  /**
-   * Filter and format pool data based on search keyword and pool type
-   */
-  const filteredPools = useMemo(() => {
-    return poolListInfos
-      .filter(info => matchesKeyword(info, keyword))
-      .filter(info => filteredPoolType(poolType, info.incentivized))
-      .map(item => {
-        const tokenAPriceGrade =
-          tokenPrices[checkGnotPath(item.tokenA?.path || "")]?.priceGradeType || TOKEN_PRICE_GRADE_TYPE.NONE;
-        const tokenBPriceGrade =
-          tokenPrices[checkGnotPath(item.tokenB?.path || "")]?.priceGradeType || TOKEN_PRICE_GRADE_TYPE.NONE;
+  const pools = useMemo(() => {
+    return (data?.items ?? []).map(pool => {
+      const item = PoolMapper.toListInfo(pool);
+      const displayA = getGnotPath(item.tokenA);
+      const displayB = getGnotPath(item.tokenB);
+      const tokenA = {
+        ...item.tokenA,
+        name: displayA.name,
+        symbol: displayA.symbol,
+        displaySymbol: displayA.displaySymbol,
+        logoURI: displayA.logoURI,
+      };
+      const tokenB = {
+        ...item.tokenB,
+        name: displayB.name,
+        symbol: displayB.symbol,
+        displaySymbol: displayB.displaySymbol,
+        logoURI: displayB.logoURI,
+      };
+      return {
+        ...item,
+        tokenA,
+        tokenB,
+        apr:
+          !tokenPrices[checkGnotPath(tokenA.priceID)]?.usd || !tokenPrices[checkGnotPath(tokenB.priceID)]?.usd
+            ? ""
+            : item.apr,
+        tokenAPriceGrade: tokenPrices[checkGnotPath(tokenA.path)]?.priceGradeType || TOKEN_PRICE_GRADE_TYPE.NONE,
+        tokenBPriceGrade: tokenPrices[checkGnotPath(tokenB.path)]?.priceGradeType || TOKEN_PRICE_GRADE_TYPE.NONE,
+      };
+    });
+  }, [data, getGnotPath, tokenPrices]);
 
-        return {
-          ...item,
-          apr: anyEmptyPrice(item.tokenA, item.tokenB) ? "" : item.apr,
-          tokenAPriceGrade,
-          tokenBPriceGrade,
-        };
-      });
-  }, [poolListInfos, keyword, poolType, anyEmptyPrice, matchesKeyword, filteredPoolType, tokenPrices]);
-
-  /**
-   * Sort filtered pools based on current sort option
-   */
-  const sortedPools = useMemo(() => {
-    if (!sortOption) {
-      return [...filteredPools].sort((a, b) => -sortValueTransform(a.tvl) + sortValueTransform(b.tvl));
-    }
-
-    return [...filteredPools].sort(getSortFunction(sortOption?.key || TABLE_HEAD.TVL, sortOption?.direction || "desc"));
-  }, [filteredPools, sortOption, getSortFunction]);
-
-  const paginatedPools = useMemo(() => {
-    const startIndex = (page - 1) * EARN_POOL_LIST_SIZE;
-    const endIndex = page * EARN_POOL_LIST_SIZE;
-
-    return sortedPools.slice(startIndex, endIndex);
-  }, [sortedPools, page]);
-
-  /**
-   * Calculate total number of pages
-   */
-  const totalPage = useMemo(() => {
-    return Math.ceil(sortedPools.length / EARN_POOL_LIST_SIZE);
-  }, [sortedPools.length]);
-
-  /**
-   * Navigate to pool detail page
-   */
   const routeItem = (id: string) => {
     router.movePageWithPoolPath("POOL", id);
   };
 
-  /**
-   * Toggle search icon visibility
-   */
   const onTogleSearch = () => {
     setSearchIcon(prev => !prev);
     setIsInside(true);
   };
 
-  /**
-   * Change current pool type filter
-   */
   const changePoolType = useCallback((newType: string) => {
-    switch (newType) {
-      case POOL_TYPE.ALL:
-        setPoolType(POOL_TYPE.ALL);
-        break;
-      case POOL_TYPE.INCENTIVIZED:
-        setPoolType(POOL_TYPE.INCENTIVIZED);
-        break;
-      case POOL_TYPE.NONE_INCENTIVIZED:
-        setPoolType(POOL_TYPE.NONE_INCENTIVIZED);
-        break;
-      default:
-        setPoolType(POOL_TYPE.ALL);
-    }
+    const type =
+      newType === POOL_TYPE.INCENTIVIZED || newType === POOL_TYPE.NONE_INCENTIVIZED ? newType : POOL_TYPE.ALL;
+    setPoolType(type);
+    setPage(1);
   }, []);
 
-  /**
-   * Update search keyword from input
-   */
   const handleSearch = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
     setKeyword(e.target.value);
+    setPage(1);
   }, []);
 
-  /**
-   * Navigate to specific page
-   */
   const movePage = useCallback((newPage: number) => {
     setPage(newPage);
   }, []);
 
-  /**
-   * Update sort option when column header is clicked
-   */
-  const handleSort = useCallback(
-    (item: TABLE_HEAD) => {
-      const key = item;
-      const direction =
-        sortOption?.key !== item
+  const handleSort = useCallback((item: TABLE_HEAD) => {
+    setSortOption(previous => ({
+      key: item,
+      direction:
+        previous.key !== item
           ? SortDirection.DESC
-          : sortOption.direction === SortDirection.ASC
+          : previous.direction === SortDirection.ASC
           ? SortDirection.DESC
-          : SortDirection.ASC;
+          : SortDirection.ASC,
+    }));
+    setPage(1);
+  }, []);
 
-      setTokenSortOption({
-        key,
-        direction,
-      });
-    },
-    [sortOption],
-  );
-
-  /**
-   * Check if column supports sorting
-   */
   const isSortOption = useCallback((head: TABLE_HEAD) => {
     const disableItems = ["Earn:poolList.col.incentive", "Earn:poolList.col.liquidityPlot"];
     return !disableItems.includes(head.label);
@@ -248,14 +155,14 @@ const PoolListContainer: React.FC = () => {
 
   return (
     <PoolList
-      pools={paginatedPools}
-      isFetched={isFetchedPools}
-      isError={isError}
+      pools={pools}
+      isFetched={!searchPending && isFetched && data !== undefined && page <= maxPage}
+      isError={isError && !searchPending}
       poolType={poolType}
       changePoolType={changePoolType}
       search={handleSearch}
       keyword={keyword}
-      currentPage={page}
+      currentPage={Math.min(page, maxPage)}
       totalPage={totalPage}
       movePage={movePage}
       sortOption={sortOption}

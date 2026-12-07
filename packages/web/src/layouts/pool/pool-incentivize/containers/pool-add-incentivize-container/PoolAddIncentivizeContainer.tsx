@@ -14,7 +14,7 @@ import { useWallet } from "@hooks/wallet/data/use-wallet";
 import { PoolDetailModel } from "@models/pool/pool-detail-model";
 import { TokenBalanceInfo } from "@models/token/token-balance-info";
 import { TokenModel } from "@models/token/token-model";
-import { useGetIncentiveCreationDeposit, useGetPoolDetailByPath, useGetPoolList } from "@query/pools";
+import { useGetIncentiveCreationDeposit, useGetPoolDetailByPath } from "@query/pools";
 import PoolDetailData from "@repositories/pool/mock/pool-detail.json";
 import { EarnState } from "@states/index";
 import { makeDisplayTokenAmount } from "@utils/token-utils";
@@ -42,16 +42,15 @@ const PoolAddIncentivizeContainer: React.FC = () => {
   const [token, setToken] = useState<TokenModel | null>(null);
   const tokenAmountInput = useTokenAmountInput(token);
   const { updateTokenPrices, balances } = useTokenData(true);
-  const { data: pools = [] } = useGetPoolList();
   const { data: depositGnsAmount = DEFAULT_INCENTIVE_CREATION_DEPOSIT_GNS_AMOUNT } = useGetIncentiveCreationDeposit();
-  const [currentPool, setCurrentPool] = useState(pools[0]);
+  const [currentPool, setCurrentPool] = useState<PoolDetailModel | null>(null);
   const { data: poolDetal } = useGetPoolDetailByPath(poolPath, {
     enabled: !!poolPath,
   });
   const [, setPool] = useAtom(EarnState.pool);
 
   useEffect(() => {
-    const pool = pools.find(pool => pool.id === poolPath);
+    const pool = poolDetal;
     if (pool) {
       const temp = {
         ...pool,
@@ -73,7 +72,7 @@ const PoolAddIncentivizeContainer: React.FC = () => {
       setCurrentPool(temp);
       setPool(temp);
     }
-  }, [poolDetal, pools, poolPath, getGnotPath]);
+  }, [poolDetal, getGnotPath, setPool]);
 
   useEffect(() => {
     setDataModal(tokenAmountInput);
@@ -95,7 +94,7 @@ const PoolAddIncentivizeContainer: React.FC = () => {
 
   const selectPool = useCallback(
     (poolId: string) => {
-      const pool = pools.find(pool => pool.id === poolId);
+      const pool = poolDetal?.id === poolId ? poolDetal : undefined;
       if (pool) {
         setCurrentPool({
           ...pool,
@@ -116,7 +115,7 @@ const PoolAddIncentivizeContainer: React.FC = () => {
         });
       }
     },
-    [setCurrentPool],
+    [poolDetal, getGnotPath],
   );
 
   const selectToken = useCallback((path: string) => {
@@ -201,7 +200,7 @@ const PoolAddIncentivizeContainer: React.FC = () => {
 
   return (
     <PoolIncentivize
-      pools={pools}
+      pools={poolDetal ? [poolDetal] : []}
       selectedPool={currentPool}
       selectPool={selectPool}
       startDate={startDate}

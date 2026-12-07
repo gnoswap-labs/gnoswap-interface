@@ -5,7 +5,6 @@ import useCustomRouter from "@hooks/common/use-custom-router";
 import { useLoading } from "@hooks/common/use-loading";
 import { useGnotToGnot } from "@hooks/token/data/use-gnot-wugnot";
 import { TokenModel } from "@models/token/token-model";
-import { useGetPoolList } from "@query/pools";
 import { useGetChainInfo, useGetTokenDetails, useGetTokens } from "@query/token";
 import { ITrending } from "@repositories/token";
 import { formatPrice, formatRate } from "@utils/new-number-utils";
@@ -21,7 +20,6 @@ const TrendingCryptoCardListContainer: React.FC = () => {
   const { isLoading: isLoadingTokenDetail } = useGetTokenDetails(path === "ugnot" ? wugnotPath : path, {
     enabled: !!path,
   });
-  const { isLoading: isLoadingGetPoolList } = useGetPoolList();
   const { isLoading: isLoadingCommon } = useLoading();
 
   const trendingCryptoList = useMemo(() => {
@@ -51,7 +49,7 @@ const TrendingCryptoCardListContainer: React.FC = () => {
   return (
     <TrendingCryptoCardList
       list={trendingCryptoList}
-      loading={isLoading || isLoadingListToken || isLoadingTokenDetail || isLoadingGetPoolList || isLoadingCommon}
+      loading={isLoading || isLoadingListToken || isLoadingTokenDetail || isLoadingCommon}
     />
   );
 };

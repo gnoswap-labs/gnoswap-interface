@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { DEFAULT_INCENTIVE_CREATION_DEPOSIT_GNS_AMOUNT } from "@common/values";
 import { GNS_TOKEN } from "@common/values/token-constant";
 import { GNS_TOKEN_PATH } from "@constants/environment.constant";
+import useDebounce from "@hooks/common/use-debounce";
 import { useGnotToGnot } from "@hooks/token/data/use-gnot-wugnot";
 import { useTokenAmountInput } from "@hooks/token/data/use-token-amount-input";
 import { useTokenData } from "@hooks/token/data/use-token-data";
@@ -14,7 +15,8 @@ import { useWallet } from "@hooks/wallet/data/use-wallet";
 import { PoolDetailModel } from "@models/pool/pool-detail-model";
 import { TokenBalanceInfo } from "@models/token/token-balance-info";
 import { TokenModel } from "@models/token/token-model";
-import { useGetIncentiveCreationDeposit, useGetPoolList } from "@query/pools";
+import { useGetIncentiveCreationDeposit } from "@query/pools";
+import { useGetPoolPage } from "@query/pools/use-get-pool-page";
 import PoolDetailData from "@repositories/pool/mock/pool-detail.json";
 import { EarnState } from "@states/index";
 import { getMinimumIncentiveStartDate, isIncentiveStartDateValid } from "@states/earn";
@@ -25,6 +27,7 @@ import { useIncentivizePoolModal } from "@hooks/pool/ui/use-incentivize-pool-mod
 
 const tokenBalances: TokenBalanceInfo[] = [];
 const periods = [90, 180, 365];
+const POOL_PAGE_SIZE = 10;
 
 const PoolIncentivizeContainer: React.FC = () => {
   const { t } = useTranslation();
@@ -41,7 +44,25 @@ const PoolIncentivizeContainer: React.FC = () => {
   const [token, setToken] = useState<TokenModel | null>(null);
   const tokenAmountInput = useTokenAmountInput(token);
   const { updateTokenPrices, balances } = useTokenData(true);
-  const { data: pools = [] } = useGetPoolList({ enabled: false });
+  const [poolPage, setPoolPage] = useState(1);
+  const [poolSearch, setPoolSearch] = useState("");
+  const [isPoolSelectorOpen, setPoolSelectorOpen] = useState(false);
+  const debouncedPoolSearch = useDebounce(poolSearch, 250);
+  const {
+    data: poolPageData,
+    isLoading: isLoadingPoolPage,
+    isError: isPoolPageError,
+    refetch: refetchPoolPage,
+  } = useGetPoolPage(
+    { page: poolPage, limit: POOL_PAGE_SIZE, search: debouncedPoolSearch || undefined },
+    { enabled: isPoolSelectorOpen && poolSearch === debouncedPoolSearch },
+  );
+  const pools = poolSearch === debouncedPoolSearch ? poolPageData?.items ?? [] : [];
+  useEffect(() => {
+    if (!poolPageData || poolSearch !== debouncedPoolSearch) return;
+    const lastPage = Math.max(1, Math.ceil(poolPageData.totalCount / POOL_PAGE_SIZE));
+    if (poolPage > lastPage) setPoolPage(lastPage);
+  }, [debouncedPoolSearch, poolPage, poolPageData, poolSearch]);
   const { data: depositGnsAmount = DEFAULT_INCENTIVE_CREATION_DEPOSIT_GNS_AMOUNT } = useGetIncentiveCreationDeposit();
   const { getGnotPath } = useGnotToGnot();
 
@@ -75,26 +96,28 @@ const PoolIncentivizeContainer: React.FC = () => {
     (poolId: string) => {
       const pool = pools.find(pool => pool.id === poolId);
       if (pool) {
+        const tokenA = getGnotPath(pool.tokenA);
+        const tokenB = getGnotPath(pool.tokenB);
         setCurrentPool({
           ...pool,
           tokenA: {
             ...pool.tokenA,
-            path: getGnotPath(pool.tokenA).path,
-            symbol: getGnotPath(pool.tokenA).symbol,
-            displaySymbol: getGnotPath(pool.tokenA).displaySymbol,
-            logoURI: getGnotPath(pool.tokenA).logoURI,
+            path: tokenA.path,
+            symbol: tokenA.symbol,
+            displaySymbol: tokenA.displaySymbol,
+            logoURI: tokenA.logoURI,
           },
           tokenB: {
             ...pool.tokenB,
-            path: getGnotPath(pool.tokenB).path,
-            symbol: getGnotPath(pool.tokenB).symbol,
-            displaySymbol: getGnotPath(pool.tokenB).displaySymbol,
-            logoURI: getGnotPath(pool.tokenB).logoURI,
+            path: tokenB.path,
+            symbol: tokenB.symbol,
+            displaySymbol: tokenB.displaySymbol,
+            logoURI: tokenB.logoURI,
           },
         });
       }
     },
-    [pools, setCurrentPool],
+    [getGnotPath, pools, setCurrentPool],
   );
 
   const selectToken = useCallback((path: string) => {
@@ -186,6 +209,21 @@ const PoolIncentivizeContainer: React.FC = () => {
   return (
     <PoolIncentivize
       pools={pools}
+      poolPagination={{
+        page: poolPage,
+        pageSize: POOL_PAGE_SIZE,
+        totalCount: poolSearch === debouncedPoolSearch ? poolPageData?.totalCount ?? 0 : 0,
+        search: poolSearch,
+        isLoading: isLoadingPoolPage || poolSearch !== debouncedPoolSearch,
+        isError: isPoolPageError && !poolPageData,
+        onRetry: () => void refetchPoolPage(),
+        onSearchChange: search => {
+          setPoolSearch(search);
+          setPoolPage(1);
+        },
+        onPageChange: setPoolPage,
+        onOpenChange: setPoolSelectorOpen,
+      }}
       selectedPool={currentPool}
       selectPool={selectPool}
       startDate={startDate}

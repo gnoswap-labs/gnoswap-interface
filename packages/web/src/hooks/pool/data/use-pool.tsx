@@ -1,21 +1,25 @@
 import { useCallback, useEffect, useMemo } from "react";
+import { useQuery } from "@tanstack/react-query";
 
 import { GNS_TOKEN } from "@common/values/token-constant";
 import { GNS_TOKEN_PATH } from "@constants/environment.constant";
 import { SwapFeeTierInfoMap, SwapFeeTierType } from "@constants/option.constant";
 import { useGnoswapContext } from "@hooks/common/use-gnoswap-context";
 import { useReferral } from "@hooks/common/use-referral";
-import { usePoolData } from "@hooks/pool/data/use-pool-data";
 import { useTokenData } from "@hooks/token/data/use-token-data";
 import { useWallet } from "@hooks/wallet/data/use-wallet";
 import { PoolModel } from "@models/pool/pool-model";
-import { isNativeToken, TokenModel } from "@models/token/token-model";
+import { TokenModel } from "@models/token/token-model";
 import { useGetPoolCreationFee, useGetRPCPoolsBy } from "@query/pools";
+import { useGetPoolPage } from "@query/pools/use-get-pool-page";
+import { QUERY_KEY } from "@query/query-keys";
 import { AddLiquidityRequest } from "@repositories/pool/request/add-liquidity-request";
 import { CreatePoolRequest } from "@repositories/pool/request/create-pool-request";
 import { checkGnotPath } from "@utils/common";
 import { sortTokenPaths } from "@utils/sort-utils";
 import { withTokenRouteMetadata } from "@utils/token-utils";
+
+const PAIR_POOLS_PAGE_SIZE = 20;
 
 interface Props {
   compareToken: TokenModel | null;
@@ -29,7 +33,39 @@ export const usePool = ({ compareToken, tokenA, tokenB, isReverted = false }: Pr
 
   const { account } = useWallet();
   const { poolRepository } = useGnoswapContext();
-  const { pools, updatePools, isFetchedPools, loading } = usePoolData();
+  const tokenPath = tokenA ? tokenA.wrappedPath || checkGnotPath(tokenA.path) : undefined;
+  const tokenPathB = tokenB ? tokenB.wrappedPath || checkGnotPath(tokenB.path) : undefined;
+  const { data: poolPage, isLoading: isLoadingFirstPage } = useGetPoolPage(
+    { page: 1, limit: PAIR_POOLS_PAGE_SIZE, tokenPath, tokenPathB },
+    { enabled: !!tokenPath && !!tokenPathB },
+  );
+  const hasMorePoolPages = (poolPage?.totalCount ?? 0) > PAIR_POOLS_PAGE_SIZE;
+  const { data: remainingPools, isLoading: isLoadingRemainingPools } = useQuery<PoolModel[], Error>({
+    queryKey: [QUERY_KEY.pools, "pair", tokenPath, tokenPathB, poolPage?.totalCount],
+    queryFn: async ({ signal }) => {
+      const pools: PoolModel[] = [];
+      let totalCount = poolPage!.totalCount;
+      for (let page = 2; (page - 1) * PAIR_POOLS_PAGE_SIZE < totalCount; page++) {
+        if (signal?.aborted) throw new Error("Pool pair request cancelled");
+        const result = await poolRepository.getPoolPage({
+          page,
+          limit: PAIR_POOLS_PAGE_SIZE,
+          tokenPath,
+          tokenPathB,
+        });
+        if (result.items.length === 0 && (page - 1) * PAIR_POOLS_PAGE_SIZE < result.totalCount) {
+          throw new Error("Incomplete pool pair page");
+        }
+        pools.push(...result.items);
+        totalCount = result.totalCount;
+      }
+      return pools;
+    },
+    enabled: !!tokenPath && !!tokenPathB && hasMorePoolPages,
+    refetchInterval: 5_000,
+  });
+  const isFetchedPools = !!poolPage && (!hasMorePoolPages || !!remainingPools);
+  const loading = isLoadingFirstPage || (hasMorePoolPages && isLoadingRemainingPools);
   const { tokens, isFetched: isFetchedTokens } = useTokenData(true);
   const gnsToken = useMemo(() => tokens.find(token => token.path === GNS_TOKEN_PATH) ?? GNS_TOKEN, [tokens]);
   const { data: createPoolFee } = useGetPoolCreationFee();
@@ -69,21 +105,10 @@ export const usePool = ({ compareToken, tokenA, tokenB, isReverted = false }: Pr
     return feetierOfLiquidityMap;
   }, [rpcPools]);
 
-  const currentPools: PoolModel[] = useMemo(() => {
-    if (!tokenA || !tokenB) {
-      return [];
-    }
-
-    const tokenATokenPath = tokenA.wrappedPath || tokenA.path;
-    const tokenBTokenPath = tokenB.wrappedPath || tokenB.path;
-
-    const tokenPairOfPaths = [tokenATokenPath, tokenBTokenPath];
-    return pools?.filter(pool => {
-      const currentTokenATokenPath = isNativeToken(pool.tokenA) ? pool.tokenA.wrappedPath : pool.tokenA.path;
-      const currentTokenBTokenPath = isNativeToken(pool.tokenB) ? pool.tokenB.wrappedPath : pool.tokenB.path;
-      return tokenPairOfPaths.includes(currentTokenATokenPath) && tokenPairOfPaths.includes(currentTokenBTokenPath);
-    });
-  }, [pools, tokenA, tokenB]);
+  const currentPools = useMemo(() => {
+    if (!tokenPath || !tokenPathB || !poolPage || (hasMorePoolPages && !remainingPools)) return [];
+    return remainingPools ? [...poolPage.items, ...remainingPools] : poolPage.items;
+  }, [tokenPath, tokenPathB, poolPage, hasMorePoolPages, remainingPools]);
 
   const getCurrentTokenPairAmount = useCallback(
     (tokenAAmount: string, tokenBAmount: string) => {
@@ -247,10 +272,6 @@ export const usePool = ({ compareToken, tokenA, tokenB, isReverted = false }: Pr
   );
 
   useEffect(() => {
-    updatePools();
-  }, [updatePools]);
-
-  useEffect(() => {
     if (!tokenA || !tokenB || isReverted) {
       return;
     }
@@ -264,6 +285,6 @@ export const usePool = ({ compareToken, tokenA, tokenB, isReverted = false }: Pr
     createPool,
     addLiquidity,
     isFetchedPools,
-    isFetchingPools: loading,
+    isFetchingPools: !!tokenPath && !!tokenPathB && loading,
   };
 };

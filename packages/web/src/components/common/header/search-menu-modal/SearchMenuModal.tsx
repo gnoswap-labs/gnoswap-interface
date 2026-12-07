@@ -53,6 +53,10 @@ export interface Token {
   priceGradeType: TOKEN_PRICE_GRADE_TYPE;
 }
 
+export const getSearchPoolPath = (item: Token): string =>
+  item.path || `${item.token.path}:${item.tokenB?.path}:${Math.round(Number(item.fee.replace("%", "")) * 10000)}`;
+
+
 interface SearchMenuModalProps {
   onSearchMenuToggle: () => void;
   search: (e: React.ChangeEvent<HTMLInputElement>) => void;
@@ -61,6 +65,7 @@ interface SearchMenuModalProps {
   keyword: string;
   tokens: Token[];
   isFetched: boolean;
+  isPoolFetched?: boolean;
   placeholder?: string;
   breakpoint: DEVICE_TYPE;
   mostLiquidity: Token[];
@@ -80,6 +85,7 @@ const SearchMenuModal: React.FC<SearchMenuModalProps> = ({
   movePoolPage,
   keyword,
   isFetched,
+  isPoolFetched = true,
   placeholder = "Search",
   breakpoint,
   mostLiquidity,
@@ -88,6 +94,7 @@ const SearchMenuModal: React.FC<SearchMenuModalProps> = ({
   tokens,
 }) => {
   const { t } = useTranslation();
+  const hasKeyword = keyword.trim().length > 0;
 
   const { getGnoscanUrl, getRealmUrl, getTokenUrl } = useGnoscanUrl();
   const [, setRecentsData] = useAtom(TokenState.recents);
@@ -137,35 +144,18 @@ const SearchMenuModal: React.FC<SearchMenuModalProps> = ({
 
   const onClickItem = useCallback(
     (item: Token) => {
-      const current = recents.length > 0 ? [item, recents[0]] : [item];
-
-      setRecentsData(
-        JSON.stringify(
-          current
-            .filter(recentToken => tokens.some(token => token.token.path === recentToken.token.path))
-            .filter((_item, index) => {
-              const _value = JSON.stringify(_item);
-              return (
-                index ===
-                current.findIndex(obj => {
-                  return JSON.stringify(obj) === _value;
-                })
-              );
-            }),
-        ),
-      );
+      const identity = (value: Token) =>
+        value.isLiquid ? `pool:${getSearchPoolPath(value)}` : `token:${value.token.path}`;
+      const current = [item, ...recents.filter(recent => identity(recent) !== identity(item))].slice(0, 2);
+      setRecentsData(JSON.stringify(current));
       onSearchMenuToggle();
       if (item.isLiquid) {
-        const poolPath = `${item.token.path}:${item?.tokenB?.path}:${
-          Number(item.fee.slice(0, item.fee.length - 1)) * 10000
-        }`;
-        movePoolPage(poolPath);
+        movePoolPage(getSearchPoolPath(item));
       } else {
-        const tokenPath = item.token.path;
-        moveTokenPage(tokenPath);
+        moveTokenPage(item.token.path);
       }
     },
-    [recents, tokens, setRecentsData, onSearchMenuToggle, movePoolPage, moveTokenPage],
+    [recents, setRecentsData, onSearchMenuToggle, movePoolPage, moveTokenPage],
   );
 
   const onClickPath = useCallback(
@@ -212,17 +202,18 @@ const SearchMenuModal: React.FC<SearchMenuModalProps> = ({
           </SearchContainer>
           <ModalContainer ref={containerRef}>
             <ul>
-              {popularTokens.length === 0 && mostLiquidity.length === 0 && isFetched && (
-                <div className="no-data-found">{t("common:noDataFound")}</div>
-              )}
-              {!keyword && recents.length > 0 && isFetched && (
+              {popularTokens.length === 0 && mostLiquidity.length === 0 && isFetched && isPoolFetched &&
+                (hasKeyword || recents.length === 0) && (
+                  <div className="no-data-found">{t("common:noDataFound")}</div>
+                )}
+              {!hasKeyword && recents.length > 0 && isFetched && (
                 <>
                   <div className="recent-searches">
-                    {!keyword ? t("Modal:search.recentSearch") : t("Modal:search.tokens")}
+                    {t("Modal:search.recentSearch")}
                   </div>
                   {recents.map((item, idx) =>
                     !item.isLiquid ? (
-                      <li key={item.path} onClick={() => onClickItem(item)}>
+                      <li key={`token:${item.token.path}`} onClick={() => onClickItem(item)}>
                         <div className="coin-info-wrapper">
                           <MissingLogo
                             symbol={item.token.symbol}
@@ -270,7 +261,7 @@ const SearchMenuModal: React.FC<SearchMenuModalProps> = ({
                         </div>
                       </li>
                     ) : (
-                      <li key={item.path} onClick={() => onClickItem(item)}>
+                      <li key={`pool:${getSearchPoolPath(item)}`} onClick={() => onClickItem(item)}>
                         <div className="coin-info">
                           <DoubleLogo
                             size={breakpoint !== DEVICE_TYPE.MOBILE ? 28 : 21}
@@ -296,7 +287,7 @@ const SearchMenuModal: React.FC<SearchMenuModalProps> = ({
               {popularTokens.length > 0 && (
                 <>
                   <div className="popular-tokens">
-                    {!keyword ? t("Modal:search.popular") : t("Modal:search.tokens")}
+                    {!hasKeyword ? t("Modal:search.popular") : t("Modal:search.tokens")}
                   </div>
                   {popularTokens.map((item, idx) => (
                     <li key={item.path} onClick={() => onClickItem(item)}>
@@ -349,7 +340,7 @@ const SearchMenuModal: React.FC<SearchMenuModalProps> = ({
               {mostLiquidity.length > 0 && (
                 <>
                   <div className="popular-tokens">
-                    {!keyword ? t("Modal:search.mostLiquiPools") : t("Modal:search.pools")}
+                    {!hasKeyword ? t("Modal:search.mostLiquiPools") : t("Modal:search.pools")}
                   </div>
                   {mostLiquidity.map(item => (
                     <li key={item.path} onClick={() => onClickItem(item)}>

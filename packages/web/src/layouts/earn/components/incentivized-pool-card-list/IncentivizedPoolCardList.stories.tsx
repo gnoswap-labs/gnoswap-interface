@@ -1,6 +1,7 @@
 import { css } from "@emotion/react";
 import type { Meta, StoryObj } from "@storybook/nextjs";
 import { fn } from "@storybook/test";
+import { createRef } from "react";
 
 import { PoolMapper } from "@models/pool/mapper/pool-mapper";
 import { IncentivizePoolModel } from "@models/pool/pool-model";
@@ -46,10 +47,15 @@ export const Default: Story = {
     currentIndex: 1,
     isPoolFetched: true,
     routeItem: fn(),
-    mobile: false,
+    totalCount: 1,
+    totalPage: 1,
+    onPageChange: fn(),
     page: 1,
-    width: 1440,
+    themeKey: "dark",
+    divRef: createRef<HTMLDivElement>(),
+    onScroll: fn(),
     showPagination: false,
+    isLoading: false,
   },
 };
 

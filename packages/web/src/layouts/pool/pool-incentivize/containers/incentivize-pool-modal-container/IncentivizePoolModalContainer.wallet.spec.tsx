@@ -46,10 +46,9 @@ jest.mock("@hooks/common/use-custom-router", () => ({
   default: () => ({ pathname: "/earn/incentivize", push }),
 }));
 jest.mock("@hooks/pool/data/use-position-data", () => ({ usePositionData: () => ({ refetch }) }));
+jest.mock("@hooks/common/use-invalidate-queries", () => ({ useInvalidateQueries: () => ({ invalidateQueryKey: refetch }) }));
 jest.mock("@query/pools", () => ({
   useGetIncentiveCreationDeposit: () => ({ data: 10 ** GNS_TOKEN.decimals }),
-  useGetIncentivizePoolList: () => ({ refetch }),
-  useGetPoolList: () => ({ refetch }),
   useRefetchGetPoolDetailByPath: () => ({ refetch }),
 }));
 jest.mock("@query/pools/use-get-pool-staking-list-by-address", () => ({

@@ -8,7 +8,7 @@ import { usePositionsRewards } from "@hooks/pool/data/use-positions-rewards";
 import { useTokenData } from "@hooks/token/data/use-token-data";
 import { useWallet } from "@hooks/wallet/data/use-wallet";
 import { PoolPositionModel } from "@models/position/pool-position-model";
-import { useGetPoolList, useRefetchGetPoolDetailByPath } from "@query/pools";
+import { useRefetchGetPoolDetailByPath } from "@query/pools";
 import { QUERY_KEY } from "@query/query-keys";
 import { DexEvent } from "@repositories/common";
 import { UnstakePositionsRequest } from "@repositories/position/request";
@@ -36,7 +36,6 @@ const UnstakePositionModalContainer = ({
 
   // Refetch functions
   const { updateBalances } = useTokenData(true);
-  const { refetch: refetchPools } = useGetPoolList();
   const { refetch: refetchPoolDetails } = useRefetchGetPoolDetailByPath(positions?.[0]?.poolPath);
 
   const { pooledTokenInfos } = usePositionsRewards({ positions });
@@ -88,10 +87,10 @@ const UnstakePositionModalContainer = ({
         checkWugnotTransfer: true,
         formatData: () => messageData,
         onEmit: async () => {
-          refetchPools();
           refetchPositions();
           refetchPoolDetails();
           invalidateQueryKey("UnstakePosition", [
+            [QUERY_KEY.pools],
             [QUERY_KEY.positions, currentChainId, address],
             [QUERY_KEY.positionSummary, currentChainId, address],
             [QUERY_KEY.poolStakingSummary],
