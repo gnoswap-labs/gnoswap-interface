@@ -11,14 +11,17 @@ type TxMessageData = Parameters<ReturnType<typeof useMessage>["getMessage"]>[2];
 
 interface TxFeedbackOptions {
   event: DexEventType;
-  onSuccessClose: () => void;
+  onSuccessClose?: () => void;
+  onFailureClose?: (() => void) | null;
 }
 
-export function useTxOutcomeFeedback({ event, onSuccessClose }: TxFeedbackOptions) {
+export function useTxOutcomeFeedback({ event, onSuccessClose, onFailureClose }: TxFeedbackOptions) {
   const { beginBroadcast } = useBroadcastHandler();
   const { walletClient } = useWallet();
   const { getMessage } = useMessage();
   const clearModal = useClearModal();
+
+  const failureCallback = onFailureClose === null ? undefined : (onFailureClose ?? clearModal);
 
   return () => {
     const { broadcastLoading, broadcastSuccess, broadcastError, broadcastRejected } = beginBroadcast();
@@ -34,20 +37,14 @@ export function useTxOutcomeFeedback({ event, onSuccessClose }: TxFeedbackOption
     function show(outcome: TxOutcome, messageData: TxMessageData = {}) {
       switch (outcome.kind) {
         case "success":
-          setTimeout(() => {
-            if (outcome.txHash) {
-              broadcastSuccess(getMessage(event, "success", messageData, outcome.txHash), onSuccessClose);
-            } else {
-              broadcastError(BROADCAST_ERROR_VALUE.DEFAULT, onSuccessClose);
-            }
-          }, 1000);
+          broadcastSuccess(getMessage(event, "success", messageData, outcome.txHash), onSuccessClose);
           break;
         case "rejected":
-          broadcastRejected(getMessage(event, "error", messageData), clearModal);
+          broadcastRejected(getMessage(event, "error", messageData), failureCallback);
           break;
         case "failed":
         case "error":
-          broadcastError(BROADCAST_ERROR_VALUE.DEFAULT, clearModal);
+          broadcastError(BROADCAST_ERROR_VALUE.DEFAULT, failureCallback);
           break;
       }
     }

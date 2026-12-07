@@ -1,0 +1,73 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { fireEvent, screen } from "@testing-library/react";
+import { Provider, type createStore } from "jotai";
+import { type PropsWithChildren, useState } from "react";
+
+import { ERROR_VALUE } from "@common/errors/adena";
+import GnoswapThemeProvider from "@providers/gnoswap-theme-provider/GnoswapThemeProvider";
+import { showTransactionApprovalModal } from "@utils/transaction-utils";
+
+export const push = jest.fn();
+export const enqueueEvent = jest.fn();
+export const getMessage = jest.fn((_event: string, _status: string, data: object, txHash?: string) => ({
+  ...data,
+  txHash,
+}));
+export const getWalletType = jest.fn(() => "SOCIAL_WALLET");
+
+export const snackbar = { useSnackbar: () => ({ clear: jest.fn() }) };
+export const gnoscan = { useGnoscanUrl: () => ({ getTxUrl: (hash: string) => hash }) };
+export const message = { useMessage: () => ({ getMessage }) };
+export const eventStore = { useTransactionEventStore: () => ({ enqueueEvent }) };
+export const approvalModal = {
+  __esModule: true,
+  default: ({ onReject }: { onReject: () => void }) => <button onClick={onReject}>Reject</button>,
+};
+
+export function walletMock(connected = false) {
+  return { useWallet: () => ({ connected, account: { address: "caller" }, walletClient: { getWalletType } }) };
+}
+
+export function i18n(valueKeys: string[] = []) {
+  return {
+    useTranslation: () => ({ t: (key: string) => key }),
+    Trans: ({ i18nKey, values }: { i18nKey: string; values?: Record<string, string> }) => (
+      <span>{[i18nKey, ...valueKeys.map(key => values?.[key])].join(" ").trim()}</span>
+    ),
+  };
+}
+
+export function Providers({ children, store }: PropsWithChildren<{ store?: ReturnType<typeof createStore> }>) {
+  const [client] = useState(() => new QueryClient());
+  return (
+    <QueryClientProvider client={client}>
+      <Provider store={store}>
+        <GnoswapThemeProvider>{children}</GnoswapThemeProvider>
+      </Provider>
+    </QueryClientProvider>
+  );
+}
+
+export async function requestApproval() {
+  const approved = await showTransactionApprovalModal({
+    chain_id: "test",
+    account_number: "0",
+    sequence: "0",
+    fee: { gas: "1", amount: [] },
+    msgs: [],
+    memo: "",
+  });
+  return { code: approved ? 0 : ERROR_VALUE.TRANSACTION_REJECTED.status };
+}
+
+export function closeResult() {
+  fireEvent.click(screen.getByRole("button", { name: "common:action.close" }));
+}
+
+export function closeResultAndExpectToStay(formButton: string, keepForm: boolean) {
+  closeResult();
+  expect(push).not.toHaveBeenCalled();
+  const form = screen.queryByRole("button", { name: formButton });
+  if (keepForm) expect(form).toBeVisible();
+  else expect(form).not.toBeInTheDocument();
+}

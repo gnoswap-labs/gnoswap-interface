@@ -82,3 +82,15 @@ it("opens the rejected result modal when a social wallet declines a decrease", a
   expect(store.get(CommonState.transactionModalData)?.status).toBe("rejected");
   expect(store.get(CommonState.openedTransactionModal)).toBe(true);
 });
+
+it.each(["null", "throw"])("opens an error result when decrease liquidity returns %s", async response => {
+  if (response === "throw") mockDecreaseLiquidity.mockRejectedValueOnce(new Error("Wallet unavailable"));
+  const { store, result } = setup();
+  act(() => result.current.openModal());
+  const form = store.get(CommonState.modalContent) as React.ReactElement<{ confirm: () => Promise<boolean> }>;
+  await act(async () => {
+    await form.props.confirm();
+  });
+  expect(store.get(CommonState.transactionModalData)?.status).toBe("error");
+  expect(store.get(CommonState.openedTransactionModal)).toBe(true);
+});

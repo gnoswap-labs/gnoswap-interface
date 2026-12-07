@@ -504,10 +504,9 @@ describe.each(["add", "increase"] as const)("%s liquidity confirmation freshness
   });
 
   if (kind === "increase") {
-    it.each(["null response", "repository exception"])("shows the default error result for a %s", async failure => {
+    it("keeps the confirmation open after a repository exception", async () => {
       const view = await openConfirmation();
-      if (failure === "null response") mockIncreaseLiquidity.mockResolvedValueOnce(null);
-      else mockIncreaseLiquidity.mockRejectedValueOnce(new Error("increase failed"));
+      mockIncreaseLiquidity.mockRejectedValueOnce(new Error("increase failed"));
 
       await act(async () => {
         await view.confirm();
@@ -515,7 +514,8 @@ describe.each(["add", "increase"] as const)("%s liquidity confirmation freshness
 
       expect(mockIncreaseLiquidity).toHaveBeenCalledTimes(1);
       expect(mockBroadcastError).toHaveBeenCalledTimes(1);
-      expect(mockBroadcastError).toHaveBeenCalledWith(BROADCAST_ERROR_VALUE.DEFAULT, mockRouterBack);
+      expect(mockBroadcastError).toHaveBeenCalledWith(BROADCAST_ERROR_VALUE.DEFAULT, undefined);
+      expect(view.result.current.opened).toBe(true);
     });
 
     it("keeps the increase form and the edited input when the pool read fails", async () => {

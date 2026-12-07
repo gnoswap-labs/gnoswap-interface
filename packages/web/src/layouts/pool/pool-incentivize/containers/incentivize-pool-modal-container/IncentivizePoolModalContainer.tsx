@@ -6,11 +6,10 @@ import { DEFAULT_INCENTIVE_CREATION_DEPOSIT_GNS_AMOUNT } from "@common/values";
 import { GNS_TOKEN } from "@common/values/token-constant";
 import { GNS_TOKEN_PATH } from "@constants/environment.constant";
 import { useAddress } from "@hooks/common/use-address";
-import { useBroadcastHandler } from "@hooks/common/use-broadcast-handler";
+import { useTxOutcomeFeedback } from "@hooks/common/use-tx-outcome-feedback";
 import { useClearModal } from "@hooks/common/use-clear-modal";
 import useRouter from "@hooks/common/use-custom-router";
 import { useGnoswapContext } from "@hooks/common/use-gnoswap-context";
-import { useMessage } from "@hooks/common/use-message";
 import { usePositionData } from "@hooks/pool/data/use-position-data";
 import { useTransactionEventStore } from "@hooks/common/use-transaction-event-store";
 import {
@@ -26,7 +25,6 @@ import { EarnState } from "@states/index";
 
 import IncentivizePoolModal from "../../components/incentivize-pool-modal/IncentivizePoolModal";
 import { useTokenData } from "@hooks/token/data/use-token-data";
-import { BROADCAST_ERROR_VALUE } from "@common/errors/broadcast/broadcast-error";
 import { useWallet } from "@hooks/wallet/data/use-wallet";
 import { CreateExternalIncentiveRequest } from "@repositories/pool/request/create-external-incentive-request";
 import { makeDisplayTokenAmountString, withTokenRouteMetadata } from "@utils/token-utils";
@@ -40,7 +38,6 @@ interface IncentivizePoolModalContainerProps {
 }
 
 const IncentivizePoolModalContainer: React.FC<IncentivizePoolModalContainerProps> = ({ poolPath }) => {
-  const { beginBroadcast } = useBroadcastHandler();
   const { enqueueEvent } = useTransactionEventStore();
   const router = useRouter();
   const clearModal = useClearModal();
@@ -95,8 +92,6 @@ const IncentivizePoolModalContainer: React.FC<IncentivizePoolModalContainerProps
     return requiredReward.isLessThanOrEqualTo(rewardBalance) && BigNumber(deposit).isLessThanOrEqualTo(gnsBalance);
   }, [account, dataModal, displayBalanceStringMap, incentiveCreationDepositGnsAmount, isSwitchNetwork]);
 
-  const { getMessage } = useMessage();
-
   const onCloseConfirmTransactionModal = () => {
     clearModal();
 
@@ -108,8 +103,14 @@ const IncentivizePoolModalContainer: React.FC<IncentivizePoolModalContainerProps
     }
   };
 
+  const beginFeedback = useTxOutcomeFeedback({
+    event: DexEvent.ADD_INCENTIVE,
+    onSuccessClose: onCloseConfirmTransactionModal,
+    onFailureClose: null,
+  });
+
   const createExternalIncentive = async (): Promise<void> => {
-    const { broadcastSuccess, broadcastError, broadcastRejected, broadcastLoading } = beginBroadcast();
+    const { show, showPending } = beginFeedback();
     if (
       !canSubmit ||
       !pool ||
@@ -141,9 +142,7 @@ const IncentivizePoolModalContainer: React.FC<IncentivizePoolModalContainerProps
       endTime,
     };
 
-    if (walletClient?.getWalletType() === "ADENA") {
-      broadcastLoading(getMessage(DexEvent.ADD_INCENTIVE, "pending", messageData));
-    }
+    showPending(messageData);
 
     let outcome: TxOutcome;
     try {
@@ -152,6 +151,8 @@ const IncentivizePoolModalContainer: React.FC<IncentivizePoolModalContainerProps
       console.error("CreateExternalIncentive Error: ", err);
       outcome = { kind: "error" };
     }
+
+    show(outcome, messageData);
 
     if (outcome.kind === "success" || outcome.kind === "failed") {
       enqueueEvent({
@@ -170,21 +171,6 @@ const IncentivizePoolModalContainer: React.FC<IncentivizePoolModalContainerProps
           updateBalances();
         },
       });
-    }
-
-    switch (outcome.kind) {
-      case "success":
-        broadcastSuccess(
-          getMessage(DexEvent.ADD_INCENTIVE, "success", messageData, outcome.txHash),
-          onCloseConfirmTransactionModal,
-        );
-        break;
-      case "rejected":
-        broadcastRejected(getMessage(DexEvent.ADD_INCENTIVE, "error", messageData));
-        break;
-      default:
-        // On-chain failures and errors, including missing responses and repository exceptions.
-        broadcastError(BROADCAST_ERROR_VALUE.DEFAULT);
     }
   };
 

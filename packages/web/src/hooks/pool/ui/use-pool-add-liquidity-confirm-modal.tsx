@@ -6,14 +6,13 @@ import { useTranslation } from "react-i18next";
 
 import { WalletResponse } from "@common/clients/wallet-client/protocols";
 import TransactionConfirmModal from "@components/common/transaction-confirm-modal/TransactionConfirmModal";
-import { ERROR_VALUE } from "@common/errors/adena";
+import { toTxOutcome, type TxOutcome } from "@utils/tx-outcome";
 import { GNS_TOKEN } from "@common/values/token-constant";
 import { GNS_TOKEN_PATH } from "@constants/environment.constant";
 import { SwapFeeTierInfoMap, SwapFeeTierMaxPriceRangeMap, SwapFeeTierType } from "@constants/option.constant";
 import { MAX_TICK, MIN_TICK } from "@constants/swap.constant";
-import { useBroadcastHandler } from "@hooks/common/use-broadcast-handler";
+import { useTxOutcomeFeedback } from "@hooks/common/use-tx-outcome-feedback";
 import useRouter from "@hooks/common/use-custom-router";
-import { useMessage } from "@hooks/common/use-message";
 import { useReferral } from "@hooks/common/use-referral";
 import { SelectPool } from "@hooks/pool/data/use-select-pool";
 import { TokenAmountInputModel } from "@hooks/token/data/use-token-amount-input";
@@ -95,13 +94,10 @@ export const usePoolAddLiquidityConfirmModal = ({
 }: EarnAddLiquidityConfirmModalProps): SelectTokenModalModel => {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
-  const { beginBroadcast } = useBroadcastHandler();
   const { enqueueEvent } = useTransactionEventStore();
   const { removeReferrerFromLocalStorage } = useReferral();
   const { account, currentChainId, isSwitchNetwork, walletClient } = useWallet();
   const store = useStore();
-
-  const { getMessage } = useMessage();
 
   const router = useRouter();
   const { displayBalanceMap, displayBalanceStringMap } = useTokenData(true);
@@ -302,9 +298,11 @@ export const usePoolAddLiquidityConfirmModal = ({
     }
   }, [close, router]);
 
+  const beginFeedback = useTxOutcomeFeedback({ event: DexEvent.ADD, onSuccessClose: moveToBack, onFailureClose: null });
+
   const confirm = useCallback(
     async (quotedPoolState: ReadyPoolState | null, isActive: () => boolean) => {
-      const { broadcastLoading, broadcastRejected, broadcastSuccess, broadcastError } = beginBroadcast();
+      const { show, showPending } = beginFeedback();
       if (!tokenA || !tokenB || !swapFeeTier) {
         return;
       }
@@ -387,121 +385,62 @@ export const usePoolAddLiquidityConfirmModal = ({
         [minTick, maxTick] = [-maxTick, -minTick];
       }
 
-      broadcastLoading(
-        getMessage(DexEvent.ADD, "pending", {
-          tokenASymbol: tokenA?.displaySymbol,
-          tokenBSymbol: tokenB?.displaySymbol,
-          tokenAAmount: Number(tokenAAmount).toLocaleString("en-US", {
-            maximumFractionDigits: tokenA.decimals,
-          }),
-          tokenBAmount: Number(tokenBAmount).toLocaleString("en-US", {
-            maximumFractionDigits: tokenB.decimals,
-          }),
+      const messageData = {
+        tokenASymbol: tokenA?.displaySymbol,
+        tokenBSymbol: tokenB?.displaySymbol,
+        tokenAAmount: Number(tokenAAmount).toLocaleString("en-US", {
+          maximumFractionDigits: tokenA.decimals,
         }),
-      );
+        tokenBAmount: Number(tokenBAmount).toLocaleString("en-US", {
+          maximumFractionDigits: tokenB.decimals,
+        }),
+      };
+      showPending(messageData);
 
-      const transaction = selectPool.isCreate
-        ? createPool({
-            tokenAAmount,
-            tokenBAmount,
-            minTick,
-            maxTick,
-            slippage,
-            startPrice: `${selectPool.startPrice || 1}`,
-            swapFeeTier,
-          })
-        : addLiquidity({
-            tokenAAmount,
-            tokenBAmount,
-            minTick,
-            maxTick,
-            slippage,
-            swapFeeTier,
-          });
-      await transaction.then(result => {
-        if (result) {
-          if (result.code === 0 || result.code === ERROR_VALUE.TRANSACTION_FAILED.status) {
-            enqueueEvent({
-              txHash: result.data?.hash,
-              action: DexEvent.ADD,
-              visibleEmitResult: true,
-              checkStakePosition: true,
-              formatData: response => {
-                if (!response) {
-                  return {
-                    tokenASymbol: tokenA?.displaySymbol,
-                    tokenBSymbol: tokenB?.displaySymbol,
-                    tokenAAmount: Number(tokenAAmount).toLocaleString("en-US", {
-                      maximumFractionDigits: tokenA.decimals,
-                    }),
-                    tokenBAmount: Number(tokenBAmount).toLocaleString("en-US", {
-                      maximumFractionDigits: tokenB.decimals,
-                    }),
-                  };
-                }
-
-                return {
-                  tokenASymbol: tokenA?.displaySymbol,
-                  tokenBSymbol: tokenB?.displaySymbol,
-                  tokenAAmount: Number(tokenAAmount).toLocaleString("en-US", {
-                    maximumFractionDigits: tokenA.decimals,
-                  }),
-                  tokenBAmount: Number(tokenBAmount).toLocaleString("en-US", {
-                    maximumFractionDigits: tokenB.decimals,
-                  }),
-                };
-              },
-              ...createPoolMutationRefresh(queryClient, {
-                poolPaths: [makePoolPath(tokenA, tokenB, swapFeeTier)],
-                chainId: currentChainId,
-                address,
-                priceChanged: selectPool.isCreate,
-                updateBalances,
-              }),
+      let outcome: TxOutcome;
+      try {
+        const transaction = selectPool.isCreate
+          ? createPool({
+              tokenAAmount,
+              tokenBAmount,
+              minTick,
+              maxTick,
+              slippage,
+              startPrice: `${selectPool.startPrice || 1}`,
+              swapFeeTier,
+            })
+          : addLiquidity({
+              tokenAAmount,
+              tokenBAmount,
+              minTick,
+              maxTick,
+              slippage,
+              swapFeeTier,
             });
-          }
+        outcome = toTxOutcome(await transaction);
+      } catch {
+        outcome = { kind: "error" };
+      }
 
-          if (result.code === 0) {
-            const resultData = result?.data as CreatePoolSuccessResponse;
-            broadcastSuccess(
-              getMessage(
-                DexEvent.ADD,
-                "success",
-                {
-                  tokenASymbol: tokenA?.displaySymbol || "",
-                  tokenBSymbol: tokenB?.displaySymbol || "",
-                  tokenAAmount: Number(tokenAAmount).toLocaleString("en-US", {
-                    maximumFractionDigits: tokenA.decimals,
-                  }),
-                  tokenBAmount: Number(tokenBAmount).toLocaleString("en-US", {
-                    maximumFractionDigits: tokenB.decimals,
-                  }),
-                },
-                resultData.hash,
-              ),
-              moveToBack,
-            );
-            removeReferrerFromLocalStorage();
-          } else if (
-            result.code === ERROR_VALUE.TRANSACTION_REJECTED.status // 4000
-          ) {
-            broadcastRejected(
-              getMessage(DexEvent.ADD, "error", {
-                tokenASymbol: tokenA?.displaySymbol,
-                tokenBSymbol: tokenB?.displaySymbol,
-                tokenAAmount: Number(tokenAAmount).toLocaleString("en-US", {
-                  maximumFractionDigits: tokenA.decimals,
-                }),
-                tokenBAmount: Number(tokenBAmount).toLocaleString("en-US", {
-                  maximumFractionDigits: tokenB.decimals,
-                }),
-              }),
-            );
-          } else {
-            broadcastError(BROADCAST_ERROR_VALUE.DEFAULT);
-          }
-        }
-      });
+      show(outcome, messageData);
+      if (outcome.kind === "success") removeReferrerFromLocalStorage();
+
+      if (outcome.kind === "success" || outcome.kind === "failed") {
+        enqueueEvent({
+          txHash: outcome.txHash,
+          action: DexEvent.ADD,
+          visibleEmitResult: true,
+          checkStakePosition: true,
+          formatData: () => messageData,
+          ...createPoolMutationRefresh(queryClient, {
+            poolPaths: [makePoolPath(tokenA, tokenB, swapFeeTier)],
+            chainId: currentChainId,
+            address,
+            priceChanged: selectPool.isCreate,
+            updateBalances,
+          }),
+        });
+      }
     },
     [
       address,
@@ -528,7 +467,9 @@ export const usePoolAddLiquidityConfirmModal = ({
       tokenBAmount,
       slippage,
       createPool,
-      beginBroadcast,
+      beginFeedback,
+      enqueueEvent,
+      removeReferrerFromLocalStorage,
       setModalContent,
       setOpenedModal,
     ],

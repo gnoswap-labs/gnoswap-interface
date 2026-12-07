@@ -89,47 +89,48 @@ const RemovePositionModalContainer = ({
     let outcome: TxOutcome;
     try {
       outcome = toTxOutcome(await positionRepository.removeLiquidity(request));
-      if (outcome.kind === "success" || outcome.kind === "failed") {
-        const { txHash } = outcome;
-        const refresh = createPoolMutationRefresh(queryClient, {
-          poolPaths: selectedPositions.map(position => position.poolPath),
-          chainId: currentChainId,
-          address,
-          updateBalances,
-        });
-        const fullyRemovedPositions = selectedPositions.filter(
-          position =>
-            position.liquidity > 0n && positionLiquidities[position.lpTokenId]?.eq(position.liquidity.toString()),
-        );
-        enqueueEvent({
-          txHash,
-          action: DexEvent.REMOVE,
-          visibleEmitResult: true,
-          checkWugnotTransfer: true,
-          formatData: () => messageData,
-          onUpdate: async status => {
-            if (status === "SUCCESS" && txHash) {
-              recordConfirmedPositionRemovals(queryClient, currentChainId, address, txHash, fullyRemovedPositions);
-            }
-            await refresh.onUpdate(status);
-          },
-          onEmit: async status => {
-            try {
-              await refresh.onEmit(status);
-            } finally {
-              if (status === "SUCCESS" && txHash) {
-                markPositionRemovalsIndexed(queryClient, currentChainId, address, txHash);
-              }
-            }
-          },
-        });
-      }
     } catch (err) {
       console.error("RemoveLiquidity Error: ", err);
       outcome = { kind: "error" };
     }
 
     show(outcome, messageData);
+
+    if (outcome.kind === "success" || outcome.kind === "failed") {
+      const { txHash } = outcome;
+      const refresh = createPoolMutationRefresh(queryClient, {
+        poolPaths: selectedPositions.map(position => position.poolPath),
+        chainId: currentChainId,
+        address,
+        updateBalances,
+      });
+      const fullyRemovedPositions = selectedPositions.filter(
+        position =>
+          position.liquidity > 0n && positionLiquidities[position.lpTokenId]?.eq(position.liquidity.toString()),
+      );
+      enqueueEvent({
+        txHash,
+        action: DexEvent.REMOVE,
+        visibleEmitResult: true,
+        checkWugnotTransfer: true,
+        formatData: () => messageData,
+        onUpdate: async status => {
+          if (status === "SUCCESS" && txHash) {
+            recordConfirmedPositionRemovals(queryClient, currentChainId, address, txHash, fullyRemovedPositions);
+          }
+          await refresh.onUpdate(status);
+        },
+        onEmit: async status => {
+          try {
+            await refresh.onEmit(status);
+          } finally {
+            if (status === "SUCCESS" && txHash) {
+              markPositionRemovalsIndexed(queryClient, currentChainId, address, txHash);
+            }
+          }
+        },
+      });
+    }
   };
 
   return (

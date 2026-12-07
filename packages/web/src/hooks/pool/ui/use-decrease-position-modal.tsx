@@ -3,14 +3,13 @@ import BigNumber from "bignumber.js";
 import { useAtom, useStore } from "jotai";
 import { useCallback, useMemo } from "react";
 
-import { ERROR_VALUE } from "@common/errors/adena";
-import { GNOT_TOKEN, WUGNOT_TOKEN } from "@common/values/token-constant";
+import { toTxOutcome, type TxOutcome } from "@utils/tx-outcome";
+import { toReceivedToken } from "@utils/common";
 import { RANGE_STATUS_OPTION, SwapFeeTierInfoMap, SwapFeeTierType } from "@constants/option.constant";
-import { useBroadcastHandler } from "@hooks/common/use-broadcast-handler";
+import { useTxOutcomeFeedback } from "@hooks/common/use-tx-outcome-feedback";
 import { useClearModal } from "@hooks/common/use-clear-modal";
 import useRouter from "@hooks/common/use-custom-router";
 import { useGnoswapContext } from "@hooks/common/use-gnoswap-context";
-import { useMessage } from "@hooks/common/use-message";
 import { useTransactionEventStore } from "@hooks/common/use-transaction-event-store";
 import { useWallet } from "@hooks/wallet/data/use-wallet";
 import { isCurrentWallet } from "@hooks/wallet/data/use-wallet.util";
@@ -20,7 +19,6 @@ import { CommonState } from "@states/index";
 import { createPoolMutationRefresh } from "@utils/pool-cache";
 import { makeDisplayTokenAmount } from "@utils/token-utils";
 
-import { BROADCAST_ERROR_VALUE } from "@common/errors/broadcast/broadcast-error";
 import { useTokenData } from "@hooks/token/data/use-token-data";
 import { DecreaseLiquidityRequest } from "@repositories/position/request";
 import { makePoolPath } from "@utils/pool-utils";
@@ -71,7 +69,7 @@ export const useDecreasePositionModal = ({
     router.back();
   }, [clearModal, router]);
 
-  const { beginBroadcast } = useBroadcastHandler();
+  const beginFeedback = useTxOutcomeFeedback({ event: DexEvent.REMOVE, onSuccessClose, onFailureClose: null });
   const { enqueueEvent } = useTransactionEventStore();
 
   const poolPath = makePoolPath(tokenA, tokenB, swapFeeTier);
@@ -81,16 +79,6 @@ export const useDecreasePositionModal = ({
 
   const [, setOpenedModal] = useAtom(CommonState.openedModal);
   const [, setModalContent] = useAtom(CommonState.modalContent);
-
-  const { getMessage } = useMessage();
-
-  const tokenTransform = useCallback((token: TokenModel) => {
-    if (token.path === GNOT_TOKEN.path) {
-      return WUGNOT_TOKEN;
-    }
-
-    return token;
-  }, []);
 
   const amountInfo = useMemo(() => {
     if (!tokenA || !tokenB || !swapFeeTier) {
@@ -103,12 +91,8 @@ export const useDecreasePositionModal = ({
     };
   }, [swapFeeTier, tokenA, tokenB]);
 
-  const buildWalletAction = async (request: DecreaseLiquidityRequest) => {
-    return await positionRepository.decreaseLiquidity(request).catch(() => null);
-  };
-
   const decreaseLiquidity = useCallback(async () => {
-    const { broadcastRejected, broadcastSuccess, broadcastLoading, broadcastError } = beginBroadcast();
+    const { show, showPending } = beginFeedback();
     if (!address || !tokenA || !tokenB || !availNetwork || !isCurrentWallet(store, account, walletClient)) {
       return false;
     }
@@ -118,26 +102,11 @@ export const useDecreasePositionModal = ({
     const poolAmountA = BigNumber(pooledTokenInfos?.poolAmountA ?? 0).toNumber();
     const poolAmountB = BigNumber(pooledTokenInfos?.poolAmountB ?? 0).toNumber();
 
-    const walletType = walletClient?.getWalletType();
-
-    if (walletType === "ADENA") {
-      broadcastLoading(
-        getMessage(DexEvent.REMOVE, "pending", {
-          tokenASymbol: tokenTransform(tokenA).symbol,
-          tokenBSymbol: tokenTransform(tokenB).symbol,
-          tokenAAmount: Number(pooledTokenInfos?.poolAmountA).toLocaleString("en-US", {
-            maximumFractionDigits: tokenTransform(tokenA).decimals,
-          }),
-          tokenBAmount: Number(pooledTokenInfos?.poolAmountB).toLocaleString("en-US", {
-            maximumFractionDigits: tokenTransform(tokenB).decimals,
-          }),
-        }),
-      );
-    }
-
+    const receivedTokenA = toReceivedToken(tokenA);
+    const receivedTokenB = toReceivedToken(tokenB);
     const defaultMessageData = {
-      tokenASymbol: tokenTransform(tokenA).symbol,
-      tokenBSymbol: tokenTransform(tokenB).symbol,
+      tokenASymbol: receivedTokenA.symbol,
+      tokenBSymbol: receivedTokenB.symbol,
       tokenAAmount: Number(poolAmountA).toLocaleString("en-US", {
         maximumFractionDigits: tokenA.decimals,
       }),
@@ -145,6 +114,16 @@ export const useDecreasePositionModal = ({
         maximumFractionDigits: tokenB.decimals,
       }),
     };
+
+    showPending({
+      ...defaultMessageData,
+      tokenAAmount: Number(pooledTokenInfos?.poolAmountA).toLocaleString("en-US", {
+        maximumFractionDigits: receivedTokenA.decimals,
+      }),
+      tokenBAmount: Number(pooledTokenInfos?.poolAmountB).toLocaleString("en-US", {
+        maximumFractionDigits: receivedTokenB.decimals,
+      }),
+    });
 
     const request: DecreaseLiquidityRequest = {
       lpTokenId: positionId,
@@ -158,53 +137,40 @@ export const useDecreasePositionModal = ({
       deadline,
     };
 
-    const result = await buildWalletAction(request);
-
-    if (result) {
-      if (result.code === 0 || result.code === ERROR_VALUE.TRANSACTION_FAILED.status) {
-        enqueueEvent({
-          txHash: result.data?.hash,
-          action: DexEvent.REMOVE,
-          visibleEmitResult: true,
-          checkWugnotTransfer: true,
-          formatData: response => {
-            if (!response) {
-              return defaultMessageData;
-            }
-            return {
-              ...defaultMessageData,
-              tokenAAmount: Number(makeDisplayTokenAmount(tokenTransform(tokenA), response[4])).toLocaleString(
-                "en-US",
-                {
-                  maximumFractionDigits: tokenTransform(tokenA).decimals,
-                },
-              ),
-              tokenBAmount: Number(makeDisplayTokenAmount(tokenTransform(tokenB), response[5])).toLocaleString(
-                "en-US",
-                {
-                  maximumFractionDigits: tokenTransform(tokenB).decimals,
-                },
-              ),
-            };
-          },
-          ...createPoolMutationRefresh(queryClient, {
-            poolPaths: [poolPath],
-            chainId: currentChainId,
-            address,
-            updateBalances,
-          }),
-        });
-      }
-
-      if (result.code === 0 && result?.data) {
-        broadcastSuccess(getMessage(DexEvent.REMOVE, "success", defaultMessageData, result.data.hash), onSuccessClose);
-      } else if (
-        result.code === ERROR_VALUE.TRANSACTION_REJECTED.status // 4000
-      ) {
-        broadcastRejected(getMessage(DexEvent.REMOVE, "error", defaultMessageData));
-      } else {
-        broadcastError(BROADCAST_ERROR_VALUE.DEFAULT);
-      }
+    let outcome: TxOutcome;
+    try {
+      outcome = toTxOutcome(await positionRepository.decreaseLiquidity(request));
+    } catch {
+      outcome = { kind: "error" };
+    }
+    show(outcome, defaultMessageData);
+    if (outcome.kind === "success" || outcome.kind === "failed") {
+      enqueueEvent({
+        txHash: outcome.txHash,
+        action: DexEvent.REMOVE,
+        visibleEmitResult: true,
+        checkWugnotTransfer: true,
+        formatData: response => {
+          if (!response) {
+            return defaultMessageData;
+          }
+          return {
+            ...defaultMessageData,
+            tokenAAmount: Number(makeDisplayTokenAmount(receivedTokenA, response[4])).toLocaleString("en-US", {
+              maximumFractionDigits: receivedTokenA.decimals,
+            }),
+            tokenBAmount: Number(makeDisplayTokenAmount(receivedTokenB, response[5])).toLocaleString("en-US", {
+              maximumFractionDigits: receivedTokenB.decimals,
+            }),
+          };
+        },
+        ...createPoolMutationRefresh(queryClient, {
+          poolPaths: [poolPath],
+          chainId: currentChainId,
+          address,
+          updateBalances,
+        }),
+      });
     }
     return true;
   }, [
@@ -219,15 +185,13 @@ export const useDecreasePositionModal = ({
     positionId,
     calculatedLiquidity,
     slippage,
-    getMessage,
-    tokenTransform,
+    positionRepository,
     enqueueEvent,
     updateBalances,
     queryClient,
     currentChainId,
     poolPath,
-    onSuccessClose,
-    beginBroadcast,
+    beginFeedback,
   ]);
 
   const openModal = useCallback(() => {

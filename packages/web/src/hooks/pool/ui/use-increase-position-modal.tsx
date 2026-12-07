@@ -8,7 +8,7 @@ import { useAddress } from "@hooks/common/use-address";
 import { useBroadcastHandler } from "@hooks/common/use-broadcast-handler";
 import useRouter from "@hooks/common/use-custom-router";
 import { useGnoswapContext } from "@hooks/common/use-gnoswap-context";
-import { useMessage } from "@hooks/common/use-message";
+import { useTxOutcomeFeedback } from "@hooks/common/use-tx-outcome-feedback";
 import { TokenAmountInputModel } from "@hooks/token/data/use-token-amount-input";
 import { PoolPositionModel } from "@models/position/pool-position-model";
 import { TokenModel } from "@models/token/token-model";
@@ -89,7 +89,11 @@ export const useIncreasePositionModal = ({
 
   const confirmationInFlightRef = useRef(false);
 
-  const { getMessage } = useMessage();
+  const beginFeedback = useTxOutcomeFeedback({
+    event: DexEvent.ADD,
+    onSuccessClose: router.back,
+    onFailureClose: null,
+  });
 
   const amountInfo = useMemo(() => {
     if (!tokenA || !tokenB || !swapFeeTier) {
@@ -114,7 +118,8 @@ export const useIncreasePositionModal = ({
     if (!address || !selectedPosition || !isFetchedTokens) {
       return;
     }
-    const { broadcastRejected, broadcastSuccess, broadcastLoading, broadcastError } = beginBroadcast();
+    const { show, showPending } = beginFeedback();
+    const { broadcastError } = beginBroadcast();
     const poolStateBeforeRefresh = getReadyPoolState(queryClient, poolPath, currentChainId);
     const poolStateAfterRefresh = await refreshReadyPoolState(queryClient, poolPath, currentChainId);
     if (!isActive()) return;
@@ -160,9 +165,7 @@ export const useIncreasePositionModal = ({
       tokenBAmount: formatAmount(tokenB, tokenBAmountInput.amount),
     };
 
-    if (walletClient?.getWalletType() === "ADENA") {
-      broadcastLoading(getMessage(DexEvent.ADD, "pending", messageData));
-    }
+    showPending(messageData);
 
     const deadline = (Math.floor(Date.now() / 1000) + 60 * 5).toString();
     const request: IncreaseLiquidityRequest = {
@@ -184,6 +187,8 @@ export const useIncreasePositionModal = ({
       outcome = { kind: "error" };
     }
 
+    show(outcome, messageData);
+
     if (outcome.kind === "success" || outcome.kind === "failed") {
       enqueueEvent({
         txHash: outcome.txHash,
@@ -204,18 +209,6 @@ export const useIncreasePositionModal = ({
           updateBalances,
         }),
       });
-    }
-
-    switch (outcome.kind) {
-      case "success":
-        broadcastSuccess(getMessage(DexEvent.ADD, "success", messageData, outcome.txHash), router.back);
-        break;
-      case "rejected":
-        broadcastRejected(getMessage(DexEvent.ADD, "error", messageData), router.back);
-        break;
-      default:
-        // On-chain failures and errors, including missing responses and repository exceptions.
-        broadcastError(BROADCAST_ERROR_VALUE.DEFAULT, router.back);
     }
   };
 
