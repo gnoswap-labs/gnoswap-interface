@@ -57,6 +57,9 @@ export interface TokenModel {
 
   isVerified?: boolean;
 
+  /** Whether the token can be traded. The API omits it until it reports tradability, which means tradable. */
+  tradable?: boolean;
+
   priceID: string;
 
   pkgPath?: string;
@@ -74,4 +77,9 @@ export function isNativeToken(token: TokenModel): token is NativeTokenModel {
 
 export function isNativeTokenByType(type: "Native" | string) {
   return type.toLowerCase() === "native";
+}
+
+/** A token is tradable unless the API says otherwise, so metadata without the field keeps working. */
+export function isTokenTradable(token: Pick<TokenModel, "tradable">) {
+  return token.tradable !== false;
 }

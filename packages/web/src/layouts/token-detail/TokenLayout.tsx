@@ -11,6 +11,7 @@ interface TokenLayoutProps {
   info: React.ReactNode;
   description: React.ReactNode;
 
+  /** Left out for tokens that cannot be traded. */
   swap: React.ReactNode;
   bestPools: React.ReactNode;
   trending: React.ReactNode;
@@ -50,12 +51,12 @@ const TokenLayout: React.FC<TokenLayoutProps> = ({
       <div className="main-container">
         <div className="main-section">
           <div className="chart">{chart}</div>
-          <div className="swap-tablet">{swap}</div>
+          {swap && <div className="swap-tablet">{swap}</div>}
           <div className="info">{info}</div>
           <div className="description">{description}</div>
         </div>
         <div className="right-section">
-          <div className="swap">{swap}</div>
+          {swap && <div className="swap">{swap}</div>}
           <div className="best-pools">{bestPools}</div>
           <div className="trending">{trending}</div>
           <div className="gainers-losers">{gainersAndLosers}</div>

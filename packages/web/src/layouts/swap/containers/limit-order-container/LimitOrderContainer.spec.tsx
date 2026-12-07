@@ -20,7 +20,7 @@ jest.mock("@hooks/common/use-custom-router", () => ({
   __esModule: true,
   default: () => ({ query: mockQuery }),
 }));
-jest.mock("@query/token", () => ({ useGetTokens: () => ({ data: { tokens: mockTokens } }) }));
+jest.mock("@query/token", () => ({ useGetTradableTokens: () => ({ data: { tokens: mockTokens } }) }));
 jest.mock("@hooks/common/use-debounce", () => ({ __esModule: true, default: <T,>(value: T) => value }));
 jest.mock("@hooks/common/use-gnoswap-context", () => ({
   useGnoswapContext: () => ({ orderRepository: { sendCreateLimitOrder: mockSendCreateLimitOrder } }),

@@ -6,6 +6,7 @@ import Footer from "@components/common/footer/Footer";
 import BreadcrumbsContainer, { BreadcrumbTypes } from "@containers/breadcrumbs-container/BreadcrumbsContainer";
 import HeaderContainer from "@containers/header-container/HeaderContainer";
 import useCustomRouter from "@hooks/common/use-custom-router";
+import { isTokenTradable } from "@models/token/token-model";
 import { useGetToken } from "@query/token";
 
 import TrendingCryptos from "./components/trending-cryptos/TrendingCryptos";
@@ -52,6 +53,10 @@ const TokenDetail: React.FC = () => {
     ];
   }, [token, t]);
 
+  // Swap is offered only once the metadata says the token is tradable. Holding it back while the
+  // metadata loads keeps the card from appearing for a token that turns out not to be tradable.
+  const isSwapAvailable = !!token && isTokenTradable(token);
+
   return (
     <TokenLayout
       header={<HeaderContainer />}
@@ -59,7 +64,7 @@ const TokenDetail: React.FC = () => {
       chart={<TokenChartContainer />}
       info={<TokenInfoContentContainer />}
       description={<TokenDescriptionContainer />}
-      swap={<TokenSwapContainer />}
+      swap={isSwapAvailable ? <TokenSwapContainer /> : null}
       bestPools={<BestPoolsContainer />}
       trending={<TrendingCryptos cardList={<TrendingCryptoCardListContainer />} />}
       gainersAndLosers={<GainerAndLoserContainer />}

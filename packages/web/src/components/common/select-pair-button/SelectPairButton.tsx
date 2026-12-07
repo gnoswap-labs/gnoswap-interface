@@ -11,6 +11,8 @@ interface SelectPairButtonProps {
   token: TokenModel | null;
   changeToken?: (token: TokenModel) => void;
   additionalTokens?: TokenModel[];
+  /** Offers only tokens the API reports as tradable, for pickers that choose tokens to trade. */
+  tradableOnly?: boolean;
   disabled?: boolean;
   hiddenModal?: boolean;
   callback?: (value: boolean) => void;
@@ -23,6 +25,7 @@ const SelectPairButton: React.FC<SelectPairButtonProps> = ({
   token,
   changeToken,
   additionalTokens,
+  tradableOnly,
   disabled,
   hiddenModal,
   callback,
@@ -31,7 +34,7 @@ const SelectPairButton: React.FC<SelectPairButtonProps> = ({
   isChanging,
 }) => {
   const { t } = useTranslation();
-  const { openModal } = useSelectTokenModal({ changeToken, callback, additionalTokens });
+  const { openModal } = useSelectTokenModal({ changeToken, callback, additionalTokens, tradableOnly });
 
   const onClickButton = useCallback(() => {
     if (disabled || hiddenModal) {

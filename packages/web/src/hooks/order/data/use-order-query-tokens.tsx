@@ -3,7 +3,7 @@ import { useEffect, useRef } from "react";
 
 import { GNOT_TOKEN_DEFAULT } from "@common/values/token-constant";
 import useRouter from "@hooks/common/use-custom-router";
-import { useGetTokens } from "@query/token";
+import { useGetTradableTokens } from "@query/token";
 import { SwapState } from "@states/index";
 
 export function getQueryString(value: string | string[] | undefined): string | null {
@@ -21,7 +21,8 @@ export function getQueryString(value: string | string[] | undefined): string | n
 export const useOrderQueryTokens = (onApplied?: (query: Record<string, string | string[] | undefined>) => void) => {
   const router = useRouter();
   const [, setSwapValue] = useAtom(SwapState.swap);
-  const { data: { tokens = [] } = {} } = useGetTokens(true);
+  // Order forms trade tokens, so a shared link can only preselect tokens that are tradable.
+  const { data: { tokens = [] } = {} } = useGetTradableTokens(true);
   const applied = useRef(false);
   const onAppliedRef = useRef(onApplied);
   onAppliedRef.current = onApplied;

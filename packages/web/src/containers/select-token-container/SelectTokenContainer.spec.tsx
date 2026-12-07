@@ -5,6 +5,7 @@ import React from "react";
 import { GNOT_TOKEN, GNS_TOKEN, WUGNOT_TOKEN } from "@common/values/token-constant";
 import { useTokenData } from "@hooks/token/data/use-token-data";
 import { TokenModel } from "@models/token/token-model";
+import { useGetTradableTokens } from "@query/token";
 import GnoswapThemeProvider from "@providers/gnoswap-theme-provider/GnoswapThemeProvider";
 import { TokenState } from "@states/index";
 
@@ -20,6 +21,9 @@ jest.mock("react-i18next", () => ({
 }));
 jest.mock("@hooks/token/data/use-token-data", () => ({
   useTokenData: jest.fn(),
+}));
+jest.mock("@query/token", () => ({
+  useGetTradableTokens: jest.fn(),
 }));
 jest.mock("@hooks/common/use-window-size", () => ({
   useWindowSize: () => ({ breakpoint: "web", handleBreakpoint: jest.fn() }),
@@ -59,13 +63,22 @@ const verifiedToken = makeToken("VER", true);
 const unverifiedToken = makeToken("UNV", false);
 
 const mockedUseTokenData = useTokenData as jest.Mock;
+const mockedUseGetTradableTokens = useGetTradableTokens as jest.Mock;
 
-const renderContainer = (recents: TokenModel[] = [], store = createStore()) => {
+beforeEach(() => {
+  mockedUseGetTradableTokens.mockReturnValue({ data: undefined, isFetched: false });
+});
+
+const renderContainer = (
+  recents: TokenModel[] = [],
+  store = createStore(),
+  props: Partial<React.ComponentProps<typeof SelectTokenContainer>> = {},
+) => {
   store.set(TokenState.selectRecents, JSON.stringify(recents));
   const result = render(
     <JotaiProvider store={store}>
       <GnoswapThemeProvider>
-        <SelectTokenContainer changeToken={jest.fn()} />
+        <SelectTokenContainer changeToken={jest.fn()} {...props} />
       </GnoswapThemeProvider>
     </JotaiProvider>,
   );
@@ -254,5 +267,54 @@ describe("SelectTokenContainer token chips", () => {
 
     const storedSymbols = JSON.parse(store.get(TokenState.selectRecents)).map((token: TokenModel) => token.symbol);
     expect(storedSymbols).toEqual(["wugnot", "CCC", "AAA", "BBB"]);
+  });
+});
+
+describe("SelectTokenContainer tradable-only selectors", () => {
+  const tradableToken = makeToken("TRD", true);
+  const nonTradableToken = { ...makeToken("NTD", true), tradable: false };
+
+  beforeEach(() => {
+    localStorage.clear();
+    mockedUseTokenData.mockReturnValue({
+      tokens: [tradableToken, nonTradableToken],
+      getTokenUSDPrice: () => null,
+      displayBalanceStringMap: {},
+    });
+    mockedUseGetTradableTokens.mockReturnValue({ data: { tokens: [tradableToken] }, isFetched: true });
+  });
+
+  it("offers only the tokens the API reports as tradable", () => {
+    renderContainer([], undefined, { tradableOnly: true });
+
+    expect(listSymbols()).toEqual(["TRD"]);
+    expect(mockedUseGetTradableTokens).toHaveBeenLastCalledWith(true, { enabled: true });
+  });
+
+  it("keeps a non-tradable token out of the chips even when it was chosen elsewhere before", () => {
+    renderContainer([nonTradableToken, tradableToken], undefined, { tradableOnly: true });
+
+    expect(chipSymbols()).toEqual(["TRD"]);
+  });
+
+  it("still offers every token to selectors that are not about trading, without requesting the tradable list", () => {
+    renderContainer();
+
+    expect(listSymbols()).toEqual(["NTD", "TRD"]);
+    expect(mockedUseGetTradableTokens).toHaveBeenLastCalledWith(true, { enabled: false });
+  });
+
+  it("does not report an empty list while the tradable list is loading", () => {
+    mockedUseGetTradableTokens.mockReturnValue({ data: undefined, isFetched: false });
+    const loading = renderContainer([], undefined, { tradableOnly: true });
+
+    expect(listSymbols()).toEqual([]);
+    expect(screen.queryByText("common:selectPairBtn.modal.noData")).not.toBeInTheDocument();
+    loading.unmount();
+
+    mockedUseGetTradableTokens.mockReturnValue({ data: { tokens: [] }, isFetched: true });
+    renderContainer([], undefined, { tradableOnly: true });
+
+    expect(screen.getByText("common:selectPairBtn.modal.noData")).toBeInTheDocument();
   });
 });
