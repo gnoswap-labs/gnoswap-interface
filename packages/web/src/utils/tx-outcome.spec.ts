@@ -14,10 +14,8 @@ it.each([
   [{ code: -1 }, { kind: "error" }],
   [null, { kind: "error" }],
   [{ code: 0 }, { kind: "error" }],
-  [
-    { code: 4001, data: null },
-    { kind: "failed", txHash: undefined },
-  ],
+  [{ code: 4001 }, { kind: "error" }],
+  [{ code: 4001, data: null }, { kind: "error" }],
 ] as const)("maps %j to %j", (response, expected) => {
   expect(toTxOutcome(response)).toStrictEqual(expected);
 });

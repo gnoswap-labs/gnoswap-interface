@@ -79,10 +79,10 @@ export const useDecreasePositionModal = ({
   const [, setOpenedModal] = useAtom(CommonState.openedModal);
   const [, setModalContent] = useAtom(CommonState.modalContent);
 
-  const decreaseLiquidity = async () => {
+  const decreaseLiquidity = async (): Promise<void> => {
     const { show, showPending } = beginFeedback();
     if (!address || !tokenA || !tokenB || !availNetwork || !isCurrentWallet(store, account, walletClient)) {
-      return false;
+      return;
     }
 
     const deadline = (Math.floor(Date.now() / 1000) + 60 * 5).toString();
@@ -152,7 +152,6 @@ export const useDecreasePositionModal = ({
         }),
       });
     }
-    return true;
   };
 
   const openModal = () => {

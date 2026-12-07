@@ -70,11 +70,12 @@ const StakePositionModalContainer = ({ positions, refetchPositions }: StakePosit
   });
 
   const stakeOnSubmit = async (): Promise<void> => {
-    const { show, showPending } = beginFeedback();
     const address = account?.address;
     if (!address) {
       return;
     }
+
+    const { show, showPending } = beginFeedback();
 
     // Group balances by token path across the selected positions. With same-pool
     // selection this collapses to the pool's tokenA/tokenB exactly as before;

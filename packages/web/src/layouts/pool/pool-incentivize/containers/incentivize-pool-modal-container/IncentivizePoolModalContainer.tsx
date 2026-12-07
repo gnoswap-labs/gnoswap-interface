@@ -108,8 +108,7 @@ const IncentivizePoolModalContainer: React.FC<IncentivizePoolModalContainerProps
     onFailureClose: null,
   });
 
-  const createExternalIncentive = async (): Promise<void> => {
-    const { show, showPending } = beginFeedback();
+  const parseIncentiveSubmit = () => {
     if (
       !canSubmit ||
       !pool ||
@@ -118,7 +117,7 @@ const IncentivizePoolModalContainer: React.FC<IncentivizePoolModalContainerProps
       !isFetchedTokens ||
       !isCurrentWallet(store, account, walletClient)
     ) {
-      return;
+      return null;
     }
     const startUTCDate = Date.UTC(startDate.year, startDate.month - 1, startDate.date, 0, 0, 0, 0);
     // `startTime` is current UTC time to Unix timestamp
@@ -135,30 +134,38 @@ const IncentivizePoolModalContainer: React.FC<IncentivizePoolModalContainerProps
       poolPath: pool.poolPath,
       rewardToken: withTokenRouteMetadata(dataModal.token, tokens),
       gnsToken: tokens.find(token => token.path === GNS_TOKEN_PATH) ?? GNS_TOKEN,
-      rewardAmount: dataModal.amount || "0",
+      rewardAmount: dataModal.amount,
       incentiveCreationDepositGnsAmount,
       startTime,
       endTime,
     };
 
-    showPending(messageData);
+    return { request, messageData };
+  };
+
+  const createExternalIncentive = async (): Promise<void> => {
+    const ready = parseIncentiveSubmit();
+    if (!ready) return;
+
+    const { show, showPending } = beginFeedback();
+    showPending(ready.messageData);
 
     let outcome: TxOutcome;
     try {
-      outcome = toTxOutcome(await poolRepository.createExternalIncentive(request));
+      outcome = toTxOutcome(await poolRepository.createExternalIncentive(ready.request));
     } catch (err) {
       console.error("CreateExternalIncentive Error: ", err);
       outcome = { kind: "error" };
     }
 
-    show(outcome, messageData);
+    show(outcome, ready.messageData);
 
     if (outcome.kind === "success" || outcome.kind === "failed") {
       enqueueEvent({
         txHash: outcome.txHash,
         action: DexEvent.ADD_INCENTIVE,
         visibleEmitResult: true,
-        formatData: () => messageData,
+        formatData: () => ready.messageData,
         onEmit: async () => {
           refetchPools();
           refetchPositions();

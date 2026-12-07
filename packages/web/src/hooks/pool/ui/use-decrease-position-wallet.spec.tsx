@@ -71,7 +71,7 @@ function setup(walletType: WalletType = "SOCIAL_WALLET") {
 it("rejects a decrease confirmation after an account switch and submits a reopened one with the current caller", async () => {
   const { store, result } = setup();
   act(() => result.current.openModal());
-  const oldModal = store.get(CommonState.modalContent) as React.ReactElement<{ confirm: () => Promise<boolean> }>;
+  const oldModal = store.get(CommonState.modalContent) as React.ReactElement<{ confirm: () => Promise<void> }>;
 
   act(() => store.set(WalletState.account, { address: "g1second", chainId: "dev" } as AccountModel));
   await act(async () => { await oldModal.props.confirm(); });
@@ -87,7 +87,7 @@ it("opens the rejected result modal when a social wallet declines a decrease", a
   const { store, result } = setup();
   mockDecreaseLiquidity.mockResolvedValueOnce({ code: 4000 });
   act(() => result.current.openModal());
-  const form = store.get(CommonState.modalContent) as React.ReactElement<{ confirm: () => Promise<boolean> }>;
+  const form = store.get(CommonState.modalContent) as React.ReactElement<{ confirm: () => Promise<void> }>;
 
   await act(async () => {
     const confirmation = form.props.confirm();
@@ -106,7 +106,7 @@ it.each(["null", "throw"])("opens an error result when decrease liquidity return
   if (response === "throw") mockDecreaseLiquidity.mockRejectedValueOnce(new Error("Wallet unavailable"));
   const { store, result } = setup();
   act(() => result.current.openModal());
-  const form = store.get(CommonState.modalContent) as React.ReactElement<{ confirm: () => Promise<boolean> }>;
+  const form = store.get(CommonState.modalContent) as React.ReactElement<{ confirm: () => Promise<void> }>;
   await act(async () => {
     await form.props.confirm();
   });
@@ -121,7 +121,7 @@ it("uses received symbols and zero amounts for pending and success, then goes ba
   mockDecreaseLiquidity.mockResolvedValueOnce({ code: 0, data: { hash: "hash" } });
   const { store, result } = setup("ADENA");
   act(() => result.current.openModal());
-  const form = store.get(CommonState.modalContent) as React.ReactElement<{ confirm: () => Promise<boolean> }>;
+  const form = store.get(CommonState.modalContent) as React.ReactElement<{ confirm: () => Promise<void> }>;
   await act(async () => {
     await form.props.confirm();
   });

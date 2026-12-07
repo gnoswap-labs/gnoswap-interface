@@ -115,7 +115,7 @@ const RemovePositionModalContainer = ({
         checkWugnotTransfer: true,
         formatData: () => messageData,
         onUpdate: async status => {
-          if (status === "SUCCESS" && txHash) {
+          if (status === "SUCCESS") {
             recordConfirmedPositionRemovals(queryClient, currentChainId, address, txHash, fullyRemovedPositions);
           }
           await refresh.onUpdate(status);
@@ -124,7 +124,7 @@ const RemovePositionModalContainer = ({
           try {
             await refresh.onEmit(status);
           } finally {
-            if (status === "SUCCESS" && txHash) {
+            if (status === "SUCCESS") {
               markPositionRemovalsIndexed(queryClient, currentChainId, address, txHash);
             }
           }
