@@ -227,7 +227,7 @@ export const usePoolAddLiquidityConfirmModal = ({
   const beginFeedback = useTxOutcomeFeedback({ event: DexEvent.ADD, onSuccessClose: moveToBack, onFailureClose: null });
 
   const confirm = async (quotedPoolState: ReadyPoolState | null, isActive: () => boolean) => {
-    const { show, showPending } = beginFeedback();
+    const { showResult, showPending } = beginFeedback();
     if (!tokenA || !tokenB || !swapFeeTier) {
       return;
     }
@@ -347,7 +347,7 @@ export const usePoolAddLiquidityConfirmModal = ({
       outcome = { kind: "error" };
     }
 
-    show(outcome, messageData);
+    showResult(outcome, messageData);
     if (outcome.kind === "success") removeReferrerFromLocalStorage();
 
     if (outcome.kind === "success" || outcome.kind === "failed") {

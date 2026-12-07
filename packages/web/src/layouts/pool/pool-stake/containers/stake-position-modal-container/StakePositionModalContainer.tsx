@@ -75,7 +75,7 @@ const StakePositionModalContainer = ({ positions, refetchPositions }: StakePosit
       return;
     }
 
-    const { show, showPending } = beginFeedback();
+    const { showResult, showPending } = beginFeedback();
 
     // Group balances by token path across the selected positions. With same-pool
     // selection this collapses to the pool's tokenA/tokenB exactly as before;
@@ -108,7 +108,7 @@ const StakePositionModalContainer = ({ positions, refetchPositions }: StakePosit
       })),
     );
     if (!messageData) {
-      show({ kind: "error" });
+      showResult({ kind: "error" });
       return;
     }
 
@@ -127,7 +127,7 @@ const StakePositionModalContainer = ({ positions, refetchPositions }: StakePosit
       outcome = { kind: "error" };
     }
 
-    show(outcome, messageData);
+    showResult(outcome, messageData);
     if (outcome.kind === "success") removeReferrerFromLocalStorage();
 
     if (outcome.kind === "success" || outcome.kind === "failed") {

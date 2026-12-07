@@ -60,10 +60,10 @@ const RemovePositionModalContainer = ({
       return;
     }
 
-    const { show, showPending } = beginFeedback();
+    const { showResult, showPending } = beginFeedback();
     const messageData = toPoolPairMessageData(pooledTokenInfos, toReceivedToken);
     if (!messageData) {
-      show({ kind: "error" });
+      showResult({ kind: "error" });
       return;
     }
 
@@ -94,7 +94,7 @@ const RemovePositionModalContainer = ({
       outcome = { kind: "error" };
     }
 
-    show(outcome, messageData);
+    showResult(outcome, messageData);
 
     if (outcome.kind === "success" || outcome.kind === "failed") {
       const { txHash } = outcome;

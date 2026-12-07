@@ -147,7 +147,7 @@ const IncentivizePoolModalContainer: React.FC<IncentivizePoolModalContainerProps
     const ready = parseIncentiveSubmit();
     if (!ready) return;
 
-    const { show, showPending } = beginFeedback();
+    const { showResult, showPending } = beginFeedback();
     showPending(ready.messageData);
 
     let outcome: TxOutcome;
@@ -158,7 +158,7 @@ const IncentivizePoolModalContainer: React.FC<IncentivizePoolModalContainerProps
       outcome = { kind: "error" };
     }
 
-    show(outcome, ready.messageData);
+    showResult(outcome, ready.messageData);
 
     if (outcome.kind === "success" || outcome.kind === "failed") {
       enqueueEvent({

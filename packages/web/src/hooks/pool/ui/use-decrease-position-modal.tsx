@@ -80,7 +80,7 @@ export const useDecreasePositionModal = ({
   const [, setModalContent] = useAtom(CommonState.modalContent);
 
   const decreaseLiquidity = async (): Promise<void> => {
-    const { show, showPending } = beginFeedback();
+    const { showResult, showPending } = beginFeedback();
     if (!address || !tokenA || !tokenB || !availNetwork || !isCurrentWallet(store, account, walletClient)) {
       return;
     }
@@ -123,7 +123,7 @@ export const useDecreasePositionModal = ({
     } catch {
       outcome = { kind: "error" };
     }
-    show(outcome, defaultMessageData);
+    showResult(outcome, defaultMessageData);
     if (outcome.kind === "success" || outcome.kind === "failed") {
       enqueueEvent({
         txHash: outcome.txHash,

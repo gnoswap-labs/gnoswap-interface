@@ -99,7 +99,7 @@ export const useIncreasePositionModal = ({
     if (!address || !selectedPosition || !isFetchedTokens) {
       return;
     }
-    const { show, showPending } = beginFeedback();
+    const { showResult, showPending } = beginFeedback();
     const { broadcastError } = beginBroadcast();
     const poolStateBeforeRefresh = getReadyPoolState(queryClient, poolPath, currentChainId);
     const poolStateAfterRefresh = await refreshReadyPoolState(queryClient, poolPath, currentChainId);
@@ -168,7 +168,7 @@ export const useIncreasePositionModal = ({
       outcome = { kind: "error" };
     }
 
-    show(outcome, messageData);
+    showResult(outcome, messageData);
 
     if (outcome.kind === "success" || outcome.kind === "failed") {
       enqueueEvent({

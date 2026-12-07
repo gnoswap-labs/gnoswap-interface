@@ -10,12 +10,28 @@ import { useMessage } from "./use-message";
 type TxMessageData = Parameters<ReturnType<typeof useMessage>["getMessage"]>[2];
 
 interface TxFeedbackOptions {
+  /** Event whose pending, success and error messages the modals show. */
   event: DexEventType;
+  /** Runs when the user closes a success result. */
   onSuccessClose?: () => void;
+  /** Runs when the user closes a rejected, failed or error result. Defaults to `clearModal`. `null` keeps the form modal open. */
   onFailureClose?: (() => void) | null;
 }
 
-export function useTxOutcomeFeedback({ event, onSuccessClose, onFailureClose }: TxFeedbackOptions) {
+/** Transaction feedback for one submission. */
+export interface TxFeedback {
+  /** Opens the pending modal for Adena only. The social wallet shows its own approval modal. */
+  showPending(messageData: TxMessageData): void;
+  /** Opens the result modal for the outcome. */
+  showResult(outcome: TxOutcome, messageData?: TxMessageData): void;
+}
+
+/**
+ * Returns a function that starts the feedback for one submission.
+ *
+ * Call it when the user submits, before the first `await`. A result that arrives after the user leaves the page is dropped.
+ */
+export function useTxOutcomeFeedback({ event, onSuccessClose, onFailureClose }: TxFeedbackOptions): () => TxFeedback {
   const { beginBroadcast } = useBroadcastHandler();
   const { walletClient } = useWallet();
   const { getMessage } = useMessage();
@@ -26,7 +42,6 @@ export function useTxOutcomeFeedback({ event, onSuccessClose, onFailureClose }: 
   return () => {
     const { broadcastLoading, broadcastSuccess, broadcastError, broadcastRejected } = beginBroadcast();
 
-    // The social wallet shows its own approval modal, so only Adena gets the pending modal.
     function showPending(messageData: TxMessageData) {
       if (walletClient?.getWalletType() !== "ADENA") {
         return;
@@ -34,7 +49,7 @@ export function useTxOutcomeFeedback({ event, onSuccessClose, onFailureClose }: 
       broadcastLoading(getMessage(event, "pending", messageData));
     }
 
-    function show(outcome: TxOutcome, messageData: TxMessageData = {}) {
+    function showResult(outcome: TxOutcome, messageData: TxMessageData = {}) {
       switch (outcome.kind) {
         case "success":
           broadcastSuccess(getMessage(event, "success", messageData, outcome.txHash), onSuccessClose);
@@ -49,6 +64,6 @@ export function useTxOutcomeFeedback({ event, onSuccessClose, onFailureClose }: 
       }
     }
 
-    return { show, showPending };
+    return { showPending, showResult };
   };
 }
