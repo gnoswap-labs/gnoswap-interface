@@ -84,6 +84,7 @@ jest.mock("@hooks/common/use-gnoswap-context", () => ({
       getPositionsByAddress: mockGetPositionsByAddress,
       getAllPositionsByAddress: mockGetAllPositionsByAddress,
     },
+    poolRepository: { getPoolSqrtPriceX96: async () => 2n ** 96n },
   }),
 }));
 jest.mock("@hooks/token/data/use-token-data", () => ({
@@ -202,7 +203,7 @@ describe("liquidity mutation event refresh", () => {
         const props = {
           positionId: "1", tokenA: mockTokenA, tokenB: mockTokenB, slippage: 0.5, swapFeeTier: "FEE_3000",
           minPriceStr: "0.9", maxPriceStr: "1.1", rangeStatus: RANGE_STATUS_OPTION.IN,
-          calculatedLiquidity: "10", pooledTokenInfos: { poolAmountA: "1", poolAmountB: "1" }, refetchPositions: jest.fn(),
+          calculatedLiquidity: "10", pooledTokenInfos: { poolAmountA: "1", poolAmountB: "1", tickLower: -60, tickUpper: 60 }, refetchPositions: jest.fn(),
         } as unknown as Parameters<typeof useDecreasePositionModal>[0];
         const { result } = renderHook(() => useDecreasePositionModal(props));
         act(() => result.current.openModal());
