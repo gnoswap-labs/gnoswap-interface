@@ -28,7 +28,7 @@ const priceChangeDetailInit = {
   price91d: "",
 };
 
-const TokenInfoContentContainer: React.FC = () => {
+const TokenInfoContentContainer: React.FC<{ showMarketInfo: boolean }> = ({ showMarketInfo }) => {
   const router = useCustomRouter();
   const path = router.getTokenPath();
   const isGnot = path === "ugnot";
@@ -38,10 +38,11 @@ const TokenInfoContentContainer: React.FC = () => {
     isLoading,
     isStale: isStaleTokenDetails,
   } = useGetTokenDetails(tokenDataPath, {
-    enabled: !!path,
+    enabled: !!path && showMarketInfo,
   });
   const {
     data: { usd: currentPrice = "0", feeUsd24h, pricesBefore = priceChangeDetailInit, marketCap } = {},
+    isLoading: isLoadingPrice,
     isStale: isStaleTokenPrices,
   } = useGetTokenPrices(tokenDataPath, { enabled: !!path });
   const {
@@ -163,9 +164,9 @@ const TokenInfoContentContainer: React.FC = () => {
     <TokenInfoContent
       performance={pricePerformance}
       priceInfo={priceInfomation}
-      marketInfo={marketInformation}
-      loadingPricePerform={isLoading || isLoadingCommon}
-      loadingPriceInfo={isLoading || isLoadingCommon}
+      marketInfo={showMarketInfo ? marketInformation : undefined}
+      loadingPricePerform={isLoadingPrice || isLoadingCommon}
+      loadingPriceInfo={isLoadingPrice || isLoadingCommon}
       loadingMarketInfo={isLoading || isLoadingCommon || isLoadingGnotMarketCap}
     />
   );

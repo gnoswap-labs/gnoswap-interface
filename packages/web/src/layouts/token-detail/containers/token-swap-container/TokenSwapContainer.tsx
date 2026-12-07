@@ -5,7 +5,7 @@ import SettingMenuModal from "@components/common/setting-menu-modal/SettingMenuM
 import useCustomRouter from "@hooks/common/use-custom-router";
 import { useSwapHandler } from "@hooks/swap/data/use-swap-handler";
 import { useTokenData } from "@hooks/token/data/use-token-data";
-import { TokenModel } from "@models/token/token-model";
+import { isTokenTradable, TokenModel } from "@models/token/token-model";
 import { useGetToken } from "@query/token";
 import { ThemeState } from "@states/index";
 import {
@@ -27,9 +27,12 @@ const TokenSwapContainer: React.FC = () => {
   const { data: tokenB } = useGetToken(path, {
     enabled: !!path,
   });
-  const { data: tokenA = null } = useGetToken(tokenAPath, {
+  const { data: tokenAData = null } = useGetToken(tokenAPath, {
     enabled: !!tokenAPath,
   });
+  // A link cannot start a swap from a token that is not tradable.
+  const tokenA = tokenAData && isTokenTradable(tokenAData) ? tokenAData : null;
+  const rejectedSellPath = tokenAData?.tradable === false && tokenAData.path === tokenAPath ? tokenAPath : null;
   const { swapExtensionTokens } = useTokenData(true);
 
   const {
@@ -86,6 +89,12 @@ const TokenSwapContainer: React.FC = () => {
       setTokenAAmount("");
     }
   }, []);
+
+  useEffect(() => {
+    if (rejectedSellPath) {
+      setSwapValue(prev => (prev.tokenA?.path === rejectedSellPath ? { ...prev, tokenA: null } : prev));
+    }
+  }, [rejectedSellPath, setSwapValue]);
 
   useEffect(() => {
     if (!tokenA && !tokenB) return;

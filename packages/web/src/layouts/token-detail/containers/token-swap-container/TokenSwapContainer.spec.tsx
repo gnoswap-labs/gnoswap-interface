@@ -347,3 +347,71 @@ it("does not expose an origin token in its wrapper's selector when the opposite 
   expect(tokenSwapProps.additionalTokenATokens).not.toContain(originBubble);
   expect(tokenSwapProps.additionalTokenBTokens).toContain(originBubble);
 });
+
+it.each([
+  ["not tradable", false, null],
+  ["tradable", true, "gno.land/r/gnoswap/gov/xgns"],
+])("starts from the token named in the link only when it is %s", (_label, tradable, expectedTokenAPath) => {
+  const linked = {
+    ...makeToken({
+      path: "gno.land/r/gnoswap/gov/xgns",
+      type: "GRC20",
+      name: "xGNS",
+      symbol: "xGNS",
+      displaySymbol: "xGNS",
+    }),
+    tradable,
+  };
+  let swapValue: MockSwapValue = { tokenA: null, tokenB: null, type: "EXACT_IN" };
+  const setSwapValue = jest.fn(updater => {
+    swapValue = typeof updater === "function" ? updater(swapValue) : updater;
+  });
+  (useCustomRouter as jest.Mock).mockReturnValue({
+    query: { tokenA: linked.path, path: gns.path },
+    getTokenPath: () => gns.path,
+    getParameter: () => linked.path,
+  });
+  (useGetToken as jest.Mock).mockImplementation((path: string) => ({
+    data: path === linked.path ? linked : path === gns.path ? gns : undefined,
+  }));
+  (useGnotToGnot as jest.Mock).mockReturnValue({ getGnotPath: (token: TokenModel) => token });
+  (useSwapHandler as jest.Mock).mockReturnValue({
+    setSwapValue,
+    setTokenAAmount: jest.fn(),
+    initializeSwapTokenInputAmount: jest.fn(),
+    swapValue,
+  });
+
+  render(<TokenSwapContainer />);
+
+  expect(swapValue.tokenA?.path ?? null).toBe(expectedTokenAPath);
+  expect(swapValue.tokenB?.path).toBe(gns.path);
+});
+
+it.each([true, false])("clears only a matching stale sell token after metadata arrives (matches=%s)", matches => {
+  const rejected = { ...wrappedBubble, tradable: false };
+  const previous = matches ? wrappedBubble : native;
+  let swapValue: MockSwapValue = { tokenA: previous, tokenB: null, type: "EXACT_IN" };
+  let metadataReady = false;
+  (useCustomRouter as jest.Mock).mockReturnValue({
+    query: { tokenA: rejected.path, path: gns.path },
+    getTokenPath: () => gns.path,
+    getParameter: () => rejected.path,
+  });
+  (useGetToken as jest.Mock).mockImplementation((path: string) => ({
+    data: path === gns.path ? gns : metadataReady ? rejected : undefined,
+  }));
+  (useSwapHandler as jest.Mock).mockReturnValue({
+    swapValue,
+    setSwapValue: (update: (prev: MockSwapValue) => MockSwapValue) => {
+      swapValue = update(swapValue);
+    },
+    initializeSwapTokenInputAmount: jest.fn(),
+  });
+  const view = render(<TokenSwapContainer />);
+  expect(swapValue.tokenA).toBe(previous);
+  metadataReady = true;
+  view.rerender(<TokenSwapContainer />);
+  expect(swapValue.tokenA).toBe(matches ? null : previous);
+  expect(swapValue.tokenB).toBe(gns);
+});
