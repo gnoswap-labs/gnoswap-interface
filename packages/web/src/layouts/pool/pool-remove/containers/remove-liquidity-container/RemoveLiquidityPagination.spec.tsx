@@ -192,6 +192,89 @@ it("selects and submits every eligible page without including staked positions",
   );
 });
 
+it("restarts a shifting scan before exposing select all and submits the refreshed positions", async () => {
+  positions = Array.from({ length: 52 }, (_, index) => makePosition(index + 1, false));
+  const getPage = repository.getPositionsByAddress;
+  const pageBlocked = Promise.withResolvers<void>();
+  const resumePage = Promise.withResolvers<void>();
+  let shifted = false;
+  jest.spyOn(repository, "getPositionsByAddress").mockImplementation(async (address, options) => {
+    if (options?.staked === false && options.page === 2 && !shifted) {
+      shifted = true;
+      positions[0] = makePosition(1, true);
+      pageBlocked.resolve();
+      await resumePage.promise;
+    }
+    return getPage(address, options);
+  });
+
+  render(page(), { wrapper: Providers });
+  await pageBlocked.promise;
+  expect(checkbox("all")).toBeDisabled();
+  expect(checkbox(1)).toBeNull();
+  await act(async () => { resumePage.resolve(); });
+
+  await screen.findByText("common:select_all (0/51)");
+  expect(checkbox(1)?.disabled ?? true).toBe(true);
+  expect(checkbox(51)).toBeEnabled();
+  expect(checkbox(52)).toBeEnabled();
+  const pages = repository.getPositionsByAddress as jest.Mock;
+  expect(pages.mock.calls.filter(([, options]) => options.staked === false).map(([, options]) => options.page))
+    .toEqual([1, 2, 1, 2]);
+  fireEvent.click(checkbox("all"));
+  fireEvent.click(screen.getByRole("button", { name: "RemovePosition:title" }));
+  const confirm = screen.getByRole("button", { name: "RemovePosition:confRemoveModal.title" });
+  await waitFor(() => expect(confirm).toBeEnabled());
+  fireEvent.click(confirm);
+  await waitFor(() => expect(removeLiquidity).toHaveBeenCalledTimes(1));
+  expect(removeLiquidity.mock.calls[0][0].lpTokenIds).toEqual(
+    Array.from({ length: 51 }, (_, index) => String(index + 2)),
+  );
+});
+
+it("does not expose a partial select all when both scans drift", async () => {
+  positions = Array.from({ length: 52 }, (_, index) => makePosition(index + 1, false));
+  const getPage = repository.getPositionsByAddress;
+  let changed = 0;
+  jest.spyOn(repository, "getPositionsByAddress").mockImplementation(async (address, options) => {
+    if (options?.staked === false && options.page === 2) {
+      positions[changed] = makePosition(changed + 1, true);
+      changed++;
+    }
+    return getPage(address, options);
+  });
+  jest.spyOn(console, "error").mockImplementation(() => undefined);
+  render(page(), { wrapper: Providers });
+
+  expect(await screen.findByRole("alert")).toHaveTextContent("Error:issues");
+  expect(checkbox("all")).toBeDisabled();
+  expect(checkbox(1)).toBeNull();
+  expect(screen.getByRole("button", { name: "RemovePosition:btn.selectPosi" })).toBeDisabled();
+  expect(removeLiquidity).not.toHaveBeenCalled();
+});
+
+it("does not expose the abandoned scan if a later page fails after a restart", async () => {
+  positions = Array.from({ length: 52 }, (_, index) => makePosition(index + 1, false));
+  const getPage = repository.getPositionsByAddress;
+  let secondPageRequests = 0;
+  jest.spyOn(repository, "getPositionsByAddress").mockImplementation(async (address, options) => {
+    if (options?.staked === false && options.page === 2) {
+      if (++secondPageRequests === 2) throw new Error("later page unavailable");
+      positions[0] = makePosition(1, true);
+    }
+    return getPage(address, options);
+  });
+  jest.spyOn(console, "error").mockImplementation(() => undefined);
+  render(page(), { wrapper: Providers });
+
+  expect(await screen.findByRole("alert")).toHaveTextContent("Error:issues");
+  expect(secondPageRequests).toBe(2);
+  expect(checkbox("all")).toBeDisabled();
+  expect(checkbox(1)).toBeNull();
+  expect(screen.getByRole("button", { name: "RemovePosition:btn.selectPosi" })).toBeDisabled();
+  expect(removeLiquidity).not.toHaveBeenCalled();
+});
+
 it.each([false, true])("does not submit a staked URL position when the API ignores the filter: %s", async ignored => {
   ignoreUnstakedFilter = ignored;
   positionId = "1";
@@ -331,7 +414,7 @@ it.each(["account", "chain", "pool", "disconnect"])(
   async scope => {
     positions = [makePosition(1, false)];
     const modal = () => (
-      <RemovePositionModalContainer poolPath="pool" selectedIds={[1]} openedAddress="caller" openedChainId="chain" />
+      <RemovePositionModalContainer poolPath="pool" selectedIds={[1]} openedAddress="caller" openedChainId="chain" openedPositionId={null} />
     );
     const { rerender } = render(modal(), { wrapper: Providers });
     const confirm = screen.getByRole("button", { name: "RemovePosition:confRemoveModal.title" });
@@ -347,6 +430,96 @@ it.each(["account", "chain", "pool", "disconnect"])(
     expect(removeLiquidity).not.toHaveBeenCalled();
   },
 );
+
+it.each([
+  ["1", "2"],
+  [null, "2"],
+  ["1", null],
+] as const)("invalidates an open confirmation when the URL position changes from %s to %s", async (opened, next) => {
+  positions = [makePosition(1, false), makePosition(2, false)];
+  positionId = opened;
+  const { rerender } = render(page(), { wrapper: Providers });
+  await screen.findByText(opened ? "common:select_all (1/2)" : "common:select_all (0/2)");
+  if (!opened) fireEvent.click(checkbox(1));
+  fireEvent.click(screen.getByRole("button", { name: "RemovePosition:title" }));
+  const confirm = screen.getByRole("button", { name: "RemovePosition:confRemoveModal.title" });
+  await waitFor(() => expect(confirm).toBeEnabled());
+  const modal = document.querySelector(".modal-body") as HTMLElement;
+  expect(within(modal).getByText("GNOT/GNOT")).toBeVisible();
+
+  positionId = next;
+  rerender(page());
+  expect(confirm).toBeDisabled();
+  expect(within(modal).queryByText("GNOT/GNOT")).not.toBeInTheDocument();
+  fireEvent.click(confirm);
+  expect(removeLiquidity).not.toHaveBeenCalled();
+
+  positionId = opened;
+  rerender(page());
+  expect(confirm).toBeDisabled();
+  expect(within(modal).queryByText("GNOT/GNOT")).not.toBeInTheDocument();
+  fireEvent.click(confirm);
+  expect(removeLiquidity).not.toHaveBeenCalled();
+});
+
+it("submits the new URL position only after reopening confirmation", async () => {
+  positions = [makePosition(1, false), makePosition(2, false)];
+  positionId = "1";
+  const { rerender } = render(page(), { wrapper: Providers });
+  await screen.findByText("common:select_all (1/2)");
+  fireEvent.click(screen.getByRole("button", { name: "RemovePosition:title" }));
+  const oldConfirm = screen.getByRole("button", { name: "RemovePosition:confRemoveModal.title" });
+  await waitFor(() => expect(oldConfirm).toBeEnabled());
+
+  positionId = "2";
+  rerender(page());
+  expect(oldConfirm).toBeDisabled();
+  fireEvent.click(document.querySelector(".modal-body .close-wrap") as HTMLElement);
+  await waitFor(() => expect(checkbox(2)).toBeChecked());
+  fireEvent.click(screen.getByRole("button", { name: "RemovePosition:title" }));
+  const confirm = screen.getByRole("button", { name: "RemovePosition:confRemoveModal.title" });
+  await waitFor(() => expect(confirm).toBeEnabled());
+  fireEvent.click(confirm);
+  await waitFor(() => expect(removeLiquidity).toHaveBeenCalledTimes(1));
+  expect(removeLiquidity.mock.calls[0][0].lpTokenIds).toEqual(["2"]);
+});
+
+it("keeps an invalidated confirmation empty when its in-flight position refresh resolves", async () => {
+  positions = [makePosition(1, false), makePosition(2, false)];
+  positionId = "1";
+  const getPage = repository.getPositionsByAddress;
+  let hold = false;
+  const pageBlocked = Promise.withResolvers<void>();
+  const resumePage = Promise.withResolvers<void>();
+  jest.spyOn(repository, "getPositionsByAddress").mockImplementation(async (address, options) => {
+    if (hold && options?.staked === false) {
+      pageBlocked.resolve();
+      await resumePage.promise;
+    }
+    return getPage(address, options);
+  });
+  const { rerender } = render(page(), { wrapper: Providers });
+  await screen.findByText("common:select_all (1/2)");
+  hold = true;
+  fireEvent.click(screen.getByRole("button", { name: "RemovePosition:title" }));
+  await pageBlocked.promise;
+  const confirm = screen.getByRole("button", { name: "RemovePosition:confRemoveModal.title" });
+  const modal = document.querySelector(".modal-body") as HTMLElement;
+  expect(confirm).toBeDisabled();
+
+  positionId = "2";
+  rerender(page());
+  expect(within(modal).queryByText("GNOT/GNOT")).not.toBeInTheDocument();
+  await act(async () => { resumePage.resolve(); });
+  expect(confirm).toBeDisabled();
+  fireEvent.click(confirm);
+  expect(removeLiquidity).not.toHaveBeenCalled();
+
+  positionId = "1";
+  rerender(page());
+  expect(confirm).toBeDisabled();
+  expect(within(modal).queryByText("GNOT/GNOT")).not.toBeInTheDocument();
+});
 
 it("resets selection when the account, pool, or URL target changes", async () => {
   positions = [makePosition(1, false), makePosition(2, false, "other"), makePosition(3, false, "other", "next")];

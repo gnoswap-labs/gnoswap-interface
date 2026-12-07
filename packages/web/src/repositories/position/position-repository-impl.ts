@@ -47,6 +47,7 @@ import { ClaimRequest } from "./request/claim-request";
 import { sendGuardedTransaction } from "@utils/transaction-utils";
 
 const ALL_POSITIONS_PAGE_SIZE = 50;
+const ALL_POSITIONS_SCAN_ATTEMPTS = 2;
 
 export class PositionRepositoryImpl implements PositionRepository {
   private networkClient: NetworkClient | null;
@@ -130,34 +131,43 @@ export class PositionRepositoryImpl implements PositionRepository {
     address: string,
     options?: Omit<GetPositionsByAddressOptions, "page" | "limit">,
   ): Promise<GetPositionsByAddressResult> => {
-    const positions: PositionModel[] = [];
-    const seen = new Set<string>();
-    let totalCount = 0;
-    let maxPages = 1;
+    for (let attempt = 0; attempt < ALL_POSITIONS_SCAN_ATTEMPTS; attempt++) {
+      const positions: PositionModel[] = [];
+      const seen = new Set<string>();
+      let totalCount: number | undefined;
 
-    for (let page = 1; ; page++) {
-      const result = await this.getPositionsByAddress(address, {
-        ...options,
-        page,
-        limit: ALL_POSITIONS_PAGE_SIZE,
-      });
-      for (const position of result.positions) {
-        if (seen.has(position.lpTokenId)) {
-          throw new Error("Position list contains duplicate entries");
+      for (let page = 1; ; page++) {
+        const result = await this.getPositionsByAddress(address, {
+          ...options,
+          page,
+          limit: ALL_POSITIONS_PAGE_SIZE,
+        });
+        if (totalCount === undefined) {
+          totalCount = result.totalCount;
+        } else if (result.totalCount !== totalCount) {
+          break;
         }
-        seen.add(position.lpTokenId);
-      }
-      positions.push(...result.positions);
-      totalCount = result.totalCount;
-      if (page === 1) maxPages = Math.max(1, Math.ceil(totalCount / ALL_POSITIONS_PAGE_SIZE));
 
-      if (positions.length >= totalCount) break;
-      if (result.positions.length < ALL_POSITIONS_PAGE_SIZE || page >= maxPages) {
-        throw new Error("Incomplete position list response");
+        for (const position of result.positions) {
+          if (seen.has(position.lpTokenId)) {
+            throw new Error("Position list contains duplicate entries");
+          }
+          seen.add(position.lpTokenId);
+        }
+        positions.push(...result.positions);
+
+        if (positions.length === totalCount) return { positions, totalCount };
+        if (
+          positions.length > totalCount ||
+          result.positions.length < ALL_POSITIONS_PAGE_SIZE ||
+          page >= Math.max(1, Math.ceil(totalCount / ALL_POSITIONS_PAGE_SIZE))
+        ) {
+          throw new Error("Incomplete position list response");
+        }
       }
     }
 
-    return { positions, totalCount };
+    throw new Error("Position list total changed during pagination");
   };
 
   getPositionRewardsByAddress = async (address: string, poolPath?: string): Promise<PositionRewardsResponse> => {

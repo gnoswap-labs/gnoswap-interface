@@ -27,6 +27,7 @@ interface RemovePositionModalContainerProps {
   selectedIds: number[];
   openedAddress: string | undefined;
   openedChainId: string;
+  openedPositionId: string | null;
 }
 
 const RemovePositionModalContainer = ({
@@ -34,6 +35,7 @@ const RemovePositionModalContainer = ({
   selectedIds,
   openedAddress,
   openedChainId,
+  openedPositionId,
 }: RemovePositionModalContainerProps) => {
   const { account, connected, currentChainId } = useWallet();
   const [invalidated, setInvalidated] = useState(false);
@@ -49,23 +51,24 @@ const RemovePositionModalContainer = ({
     !!openedAddress &&
     account?.address === openedAddress &&
     currentChainId === openedChainId &&
-    router.getPoolPath() === poolPath;
+    router.getPoolPath() === poolPath &&
+    router.getPositionId() === openedPositionId;
   const { positions, loading, isError, isFetchingPosition, isPositionDataAvailable } = usePositionData({
     poolPath,
     withClosed: false,
     staked: false,
     fetchAll: true,
-    queryOption: { enabled: !!poolPath && scopeMatches },
+    queryOption: { enabled: !!poolPath && scopeMatches && !invalidated },
   });
   const selectedIdSet = useMemo(() => new Set(selectedIds), [selectedIds]);
   const selectedPositions = useMemo(
     () =>
       PositionConverter.convertPositions(
-        scopeMatches
+        scopeMatches && !invalidated
           ? positions.filter(position => position.poolPath === poolPath && !position.staked && selectedIdSet.has(position.id))
           : [],
       ),
-    [positions, poolPath, scopeMatches, selectedIdSet],
+    [invalidated, positions, poolPath, scopeMatches, selectedIdSet],
   );
   useEffect(() => {
     if (

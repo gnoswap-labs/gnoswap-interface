@@ -121,15 +121,61 @@ describe("PositionRepositoryImpl", () => {
       expect(result.positions[5000].lpTokenId).toBe("5000");
     });
 
-    it("stops with an error if the total keeps growing while pages are fetched", async () => {
-      const { repository, getPositionsByAddress } = createRepository([50], 51);
-      getPositionsByAddress.mockResolvedValueOnce({
-        positions: Array.from({ length: 50 }, (_, index) => ({ lpTokenId: `${50 + index}` })),
-        totalCount: 101,
-      });
+    it("restarts from page one when a shifted offset changes the total", async () => {
+      const { repository, getPositionsByAddress } = createRepository([], 52);
+      getPositionsByAddress
+        .mockResolvedValueOnce({
+          positions: Array.from({ length: 50 }, (_, index) => ({ lpTokenId: `${index + 1}` })),
+          totalCount: 52,
+        })
+        .mockResolvedValueOnce({ positions: [{ lpTokenId: "52" }], totalCount: 51 })
+        .mockResolvedValueOnce({
+          positions: Array.from({ length: 50 }, (_, index) => ({ lpTokenId: `${index + 2}` })),
+          totalCount: 51,
+        })
+        .mockResolvedValueOnce({ positions: [{ lpTokenId: "52" }], totalCount: 51 });
 
-      await expect(repository.getAllPositionsByAddress("g1address")).rejects.toThrow("Incomplete position list response");
-      expect(getPositionsByAddress).toHaveBeenCalledTimes(2);
+      const result = await repository.getAllPositionsByAddress("g1address", { poolPath: "pool", staked: false });
+
+      expect(result.totalCount).toBe(51);
+      expect(result.positions.map(position => position.lpTokenId)).toEqual(
+        Array.from({ length: 51 }, (_, index) => `${index + 2}`),
+      );
+      expect(getPositionsByAddress.mock.calls.map(([, options]) => options.page)).toEqual([1, 2, 1, 2]);
+      expect(getPositionsByAddress).toHaveBeenLastCalledWith("g1address", {
+        poolPath: "pool", staked: false, page: 2, limit: 50,
+      });
+    });
+
+    it.each([49, 101])("fails after a bounded retry when the total keeps changing to %i", async changedTotal => {
+      const { repository, getPositionsByAddress } = createRepository([], 51);
+      const first = {
+        positions: Array.from({ length: 50 }, (_, index) => ({ lpTokenId: `${index + 1}` })),
+        totalCount: 51,
+      };
+      const changed = { positions: [{ lpTokenId: "51" }], totalCount: changedTotal };
+      getPositionsByAddress
+        .mockResolvedValueOnce(first)
+        .mockResolvedValueOnce(changed)
+        .mockResolvedValueOnce(first)
+        .mockResolvedValueOnce(changed);
+
+      await expect(repository.getAllPositionsByAddress("g1address")).rejects.toThrow("total changed");
+      expect(getPositionsByAddress.mock.calls.map(([, options]) => options.page)).toEqual([1, 2, 1, 2]);
+    });
+
+    it("propagates a later-page failure after restarting a changed scan", async () => {
+      const { repository, getPositionsByAddress } = createRepository([50], 52);
+      getPositionsByAddress
+        .mockResolvedValueOnce({ positions: [{ lpTokenId: "52" }], totalCount: 51 })
+        .mockResolvedValueOnce({
+          positions: Array.from({ length: 50 }, (_, index) => ({ lpTokenId: `${index + 2}` })),
+          totalCount: 51,
+        })
+        .mockRejectedValueOnce(new Error("offline"));
+
+      await expect(repository.getAllPositionsByAddress("g1address")).rejects.toThrow("offline");
+      expect(getPositionsByAddress.mock.calls.map(([, options]) => options.page)).toEqual([1, 2, 1, 2]);
     });
 
     it("rejects repeated pages and later-page failures", async () => {

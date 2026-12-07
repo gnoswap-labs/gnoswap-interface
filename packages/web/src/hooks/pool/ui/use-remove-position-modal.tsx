@@ -1,6 +1,7 @@
 import { useAtom } from "jotai";
 import { useCallback } from "react";
 
+import useCustomRouter from "@hooks/common/use-custom-router";
 import { useWallet } from "@hooks/wallet/data/use-wallet";
 import { CommonState } from "@states/index";
 
@@ -13,6 +14,7 @@ export interface Props {
 
 export const useRemovePositionModal = ({ poolPath, selectedIds }: Props) => {
   const { account, currentChainId } = useWallet();
+  const positionId = useCustomRouter().getPositionId();
   const [, setOpenedModal] = useAtom(CommonState.openedModal);
   const [, setModalContent] = useAtom(CommonState.modalContent);
 
@@ -24,9 +26,10 @@ export const useRemovePositionModal = ({ poolPath, selectedIds }: Props) => {
         selectedIds={selectedIds}
         openedAddress={account?.address}
         openedChainId={currentChainId}
+        openedPositionId={positionId}
       />,
     );
-  }, [poolPath, selectedIds, account?.address, currentChainId, setModalContent, setOpenedModal]);
+  }, [poolPath, selectedIds, account?.address, currentChainId, positionId, setModalContent, setOpenedModal]);
 
   return {
     openModal,
