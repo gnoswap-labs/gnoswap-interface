@@ -18,7 +18,7 @@ const StakePositionContainer: React.FC<StakePositionContainerProps> = ({ onOpenV
   const router = useCustomRouter();
   const poolPath = router.getPoolPath();
   const positionId = router.getPositionId();
-  const { connected, connectAccount } = useWallet();
+  const { connected, account, connectAccount } = useWallet();
   const {
     positions: allPosition,
     isFetchedPosition: isFetched,
@@ -47,14 +47,13 @@ const StakePositionContainer: React.FC<StakePositionContainerProps> = ({ onOpenV
   }, [positionList, poolPath]);
 
   useEffect(() => {
-    if (!isFetched) return;
+    if (!connected || !account?.address || !isFetched || !positionId) return;
     if (handledEntry.current?.positionId === positionId && handledEntry.current?.poolPath === poolPath) return;
-    handledEntry.current = { poolPath, positionId };
     const id = Number(positionId);
-    if (positionId && unstakedPositions.some(position => position.id === id)) {
-      setCheckedList(prev => (prev.includes(id) ? prev : [...prev, id]));
-    }
-  }, [isFetched, poolPath, positionId, unstakedPositions]);
+    if (!unstakedPositions.some(position => position.id === id)) return;
+    handledEntry.current = { poolPath, positionId };
+    setCheckedList(prev => (prev.includes(id) ? prev : [...prev, id]));
+  }, [connected, account?.address, isFetched, poolPath, positionId, unstakedPositions]);
 
   // Drop ids no longer present in the current unstakedPositions list.
   useEffect(() => {

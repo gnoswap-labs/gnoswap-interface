@@ -10,11 +10,15 @@ const positions = [
 ];
 let mockId: string | null;
 let mockPositions: typeof positions;
+let mockConnected: boolean;
+let mockFetched: boolean;
 const mockOpenModal = jest.fn();
 jest.mock("@hooks/common/use-custom-router", () => () => ({ getPoolPath: () => "pool", getPositionId: () => mockId }));
-jest.mock("@hooks/wallet/data/use-wallet", () => ({ useWallet: () => ({ connected: true }) }));
+jest.mock("@hooks/wallet/data/use-wallet", () => ({
+  useWallet: () => ({ connected: mockConnected, account: mockConnected ? { address: "wallet" } : null }),
+}));
 jest.mock("@hooks/pool/data/use-position-data", () => ({
-  usePositionData: () => ({ positions: mockPositions, isFetchedPosition: mockPositions.length > 0 }),
+  usePositionData: () => ({ positions: mockPositions, isFetchedPosition: mockFetched }),
 }));
 jest.mock("@services/converters/position", () => ({ PositionConverter: { convertPositions: (value: unknown) => value } }));
 jest.mock("@hooks/pool/ui/use-stake-position-modal", () => ({
@@ -33,12 +37,16 @@ jest.mock("../../components/stake-position/StakePosition", () => function MockSt
   );
 });
 
-function enter(id: string | null) {
+function enter(id: string | null, initial = { connected: true, fetched: false, positions: [] as typeof positions }) {
   mockId = id;
-  mockPositions = [];
+  mockPositions = initial.positions;
+  mockConnected = initial.connected;
+  mockFetched = initial.fetched;
   const page = () => <StakePositionContainer onOpenVideoGuide={jest.fn()} />;
   const { rerender } = render(page());
   const deliverPositions = () => {
+    mockConnected = true;
+    mockFetched = true;
     mockPositions = [...positions];
     rerender(page());
   };
@@ -46,8 +54,12 @@ function enter(id: string | null) {
   return deliverPositions;
 }
 
-it("selects the URL position after a delayed response without undoing a later uncheck", () => {
-  const refetch = enter("2");
+it.each([
+  ["a delayed response", { connected: true, fetched: false, positions: [] }],
+  ["a settled empty result before wallet connection", { connected: false, fetched: true, positions: [] }],
+  ["a cached list missing the target", { connected: true, fetched: true, positions: [positions[0]] }],
+] as const)("selects after %s without undoing a later uncheck", (_, initial) => {
+  const refetch = enter("2", { ...initial, positions: [...initial.positions] });
   expect(screen.getByLabelText("1")).not.toBeChecked();
   expect(screen.getByLabelText("2")).toBeChecked();
   fireEvent.click(screen.getByLabelText("2"));
