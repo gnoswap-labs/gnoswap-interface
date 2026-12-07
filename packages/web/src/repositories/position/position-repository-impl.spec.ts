@@ -2,6 +2,27 @@ import { NetworkClient } from "@common/clients/network-client";
 import { PositionRepositoryImpl } from "./position-repository-impl";
 
 describe("PositionRepositoryImpl", () => {
+  it("loads a single LP token by its full ID without converting raw token amounts", async () => {
+    const id = "9007199254740993";
+    const data = {
+      lpTokenId: id, poolPath: "token-a:token-b:3000", owner: "g1owner", staked: false,
+      tickLower: "-100", tickUpper: "100", liquidity: "10000000000000", tokenABalance: "196678919822",
+      tokenBBalance: "1234567890000000000", unclaimedFeeAAmount: "1000000",
+      unclaimedFeeBAmount: "2000000000000000000", usdValue: "0", closed: false, totalClaimedUsd: "0",
+      tokenUri: "",
+    };
+    const get = jest.fn().mockResolvedValue({ status: 200, message: "OK", data: { data } });
+    const repository = new PositionRepositoryImpl({ get } as unknown as NetworkClient, null, null);
+
+    const result = await repository.getPositionById(id);
+    expect(get).toHaveBeenCalledWith({ url: `/positions/${id}`, timeout: undefined });
+    expect(result).toMatchObject({
+      lpTokenId: id, owner: "g1owner", poolPath: data.poolPath, liquidity: 10000000000000n,
+      tokenABalance: "196678919822", tokenBBalance: "1234567890000000000",
+      unclaimedFeeAAmount: "1000000", unclaimedFeeBAmount: "2000000000000000000",
+    });
+  });
+
   it("uses withClosed without sending the legacy closed query", async () => {
     const get = jest.fn().mockResolvedValue({
       status: 200,

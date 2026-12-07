@@ -9,7 +9,7 @@ import { EventStatus } from "@common/modules/event-store/types";
 import { REPOSITION_CONFIRMATION_PENDING } from "@constants/reposition.constant";
 import { useAddress } from "@hooks/common/use-address";
 import { useGnoswapContext } from "@hooks/common/use-gnoswap-context";
-import { usePositionData } from "@hooks/pool/data/use-position-data";
+import { useManagedPosition } from "@hooks/pool/data/use-managed-position";
 import { useSelectPool } from "@hooks/pool/data/use-select-pool";
 import { useTokenData } from "@hooks/token/data/use-token-data";
 import { useWallet } from "@hooks/wallet/data/use-wallet";
@@ -52,7 +52,7 @@ jest.mock("@hooks/common/use-referral", () => ({ useReferral: () => ({ getNextRe
 jest.mock("@hooks/common/use-transaction-event-store", () => ({
   useTransactionEventStore: () => ({ enqueueEvent: mockEnqueueEvent }),
 }));
-jest.mock("@hooks/pool/data/use-position-data", () => ({ usePositionData: jest.fn() }));
+jest.mock("@hooks/pool/data/use-managed-position", () => ({ useManagedPosition: jest.fn() }));
 jest.mock("@hooks/pool/data/use-select-pool", () => ({ useSelectPool: jest.fn() }));
 jest.mock("@hooks/token/data/use-gnot-wugnot", () => ({
   useGnotToGnot: () => ({ getGnotPath: (token: TokenModel) => token }),
@@ -210,7 +210,9 @@ describe("useRepositionHandle raw position units", () => {
       positionRepository: { repositionLiquidity: mockRepositionLiquidity, removeLiquidity: mockRemoveLiquidity },
       swapRouterRepository: { sendExactInSwapRoute: mockSendSwap, sendExactOutSwapRoute: mockSendSwap },
     });
-    (usePositionData as jest.Mock).mockReset().mockReturnValue({ positions: [], loading: true, refetch: jest.fn() });
+    (useManagedPosition as jest.Mock).mockReset().mockReturnValue({
+      selectedPosition: position, status: "ready", refetch: jest.fn(),
+    });
     (useSelectPool as jest.Mock).mockReturnValue(poolState);
     (useTokenData as jest.Mock).mockReturnValue({ tokens: [], isFetched: true, updateBalances: mockUpdateBalances });
     (useWallet as jest.Mock).mockReturnValue({
@@ -248,7 +250,7 @@ describe("useRepositionHandle raw position units", () => {
       }),
     );
 
-    (usePositionData as jest.Mock).mockReturnValue({ positions: [position], loading: false, refetch: jest.fn() });
+    (useManagedPosition as jest.Mock).mockReturnValue({ selectedPosition: position, status: "ready", refetch: jest.fn() });
     rerender();
 
     expect(result.current.selectedPosition).toBe(position);

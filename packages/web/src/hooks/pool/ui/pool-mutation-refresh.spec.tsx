@@ -157,10 +157,14 @@ describe("liquidity mutation event refresh", () => {
       const indexed = [QUERY_KEY.poolFromDb, encryptId(poolPath)];
       const positions = [QUERY_KEY.positions, "chain-1", "g1owner", poolPath, 2, 10, true];
       const rewards = [QUERY_KEY.positionRewards, "chain-1", "g1owner", poolPath];
+      const detail = [QUERY_KEY.positionDetail, "1"];
+      const otherDetail = [QUERY_KEY.positionDetail, "3"];
       const other = [QUERY_KEY.poolLiquidity, secondPool];
       const unrelated = [QUERY_KEY.poolLiquidity, "token-a:token-b:10000"];
       const secondIndexed = [QUERY_KEY.poolFromDb, secondPool];
       [positions, rewards, other, unrelated, secondIndexed].forEach(key => mockQueryClient.setQueryData(key, "before"));
+      mockQueryClient.setQueryData(detail, { poolPath });
+      mockQueryClient.setQueryData(otherDetail, { poolPath: "unrelated" });
       const pool = { price: 1, currentTick: 0 };
       mockQueryClient.setQueryDefaults(indexed, { queryFn: async () => pool });
       mockQueryClient.setQueryDefaults(rpc, { queryFn: async () => 1000n });
@@ -218,10 +222,12 @@ describe("liquidity mutation event refresh", () => {
       expect(mockQueryClient.getQueryState(rpc)?.isInvalidated).toBe(true);
       expect(mockQueryClient.getQueryState(price)?.isInvalidated).toBe(action === "create");
       expect(mockQueryClient.getQueryState(indexed)?.isInvalidated).toBe(false);
+      expect(mockQueryClient.getQueryState(detail)?.isInvalidated).toBe(false);
       await events.emitAllEvents(40);
       expect(mockQueryClient.getQueryState(positions)?.isInvalidated).toBe(false);
       await events.emitAllEvents(41);
-      [indexed, positions, rewards].forEach(key => expect(mockQueryClient.getQueryState(key)?.isInvalidated).toBe(true));
+      [indexed, positions, rewards, detail].forEach(key => expect(mockQueryClient.getQueryState(key)?.isInvalidated).toBe(true));
+      expect(mockQueryClient.getQueryState(otherDetail)?.isInvalidated).toBe(false);
       expect(mockQueryClient.getQueryState(other)?.isInvalidated).toBe(action === "remove");
       expect(mockQueryClient.getQueryState(secondIndexed)?.isInvalidated).toBe(action === "remove");
       expect(mockQueryClient.getQueryState(unrelated)?.isInvalidated).toBe(false);

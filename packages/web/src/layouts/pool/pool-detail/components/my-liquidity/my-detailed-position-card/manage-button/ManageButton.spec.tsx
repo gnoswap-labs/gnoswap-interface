@@ -4,7 +4,7 @@ import React from "react";
 
 import { REPOSITION_ENABLED } from "@constants/environment.constant";
 import { useDecreaseHandle } from "@hooks/pool/data/use-decrease-handle";
-import { usePositionData } from "@hooks/pool/data/use-position-data";
+import { useManagedPosition } from "@hooks/pool/data/use-managed-position";
 import { initialPool } from "@models/pool/pool-model";
 import { PoolPositionModel } from "@models/position/pool-position-model";
 import { TokenModel } from "@models/token/token-model";
@@ -13,14 +13,17 @@ import { PositionConverter } from "@services/converters/position";
 import { IncreaseState } from "@states/index";
 import { DEVICE_TYPE } from "@styles/media";
 import MyDetailedPositionCard from "../MyDetailedPositionCard";
+import ManageButton from "./ManageButton";
 import { POSITION_ACTION } from "./types";
+
+const mockMovePageWithPositionId = jest.fn();
 
 jest.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 jest.mock("@hooks/common/use-custom-router", () => ({
   __esModule: true,
   default: () => ({
     push: jest.fn(),
-    movePageWithPositionId: jest.fn(),
+    movePageWithPositionId: mockMovePageWithPositionId,
     getPoolPath: () => "token-a:token-b:3000",
     getPositionId: () => "1",
   }),
@@ -32,7 +35,7 @@ jest.mock("@hooks/common/use-window-size", () => ({
 jest.mock("@hooks/pool/data/use-pool-liquidity-segments-by-path", () => ({
   usePoolLiquiditySegmentsByPath: () => ({ liquiditySegments: [], isLoading: true }),
 }));
-jest.mock("@hooks/pool/data/use-position-data", () => ({ usePositionData: jest.fn() }));
+jest.mock("@hooks/pool/data/use-managed-position", () => ({ useManagedPosition: jest.fn() }));
 jest.mock("@query/positions/use-get-position-rewards-by-id", () => ({
   useGetPositionRewardsById: () => ({ data: undefined, isInitialLoading: false }),
 }));
@@ -91,7 +94,7 @@ const rawPosition: PoolPositionModel = {
 it("keeps the card's selected decrease position raw and normalizes its balances once", () => {
   const store = createStore();
   const displayPosition = PositionConverter.convertPositions([rawPosition])[0];
-  (usePositionData as jest.Mock).mockReturnValue({ positions: [rawPosition], refetch: jest.fn() });
+  (useManagedPosition as jest.Mock).mockReturnValue({ selectedPosition: rawPosition, status: "ready", refetch: jest.fn() });
 
   expect(displayPosition.tokenABalance).toBe("196678.919822");
   expect(displayPosition.tokenBBalance).toBe("813141.175833");
@@ -146,4 +149,31 @@ it("keeps the card's selected decrease position raw and normalizes its balances 
   });
   expect(rawPosition.tokenABalance).toBe("196678919822");
   expect(rawPosition.tokenBBalance).toBe("813141175833");
+});
+
+it("uses the full LP token ID when opening each position management action", () => {
+  const id = "9007199254740993";
+  render(
+    <Provider store={createStore()}>
+      <GnoswapThemeProvider>
+        <ManageButton
+          position={{ ...rawPosition, lpTokenId: id, id: Number(id) }}
+          inRange
+          isClosed={false}
+          isStaked={false}
+          isStakable={false}
+        />
+      </GnoswapThemeProvider>
+    </Provider>,
+  );
+  const actions = [
+    [POSITION_ACTION.DECREASE, "POSITION_DECREASE_LIQUIDITY"],
+    [POSITION_ACTION.INCREASE, "POSITION_INCREASE_LIQUIDITY"],
+    ...(REPOSITION_ENABLED ? [[POSITION_ACTION.REPOSITION, "POSITION_REPOSITION"]] : []),
+  ];
+  actions.forEach(([action, route]) => {
+    fireEvent.click(screen.getByText("Pool:position.card.btn.manage.label"));
+    fireEvent.click(screen.getByText(action));
+    expect(mockMovePageWithPositionId).toHaveBeenLastCalledWith(route, rawPosition.poolPath, id);
+  });
 });

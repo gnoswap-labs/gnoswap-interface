@@ -5,7 +5,7 @@ import React from "react";
 import { initialPool } from "@models/pool/pool-model";
 import { PoolPositionModel } from "@models/position/pool-position-model";
 import { IncreaseState } from "@states/index";
-import { usePositionData } from "./use-position-data";
+import { useManagedPosition } from "./use-managed-position";
 import { useDecreaseHandle } from "./use-decrease-handle";
 
 jest.mock("@states/index", () => {
@@ -16,7 +16,7 @@ jest.mock("@hooks/common/use-custom-router", () => ({
   __esModule: true,
   default: () => ({ getPoolPath: () => "token-a:token-b:3000", getPositionId: () => "1" }),
 }));
-jest.mock("./use-position-data", () => ({ usePositionData: jest.fn() }));
+jest.mock("./use-managed-position", () => ({ useManagedPosition: jest.fn() }));
 jest.mock("./use-select-pool", () => ({
   useSelectPool: () => ({ depositRatio: null, feeBoost: null }),
 }));
@@ -69,7 +69,7 @@ const position: PoolPositionModel = {
 function renderDecrease(selected: PoolPositionModel, prefilled: boolean) {
   const store = createStore();
   if (prefilled) store.set(IncreaseState.selectedPosition, selected);
-  (usePositionData as jest.Mock).mockReturnValue({ positions: [selected], refetch: jest.fn() });
+  (useManagedPosition as jest.Mock).mockReturnValue({ selectedPosition: selected, status: "ready", refetch: jest.fn() });
   const hook = renderHook(useDecreaseHandle, {
     wrapper: ({ children }: React.PropsWithChildren) => <Provider store={store}>{children}</Provider>,
   });
@@ -81,12 +81,7 @@ describe("decrease position balance units", () => {
     { source: "a query-loaded position", prefilled: false },
     { source: "the selected-position state", prefilled: true },
   ])("normalizes raw balances and USD from $source", ({ prefilled }) => {
-    const { result, store } = renderDecrease(position, prefilled);
-    expect(store.get(IncreaseState.selectedPosition)).toBe(position);
-    expect(store.get(IncreaseState.selectedPosition)).toMatchObject({
-      tokenABalance: "196678919822",
-      tokenBBalance: "813141175833",
-    });
+    const { result } = renderDecrease(position, prefilled);
     expect(result.current.pooledTokenInfos).toMatchObject({
       tokenABalance: "196678.919822",
       tokenBBalance: "813141.175833",
