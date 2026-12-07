@@ -1,4 +1,5 @@
 import {
+  GetTokensRequestParameters,
   IChainResponse,
   ITokenDetailResponse,
   ITokenResponse,
@@ -54,12 +55,17 @@ export class TokenRepositoryImpl implements TokenRepository {
     return normalizeTokenDisplay(response.data.data);
   };
 
-  public getTokens = async (showUnverified: boolean): Promise<TokenListResponse> => {
+  public getTokens = async (
+    showUnverified: boolean,
+    { tradable }: GetTokensRequestParameters = {},
+  ): Promise<TokenListResponse> => {
     if (!this.networkClient) {
       throw new CommonError("FAILED_INITIALIZE_PROVIDER");
     }
+    // Leave the parameter out without a filter so unfiltered requests stay unchanged.
+    const tradableQuery = tradable === undefined ? "" : `&tradable=${tradable}`;
     const response = await this.networkClient.get<{ data: ITokenResponse[] }>({
-      url: `/token-metas?showUnverified=${showUnverified}`,
+      url: `/token-metas?showUnverified=${showUnverified}${tradableQuery}`,
     });
     if (response.data.data === null) {
       return { tokens: [] };

@@ -13,6 +13,7 @@ import { checkGnotPath } from "@utils/common";
 import { GNOT_TOKEN, GNS_TOKEN } from "@common/values/token-constant";
 import { formatPrice } from "@utils/new-number-utils";
 import { useInterval } from "@hooks/common/use-interval";
+import { useGetTradableTokens } from "@query/token";
 import { WRAPPED_GNOT_PATH } from "@constants/environment.constant";
 import { TOKEN_PRICE_GRADE_TYPE } from "@models/token/token-price-grade";
 
@@ -21,7 +22,9 @@ const TOKEN_ROTATION_INTERVAL = 2000 as const;
 
 const HomeSwapContainer: React.FC = () => {
   const router = useRouter();
-  const { tokenPrices, displayBalanceMap, tokens } = useTokenData(true);
+  const { tokenPrices, displayBalanceMap } = useTokenData(true);
+  // The rotation offers tokens to swap into, so it only cycles through tradable tokens.
+  const { data: { tokens = [] } = {} } = useGetTradableTokens(true);
   const [tokenA] = useState<TokenModel | null>(GNOT_TOKEN);
   const [tokenAAmount] = useState<string>(DEFAULT_TOKEN_A_AMOUNT);
   const [tokenB, setTokenB] = useState<TokenModel | null>(GNS_TOKEN);

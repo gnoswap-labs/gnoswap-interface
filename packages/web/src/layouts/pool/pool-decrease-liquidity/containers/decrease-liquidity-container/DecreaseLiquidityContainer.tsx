@@ -38,7 +38,7 @@ const DecreaseLiquidityContainer: React.FC = () => {
       .multipliedBy(percent)
       .dividedBy(100)
       .integerValue(BigNumber.ROUND_DOWN)
-      .toString();
+      .toFixed(0);
   }, [pooledTokenInfos?.liquidity, percent]);
 
   const { openModal } = useDecreasePositionModal({

@@ -38,6 +38,8 @@ export interface IPooledTokenInfo {
   tokenARemainingAmount: string;
   tokenBRemainingAmount: string;
   liquidity: string;
+  tickLower: number;
+  tickUpper: number;
 }
 
 export type DeCREASE_BUTTON_TYPE = "ENTER_AMOUNT" | "INCREASE_LIQUIDITY";
@@ -271,6 +273,8 @@ export const useDecreaseHandle = () => {
           })
         : "-",
       liquidity: selectedPosition.liquidity.toString(),
+      tickLower: selectedPosition.tickLower,
+      tickUpper: selectedPosition.tickUpper,
     };
   }, [selectedPosition, tokenPrices, percent]);
 

@@ -323,8 +323,8 @@ export function makeDecreaseLiquidityMessagesWithApproves(
   {
     lpTokenId,
     calculatedLiquidity,
-    tokenAAmount,
-    tokenBAmount,
+    tokenAAmountRaw,
+    tokenBAmountRaw,
     slippage,
     caller,
     deadline = (Math.floor(Date.now() / 1000) + 60 * 5).toString(),
@@ -333,8 +333,8 @@ export function makeDecreaseLiquidityMessagesWithApproves(
     calculatedLiquidity: string;
     tokenA: TokenModel;
     tokenB: TokenModel;
-    tokenAAmount: number;
-    tokenBAmount: number;
+    tokenAAmountRaw: string;
+    tokenBAmountRaw: string;
     slippage: number;
     deadline?: string;
     caller: string;
@@ -352,8 +352,8 @@ export function makeDecreaseLiquidityMessagesWithApproves(
     args: [
       lpTokenId, // LP Token ID
       BigNumber(calculatedLiquidity).toFixed(0), // liquidity to decrease value
-      BigNumber(tokenAAmount).multipliedBy(slippageRatio).toFixed(0), // Minimum quantity of tokenA to decrease liquidity
-      BigNumber(tokenBAmount).multipliedBy(slippageRatio).toFixed(0), // Minimum quantity of tokenB to decrease liquidity
+      BigNumber(tokenAAmountRaw).multipliedBy(slippageRatio).toFixed(0, BigNumber.ROUND_FLOOR), // Minimum quantity of tokenA to decrease liquidity
+      BigNumber(tokenBAmountRaw).multipliedBy(slippageRatio).toFixed(0, BigNumber.ROUND_FLOOR), // Minimum quantity of tokenB to decrease liquidity
       deadline, // Deadline UTC time
     ],
     caller,

@@ -1,6 +1,6 @@
 import BigNumber from "bignumber.js";
 
-import { GNS_TOKEN, XGNS_TOKEN } from "@common/values/token-constant";
+import { XGNS_TOKEN } from "@common/values/token-constant";
 import type { TokenPriceModel } from "@models/token/token-price-model";
 
 export function getXgnsValue(
@@ -14,7 +14,7 @@ export function getXgnsValue(
   const displayAmount = amount.toFixed();
   if (amount.isZero()) return { displayAmount, usdValue: amount };
 
-  const quote = prices?.[GNS_TOKEN.path]?.pricesBefore?.latestPrice;
+  const quote = prices?.[XGNS_TOKEN.path]?.pricesBefore?.latestPrice;
   const price = quote == null ? null : BigNumber(quote);
   const usdValue = price?.isFinite() && price.isGreaterThanOrEqualTo(0) ? amount.multipliedBy(price) : null;
   return { displayAmount, usdValue };

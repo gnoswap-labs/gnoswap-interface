@@ -70,6 +70,7 @@ export enum QUERY_KEY {
   swapFee = "swap-fee",
   // token
   tokens = "tokens",
+  tradableTokens = "tradable_tokens",
   tokenPrices = "token_prices",
   tokenPricesByPath = "token_prices_by_path",
   tokenDetails = "token_details",
