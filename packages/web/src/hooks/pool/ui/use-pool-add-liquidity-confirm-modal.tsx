@@ -81,6 +81,64 @@ export interface SelectTokenModalModel {
   openAddPositionModal: () => void;
 }
 
+function hasRequiredBalances({
+  balances,
+  creationFee,
+  isCreate,
+  tokenA,
+  tokenB,
+  tokenAAmount,
+  tokenBAmount,
+}: {
+  balances: Record<string, string | null>;
+  creationFee: number | undefined;
+  isCreate: boolean;
+  tokenA: TokenModel;
+  tokenB: TokenModel;
+  tokenAAmount: string;
+  tokenBAmount: string;
+}): boolean {
+  const hasBalance = (token: TokenModel, amount: string) => {
+    const required = BigNumber(amount);
+    if (!required.isFinite() || required.isNegative()) return false;
+    if (required.isZero()) return true;
+    const balance = balances[token.path] ?? balances[token.priceID];
+    return balance != null && required.isLessThanOrEqualTo(balance);
+  };
+  if (!hasBalance(tokenA, tokenAAmount) || !hasBalance(tokenB, tokenBAmount)) return false;
+  if (!isCreate) return true;
+  if (creationFee == null) return false;
+
+  let requiredGns = BigNumber(creationFee).shiftedBy(-GNS_TOKEN.decimals);
+  if (tokenA.path === GNS_TOKEN_PATH) requiredGns = requiredGns.plus(tokenAAmount);
+  if (tokenB.path === GNS_TOKEN_PATH) requiredGns = requiredGns.plus(tokenBAmount);
+  return hasBalance(GNS_TOKEN, requiredGns.toFixed());
+}
+
+function toPositionTicks(selectPool: SelectPool, tokenA: TokenModel, tokenB: TokenModel) {
+  const minTickMod = Math.abs(MIN_TICK) % selectPool.tickSpacing;
+  const maxTickMod = Math.abs(MAX_TICK) % selectPool.tickSpacing;
+  let minTick = MIN_TICK + minTickMod;
+  let maxTick = MAX_TICK - maxTickMod;
+
+  if (selectPool.minPrice != null && selectPool.maxPrice != null && !selectPool.selectedFullRange) {
+    minTick = priceToNearTick(selectPool.minPrice, selectPool.tickSpacing);
+    maxTick = priceToNearTick(selectPool.maxPrice, selectPool.tickSpacing);
+  }
+
+  /**
+   * The selected price range is quoted in the compare token, but a pool always stores
+   * ticks based on the sorted token0. When the compare token is token1 (e.g. after flipping
+   * the token pair), the prices are inverted, so the ticks have to be inverted back.
+   */
+  const [firstSortedPath] = [checkGnotPath(tokenA.path), checkGnotPath(tokenB.path)].sort(sortTokenPaths);
+  const basePath = checkGnotPath(selectPool.compareToken?.path ?? tokenA.path);
+  if (basePath !== firstSortedPath) {
+    [minTick, maxTick] = [-maxTick, -minTick];
+  }
+  return { minTick, maxTick };
+}
+
 export const usePoolAddLiquidityConfirmModal = ({
   tokenA,
   tokenB,
@@ -271,45 +329,21 @@ export const usePoolAddLiquidityConfirmModal = ({
     }
     const latestBalanceQuerySnapshot = getWalletBalanceQuerySnapshot(queryClient, account, tokenA.path, tokenB.path);
     if (latest.balanceQuerySnapshot.some((value, index) => value !== latestBalanceQuerySnapshot[index])) return;
-    const hasBalance = (token: TokenModel, amount: string) => {
-      const required = BigNumber(amount);
-      if (!required.isFinite() || required.isNegative()) return false;
-      if (required.isZero()) return true;
-      const balance = latest.displayBalanceStringMap[token.path] ?? latest.displayBalanceStringMap[token.priceID];
-      return balance != null && required.isLessThanOrEqualTo(balance);
-    };
-    if (!hasBalance(tokenA, tokenAAmount) || !hasBalance(tokenB, tokenBAmount)) return;
-    if (selectPool.isCreate) {
-      if (latest.creationFee == null) return;
-      let requiredGns = BigNumber(latest.creationFee).shiftedBy(-GNS_TOKEN.decimals);
-      if (tokenA.path === GNS_TOKEN_PATH) requiredGns = requiredGns.plus(tokenAAmount);
-      if (tokenB.path === GNS_TOKEN_PATH) requiredGns = requiredGns.plus(tokenBAmount);
-      if (!hasBalance(GNS_TOKEN, requiredGns.toFixed())) return;
+    if (
+      !hasRequiredBalances({
+        balances: latest.displayBalanceStringMap,
+        creationFee: latest.creationFee,
+        isCreate: selectPool.isCreate,
+        tokenA,
+        tokenB,
+        tokenAAmount,
+        tokenBAmount,
+      })
+    ) {
+      return;
     }
 
-    const minTickMod = Math.abs(MIN_TICK) % selectPool.tickSpacing;
-    const maxTickMod = Math.abs(MAX_TICK) % selectPool.tickSpacing;
-    let minTick = MIN_TICK + minTickMod;
-    let maxTick = MAX_TICK - maxTickMod;
-
-    if (selectPool.minPrice != null && selectPool.maxPrice != null) {
-      if (!selectPool.selectedFullRange) {
-        minTick = priceToNearTick(selectPool.minPrice, selectPool.tickSpacing);
-        maxTick = priceToNearTick(selectPool.maxPrice, selectPool.tickSpacing);
-      }
-    }
-
-    /**
-     * The selected price range is quoted in the compare token, but a pool always stores
-     * ticks based on the sorted token0. When the compare token is token1 (e.g. after flipping
-     * the token pair), the prices are inverted, so the ticks have to be inverted back.
-     */
-    const [firstSortedPath] = [checkGnotPath(tokenA.path), checkGnotPath(tokenB.path)].sort(sortTokenPaths);
-    const basePath = checkGnotPath(selectPool.compareToken?.path ?? tokenA.path);
-    if (basePath !== firstSortedPath) {
-      [minTick, maxTick] = [-maxTick, -minTick];
-    }
-
+    const { minTick, maxTick } = toPositionTicks(selectPool, tokenA, tokenB);
     const messageData = {
       tokenASymbol: tokenA.displaySymbol,
       tokenBSymbol: tokenB.displaySymbol,
