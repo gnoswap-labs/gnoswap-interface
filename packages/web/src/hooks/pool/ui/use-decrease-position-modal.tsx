@@ -1,7 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import BigNumber from "bignumber.js";
 import { useAtom, useStore } from "jotai";
-import { useCallback, useMemo } from "react";
 
 import { toTxOutcome, type TxOutcome } from "@utils/tx-outcome";
 import { toReceivedToken } from "@utils/common";
@@ -64,10 +63,10 @@ export const useDecreasePositionModal = ({
   const { positionRepository } = useGnoswapContext();
   const queryClient = useQueryClient();
 
-  const onSuccessClose = useCallback(() => {
+  const onSuccessClose = () => {
     clearModal();
     router.back();
-  }, [clearModal, router]);
+  };
 
   const beginFeedback = useTxOutcomeFeedback({ event: DexEvent.REMOVE, onSuccessClose, onFailureClose: null });
   const { enqueueEvent } = useTransactionEventStore();
@@ -80,18 +79,7 @@ export const useDecreasePositionModal = ({
   const [, setOpenedModal] = useAtom(CommonState.openedModal);
   const [, setModalContent] = useAtom(CommonState.modalContent);
 
-  const amountInfo = useMemo(() => {
-    if (!tokenA || !tokenB || !swapFeeTier) {
-      return null;
-    }
-    return {
-      tokenA,
-      tokenB,
-      feeRate: SwapFeeTierInfoMap[swapFeeTier].rateStr,
-    };
-  }, [swapFeeTier, tokenA, tokenB]);
-
-  const decreaseLiquidity = useCallback(async () => {
+  const decreaseLiquidity = async () => {
     const { show, showPending } = beginFeedback();
     if (!address || !tokenA || !tokenB || !availNetwork || !isCurrentWallet(store, account, walletClient)) {
       return false;
@@ -115,15 +103,7 @@ export const useDecreasePositionModal = ({
       }),
     };
 
-    showPending({
-      ...defaultMessageData,
-      tokenAAmount: Number(pooledTokenInfos?.poolAmountA).toLocaleString("en-US", {
-        maximumFractionDigits: receivedTokenA.decimals,
-      }),
-      tokenBAmount: Number(pooledTokenInfos?.poolAmountB).toLocaleString("en-US", {
-        maximumFractionDigits: receivedTokenB.decimals,
-      }),
-    });
+    showPending(defaultMessageData);
 
     const request: DecreaseLiquidityRequest = {
       lpTokenId: positionId,
@@ -173,31 +153,17 @@ export const useDecreasePositionModal = ({
       });
     }
     return true;
-  }, [
-    account,
-    availNetwork,
-    store,
-    address,
-    tokenA,
-    tokenB,
-    pooledTokenInfos,
-    walletClient,
-    positionId,
-    calculatedLiquidity,
-    slippage,
-    positionRepository,
-    enqueueEvent,
-    updateBalances,
-    queryClient,
-    currentChainId,
-    poolPath,
-    beginFeedback,
-  ]);
+  };
 
-  const openModal = useCallback(() => {
-    if (!amountInfo) {
+  const openModal = () => {
+    if (!tokenA || !tokenB || !swapFeeTier) {
       return;
     }
+    const amountInfo = {
+      tokenA,
+      tokenB,
+      feeRate: SwapFeeTierInfoMap[swapFeeTier].rateStr,
+    };
     setOpenedModal(true);
     setModalContent(
       <DecreasePositionModalContainer
@@ -210,7 +176,7 @@ export const useDecreasePositionModal = ({
         confirm={decreaseLiquidity}
       />,
     );
-  }, [setModalContent, setOpenedModal, decreaseLiquidity, amountInfo, pooledTokenInfos]);
+  };
 
   return {
     openModal,

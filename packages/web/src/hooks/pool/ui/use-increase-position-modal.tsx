@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import BigNumber from "bignumber.js";
 import { useSetAtom, useStore } from "jotai";
-import { useMemo, useRef } from "react";
+import { useRef } from "react";
 
 import { RANGE_STATUS_OPTION, SwapFeeTierInfoMap, SwapFeeTierType } from "@constants/option.constant";
 import { useAddress } from "@hooks/common/use-address";
@@ -94,25 +94,6 @@ export const useIncreasePositionModal = ({
     onSuccessClose: router.back,
     onFailureClose: null,
   });
-
-  const amountInfo = useMemo(() => {
-    if (!tokenA || !tokenB || !swapFeeTier) {
-      return null;
-    }
-    return {
-      tokenA: {
-        info: tokenA,
-        amount: tokenAAmountInput.amount,
-        usdPrice: tokenAAmountInput.usdValue,
-      },
-      tokenB: {
-        info: tokenB,
-        amount: tokenBAmountInput.amount,
-        usdPrice: tokenBAmountInput.usdValue,
-      },
-      feeRate: SwapFeeTierInfoMap[swapFeeTier].rateStr,
-    };
-  }, [swapFeeTier, tokenA, tokenAAmountInput, tokenBAmountInput, tokenB]);
 
   const increaseLiquidity = async (quotedPoolState: ReadyPoolState, isActive: () => boolean): Promise<void> => {
     if (!address || !selectedPosition || !isFetchedTokens) {
@@ -222,12 +203,27 @@ export const useIncreasePositionModal = ({
 
   const openModal = () => {
     if (
-      !amountInfo ||
+      !tokenA ||
+      !tokenB ||
+      !swapFeeTier ||
       !quotedPoolState ||
       !isSamePoolState(quotedPoolState, getReadyPoolState(queryClient, poolPath, currentChainId))
     ) {
       return;
     }
+    const amountInfo = {
+      tokenA: {
+        info: tokenA,
+        amount: tokenAAmountInput.amount,
+        usdPrice: tokenAAmountInput.usdValue,
+      },
+      tokenB: {
+        info: tokenB,
+        amount: tokenBAmountInput.amount,
+        usdPrice: tokenBAmountInput.usdValue,
+      },
+      feeRate: SwapFeeTierInfoMap[swapFeeTier].rateStr,
+    };
     const isActive = (): boolean => store.get(CommonState.openedModal) && store.get(CommonState.modalContent) === modal;
     const modal = (
       <IncreasePositionModalContainer

@@ -5,6 +5,7 @@ import {
   closeResult,
   closeResultAndExpectToStay,
   requestApproval,
+  resetTxFlowMocks,
 } from "@test/tx-flow";
 import { fireEvent, render, screen } from "@testing-library/react";
 
@@ -66,7 +67,10 @@ function submitStake(positions = [position]) {
   fireEvent.click(screen.getByRole("button", { name: "StakePosition:confStakeModal.title" }));
 }
 
-beforeEach(() => jest.clearAllMocks());
+beforeEach(() => {
+  jest.clearAllMocks();
+  resetTxFlowMocks();
+});
 
 it("shows the rejected result after social-wallet approval unmounts the form", async () => {
   stakePositions.mockImplementationOnce(requestApproval);

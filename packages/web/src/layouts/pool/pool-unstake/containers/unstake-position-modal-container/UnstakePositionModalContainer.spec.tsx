@@ -7,6 +7,7 @@ import {
   closeResult,
   closeResultAndExpectToStay,
   requestApproval,
+  resetTxFlowMocks,
 } from "@test/tx-flow";
 import { fireEvent, render, screen } from "@testing-library/react";
 
@@ -78,7 +79,10 @@ function openUnstakeForm() {
   fireEvent.click(screen.getByRole("button", { name: "UnstakePosition:confStakeModal.title" }));
 }
 
-beforeEach(() => jest.clearAllMocks());
+beforeEach(() => {
+  jest.clearAllMocks();
+  resetTxFlowMocks();
+});
 afterEach(() => jest.restoreAllMocks());
 
 it("passes the formatted amounts through to pending and rejected unstake messages", async () => {
@@ -110,10 +114,8 @@ it("stays on the page when unstake returns no hash", async () => {
   openUnstakeForm();
 
   expect(await screen.findByText("Modal:confirm.general.failed.title")).toBeVisible();
-  expect(enqueueEvent).toHaveBeenCalledTimes(1);
-  expect(enqueueEvent).toHaveBeenCalledWith(expect.objectContaining({ txHash: undefined }));
-  closeResult();
-  expect(push).not.toHaveBeenCalled();
+  closeResultAndExpectToStay("UnstakePosition:confStakeModal.title", false);
+  expect(enqueueEvent).not.toHaveBeenCalled();
 });
 
 it("shows the unstake result after the user rejects social-wallet approval", async () => {

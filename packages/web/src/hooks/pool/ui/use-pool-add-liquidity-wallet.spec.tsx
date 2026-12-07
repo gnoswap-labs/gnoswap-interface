@@ -3,6 +3,8 @@ import { act, fireEvent, render, renderHook, screen } from "@testing-library/rea
 import { createStore, Provider } from "jotai";
 import React from "react";
 
+import ModalContainer from "@containers/modal-container/ModalContainer";
+import { closeResult, closeResultAndExpectToStay, Providers, resetTxFlowMocks } from "@test/tx-flow";
 import { GNOT_TOKEN, GNS_TOKEN } from "@common/values/token-constant";
 import type { WalletClient } from "@common/clients/wallet-client";
 import { AccountModel } from "@models/account/account-model";
@@ -24,7 +26,12 @@ const createPool = jest.fn();
 const push = jest.fn();
 const removeReferrerFromLocalStorage = jest.fn();
 
-jest.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
+jest.mock(
+  "@containers/transaction-approval-modal-container/TransactionApprovalModalContainer",
+  () => jest.requireActual("@test/tx-flow").approvalModal,
+);
+jest.mock("@hooks/common/use-gnoscan-url", () => jest.requireActual("@test/tx-flow").gnoscan);
+jest.mock("react-i18next", () => jest.requireActual("@test/tx-flow").i18n());
 jest.mock("@hooks/wallet/data/use-wallet", () => ({ useWallet: () => wallet }));
 jest.mock("@hooks/token/data/use-token-data", () => ({
   useTokenData: () => ({ displayBalanceMap: {}, displayBalanceStringMap: balances, updateBalances: jest.fn() }),
@@ -85,20 +92,33 @@ function openConfirmation() {
   return { client, store, hook, wrapper };
 }
 
-describe("pool confirmation wallet identity", () => {
-  beforeEach(() => {
-    wallet.account = { address: "g1first", chainId: "chain-a" };
-    wallet.currentChainId = "chain-a";
-    wallet.isSwitchNetwork = false;
-    balances = { [GNOT_TOKEN.priceID]: "10", [GNS_TOKEN.priceID]: "10" };
-    creationFee = 0;
-    addLiquidity.mockReset().mockResolvedValue(null);
-    createPool.mockReset().mockResolvedValue(null);
-  });
+beforeEach(() => {
+  resetTxFlowMocks();
+  wallet.account = { address: "g1first", chainId: "chain-a" };
+  wallet.currentChainId = "chain-a";
+  wallet.isSwitchNetwork = false;
+  balances = { [GNOT_TOKEN.priceID]: "10", [GNS_TOKEN.priceID]: "10" };
+  creationFee = 0;
+  addLiquidity.mockReset().mockResolvedValue(null);
+  createPool.mockReset().mockResolvedValue(null);
+  removeReferrerFromLocalStorage.mockReset();
+  push.mockReset();
+});
 
+function openFeedbackForm() {
+  const { store } = openConfirmation();
+  render(
+    <Providers store={store}>
+      <ModalContainer />
+    </Providers>,
+  );
+  return store;
+}
+
+describe("pool confirmation result feedback", () => {
   it("clears the referrer on success and goes back to earn on close", async () => {
     addLiquidity.mockResolvedValueOnce({ code: 0, data: { hash: "hash" } });
-    const { store } = openConfirmation();
+    const store = openFeedbackForm();
     const form = store.get(CommonState.modalContent) as React.ReactElement<{ confirm: () => Promise<void> }>;
     await act(async () => {
       await form.props.confirm();
@@ -107,23 +127,28 @@ describe("pool confirmation wallet identity", () => {
     expect(push).not.toHaveBeenCalled();
     const result = store.get(CommonState.transactionModalData);
     expect(result?.status).toBe("success");
-    act(() => result?.callback?.());
+    closeResult();
     expect(push).toHaveBeenCalledWith("/earn");
   });
 
-  it.each(["null", "throw"])("opens an error result when add liquidity returns %s", async response => {
+  it.each(["null", "throw", "missing hash"])("opens an error result when add liquidity returns %s", async response => {
+    if (response === "missing hash") addLiquidity.mockResolvedValueOnce({ code: 0 });
     if (response === "throw") addLiquidity.mockRejectedValueOnce(new Error("Wallet unavailable"));
-    const { store } = openConfirmation();
+    const store = openFeedbackForm();
     const form = store.get(CommonState.modalContent) as React.ReactElement<{ confirm: () => Promise<void> }>;
     await act(async () => {
       await form.props.confirm();
     });
     expect(store.get(CommonState.transactionModalData)?.status).toBe("error");
     expect(store.get(CommonState.openedTransactionModal)).toBe(true);
+    expect(removeReferrerFromLocalStorage).not.toHaveBeenCalled();
+    closeResultAndExpectToStay("Confirm", true, push);
+    expect(store.get(CommonState.openedModal)).toBe(true);
+    expect(store.get(CommonState.modalContent)).toBe(form);
   });
 
   it("skips the pending modal during social-wallet submission and shows the rejection", async () => {
-    const { store } = openConfirmation();
+    const store = openFeedbackForm();
     let openedDuringSubmission: boolean | undefined;
     addLiquidity.mockImplementationOnce(async () => {
       openedDuringSubmission = store.get(CommonState.openedTransactionModal);
@@ -135,8 +160,13 @@ describe("pool confirmation wallet identity", () => {
     });
     expect(openedDuringSubmission).toBe(false);
     expect(store.get(CommonState.transactionModalData)?.status).toBe("rejected");
+    closeResultAndExpectToStay("Confirm", true, push);
+    expect(store.get(CommonState.openedModal)).toBe(true);
+    expect(store.get(CommonState.modalContent)).toBe(form);
   });
+});
 
+describe("pool confirmation wallet identity", () => {
   it.each(["account", "chain"])("rechecks a saved confirmation when the %s changes", async identity => {
     const { client, store, hook, wrapper } = openConfirmation();
     const modal = store.get(CommonState.modalContent);

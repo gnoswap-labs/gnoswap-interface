@@ -1,5 +1,3 @@
-import { useMemo } from "react";
-
 import { useAddress } from "@hooks/common/use-address";
 import { useTxOutcomeFeedback } from "@hooks/common/use-tx-outcome-feedback";
 import { useClearModal } from "@hooks/common/use-clear-modal";
@@ -65,11 +63,23 @@ const StakePositionModalContainer = ({ positions, refetchPositions }: StakePosit
     }
   };
 
-  // Group balances by token path across the selected positions. With same-pool
-  // selection this collapses to the pool's tokenA/tokenB exactly as before;
-  // with a mixed-pool selection it keeps the (symbol, amount) pairs consistent
-  // instead of mislabeling sums under positions[0]'s tokens.
-  const pooledTokenInfos = useMemo(() => {
+  const beginFeedback = useTxOutcomeFeedback({
+    event: DexEvent.STAKE,
+    onSuccessClose: onCloseConfirmTransactionModal,
+    onFailureClose: null,
+  });
+
+  const stakeOnSubmit = async (): Promise<void> => {
+    const { show, showPending } = beginFeedback();
+    const address = account?.address;
+    if (!address) {
+      return;
+    }
+
+    // Group balances by token path across the selected positions. With same-pool
+    // selection this collapses to the pool's tokenA/tokenB exactly as before;
+    // with a mixed-pool selection it keeps the (symbol, amount) pairs consistent
+    // instead of mislabeling sums under positions[0]'s tokens.
     const grouped = new Map<string, { token: (typeof positions)[number]["pool"]["tokenA"]; amount: number }>();
 
     const add = (token: (typeof positions)[number]["pool"]["tokenA"], balance: string | number | null | undefined) => {
@@ -90,24 +100,8 @@ const StakePositionModalContainer = ({ positions, refetchPositions }: StakePosit
       add(position.pool.tokenB, position.tokenBBalance);
     }
 
-    return Array.from(grouped.values());
-  }, [positions]);
-
-  const beginFeedback = useTxOutcomeFeedback({
-    event: DexEvent.STAKE,
-    onSuccessClose: onCloseConfirmTransactionModal,
-    onFailureClose: null,
-  });
-
-  const stakeOnSubmit = async (): Promise<void> => {
-    const { show, showPending } = beginFeedback();
-    const address = account?.address;
-    if (!address) {
-      return;
-    }
-
     const messageData = toPoolPairMessageData(
-      pooledTokenInfos.map(({ token, amount }) => ({
+      Array.from(grouped.values()).map(({ token, amount }) => ({
         token,
         displayAmount: formatPoolPairAmount(amount, { decimals: token.decimals, isKMB: false }),
       })),

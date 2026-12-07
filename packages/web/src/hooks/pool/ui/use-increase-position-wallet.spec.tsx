@@ -4,7 +4,7 @@ import { createStore, Provider } from "jotai";
 import React from "react";
 
 import ModalContainer from "@containers/modal-container/ModalContainer";
-import { closeResult, Providers } from "@test/tx-flow";
+import { closeResult, Providers, resetTxFlowMocks } from "@test/tx-flow";
 import type { WalletClient } from "@common/clients/wallet-client";
 import { GNOT_TOKEN, GNS_TOKEN } from "@common/values/token-constant";
 import { AccountModel } from "@models/account/account-model";
@@ -87,20 +87,22 @@ function openConfirmation() {
   return { client, store, hook, wrapper };
 }
 
-describe("increase position confirmation wallet identity", () => {
-  beforeEach(() => {
-    wallet.account = { address: "g1first", chainId: "chain-a" };
-    wallet.currentChainId = "chain-a";
-    balances = { [GNOT_TOKEN.priceID]: "10", [GNS_TOKEN.priceID]: "10" };
-    increaseLiquidity.mockReset().mockResolvedValue(null);
-    back.mockClear();
-  });
+beforeEach(() => {
+  resetTxFlowMocks();
+  wallet.account = { address: "g1first", chainId: "chain-a" };
+  wallet.currentChainId = "chain-a";
+  balances = { [GNOT_TOKEN.priceID]: "10", [GNS_TOKEN.priceID]: "10" };
+  increaseLiquidity.mockReset().mockResolvedValue(null);
+  back.mockClear();
+});
 
+describe("increase position confirmation result feedback", () => {
   it.each([
-    [4000, "rejected"],
-    [5000, "error"],
-  ])("keeps the form after closing increase result %i", async (code, status) => {
-    increaseLiquidity.mockResolvedValueOnce({ code });
+    [{ code: 4000 }, "rejected"],
+    [{ code: 5000 }, "error"],
+    [null, "error"],
+  ] as const)("keeps the form after closing increase result %j", async (response, status) => {
+    increaseLiquidity.mockResolvedValueOnce(response);
     const { store } = openConfirmation();
     const form = store.get(CommonState.modalContent) as React.ReactElement<{ confirm: () => Promise<void> }>;
     await act(async () => {
@@ -119,7 +121,9 @@ describe("increase position confirmation wallet identity", () => {
     expect(store.get(CommonState.openedModal)).toBe(true);
     expect(store.get(CommonState.modalContent)).toBe(form);
   });
+});
 
+describe("increase position confirmation wallet identity", () => {
   it.each(["account", "chain"])("rejects stale confirmation across a %s change and accepts a new one", async identity => {
     const { client, store, hook, wrapper } = openConfirmation();
     const rendered = render(store.get(CommonState.modalContent), { wrapper });

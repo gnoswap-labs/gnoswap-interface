@@ -13,7 +13,7 @@ it.each([
   [{ code: 5000 }, { kind: "error" }],
   [{ code: -1 }, { kind: "error" }],
   [null, { kind: "error" }],
-  [{ code: 0 }, { kind: "success", txHash: undefined }],
+  [{ code: 0 }, { kind: "error" }],
   [
     { code: 4001, data: null },
     { kind: "failed", txHash: undefined },

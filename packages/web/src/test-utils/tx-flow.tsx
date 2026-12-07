@@ -9,11 +9,19 @@ import { showTransactionApprovalModal } from "@utils/transaction-utils";
 
 export const push = jest.fn();
 export const enqueueEvent = jest.fn();
-export const getMessage = jest.fn((_event: string, _status: string, data: object, txHash?: string) => ({
+const buildMessage = (_event: string, _status: string, data: object, txHash?: string) => ({
   ...data,
   txHash,
-}));
+});
+export const getMessage = jest.fn(buildMessage);
 export const getWalletType = jest.fn(() => "SOCIAL_WALLET");
+
+export function resetTxFlowMocks() {
+  push.mockReset();
+  enqueueEvent.mockReset();
+  getMessage.mockReset().mockImplementation(buildMessage);
+  getWalletType.mockReset().mockReturnValue("SOCIAL_WALLET");
+}
 
 export const snackbar = { useSnackbar: () => ({ clear: jest.fn() }) };
 export const gnoscan = { useGnoscanUrl: () => ({ getTxUrl: (hash: string) => hash }) };
@@ -64,9 +72,9 @@ export function closeResult() {
   fireEvent.click(screen.getByRole("button", { name: "common:action.close" }));
 }
 
-export function closeResultAndExpectToStay(formButton: string, keepForm: boolean) {
+export function closeResultAndExpectToStay(formButton: string, keepForm: boolean, navigate = push) {
   closeResult();
-  expect(push).not.toHaveBeenCalled();
+  expect(navigate).not.toHaveBeenCalled();
   const form = screen.queryByRole("button", { name: formButton });
   if (keepForm) expect(form).toBeVisible();
   else expect(form).not.toBeInTheDocument();

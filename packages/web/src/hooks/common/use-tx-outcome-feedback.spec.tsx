@@ -2,11 +2,10 @@ import { act, render, renderHook, screen } from "@testing-library/react";
 import { createStore } from "jotai";
 import type { PropsWithChildren } from "react";
 
-import { BROADCAST_ERROR_VALUE } from "@common/errors/broadcast/broadcast-error";
 import ModalContainer from "@containers/modal-container/ModalContainer";
 import { DexEvent } from "@repositories/common";
 import { CommonState } from "@states/index";
-import { closeResult, getWalletType, Providers } from "@test/tx-flow";
+import { closeResult, getWalletType, Providers, resetTxFlowMocks } from "@test/tx-flow";
 import { useTxOutcomeFeedback } from "./use-tx-outcome-feedback";
 
 jest.mock("@hooks/wallet/data/use-wallet", () => jest.requireActual("@test/tx-flow").walletMock());
@@ -19,6 +18,8 @@ jest.mock(
   "@containers/transaction-approval-modal-container/TransactionApprovalModalContainer",
   () => jest.requireActual("@test/tx-flow").approvalModal,
 );
+
+beforeEach(resetTxFlowMocks);
 
 function setup(onFailureClose?: (() => void) | null) {
   const store = createStore();
@@ -40,17 +41,6 @@ it("shows success immediately and runs the success callback only on close", () =
   expect(onSuccessClose).not.toHaveBeenCalled();
   closeResult();
   expect(onSuccessClose).toHaveBeenCalledTimes(1);
-});
-
-it("shows the default error and drops the success callback when the hash is missing", () => {
-  const { show, store, onSuccessClose } = setup();
-  act(() => show({ kind: "success" }));
-  expect(store.get(CommonState.transactionModalData)).toMatchObject({
-    status: "error",
-    description: BROADCAST_ERROR_VALUE.DEFAULT.description,
-  });
-  closeResult();
-  expect(onSuccessClose).not.toHaveBeenCalled();
 });
 
 describe.each(["rejected", "failed", "error"] as const)("%s result", kind => {

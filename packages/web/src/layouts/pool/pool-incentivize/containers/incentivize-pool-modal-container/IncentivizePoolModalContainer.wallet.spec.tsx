@@ -4,6 +4,7 @@ import {
   closeResult,
   closeResultAndExpectToStay,
   requestApproval,
+  resetTxFlowMocks,
 } from "@test/tx-flow";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { createStore, Provider } from "jotai";
@@ -135,7 +136,7 @@ function submitIncentive() {
   fireEvent.click(screen.getByRole("button", { name: "Confirm incentive" }));
 }
 
-beforeEach(() => push.mockClear());
+beforeEach(resetTxFlowMocks);
 
 it("shows the rejected result after social-wallet approval unmounts the form", async () => {
   createExternalIncentive.mockImplementationOnce(requestApproval);

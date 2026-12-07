@@ -1,7 +1,7 @@
 import { ERROR_VALUE } from "@common/errors/adena";
 
 export type TxOutcome =
-  | { kind: "success"; txHash?: string }
+  | { kind: "success"; txHash: string }
   | { kind: "failed"; txHash?: string } // recorded on chain but failed
   | { kind: "rejected" }
   | { kind: "error" }; // guard failure (5000), unknown codes, no response, or a thrown error
@@ -12,7 +12,7 @@ export function toTxOutcome(response: TxResponse): TxOutcome {
   const txHash = response?.data?.hash;
   switch (response?.code) {
     case 0:
-      return { kind: "success", txHash };
+      return txHash ? { kind: "success", txHash } : { kind: "error" };
     case ERROR_VALUE.TRANSACTION_FAILED.status:
       return { kind: "failed", txHash };
     case ERROR_VALUE.TRANSACTION_REJECTED.status:

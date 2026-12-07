@@ -54,7 +54,6 @@ const IncentivizePoolModalContainer: React.FC<IncentivizePoolModalContainerProps
 
   // refetch functions
   const { tokens, isFetched: isFetchedTokens, updateBalances, displayBalanceStringMap } = useTokenData(true);
-  const gnsToken = useMemo(() => tokens.find(token => token.path === GNS_TOKEN_PATH) ?? GNS_TOKEN, [tokens]);
   const { refetch: refetchPositions } = usePositionData({ address, scopeId: "IncentivizePoolModalContainer" });
 
   const { refetch: refetchPools } = useGetPoolList();
@@ -135,7 +134,7 @@ const IncentivizePoolModalContainer: React.FC<IncentivizePoolModalContainerProps
     const request: CreateExternalIncentiveRequest = {
       poolPath: pool.poolPath,
       rewardToken: withTokenRouteMetadata(dataModal.token, tokens),
-      gnsToken,
+      gnsToken: tokens.find(token => token.path === GNS_TOKEN_PATH) ?? GNS_TOKEN,
       rewardAmount: dataModal.amount || "0",
       incentiveCreationDepositGnsAmount,
       startTime,
