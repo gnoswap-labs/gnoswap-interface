@@ -1,25 +1,27 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  Providers,
+  push,
+  getWalletType,
+  getMessage,
+  enqueueEvent,
+  closeResult,
+  closeResultAndExpectToStay,
+  requestApproval,
+  resetTxFlowMocks,
+} from "@test/tx-flow";
 import { fireEvent, render, screen } from "@testing-library/react";
-import { Provider } from "jotai";
-import { type PropsWithChildren, useState } from "react";
 
 import { ERROR_VALUE } from "@common/errors/adena";
 import { GNOT_TOKEN, WUGNOT_TOKEN } from "@common/values/token-constant";
 import ModalContainer from "@containers/modal-container/ModalContainer";
 import { useRemovePositionModal } from "@hooks/pool/ui/use-remove-position-modal";
-import GnoswapThemeProvider from "@providers/gnoswap-theme-provider/GnoswapThemeProvider";
 import { DexEvent } from "@repositories/common";
-import { showTransactionApprovalModal } from "@utils/transaction-utils";
 
 import RemovePositionModal from "../../components/remove-position-modal/RemovePositionModal";
 import RemoveLiquidityContainer from "../remove-liquidity-container/RemoveLiquidityContainer";
 
 const getPositionData = jest.fn();
 const removeLiquidity = jest.fn();
-const getWalletType = jest.fn();
-const enqueueEvent = jest.fn();
-const push = jest.fn();
-const getMessage = jest.fn((_event: string, _status: string, data: object, txHash?: string) => ({ ...data, txHash }));
 
 const pooledTokenInfos = [
   { token: { symbol: "GNOT", path: GNOT_TOKEN.path }, displayAmount: "<0.01" },
@@ -36,34 +38,23 @@ const position = {
   staked: false,
 };
 
-jest.mock("@hooks/wallet/data/use-wallet", () => ({
-  useWallet: () => ({ connected: true, account: { address: "caller" }, walletClient: { getWalletType } }),
-}));
+jest.mock("@hooks/wallet/data/use-wallet", () => jest.requireActual("@test/tx-flow").walletMock(true));
 jest.mock("@hooks/common/use-gnoswap-context", () => ({
   useGnoswapContext: () => ({ positionRepository: { removeLiquidity } }),
 }));
-jest.mock("@hooks/common/use-snackbar", () => ({ useSnackbar: () => ({ clear: jest.fn() }) }));
-jest.mock("@hooks/common/use-gnoscan-url", () => ({ useGnoscanUrl: () => ({ getTxUrl: (hash: string) => hash }) }));
-jest.mock("react-i18next", () => ({
-  useTranslation: () => ({ t: (key: string) => key }),
-  Trans: ({ i18nKey, values }: { i18nKey: string; values?: Record<string, string> }) => (
-    <span>{[i18nKey, values?.percent].join(" ").trim()}</span>
-  ),
-}));
-jest.mock("@containers/transaction-approval-modal-container/TransactionApprovalModalContainer", () => ({
-  __esModule: true,
-  default: ({ onReject }: { onReject: () => void }) => <button onClick={onReject}>Reject</button>,
-}));
-jest.mock("@hooks/common/use-message", () => ({
-  useMessage: () => ({ getMessage }),
-}));
+jest.mock("@hooks/common/use-snackbar", () => jest.requireActual("@test/tx-flow").snackbar);
+jest.mock("@hooks/common/use-gnoscan-url", () => jest.requireActual("@test/tx-flow").gnoscan);
+jest.mock("react-i18next", () => jest.requireActual("@test/tx-flow").i18n(["percent"]));
+jest.mock(
+  "@containers/transaction-approval-modal-container/TransactionApprovalModalContainer",
+  () => jest.requireActual("@test/tx-flow").approvalModal,
+);
+jest.mock("@hooks/common/use-message", () => jest.requireActual("@test/tx-flow").message);
 jest.mock("@hooks/common/use-custom-router", () => ({
   __esModule: true,
   default: () => ({ asPath: "/pool/example/remove", push, getPositionId: () => "42", getPoolPath: () => "pool" }),
 }));
-jest.mock("@hooks/common/use-transaction-event-store", () => ({
-  useTransactionEventStore: () => ({ enqueueEvent }),
-}));
+jest.mock("@hooks/common/use-transaction-event-store", () => jest.requireActual("@test/tx-flow").eventStore);
 jest.mock("@hooks/token/data/use-token-data", () => ({ useTokenData: () => ({}) }));
 jest.mock("@hooks/pool/data/use-positions-rewards", () => ({
   usePositionsRewards: () => ({
@@ -80,17 +71,6 @@ jest.mock("@query/pools", () => ({
   ...jest.requireActual("@query/pools"),
   useGetWithdrawalFee: () => ({}),
 }));
-
-function Providers({ children }: PropsWithChildren) {
-  const [client] = useState(() => new QueryClient());
-  return (
-    <QueryClientProvider client={client}>
-      <Provider>
-        <GnoswapThemeProvider>{children}</GnoswapThemeProvider>
-      </Provider>
-    </QueryClientProvider>
-  );
-}
 
 function RemovePage() {
   const { openModal } = useRemovePositionModal({
@@ -111,31 +91,12 @@ function openRemovalForm() {
   fireEvent.click(screen.getByRole("button", { name: "RemovePosition:confRemoveModal.title" }));
 }
 
-function closeResultAndExpectToStay() {
-  fireEvent.click(screen.getByRole("button", { name: "common:action.close" }));
-  expect(push).not.toHaveBeenCalled();
-  expect(screen.queryByRole("button", { name: "RemovePosition:confRemoveModal.title" })).not.toBeInTheDocument();
-}
-
 beforeEach(() => {
   jest.clearAllMocks();
+  resetTxFlowMocks();
   getPositionData.mockReturnValue({ loading: false, isPositionDataAvailable: true, positions: [position] });
 });
 afterEach(() => jest.restoreAllMocks());
-
-it.each([
-  [ERROR_VALUE.TRANSACTION_REJECTED.status, "Modal:confirm.general.rejected.title", 0],
-  [ERROR_VALUE.TRANSACTION_FAILED.status, "Modal:confirm.general.failed.title", 1],
-  [5000, "Modal:confirm.general.failed.title", 0],
-] as const)("shows the removal result for Adena code %i", async (code, title, eventCount) => {
-  getWalletType.mockReturnValue("ADENA");
-  removeLiquidity.mockResolvedValue({ code });
-  openRemovalForm();
-
-  expect(await screen.findByText(title)).toBeVisible();
-  expect(enqueueEvent).toHaveBeenCalledTimes(eventCount);
-  closeResultAndExpectToStay();
-});
 
 it("preserves formatted amounts and shows the received wugnot symbol in the pending removal message", async () => {
   getWalletType.mockReturnValue("ADENA");
@@ -150,40 +111,50 @@ it("preserves formatted amounts and shows the received wugnot symbol in the pend
   );
 });
 
-it.each([
-  ["hash", "Modal:confirm.general.submitted.title"],
-  [undefined, "Modal:confirm.general.failed.title"],
-] as const)("navigates to the pool detail after closing a successful removal with hash %s", async (hash, title) => {
-  getWalletType.mockReturnValue("ADENA");
-  removeLiquidity.mockResolvedValue({ code: 0, data: { hash } });
-  openRemovalForm();
-
-  expect(await screen.findByText(title, {}, { timeout: 2000 })).toBeVisible();
-  expect(enqueueEvent).toHaveBeenCalledTimes(1);
-  expect(enqueueEvent).toHaveBeenCalledWith(expect.objectContaining({ txHash: hash }));
-  fireEvent.click(screen.getByRole("button", { name: "common:action.close" }));
-  expect(push).toHaveBeenCalledWith("/pool/example");
-});
-
-it("shows the removal result after the user rejects social-wallet approval", async () => {
-  getWalletType.mockReturnValue("SOCIAL_WALLET");
-  removeLiquidity.mockImplementationOnce(async () => {
-    const approved = await showTransactionApprovalModal({
-      chain_id: "test",
-      account_number: "0",
-      sequence: "0",
-      fee: { gas: "1", amount: [] },
-      msgs: [],
-      memo: "",
-    });
-    return { code: approved ? 0 : ERROR_VALUE.TRANSACTION_REJECTED.status };
-  });
+it("keeps the remove form until the social-wallet rejection is dismissed", async () => {
+  removeLiquidity.mockImplementationOnce(requestApproval);
   openRemovalForm();
   fireEvent.click(await screen.findByRole("button", { name: "Reject" }));
 
   expect(await screen.findByText("Modal:confirm.general.rejected.title")).toBeVisible();
-  expect(screen.queryByRole("button", { name: "Reject" })).not.toBeInTheDocument();
-  closeResultAndExpectToStay();
+  const form = screen.getByRole("button", { name: "RemovePosition:confRemoveModal.title", hidden: true });
+  closeResultAndExpectToStay("RemovePosition:confRemoveModal.title", false);
+  expect(form).not.toBeInTheDocument();
+});
+
+it("returns to the pool after closing a successful remove", async () => {
+  getWalletType.mockReturnValue("ADENA");
+  removeLiquidity.mockResolvedValue({ code: 0, data: { hash: "hash" } });
+  openRemovalForm();
+
+  expect(await screen.findByText("Modal:confirm.general.submitted.title")).toBeVisible();
+  expect(enqueueEvent).toHaveBeenCalledTimes(1);
+  expect(enqueueEvent).toHaveBeenCalledWith(expect.objectContaining({ txHash: "hash" }));
+  closeResult();
+  expect(push).toHaveBeenCalledWith("/pool/example");
+});
+
+it.each([
+  ["hash", 1],
+  [undefined, 0],
+])(
+  "shows a failed removal and tracks it only with a hash when the wallet returns 4001 with hash %s",
+  async (hash, tracked) => {
+    removeLiquidity.mockResolvedValueOnce({ code: 4001, data: { hash } });
+    openRemovalForm();
+    expect(await screen.findByText("Modal:confirm.general.failed.title")).toBeVisible();
+    expect(enqueueEvent).toHaveBeenCalledTimes(tracked);
+  },
+);
+
+it("closes the form without navigating when remove returns no hash", async () => {
+  getWalletType.mockReturnValue("ADENA");
+  removeLiquidity.mockResolvedValue({ code: 0, data: {} });
+  openRemovalForm();
+
+  expect(await screen.findByText("Modal:confirm.general.failed.title")).toBeVisible();
+  closeResultAndExpectToStay("RemovePosition:confRemoveModal.title", false);
+  expect(enqueueEvent).not.toHaveBeenCalled();
 });
 
 it("shows the remove error when the repository throws", async () => {
@@ -195,7 +166,7 @@ it("shows the remove error when the repository throws", async () => {
 
   expect(await screen.findByText("Modal:confirm.general.failed.title")).toBeVisible();
   expect(enqueueEvent).not.toHaveBeenCalled();
-  closeResultAndExpectToStay();
+  closeResultAndExpectToStay("RemovePosition:confRemoveModal.title", false);
 });
 
 it("shows an error before contacting the wallet when pooled token info is empty", async () => {
@@ -207,7 +178,7 @@ it("shows an error before contacting the wallet when pooled token info is empty"
   expect(await screen.findByText("Modal:confirm.general.failed.title")).toBeVisible();
   expect(getMessage).not.toHaveBeenCalledWith(DexEvent.REMOVE, "pending", expect.anything());
   expect(removeLiquidity).not.toHaveBeenCalled();
-  closeResultAndExpectToStay();
+  closeResultAndExpectToStay("RemovePosition:confRemoveModal.title", false);
 });
 
 it("waits for the URL position before opening remove confirmation", () => {

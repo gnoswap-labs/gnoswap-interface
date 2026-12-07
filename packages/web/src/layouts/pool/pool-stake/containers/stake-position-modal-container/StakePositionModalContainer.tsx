@@ -1,13 +1,9 @@
-import { useMemo } from "react";
-
-import { BROADCAST_ERROR_VALUE } from "@common/errors/broadcast/broadcast-error";
 import { useAddress } from "@hooks/common/use-address";
-import { useBroadcastHandler } from "@hooks/common/use-broadcast-handler";
+import { useTxOutcomeFeedback } from "@hooks/common/use-tx-outcome-feedback";
 import { useClearModal } from "@hooks/common/use-clear-modal";
 import useCustomRouter from "@hooks/common/use-custom-router";
 import { useGnoswapContext } from "@hooks/common/use-gnoswap-context";
 import { useInvalidateQueries } from "@hooks/common/use-invalidate-queries";
-import { useMessage } from "@hooks/common/use-message";
 import { useReferral } from "@hooks/common/use-referral";
 import { useTransactionEventStore } from "@hooks/common/use-transaction-event-store";
 import { useTokenData } from "@hooks/token/data/use-token-data";
@@ -31,9 +27,8 @@ interface StakePositionModalContainerProps {
 
 const StakePositionModalContainer = ({ positions, refetchPositions }: StakePositionModalContainerProps) => {
   const router = useCustomRouter();
-  const { account, walletClient, currentChainId } = useWallet();
+  const { account, currentChainId } = useWallet();
   const { address } = useAddress();
-  const { beginBroadcast } = useBroadcastHandler();
   const { enqueueEvent } = useTransactionEventStore();
 
   const poolPath = router.getPoolPath();
@@ -48,8 +43,6 @@ const StakePositionModalContainer = ({ positions, refetchPositions }: StakePosit
   const { getNextReferralAddress, removeReferrerFromLocalStorage } = useReferral();
   const clearModal = useClearModal();
   const { updateBalances } = useTokenData(true);
-
-  const { getMessage } = useMessage();
 
   const handleRefreshData = async () => {
     invalidateQueryKey("StakePosition", [
@@ -70,11 +63,23 @@ const StakePositionModalContainer = ({ positions, refetchPositions }: StakePosit
     }
   };
 
-  // Group balances by token path across the selected positions. With same-pool
-  // selection this collapses to the pool's tokenA/tokenB exactly as before;
-  // with a mixed-pool selection it keeps the (symbol, amount) pairs consistent
-  // instead of mislabeling sums under positions[0]'s tokens.
-  const pooledTokenInfos = useMemo(() => {
+  const beginFeedback = useTxOutcomeFeedback({
+    event: DexEvent.STAKE,
+    onSuccessClose: onCloseConfirmTransactionModal,
+  });
+
+  const stakeOnSubmit = async (): Promise<void> => {
+    const address = account?.address;
+    if (!address) {
+      return;
+    }
+
+    const { showResult, showPending } = beginFeedback();
+
+    // Group balances by token path across the selected positions. With same-pool
+    // selection this collapses to the pool's tokenA/tokenB exactly as before;
+    // with a mixed-pool selection it keeps the (symbol, amount) pairs consistent
+    // instead of mislabeling sums under positions[0]'s tokens.
     const grouped = new Map<string, { token: (typeof positions)[number]["pool"]["tokenA"]; amount: number }>();
 
     const add = (token: (typeof positions)[number]["pool"]["tokenA"], balance: string | number | null | undefined) => {
@@ -95,24 +100,14 @@ const StakePositionModalContainer = ({ positions, refetchPositions }: StakePosit
       add(position.pool.tokenB, position.tokenBBalance);
     }
 
-    return Array.from(grouped.values());
-  }, [positions]);
-
-  const stakeOnSubmit = async (): Promise<void> => {
-    const { broadcastRejected, broadcastSuccess, broadcastLoading, broadcastError } = beginBroadcast();
-    const address = account?.address;
-    if (!address) {
-      return;
-    }
-
     const messageData = toPoolPairMessageData(
-      pooledTokenInfos.map(({ token, amount }) => ({
+      Array.from(grouped.values()).map(({ token, amount }) => ({
         token,
         displayAmount: formatPoolPairAmount(amount, { decimals: token.decimals, isKMB: false }),
       })),
     );
     if (!messageData) {
-      broadcastError(BROADCAST_ERROR_VALUE.DEFAULT);
+      showResult({ kind: "error" });
       return;
     }
 
@@ -121,48 +116,34 @@ const StakePositionModalContainer = ({ positions, refetchPositions }: StakePosit
       caller: address,
       referrerAddress: getNextReferralAddress(),
     };
-    if (walletClient?.getWalletType() === "ADENA") {
-      broadcastLoading(getMessage(DexEvent.STAKE, "pending", messageData));
-    }
+    showPending(messageData);
 
     let outcome: TxOutcome;
     try {
       outcome = toTxOutcome(await positionRepository.stakePositions(request));
-      if (outcome.kind === "success" || outcome.kind === "failed") {
-        enqueueEvent({
-          txHash: outcome.txHash,
-          action: DexEvent.STAKE,
-          visibleEmitResult: true,
-          formatData: () => messageData,
-          onUpdate: async () => {
-            updateBalances();
-          },
-          onEmit: async () => {
-            await delay(1000);
-            handleRefreshData();
-          },
-          onSuccess: handleRefreshData,
-        });
-      }
     } catch (err) {
       console.error("StakePositions Error: ", err);
       outcome = { kind: "error" };
     }
 
-    switch (outcome.kind) {
-      case "success":
-        broadcastSuccess(
-          getMessage(DexEvent.STAKE, "success", messageData, outcome.txHash),
-          onCloseConfirmTransactionModal,
-        );
-        removeReferrerFromLocalStorage();
-        break;
-      case "rejected":
-        broadcastRejected(getMessage(DexEvent.STAKE, "error", messageData));
-        break;
-      default:
-        // On-chain failures and errors, including missing responses and repository exceptions.
-        broadcastError(BROADCAST_ERROR_VALUE.DEFAULT);
+    showResult(outcome, messageData);
+    if (outcome.kind === "success") removeReferrerFromLocalStorage();
+
+    if (outcome.kind === "success" || outcome.kind === "failed") {
+      enqueueEvent({
+        txHash: outcome.txHash,
+        action: DexEvent.STAKE,
+        visibleEmitResult: true,
+        formatData: () => messageData,
+        onUpdate: async () => {
+          updateBalances();
+        },
+        onEmit: async () => {
+          await delay(1000);
+          handleRefreshData();
+        },
+        onSuccess: handleRefreshData,
+      });
     }
   };
 
