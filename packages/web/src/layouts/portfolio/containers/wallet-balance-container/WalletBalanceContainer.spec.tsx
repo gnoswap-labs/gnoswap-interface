@@ -255,10 +255,11 @@ describe("WalletBalanceContainer independent principal and reward requests", () 
     );
   });
 
-  it("leaves totals unavailable when nonzero xGNS has no GNS price", async () => {
+  it.each([undefined, NaN, Infinity, -1])("leaves totals unavailable for invalid GNS price %s", async price => {
     getPositionRewardsByAddress.mockResolvedValue(rewards);
     getPositionSummaryByAddress.mockResolvedValue(summary);
     tokenData.rawGrc20Balances = [{ path: XGNS_TOKEN.path, amount: "25000000" }];
+    if (price !== undefined) prices[GNS_TOKEN.path] = { pricesBefore: { latestPrice: price } };
     const { container, queryClient } = renderBalance();
     await waitFor(() => expect(queryClient.isFetching()).toBe(0));
     expect(container.querySelector(".amount")).toHaveTextContent("-");

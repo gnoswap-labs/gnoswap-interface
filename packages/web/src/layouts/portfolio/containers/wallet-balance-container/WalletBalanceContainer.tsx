@@ -2,7 +2,7 @@ import BigNumber from "bignumber.js";
 import React, { useCallback, useMemo, useState } from "react";
 
 import { ERROR_VALUE } from "@common/errors/adena";
-import { GNOT_TOKEN, GNS_TOKEN, XGNS_TOKEN } from "@common/values/token-constant";
+import { GNOT_TOKEN, XGNS_TOKEN } from "@common/values/token-constant";
 import AssetReceiveModal from "@components/wallet/asset-receive-modal/AssetReceiveModal";
 import { WRAPPED_GNOT_PATH } from "@constants/environment.constant";
 import { useAddress } from "@hooks/common/use-address";
@@ -33,6 +33,7 @@ import { BalanceDetailInfo } from "@layouts/portfolio/components/wallet-balance/
 import { BalanceSummaryInfo } from "@layouts/portfolio/components/wallet-balance/wallet-balance-summary/wallet-balance-summary-info/WalletBalanceSummaryInfo";
 import AssetSendModal from "../../components/asset-send-modal/AssetSendModal";
 import WalletBalance from "../../components/wallet-balance/WalletBalance";
+import { getXgnsValue } from "../../xgns-valuation";
 
 const WalletBalanceContainer: React.FC = () => {
   const { connected, isSwitchNetwork, loadingConnect, account, walletType, currentChainId } = useWallet();
@@ -176,21 +177,14 @@ const WalletBalanceContainer: React.FC = () => {
     });
   }, [claimAll, setLoadingTransactionClaim, claimAllInput, positionRewards, beginBroadcast]);
 
-  const stakedXgnsAmount =
-    rawGrc20Balances === undefined
-      ? undefined
-      : BigNumber(rawGrc20Balances.find(balance => balance.path === XGNS_TOKEN.path)?.amount ?? "0")
-          .shiftedBy(-XGNS_TOKEN.decimals)
-          .toFixed();
-  const gnsPrice = tokenPrices[GNS_TOKEN.path]?.pricesBefore?.latestPrice;
-  const stakedGnsBalance =
-    stakedXgnsAmount === undefined || (!BigNumber(stakedXgnsAmount).isZero() && gnsPrice == null)
-      ? undefined
-      : BigNumber(stakedXgnsAmount).multipliedBy(gnsPrice ?? 0);
+  const { displayAmount: stakedXgnsAmount, usdValue: stakedGnsBalance } = getXgnsValue(
+    rawGrc20Balances,
+    hasTokenPriceData ? tokenPrices : undefined,
+  );
   const isLoadingGns =
     connected &&
     ((stakedXgnsAmount === undefined && isLoadingGrc20Balances) ||
-      (stakedXgnsAmount !== undefined && stakedGnsBalance === undefined && isLoadingTokenPrices));
+      (stakedXgnsAmount !== undefined && stakedGnsBalance === null && isLoadingTokenPrices));
 
   const hasAvailableBalance =
     hasBalanceData &&
@@ -235,7 +229,7 @@ const WalletBalanceContainer: React.FC = () => {
   }, [availableBalance]);
 
   const stakedBalance =
-    positionSummary && stakedGnsBalance !== undefined
+    positionSummary && stakedGnsBalance !== null
       ? BigNumber(positionSummary.stakedUsd).plus(stakedGnsBalance)
       : undefined;
   const unStakedBalance = positionSummary?.unstakedUsd;

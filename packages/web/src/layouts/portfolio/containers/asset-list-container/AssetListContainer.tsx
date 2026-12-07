@@ -27,6 +27,7 @@ import { ASSET_FILTER_TYPE } from "../../components/asset-list/asset-list-header
 import { ASSET_HEAD, AssetSortOption, type Asset } from "../../components/asset-list/asset-list-table/AssetListTable";
 import AssetList from "../../components/asset-list/AssetList";
 import AssetSendModal from "../../components/asset-send-modal/AssetSendModal";
+import { getXgnsValue } from "../../xgns-valuation";
 
 export const ASSET_TYPE = {
   NATIVE: "native",
@@ -178,28 +179,18 @@ const AssetListContainer: React.FC = () => {
         wugnot = tokens[index];
       }
     }
-    const displayAmount =
-      connected && account?.address && availNetwork && !isSwitchNetwork && !isLoadingGrc20Balances &&
-      rawGrc20Balances !== undefined
-        ? BigNumber(rawGrc20Balances.find(balance => balance.path === XGNS_TOKEN.path)?.amount ?? "0")
-            .shiftedBy(-XGNS_TOKEN.decimals)
-            .toFixed()
-        : null;
-    const gnsPrice = tokenPrices[GNS_TOKEN.path]?.pricesBefore?.latestPrice;
-    const usdValue =
-      displayAmount === null
-        ? null
-        : BigNumber(displayAmount).isZero()
-          ? BigNumber(0)
-          : hasTokenPriceData && gnsPrice != null && BigNumber(gnsPrice).isFinite() && BigNumber(gnsPrice).isGreaterThanOrEqualTo(0)
-            ? BigNumber(displayAmount).multipliedBy(gnsPrice)
-            : null;
+    const { displayAmount, usdValue } = getXgnsValue(
+      connected && account?.address && availNetwork && !isSwitchNetwork && !isLoadingGrc20Balances
+        ? rawGrc20Balances
+        : undefined,
+      hasTokenPriceData ? tokenPrices : undefined,
+    );
     const receipt: SortedProps = {
       ...XGNS_TOKEN,
       isVerified: true,
       transfersDisabled: true,
       balance:
-        displayAmount === null
+        displayAmount === undefined
           ? "-"
           : formatPoolPairAmount(displayAmount, {
               decimals: XGNS_TOKEN.decimals,
