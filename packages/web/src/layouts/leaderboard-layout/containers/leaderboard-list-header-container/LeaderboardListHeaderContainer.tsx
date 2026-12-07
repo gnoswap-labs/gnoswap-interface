@@ -14,7 +14,7 @@ import { ListHeaderWrapper } from "./LeaderboardListHeaderContainer.styles";
 
 interface LeaderboardListHeaderContainerProps {
   breakpoint: DEVICE_TYPE;
-  page: number;
+  roundId?: number;
   keyword: string;
   isViewSearchIcon: boolean;
   searchRef: React.RefObject<HTMLDivElement>;
@@ -26,7 +26,7 @@ const OPTIMISTIC_UI_RESET_DELAY_MS = 1000;
 
 const LeaderboardListHeaderContainer = ({
   breakpoint,
-  page,
+  roundId,
   keyword,
   isViewSearchIcon,
   searchRef,
@@ -34,7 +34,10 @@ const LeaderboardListHeaderContainer = ({
   onChangeKeyword,
 }: LeaderboardListHeaderContainerProps) => {
   const { address, connected } = useAddress();
-  const { data: leaderboardMyInfo, isLoading: isLoadingLeaderboardMyInfo } = useGetLeaderboardByAddress(address || "");
+  const { data: leaderboardMyInfo, isLoading: isLoadingLeaderboardMyInfo } = useGetLeaderboardByAddress(
+    address || "",
+    roundId,
+  );
 
   const isHidden = !!leaderboardMyInfo && isLeaderboardHidden(leaderboardMyInfo.hiddenYn);
 
@@ -131,7 +134,7 @@ const LeaderboardListHeaderContainer = ({
       </Box>
 
       <Box ref={rightRef}>
-        {breakpoint !== DEVICE_TYPE.MOBILE || !isViewSearchIcon ? <NextUpdate page={page} /> : null}
+        {breakpoint !== DEVICE_TYPE.MOBILE || !isViewSearchIcon ? <NextUpdate roundId={roundId} /> : null}
 
         {breakpoint === DEVICE_TYPE.WEB ? (
           <SearchInput width={300} value={keyword} onChange={onChangeKeyword} />
