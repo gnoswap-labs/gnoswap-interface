@@ -20,7 +20,9 @@ jest.mock("@components/common/footer/Footer", () => () => null);
 jest.mock("@containers/breadcrumbs-container/BreadcrumbsContainer", () => () => null);
 jest.mock("@containers/header-container/HeaderContainer", () => () => null);
 jest.mock("./components/trending-cryptos/TrendingCryptos", () => () => null);
-jest.mock("./containers/best-pools-container/BestPoolsContainer", () => () => <div data-testid="best-pools" />);
+jest.mock("./containers/best-pools-container/BestPoolsContainer", () => function BestPools() {
+  return <div data-testid="best-pools" />;
+});
 jest.mock("./containers/gainer-and-loser-container/GainerAndLoserContainer", () => () => null);
 jest.mock("./containers/token-chart-container/TokenChartContainer", () => () => null);
 jest.mock("./containers/token-description-container/TokenDescriptionContainer", () => () => null);
@@ -41,7 +43,7 @@ const renderDetail = () =>
     </JotaiProvider>,
   );
 
-describe("TokenDetail swap card", () => {
+describe("TokenDetail trading cards", () => {
   beforeEach(() => {
     jest.clearAllMocks();
   });
@@ -55,6 +57,7 @@ describe("TokenDetail swap card", () => {
     const { container } = renderDetail();
 
     expect(screen.getAllByTestId("token-swap")).toHaveLength(2);
+    expect(screen.getByTestId("best-pools")).toBeInTheDocument();
     expect(container.querySelector(".swap-tablet")).toBeInTheDocument();
     expect(container.querySelector(".right-section .swap")).toBeInTheDocument();
   });
@@ -67,13 +70,15 @@ describe("TokenDetail swap card", () => {
     expect(mockTokenSwapContainer).not.toHaveBeenCalled();
     expect(container.querySelector(".swap-tablet")).not.toBeInTheDocument();
     expect(container.querySelector(".right-section .swap")).not.toBeInTheDocument();
-    expect(screen.getByTestId("best-pools")).toBeInTheDocument();
+    expect(screen.queryByTestId("best-pools")).not.toBeInTheDocument();
+    expect(container.querySelector(".best-pools")).not.toBeInTheDocument();
   });
 
   it("never shows swap while the metadata loads, whichever way it resolves", () => {
     mockedUseGetToken.mockReturnValue({ data: undefined, isLoading: true });
     const { rerender } = renderDetail();
     expect(mockTokenSwapContainer).not.toHaveBeenCalled();
+    expect(screen.queryByTestId("best-pools")).not.toBeInTheDocument();
 
     mockedUseGetToken.mockReturnValue({ data: { ...token, tradable: false }, isLoading: false });
     rerender(
@@ -103,5 +108,6 @@ describe("TokenDetail swap card", () => {
     );
 
     expect(screen.getAllByTestId("token-swap")).toHaveLength(2);
+    expect(screen.getByTestId("best-pools")).toBeInTheDocument();
   });
 });

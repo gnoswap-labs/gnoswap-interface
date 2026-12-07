@@ -57,7 +57,7 @@ const TokenLayout: React.FC<TokenLayoutProps> = ({
         </div>
         <div className="right-section">
           {swap && <div className="swap">{swap}</div>}
-          <div className="best-pools">{bestPools}</div>
+          {bestPools && <div className="best-pools">{bestPools}</div>}
           <div className="trending">{trending}</div>
           <div className="gainers-losers">{gainersAndLosers}</div>
         </div>

@@ -53,9 +53,7 @@ const TokenDetail: React.FC = () => {
     ];
   }, [token, t]);
 
-  // Swap is offered only once the metadata says the token is tradable. Holding it back while the
-  // metadata loads keeps the card from appearing for a token that turns out not to be tradable.
-  const isSwapAvailable = !!token && isTokenTradable(token);
+  const showTradingCards = !!token && isTokenTradable(token);
 
   return (
     <TokenLayout
@@ -64,8 +62,8 @@ const TokenDetail: React.FC = () => {
       chart={<TokenChartContainer />}
       info={<TokenInfoContentContainer />}
       description={<TokenDescriptionContainer />}
-      swap={isSwapAvailable ? <TokenSwapContainer /> : null}
-      bestPools={<BestPoolsContainer />}
+      swap={showTradingCards ? <TokenSwapContainer /> : null}
+      bestPools={showTradingCards ? <BestPoolsContainer /> : null}
       trending={<TrendingCryptos cardList={<TrendingCryptoCardListContainer />} />}
       gainersAndLosers={<GainerAndLoserContainer />}
       footer={<Footer />}
