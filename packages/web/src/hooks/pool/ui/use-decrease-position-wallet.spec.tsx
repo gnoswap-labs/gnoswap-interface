@@ -13,10 +13,14 @@ import { CommonState, WalletState } from "@states/index";
 import { DecreasePositionModal, useDecreasePositionModal } from "./use-decrease-position-modal";
 
 const mockDecreaseLiquidity = jest.fn();
+const mockGetPoolSqrtPriceX96 = jest.fn();
 const back = jest.fn();
+// Above the position range (ticks 0 to 60), so the position holds only tokenB.
+const SQRT_PRICE_ABOVE_RANGE = 2n ** 97n;
 beforeEach(() => {
   resetTxFlowMocks();
   mockDecreaseLiquidity.mockReset().mockResolvedValue(null);
+  mockGetPoolSqrtPriceX96.mockReset().mockResolvedValue(SQRT_PRICE_ABOVE_RANGE);
   back.mockReset();
 });
 
@@ -33,7 +37,10 @@ jest.mock("@hooks/wallet/data/use-wallet", () => ({
 }));
 jest.mock("@hooks/token/data/use-token-data", () => ({ useTokenData: () => ({ updateBalances: jest.fn() }) }));
 jest.mock("@hooks/common/use-gnoswap-context", () => ({
-  useGnoswapContext: () => ({ positionRepository: { decreaseLiquidity: mockDecreaseLiquidity } }),
+  useGnoswapContext: () => ({
+    positionRepository: { decreaseLiquidity: mockDecreaseLiquidity },
+    poolRepository: { getPoolSqrtPriceX96: mockGetPoolSqrtPriceX96 },
+  }),
 }));
 jest.mock("@hooks/common/use-custom-router", () => ({ __esModule: true, default: () => ({ back }) }));
 jest.mock("@hooks/common/use-message", () => jest.requireActual("@test/tx-flow").message);
@@ -56,7 +63,8 @@ function setup(walletType: WalletType = "SOCIAL_WALLET") {
     tokenB: GNS_TOKEN,
     slippage: 1,
     swapFeeTier: "FEE_3000",
-    calculatedLiquidity: "2",
+    calculatedLiquidity: "1000000",
+    pooledTokenInfos: { poolAmountA: "0", poolAmountB: "0.003004", tickLower: 0, tickUpper: 60 },
   } as DecreasePositionModal;
   const wrapper = ({ children }: React.PropsWithChildren) => <Providers store={store}>{children}</Providers>;
   const { result } = renderHook(() => useDecreasePositionModal(props), { wrapper });
@@ -95,7 +103,19 @@ it.each(["null", "throw"])("shows an error and keeps the decrease form on close 
   closeResultAndExpectToStay("Confirm decrease", true, back);
 });
 
-it("uses received symbols and zero amounts for pending and success, then goes back on close", async () => {
+it("shows an error without sending when the pool price cannot be read", async () => {
+  mockGetPoolSqrtPriceX96.mockRejectedValueOnce(new Error("RPC unavailable"));
+  const { store, result } = setup();
+  act(() => result.current.openModal());
+  const form = store.get(CommonState.modalContent) as React.ReactElement<{ confirm: () => Promise<void> }>;
+  await act(async () => {
+    await form.props.confirm();
+  });
+  expect(mockDecreaseLiquidity).not.toHaveBeenCalled();
+  expect(screen.getByText("Modal:confirm.general.failed.title")).toBeVisible();
+});
+
+it("sends the exact raw amounts at the on-chain price and shows received symbols, then goes back on close", async () => {
   mockDecreaseLiquidity.mockResolvedValueOnce({ code: 0, data: { hash: "hash" } });
   const { store, result } = setup("ADENA");
   act(() => result.current.openModal());
@@ -107,8 +127,12 @@ it("uses received symbols and zero amounts for pending and success, then goes ba
     tokenASymbol: WUGNOT_TOKEN.symbol,
     tokenBSymbol: GNS_TOKEN.symbol,
     tokenAAmount: "0",
-    tokenBAmount: "0",
+    tokenBAmount: "0.003004",
   };
+  // 1,000,000 liquidity over ticks 0 to 60 is 3004.35 raw tokenB, rounded down like the contract.
+  expect(mockDecreaseLiquidity).toHaveBeenCalledWith(
+    expect.objectContaining({ tokenAAmountRaw: "0", tokenBAmountRaw: "3004" }),
+  );
   expect(getMessage).toHaveBeenCalledWith("REMOVE", "pending", message);
   expect(getMessage).toHaveBeenCalledWith("REMOVE", "success", message, "hash");
   expect(screen.getByText("Modal:confirm.general.submitted.title")).toBeVisible();

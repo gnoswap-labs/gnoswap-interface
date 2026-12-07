@@ -17,6 +17,8 @@ import { DexEvent } from "@repositories/common";
 import { CommonState } from "@states/index";
 import { createPoolMutationRefresh } from "@utils/pool-cache";
 import { makeDisplayTokenAmount } from "@utils/token-utils";
+import { getAmountsForLiquidity } from "@utils/liquidity-utils";
+import { tickToSqrtPriceX96 } from "@utils/math.utils";
 
 import { useTokenData } from "@hooks/token/data/use-token-data";
 import { DecreaseLiquidityRequest } from "@repositories/position/request";
@@ -60,7 +62,7 @@ export const useDecreasePositionModal = ({
   const address = account?.address;
   const clearModal = useClearModal();
 
-  const { positionRepository } = useGnoswapContext();
+  const { positionRepository, poolRepository } = useGnoswapContext();
   const queryClient = useQueryClient();
 
   const onSuccessClose = () => {
@@ -87,6 +89,19 @@ export const useDecreasePositionModal = ({
 
     const deadline = (Math.floor(Date.now() / 1000) + 60 * 5).toString();
 
+    // The slippage minimums need the exact amounts the contract pays out, so read the on-chain price now.
+    const sqrtPriceX96 = pooledTokenInfos ? await poolRepository.getPoolSqrtPriceX96(poolPath).catch(() => null) : null;
+    if (!pooledTokenInfos || !sqrtPriceX96) {
+      showResult({ kind: "error" });
+      return;
+    }
+    const expectedAmounts = getAmountsForLiquidity(
+      sqrtPriceX96,
+      tickToSqrtPriceX96(pooledTokenInfos.tickLower),
+      tickToSqrtPriceX96(pooledTokenInfos.tickUpper),
+      BigInt(calculatedLiquidity),
+    );
+
     const poolAmountA = BigNumber(pooledTokenInfos?.poolAmountA ?? 0).toNumber();
     const poolAmountB = BigNumber(pooledTokenInfos?.poolAmountB ?? 0).toNumber();
 
@@ -110,8 +125,8 @@ export const useDecreasePositionModal = ({
       calculatedLiquidity,
       tokenA,
       tokenB,
-      tokenAAmount: poolAmountA,
-      tokenBAmount: poolAmountB,
+      tokenAAmountRaw: expectedAmounts.amount0.toString(),
+      tokenBAmountRaw: expectedAmounts.amount1.toString(),
       slippage,
       caller: address,
       deadline,
