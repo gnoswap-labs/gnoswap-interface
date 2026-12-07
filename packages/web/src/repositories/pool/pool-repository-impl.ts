@@ -49,6 +49,8 @@ import { PoolLiquidityTickResponse } from "./response/pool-liquidity-ticks-respo
 import { PoolStakingResponse } from "./response/pool-staking-response";
 import { PoolStakingSummaryResponse } from "./response/pool-staking-summary-response";
 
+const POOL_PAGE_SIZE = 100;
+
 export class PoolRepositoryImpl implements PoolRepository {
   private networkClient: NetworkClient | null;
   private rpcProvider: GnoProvider | null;
@@ -214,32 +216,34 @@ export class PoolRepositoryImpl implements PoolRepository {
     }
   };
 
-  getPools = async (): Promise<PoolModel[]> => {
+  private async getAllPools<T>(filter: string, mapPool: (pool: PoolResponse) => T): Promise<T[]> {
     if (!this.networkClient) {
       throw new Error("Pool API unavailable");
     }
-    const response = await this.networkClient.get<PoolListResponse>({
-      url: "/pools",
-    });
-    if (!Array.isArray(response?.data?.data)) {
-      throw new Error("Invalid pool list response");
+
+    const pools: T[] = [];
+    for (let page = 1; ; page++) {
+      const response = await this.networkClient.get<PoolListResponse>({
+        url: `/pools?page=${page}&limit=${POOL_PAGE_SIZE}${filter ? `&${filter}` : ""}`,
+      });
+      const pagePools = response?.data?.data;
+      if (!Array.isArray(pagePools)) {
+        throw new Error("Invalid pool list response");
+      }
+      for (const pool of pagePools) {
+        pools.push(mapPool(pool));
+      }
+      if (pagePools.length < POOL_PAGE_SIZE) {
+        return pools;
+      }
     }
-    return response.data.data.map(PoolMapper.fromResponse);
-  };
+  }
+
+  getPools = async (): Promise<PoolModel[]> => this.getAllPools("", PoolMapper.fromResponse);
 
   getIncentivizePools = async (address?: string): Promise<IncentivizePoolModel[]> => {
-    if (!this.networkClient) {
-      return [];
-    }
-    const url = address
-      ? `/pools?incentivized=true&address=${encodeURIComponent(address)}`
-      : "/pools?incentivized=true";
-    const response = await this.networkClient.get<PoolListResponse>({
-      url,
-    });
-
-    const pools = response?.data?.data ? response.data.data.map(PoolMapper.toIncentivePool) : [];
-    return pools;
+    const filter = address ? `incentivized=true&address=${encodeURIComponent(address)}` : "incentivized=true";
+    return this.getAllPools(filter, PoolMapper.toIncentivePool);
   };
 
   getPoolDetailByPoolPath = async (poolPath: string): Promise<PoolDetailModel> => {

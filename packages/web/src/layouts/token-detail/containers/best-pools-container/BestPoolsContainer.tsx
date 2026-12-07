@@ -20,7 +20,8 @@ const BestPoolsContainer: React.FC = () => {
   const { data: { bestPools = [] } = {}, isLoading } = useGetTokenDetails(path === "ugnot" ? wugnotPath : path, {
     enabled: !!path,
   });
-  const { data: pools = [], isLoading: isLoadingGetPoolList } = useGetPoolList();
+  const { data: poolData, isLoading: isLoadingGetPoolList } = useGetPoolList();
+  const pools = poolData ?? [];
   const { data: tokenB } = useGetToken(path, { enabled: !!path });
   const { isLoading: isLoadingChainList } = useGetChainInfo();
   const { isLoading: isLoadingListToken } = useGetTokens(true);
@@ -55,6 +56,8 @@ const BestPoolsContainer: React.FC = () => {
       };
     });
   }, [bestPools, getGnotPath, pools]);
+
+  if (!poolData && !isLoadingGetPoolList) return null;
 
   return (
     <BestPools

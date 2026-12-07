@@ -12,7 +12,7 @@ import SwapLiquidity, { dummyLiquidityList } from "../../components/swap-liquidi
 
 const SwapLiquidityContainer: React.FC = () => {
   const [swapValue] = useAtom(SwapState.swap);
-  const { data: poolList = [], isLoading } = useGetPoolList();
+  const { data: poolList, isLoading } = useGetPoolList();
   const { wugnotPath, gnot, getGnotPath } = useGnotToGnot();
   const { tokenA, tokenB } = swapValue;
   const router = useRouter();
@@ -27,11 +27,12 @@ const SwapLiquidityContainer: React.FC = () => {
   const poolDetail: PoolModel[] = useMemo(() => {
     const tokenAPath = tokenA?.path === "ugnot" ? wugnotPath : tokenA?.path;
     const tokenBPath = tokenB?.path === "ugnot" ? wugnotPath : tokenB?.path;
-    const pools: PoolModel[] = poolList.filter(
-      (item: PoolModel) =>
-        item.poolPath?.includes(`${tokenAPath}:${tokenBPath}`) ||
-        item.poolPath?.includes(`${tokenBPath}:${tokenAPath}`),
-    );
+    const pools: PoolModel[] =
+      poolList?.filter(
+        (item: PoolModel) =>
+          item.poolPath?.includes(`${tokenAPath}:${tokenBPath}`) ||
+          item.poolPath?.includes(`${tokenBPath}:${tokenAPath}`),
+      ) ?? [];
     return pools;
   }, [poolList, tokenA, tokenB, wugnotPath]);
 
@@ -86,7 +87,7 @@ const SwapLiquidityContainer: React.FC = () => {
     (tokenAData?.path === "ugnot" && tokenBData?.path === "ugnot") ||
     (tokenBData?.path === "ugnot" && tokenAData?.path === "ugnot");
 
-  if (!tokenAData || !tokenBData || isLoading || checkDoubleGnot) return null;
+  if (!tokenAData || !tokenBData || !poolList || isLoading || checkDoubleGnot) return null;
 
   return (
     <SwapLiquidity liquiditys={liquidityListRandom} tokenA={tokenAData} tokenB={tokenBData} createPool={createPool} />

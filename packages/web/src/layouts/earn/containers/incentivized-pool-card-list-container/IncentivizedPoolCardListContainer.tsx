@@ -34,6 +34,7 @@ const IncentivizedPoolCardListContainer: React.FC = () => {
     data: incentivizePools = [],
     isFetched: isFetchedIncentivizedPools,
     isLoading: isLoadingIncentivizedPool,
+    isError: isIncentivizedPoolError,
   } = useIncentivizePool(address);
   const { data: tokenPrices = {} } = useGetAllTokenPrices();
   const themeKey = useAtomValue(ThemeState.themeKey);
@@ -175,6 +176,8 @@ const IncentivizedPoolCardListContainer: React.FC = () => {
       return true;
     }
   }, [width]);
+
+  if (isIncentivizedPoolError) return null;
 
   return (
     <IncentivizedPoolCardList

@@ -54,10 +54,13 @@ const HeaderContainer: React.FC = () => {
   }, [account]);
 
   const { data: blockTimeData } = useGetAvgBlockTime();
-  const { data: poolList = [] } = useGetPoolList({
+  const { data: poolData } = useGetPoolList({
     enabled: !!searchMenuToggle,
   });
-  const { data: { tokens: listTokens = [] } = {}, isFetched, error } = useGetTokens(true, { enabled: !!searchMenuToggle });
+  const poolList = poolData ?? [];
+  const { data: { tokens: listTokens = [] } = {}, isFetched: isFetchedTokens, error } = useGetTokens(true, {
+    enabled: !!searchMenuToggle,
+  });
   const { data: tokenPrices = {} } = useGetAllTokenPrices({
     enabled: !!searchMenuToggle,
   });
@@ -307,7 +310,7 @@ const HeaderContainer: React.FC = () => {
       searchMenuToggle={searchMenuToggle}
       onSearchMenuToggle={onSearchMenuToggle}
       tokens={tokens}
-      isFetched={isFetched}
+      isFetched={isFetchedTokens && poolData !== undefined}
       error={error}
       search={search}
       keyword={keyword}

@@ -28,7 +28,7 @@ const DEFAULT_SORT: SortState = { key: "tvl", direction: "desc" };
 
 const AvailableStakingPoolsContainer: React.FC = () => {
   const router = useCustomRouter();
-  const { data: incentivizePools = [], isLoading } = useIncentivizePool();
+  const { data: incentivizePools = [], isLoading, isFetched } = useIncentivizePool();
 
   const [sort, setSort] = useState<SortState>(DEFAULT_SORT);
 
@@ -72,6 +72,8 @@ const AvailableStakingPoolsContainer: React.FC = () => {
     },
     [router],
   );
+
+  if (!isLoading && !isFetched) return null;
 
   return (
     <AvailableStakingPools

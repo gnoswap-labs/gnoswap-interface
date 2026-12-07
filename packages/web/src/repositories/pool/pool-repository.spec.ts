@@ -108,7 +108,7 @@ describe("getIncentivizePools", () => {
 
     expect(networkClient.getCalls).toEqual([
       {
-        url: "/pools?incentivized=true",
+        url: "/pools?page=1&limit=100&incentivized=true",
       },
     ]);
   });
@@ -121,7 +121,7 @@ describe("getIncentivizePools", () => {
 
     expect(networkClient.getCalls).toEqual([
       {
-        url: "/pools?incentivized=true&address=g1abc%2F%3F%3A",
+        url: "/pools?page=1&limit=100&incentivized=true&address=g1abc%2F%3F%3A",
       },
     ]);
   });

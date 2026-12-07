@@ -5,11 +5,11 @@ import { PoolMapper } from "@models/pool/mapper/pool-mapper";
 import { useGetIncentivizePoolList } from "@query/pools";
 
 export const useIncentivizePool = (address?: string) => {
-  const { data = [], isLoading, isFetched } = useGetIncentivizePoolList(address);
+  const { data: pools, isLoading, isFetched, isError } = useGetIncentivizePoolList(address);
   const { getGnotPath } = useGnotToGnot();
 
   const incentivizePools: IncentivizePoolCardInfo[] = useMemo(() => {
-    const mappedPools = data.map(PoolMapper.toCardInfo);
+    const mappedPools = (pools ?? []).map(PoolMapper.toCardInfo);
     mappedPools.sort((x, y) => Number(y.tvl) - Number(x.tvl));
     return mappedPools.map((item: IncentivizePoolCardInfo) => {
       return {
@@ -30,11 +30,12 @@ export const useIncentivizePool = (address?: string) => {
         },
       };
     });
-  }, [data, getGnotPath]);
+  }, [pools, getGnotPath]);
 
   return {
     data: incentivizePools,
     isLoading,
-    isFetched,
+    isFetched: isFetched && pools !== undefined,
+    isError: isError && pools === undefined,
   };
 };

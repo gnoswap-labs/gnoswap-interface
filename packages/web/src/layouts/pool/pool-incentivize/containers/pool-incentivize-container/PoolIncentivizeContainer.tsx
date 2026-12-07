@@ -41,7 +41,7 @@ const PoolIncentivizeContainer: React.FC = () => {
   const [token, setToken] = useState<TokenModel | null>(null);
   const tokenAmountInput = useTokenAmountInput(token);
   const { updateTokenPrices, balances } = useTokenData(true);
-  const { data: pools = [] } = useGetPoolList({ enabled: false });
+  const { data: pools = [] } = useGetPoolList();
   const { data: depositGnsAmount = DEFAULT_INCENTIVE_CREATION_DEPOSIT_GNS_AMOUNT } = useGetIncentiveCreationDeposit();
   const { getGnotPath } = useGnotToGnot();
 
