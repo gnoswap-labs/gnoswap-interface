@@ -60,7 +60,7 @@ const TokenDetail: React.FC = () => {
       header={<HeaderContainer />}
       breadcrumbs={<BreadcrumbsContainer listBreadcrumb={steps} isLoading={isLoadingToken} w="102px" />}
       chart={<TokenChartContainer />}
-      info={<TokenInfoContentContainer />}
+      info={<TokenInfoContentContainer showMarketInfo={showTradingCards} />}
       description={<TokenDescriptionContainer />}
       swap={showTradingCards ? <TokenSwapContainer /> : null}
       bestPools={showTradingCards ? <BestPoolsContainer /> : null}
