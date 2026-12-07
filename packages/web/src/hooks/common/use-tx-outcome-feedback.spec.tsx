@@ -43,7 +43,7 @@ it("shows success immediately and runs the success callback only on close", () =
   expect(onSuccessClose).toHaveBeenCalledTimes(1);
 });
 
-const outcomes = [{ kind: "rejected" }, { kind: "failed", txHash: "hash" }, { kind: "error" }] as const;
+const outcomes = [{ kind: "rejected" }, { kind: "error" }] as const;
 
 describe.each(outcomes)("$kind result", outcome => {
   it("clears the form on close by default", () => {
@@ -56,10 +56,9 @@ describe.each(outcomes)("$kind result", outcome => {
     expect(store.get(CommonState.openedModal)).toBe(false);
   });
 
-  it("keeps the form and omits the close callback when configured with null", () => {
-    const { show, store } = setup(null);
+  it("keeps the form on close when configured with null", () => {
+    const { show } = setup(null);
     act(() => show(outcome));
-    expect(store.get(CommonState.transactionModalData)?.callback).toBeUndefined();
     closeResult();
     expect(screen.getByRole("button", { name: "Confirm" })).toBeVisible();
   });

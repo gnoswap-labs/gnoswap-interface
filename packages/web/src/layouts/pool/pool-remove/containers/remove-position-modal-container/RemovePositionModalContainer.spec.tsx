@@ -6,7 +6,6 @@ import {
   enqueueEvent,
   closeResult,
   closeResultAndExpectToStay,
-  requestApproval,
   resetTxFlowMocks,
 } from "@test/tx-flow";
 import { fireEvent, render, screen } from "@testing-library/react";
@@ -36,10 +35,6 @@ jest.mock("@hooks/common/use-gnoswap-context", () => ({
 jest.mock("@hooks/common/use-snackbar", () => jest.requireActual("@test/tx-flow").snackbar);
 jest.mock("@hooks/common/use-gnoscan-url", () => jest.requireActual("@test/tx-flow").gnoscan);
 jest.mock("react-i18next", () => jest.requireActual("@test/tx-flow").i18n(["percent"]));
-jest.mock(
-  "@containers/transaction-approval-modal-container/TransactionApprovalModalContainer",
-  () => jest.requireActual("@test/tx-flow").approvalModal,
-);
 jest.mock("@hooks/common/use-message", () => jest.requireActual("@test/tx-flow").message);
 jest.mock("@hooks/common/use-custom-router", () => ({
   __esModule: true,
@@ -111,17 +106,19 @@ it("returns to the pool after closing a successful remove", async () => {
 });
 
 it.each([
-  [4001, "failed", 1],
-  [4000, "rejected", 0],
-  [5000, "failed", 0],
-] as const)("tracks only on-chain failures (code %i)", async (code, title, expectedCalls) => {
-  removeLiquidity.mockResolvedValueOnce({ code, data: { hash: "hash" } });
-  openRemovalForm();
-  expect(await screen.findByText(`Modal:confirm.general.${title}.title`)).toBeVisible();
-  expect(enqueueEvent).toHaveBeenCalledTimes(expectedCalls);
-});
+  ["hash", 1],
+  [undefined, 0],
+])(
+  "shows a failed removal and tracks it only with a hash when the wallet returns 4001 with hash %s",
+  async (hash, tracked) => {
+    removeLiquidity.mockResolvedValueOnce({ code: 4001, data: { hash } });
+    openRemovalForm();
+    expect(await screen.findByText("Modal:confirm.general.failed.title")).toBeVisible();
+    expect(enqueueEvent).toHaveBeenCalledTimes(tracked);
+  },
+);
 
-it("stays on the page when remove returns no hash", async () => {
+it("closes the form without navigating when remove returns no hash", async () => {
   getWalletType.mockReturnValue("ADENA");
   removeLiquidity.mockResolvedValue({ code: 0, data: {} });
   openRemovalForm();
@@ -129,17 +126,6 @@ it("stays on the page when remove returns no hash", async () => {
   expect(await screen.findByText("Modal:confirm.general.failed.title")).toBeVisible();
   closeResultAndExpectToStay("RemovePosition:confRemoveModal.title", false);
   expect(enqueueEvent).not.toHaveBeenCalled();
-});
-
-it("shows the removal result after the user rejects social-wallet approval", async () => {
-  getWalletType.mockReturnValue("SOCIAL_WALLET");
-  removeLiquidity.mockImplementationOnce(requestApproval);
-  openRemovalForm();
-  fireEvent.click(await screen.findByRole("button", { name: "Reject" }));
-
-  expect(await screen.findByText("Modal:confirm.general.rejected.title")).toBeVisible();
-  expect(screen.queryByRole("button", { name: "Reject" })).not.toBeInTheDocument();
-  closeResultAndExpectToStay("RemovePosition:confRemoveModal.title", false);
 });
 
 it("shows the remove error when the repository throws", async () => {

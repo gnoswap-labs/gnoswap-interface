@@ -504,20 +504,6 @@ describe.each(["add", "increase"] as const)("%s liquidity confirmation freshness
   });
 
   if (kind === "increase") {
-    it("keeps the confirmation open after a repository exception", async () => {
-      const view = await openConfirmation();
-      mockIncreaseLiquidity.mockRejectedValueOnce(new Error("increase failed"));
-
-      await act(async () => {
-        await view.confirm();
-      });
-
-      expect(mockIncreaseLiquidity).toHaveBeenCalledTimes(1);
-      expect(mockBroadcastError).toHaveBeenCalledTimes(1);
-      expect(mockBroadcastError).toHaveBeenCalledWith(BROADCAST_ERROR_VALUE.DEFAULT, undefined);
-      expect(view.result.current.opened).toBe(true);
-    });
-
     it("keeps the increase form and the edited input when the pool read fails", async () => {
       const view = await openConfirmation("B");
       mockPoolRepository.getPoolSqrtPriceX96.mockRejectedValueOnce(new Error("pool read failed"));

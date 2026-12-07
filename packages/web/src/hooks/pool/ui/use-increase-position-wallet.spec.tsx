@@ -4,7 +4,7 @@ import { createStore, Provider } from "jotai";
 import React from "react";
 
 import ModalContainer from "@containers/modal-container/ModalContainer";
-import { closeResult, Providers, resetTxFlowMocks } from "@test/tx-flow";
+import { closeResultAndExpectToStay, Providers, resetTxFlowMocks } from "@test/tx-flow";
 import type { WalletClient } from "@common/clients/wallet-client";
 import { GNOT_TOKEN, GNS_TOKEN } from "@common/values/token-constant";
 import { AccountModel } from "@models/account/account-model";
@@ -32,20 +32,30 @@ const increaseLiquidity = jest.fn();
 
 jest.mock("@hooks/wallet/data/use-wallet", () => ({ useWallet: () => wallet }));
 jest.mock("@hooks/token/data/use-token-data", () => ({
-  useTokenData: () => ({ tokens: [GNOT_TOKEN, GNS_TOKEN], isFetched: true, updateBalances: jest.fn(), displayBalanceStringMap: balances }),
+  useTokenData: () => ({
+    tokens: [GNOT_TOKEN, GNS_TOKEN],
+    isFetched: true,
+    updateBalances: jest.fn(),
+    displayBalanceStringMap: balances,
+  }),
 }));
 jest.mock("@hooks/common/use-gnoswap-context", () => ({
   useGnoswapContext: () => ({ positionRepository: { increaseLiquidity } }),
 }));
 jest.mock("@hooks/common/use-snackbar", () => jest.requireActual("@test/tx-flow").snackbar);
-jest.mock("@hooks/common/use-transaction-event-store", () => ({ useTransactionEventStore: () => ({ enqueueEvent: jest.fn() }) }));
+jest.mock("@hooks/common/use-transaction-event-store", () => ({
+  useTransactionEventStore: () => ({ enqueueEvent: jest.fn() }),
+}));
 jest.mock("@hooks/common/use-message", () => jest.requireActual("@test/tx-flow").message);
 jest.mock("@hooks/common/use-address", () => ({ useAddress: () => ({ address: wallet.account.address }) }));
 jest.mock("@hooks/common/use-custom-router", () => ({ __esModule: true, default: () => ({ back }) }));
-jest.mock("@layouts/pool/pool-increase-liquidity/containers/increase-position-modal-container/IncreasePositionModalContainer", () => ({
-  __esModule: true,
-  default: ({ confirm }: { confirm: () => void }) => <button onClick={confirm}>Confirm increase</button>,
-}));
+jest.mock(
+  "@layouts/pool/pool-increase-liquidity/containers/increase-position-modal-container/IncreasePositionModalContainer",
+  () => ({
+    __esModule: true,
+    default: ({ confirm }: { confirm: () => void }) => <button onClick={confirm}>Confirm increase</button>,
+  }),
+);
 
 const props = {
   selectedPosition: { id: 1, poolPath: "pool", pool: { tokenA: GNOT_TOKEN, tokenB: GNS_TOKEN } },
@@ -99,65 +109,71 @@ beforeEach(() => {
 describe("increase position confirmation result feedback", () => {
   it.each([
     [{ code: 4000 }, "rejected"],
-    [{ code: 5000 }, "error"],
-    [null, "error"],
-  ] as const)("keeps the form after closing increase result %j", async (response, status) => {
-    increaseLiquidity.mockResolvedValueOnce(response);
+    [null, "failed"],
+    ["throw", "failed"],
+  ] as const)("keeps the form after closing increase result %j", async (response, title) => {
+    if (response === "throw") increaseLiquidity.mockRejectedValueOnce(new Error("Wallet unavailable"));
+    else increaseLiquidity.mockResolvedValueOnce(response);
     const { store } = openConfirmation();
-    const form = store.get(CommonState.modalContent) as React.ReactElement<{ confirm: () => Promise<void> }>;
-    await act(async () => {
-      await form.props.confirm();
-    });
-    const result = store.get(CommonState.transactionModalData);
-    expect(result?.status).toBe(status);
     render(
       <Providers store={store}>
         <ModalContainer />
       </Providers>,
     );
-    closeResult();
-    expect(store.get(CommonState.openedTransactionModal)).toBe(false);
-    expect(back).not.toHaveBeenCalled();
-    expect(store.get(CommonState.openedModal)).toBe(true);
-    expect(store.get(CommonState.modalContent)).toBe(form);
+    fireEvent.click(screen.getByRole("button", { name: "Confirm increase" }));
+    expect(await screen.findByText(`Modal:confirm.general.${title}.title`)).toBeVisible();
+    expect(increaseLiquidity).toHaveBeenCalledTimes(1);
+    closeResultAndExpectToStay("Confirm increase", true, back);
   });
 });
 
 describe("increase position confirmation wallet identity", () => {
-  it.each(["account", "chain"])("rejects stale confirmation across a %s change and accepts a new one", async identity => {
-    const { client, store, hook, wrapper } = openConfirmation();
-    const rendered = render(store.get(CommonState.modalContent), { wrapper });
+  it.each(["account", "chain"])(
+    "rejects stale confirmation across a %s change and accepts a new one",
+    async identity => {
+      const { client, store, hook, wrapper } = openConfirmation();
+      const rendered = render(store.get(CommonState.modalContent), { wrapper });
 
-    balances = { [GNOT_TOKEN.priceID]: null, [GNS_TOKEN.priceID]: null };
-    hook.rerender();
-    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Confirm increase" })); });
-    expect(increaseLiquidity).not.toHaveBeenCalled();
+      balances = { [GNOT_TOKEN.priceID]: null, [GNS_TOKEN.priceID]: null };
+      hook.rerender();
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: "Confirm increase" }));
+      });
+      expect(increaseLiquidity).not.toHaveBeenCalled();
 
-    wallet.account = identity === "account"
-      ? { address: "g1second", chainId: "chain-a" }
-      : { address: "g1first", chainId: "chain-b" };
-    wallet.currentChainId = wallet.account.chainId;
-    act(() => store.set(WalletState.account, wallet.account as AccountModel));
-    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Confirm increase" })); });
-    expect(increaseLiquidity).not.toHaveBeenCalled();
-    balances = { [GNOT_TOKEN.priceID]: "10", [GNS_TOKEN.priceID]: "10" };
-    hook.rerender();
-    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Confirm increase" })); });
-    expect(increaseLiquidity).not.toHaveBeenCalled();
+      wallet.account =
+        identity === "account"
+          ? { address: "g1second", chainId: "chain-a" }
+          : { address: "g1first", chainId: "chain-b" };
+      wallet.currentChainId = wallet.account.chainId;
+      act(() => store.set(WalletState.account, wallet.account as AccountModel));
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: "Confirm increase" }));
+      });
+      expect(increaseLiquidity).not.toHaveBeenCalled();
+      balances = { [GNOT_TOKEN.priceID]: "10", [GNS_TOKEN.priceID]: "10" };
+      hook.rerender();
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: "Confirm increase" }));
+      });
+      expect(increaseLiquidity).not.toHaveBeenCalled();
 
-    if (identity === "chain") {
-      const nextLiquidityKey = [QUERY_KEY.poolLiquidity, "pool", "chain-b"];
-      const nextSqrtPriceKey = [QUERY_KEY.poolSqrtPriceX96, "pool", "chain-b"];
-      client.setQueryDefaults(nextLiquidityKey, { queryFn: async () => 1000n });
-      client.setQueryDefaults(nextSqrtPriceKey, { queryFn: async () => 1n });
-      client.setQueryData(nextLiquidityKey, 1000n);
-      client.setQueryData(nextSqrtPriceKey, 1n);
-    }
+      if (identity === "chain") {
+        const nextLiquidityKey = [QUERY_KEY.poolLiquidity, "pool", "chain-b"];
+        const nextSqrtPriceKey = [QUERY_KEY.poolSqrtPriceX96, "pool", "chain-b"];
+        client.setQueryDefaults(nextLiquidityKey, { queryFn: async () => 1000n });
+        client.setQueryDefaults(nextSqrtPriceKey, { queryFn: async () => 1n });
+        client.setQueryData(nextLiquidityKey, 1000n);
+        client.setQueryData(nextSqrtPriceKey, 1n);
+      }
 
-    act(() => hook.result.current.openModal());
-    rendered.unmount();
-    render(store.get(CommonState.modalContent), { wrapper });
-    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Confirm increase" })); });
-    expect(increaseLiquidity).toHaveBeenCalledTimes(1);
-  });
+      act(() => hook.result.current.openModal());
+      rendered.unmount();
+      render(store.get(CommonState.modalContent), { wrapper });
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: "Confirm increase" }));
+      });
+      expect(increaseLiquidity).toHaveBeenCalledTimes(1);
+    },
+  );
 });

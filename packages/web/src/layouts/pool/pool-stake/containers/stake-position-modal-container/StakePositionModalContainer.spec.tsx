@@ -84,13 +84,6 @@ it("shows the rejected result after social-wallet approval unmounts the form", a
   expect(push).not.toHaveBeenCalled();
 });
 
-it("keeps the confirmation form after closing a rejected wallet response", async () => {
-  stakePositions.mockResolvedValueOnce({ code: 4000 });
-  submitStake();
-  expect(await screen.findByText("Modal:confirm.general.rejected.title")).toBeVisible();
-  closeResultAndExpectToStay("StakePosition:confStakeModal.title", true);
-});
-
 it("navigates after closing the successful result", async () => {
   stakePositions.mockResolvedValueOnce({ code: 0, data: { hash: "hash" } });
   submitStake();

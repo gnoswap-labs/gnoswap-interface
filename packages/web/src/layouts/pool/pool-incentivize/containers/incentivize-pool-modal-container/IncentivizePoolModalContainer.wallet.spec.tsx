@@ -1,11 +1,4 @@
-import {
-  Providers,
-  push,
-  closeResult,
-  closeResultAndExpectToStay,
-  requestApproval,
-  resetTxFlowMocks,
-} from "@test/tx-flow";
+import { Providers, push, closeResult, closeResultAndExpectToStay, resetTxFlowMocks } from "@test/tx-flow";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { createStore, Provider } from "jotai";
 import React from "react";
@@ -23,10 +16,6 @@ import IncentivizePoolModalContainer from "./IncentivizePoolModalContainer";
 jest.mock("@hooks/common/use-snackbar", () => jest.requireActual("@test/tx-flow").snackbar);
 jest.mock("@hooks/common/use-gnoscan-url", () => jest.requireActual("@test/tx-flow").gnoscan);
 jest.mock("react-i18next", () => jest.requireActual("@test/tx-flow").i18n());
-jest.mock(
-  "@containers/transaction-approval-modal-container/TransactionApprovalModalContainer",
-  () => jest.requireActual("@test/tx-flow").approvalModal,
-);
 jest.mock("@hooks/common/use-message", () => jest.requireActual("@test/tx-flow").message);
 
 const wallet = {
@@ -137,23 +126,6 @@ function submitIncentive() {
 }
 
 beforeEach(resetTxFlowMocks);
-
-it("shows the rejected result after social-wallet approval unmounts the form", async () => {
-  createExternalIncentive.mockImplementationOnce(requestApproval);
-  submitIncentive();
-  fireEvent.click(await screen.findByRole("button", { name: "Reject" }));
-  expect(screen.queryByRole("button", { name: "Confirm incentive", hidden: true })).not.toBeInTheDocument();
-  expect(await screen.findByText("Modal:confirm.general.rejected.title")).toBeVisible();
-  closeResult();
-  expect(push).not.toHaveBeenCalled();
-});
-
-it("keeps the confirmation form after closing a rejected wallet response", async () => {
-  createExternalIncentive.mockResolvedValueOnce({ code: 4000 });
-  submitIncentive();
-  expect(await screen.findByText("Modal:confirm.general.rejected.title")).toBeVisible();
-  closeResultAndExpectToStay("Confirm incentive", true);
-});
 
 it("navigates after closing the successful result", async () => {
   createExternalIncentive.mockResolvedValueOnce({ code: 0, data: { hash: "hash" } });

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, renderHook, screen } from "@testing-library/react";
+import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { createStore, Provider } from "jotai";
 import React from "react";
 
@@ -11,7 +11,10 @@ import { AccountModel } from "@models/account/account-model";
 import { QUERY_KEY } from "@query/query-keys";
 import { encryptId } from "@utils/common";
 import { CommonState, WalletState } from "@states/index";
-import { EarnAddLiquidityConfirmModalProps, usePoolAddLiquidityConfirmModal } from "./use-pool-add-liquidity-confirm-modal";
+import {
+  EarnAddLiquidityConfirmModalProps,
+  usePoolAddLiquidityConfirmModal,
+} from "./use-pool-add-liquidity-confirm-modal";
 
 const wallet = {
   account: { address: "g1first", chainId: "chain-a" },
@@ -37,11 +40,16 @@ jest.mock("@hooks/token/data/use-token-data", () => ({
   useTokenData: () => ({ displayBalanceMap: {}, displayBalanceStringMap: balances, updateBalances: jest.fn() }),
 }));
 jest.mock("@hooks/common/use-snackbar", () => jest.requireActual("@test/tx-flow").snackbar);
-jest.mock("@hooks/common/use-transaction-event-store", () => ({ useTransactionEventStore: () => ({ enqueueEvent: jest.fn() }) }));
+jest.mock("@hooks/common/use-transaction-event-store", () => ({
+  useTransactionEventStore: () => ({ enqueueEvent: jest.fn() }),
+}));
 jest.mock("@hooks/common/use-referral", () => ({ useReferral: () => ({ removeReferrerFromLocalStorage }) }));
 jest.mock("@hooks/common/use-message", () => jest.requireActual("@test/tx-flow").message);
 jest.mock("@hooks/common/use-address", () => ({ useAddress: () => ({ address: wallet.account.address }) }));
-jest.mock("@hooks/common/use-custom-router", () => ({ __esModule: true, default: () => ({ pathname: "/earn/add", push }) }));
+jest.mock("@hooks/common/use-custom-router", () => ({
+  __esModule: true,
+  default: () => ({ pathname: "/earn/add", push }),
+}));
 jest.mock("@query/pools", () => ({ useGetPoolCreationFee: () => ({ data: creationFee, refetch: jest.fn() }) }));
 jest.mock("@layouts/pool/pool-add/components/pool-add-confirm-modal/PoolAddConfirmModal", () => ({
   __esModule: true,
@@ -49,8 +57,14 @@ jest.mock("@layouts/pool/pool-add/components/pool-add-confirm-modal/PoolAddConfi
 }));
 
 const input = (token: typeof GNOT_TOKEN, amount: string) => ({
-  token, amount, balance: "10", usdValue: "-", changeAmount: jest.fn(),
-  delegateButtonState: "DELEGATE", delegateButtonText: "", isAvailableDelegate: true,
+  token,
+  amount,
+  balance: "10",
+  usdValue: "-",
+  changeAmount: jest.fn(),
+  delegateButtonState: "DELEGATE",
+  delegateButtonText: "",
+  isAvailableDelegate: true,
 });
 const props = {
   tokenA: GNOT_TOKEN,
@@ -58,8 +72,15 @@ const props = {
   tokenAAmountInput: input(GNOT_TOKEN, "2"),
   tokenBAmountInput: input(GNS_TOKEN, "3"),
   selectPool: {
-    currentPrice: 1, compareToken: GNOT_TOKEN, selectedFullRange: true, depositRatio: 50,
-    tickSpacing: 60, minPrice: null, maxPrice: null, isCreate: false, poolPath: "pool",
+    currentPrice: 1,
+    compareToken: GNOT_TOKEN,
+    selectedFullRange: true,
+    depositRatio: 50,
+    tickSpacing: 60,
+    minPrice: null,
+    maxPrice: null,
+    isCreate: false,
+    poolPath: "pool",
   },
   slippage: 0.5,
   swapFeeTier: "FEE_3000",
@@ -112,57 +133,46 @@ function openFeedbackForm() {
       <ModalContainer />
     </Providers>,
   );
-  return store;
 }
 
 describe("pool confirmation result feedback", () => {
   it("clears the referrer on success and goes back to earn on close", async () => {
     addLiquidity.mockResolvedValueOnce({ code: 0, data: { hash: "hash" } });
-    const store = openFeedbackForm();
-    const form = store.get(CommonState.modalContent) as React.ReactElement<{ confirm: () => Promise<void> }>;
-    await act(async () => {
-      await form.props.confirm();
-    });
+    openFeedbackForm();
+    fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
+    expect(await screen.findByText("Modal:confirm.general.submitted.title")).toBeVisible();
     expect(removeReferrerFromLocalStorage).toHaveBeenCalledTimes(1);
     expect(push).not.toHaveBeenCalled();
-    const result = store.get(CommonState.transactionModalData);
-    expect(result?.status).toBe("success");
     closeResult();
     expect(push).toHaveBeenCalledWith("/earn");
   });
 
-  it.each(["null", "throw", "missing hash"])("opens an error result when add liquidity returns %s", async response => {
-    if (response === "missing hash") addLiquidity.mockResolvedValueOnce({ code: 0 });
-    if (response === "throw") addLiquidity.mockRejectedValueOnce(new Error("Wallet unavailable"));
-    const store = openFeedbackForm();
-    const form = store.get(CommonState.modalContent) as React.ReactElement<{ confirm: () => Promise<void> }>;
-    await act(async () => {
-      await form.props.confirm();
-    });
-    expect(store.get(CommonState.transactionModalData)?.status).toBe("error");
-    expect(store.get(CommonState.openedTransactionModal)).toBe(true);
-    expect(removeReferrerFromLocalStorage).not.toHaveBeenCalled();
-    closeResultAndExpectToStay("Confirm", true, push);
-    expect(store.get(CommonState.openedModal)).toBe(true);
-    expect(store.get(CommonState.modalContent)).toBe(form);
-  });
+  it.each(["null", "throw", "missing hash"])(
+    "shows an error and keeps the add liquidity form on close (%s)",
+    async response => {
+      if (response === "missing hash") addLiquidity.mockResolvedValueOnce({ code: 0 });
+      if (response === "throw") addLiquidity.mockRejectedValueOnce(new Error("Wallet unavailable"));
+      openFeedbackForm();
+      fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
+      expect(await screen.findByText("Modal:confirm.general.failed.title")).toBeVisible();
+      expect(removeReferrerFromLocalStorage).not.toHaveBeenCalled();
+      closeResultAndExpectToStay("Confirm", true, push);
+    },
+  );
 
   it("skips the pending modal during social-wallet submission and shows the rejection", async () => {
-    const store = openFeedbackForm();
-    let openedDuringSubmission: boolean | undefined;
-    addLiquidity.mockImplementationOnce(async () => {
-      openedDuringSubmission = store.get(CommonState.openedTransactionModal);
-      return { code: 4000 };
-    });
-    const form = store.get(CommonState.modalContent) as React.ReactElement<{ confirm: () => Promise<void> }>;
-    await act(async () => {
-      await form.props.confirm();
-    });
-    expect(openedDuringSubmission).toBe(false);
-    expect(store.get(CommonState.transactionModalData)?.status).toBe("rejected");
-    closeResultAndExpectToStay("Confirm", true, push);
-    expect(store.get(CommonState.openedModal)).toBe(true);
-    expect(store.get(CommonState.modalContent)).toBe(form);
+    let rejectApproval!: (response: { code: number }) => void;
+    addLiquidity.mockReturnValueOnce(
+      new Promise(resolve => {
+        rejectApproval = resolve;
+      }),
+    );
+    openFeedbackForm();
+    fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
+    await waitFor(() => expect(addLiquidity).toHaveBeenCalledTimes(1));
+    expect(screen.queryByText("Modal:confirm.general.loading.title")).not.toBeInTheDocument();
+    rejectApproval({ code: 4000 });
+    expect(await screen.findByText("Modal:confirm.general.rejected.title")).toBeVisible();
   });
 });
 
@@ -174,24 +184,31 @@ describe("pool confirmation wallet identity", () => {
 
     balances = { [GNOT_TOKEN.priceID]: null, [GNS_TOKEN.priceID]: null };
     hook.rerender();
-    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Confirm" })); });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
+    });
     expect(addLiquidity).not.toHaveBeenCalled();
 
-    wallet.account = identity === "account"
-      ? { address: "g1second", chainId: "chain-a" }
-      : { address: "g1first", chainId: "chain-b" };
+    wallet.account =
+      identity === "account" ? { address: "g1second", chainId: "chain-a" } : { address: "g1first", chainId: "chain-b" };
     wallet.currentChainId = wallet.account.chainId;
     act(() => store.set(WalletState.account, wallet.account as AccountModel));
-    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Confirm" })); });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
+    });
     expect(addLiquidity).not.toHaveBeenCalled();
     balances = { [GNOT_TOKEN.priceID]: null, [GNS_TOKEN.priceID]: null };
     hook.rerender();
-    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Confirm" })); });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
+    });
     expect(addLiquidity).not.toHaveBeenCalled();
 
     balances = { [GNOT_TOKEN.priceID]: "10", [GNS_TOKEN.priceID]: "10" };
     hook.rerender();
-    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Confirm" })); });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
+    });
     expect(addLiquidity).not.toHaveBeenCalled();
 
     if (identity === "chain") {
@@ -207,7 +224,9 @@ describe("pool confirmation wallet identity", () => {
     const currentModal = store.get(CommonState.modalContent);
     rendered.unmount();
     render(currentModal, { wrapper });
-    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Confirm" })); });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
+    });
     expect(addLiquidity).toHaveBeenCalledTimes(1);
   });
 
@@ -218,18 +237,24 @@ describe("pool confirmation wallet identity", () => {
     store.set(WalletState.account, wallet.account as AccountModel);
     store.set(WalletState.client, wallet.walletClient);
     const wrapper = ({ children }: { children: React.ReactNode }) => (
-      <QueryClientProvider client={client}><Provider store={store}>{children}</Provider></QueryClientProvider>
+      <QueryClientProvider client={client}>
+        <Provider store={store}>{children}</Provider>
+      </QueryClientProvider>
     );
     const creationProps = { ...props, selectPool: { ...props.selectPool, isCreate: true } };
     const hook = renderHook(() => usePoolAddLiquidityConfirmModal(creationProps), { wrapper });
     act(() => hook.result.current.openAddPositionModal());
     render(store.get(CommonState.modalContent), { wrapper });
 
-    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Confirm" })); });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
+    });
     expect(createPool).not.toHaveBeenCalled();
     creationFee = 7_000_000;
     hook.rerender();
-    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Confirm" })); });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
+    });
     expect(createPool).toHaveBeenCalledTimes(1);
   });
 });

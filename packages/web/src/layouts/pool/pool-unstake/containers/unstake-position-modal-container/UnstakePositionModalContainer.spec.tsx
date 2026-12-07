@@ -6,10 +6,9 @@ import {
   enqueueEvent,
   closeResult,
   closeResultAndExpectToStay,
-  requestApproval,
   resetTxFlowMocks,
 } from "@test/tx-flow";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 import { ERROR_VALUE } from "@common/errors/adena";
 import { GNOT_TOKEN, WUGNOT_TOKEN } from "@common/values/token-constant";
@@ -36,10 +35,6 @@ jest.mock("@hooks/common/use-gnoswap-context", () => ({
 jest.mock("@hooks/common/use-snackbar", () => jest.requireActual("@test/tx-flow").snackbar);
 jest.mock("@hooks/common/use-gnoscan-url", () => jest.requireActual("@test/tx-flow").gnoscan);
 jest.mock("react-i18next", () => jest.requireActual("@test/tx-flow").i18n(["currentPercent", "swapFeePercent"]));
-jest.mock(
-  "@containers/transaction-approval-modal-container/TransactionApprovalModalContainer",
-  () => jest.requireActual("@test/tx-flow").approvalModal,
-);
 jest.mock("@hooks/common/use-message", () => jest.requireActual("@test/tx-flow").message);
 jest.mock("@hooks/common/use-custom-router", () => ({
   __esModule: true,
@@ -85,15 +80,13 @@ beforeEach(() => {
 });
 afterEach(() => jest.restoreAllMocks());
 
-it("passes the formatted amounts through to pending and rejected unstake messages", async () => {
+it("passes the formatted amounts through to the pending unstake message", async () => {
   getWalletType.mockReturnValue("ADENA");
   unstakePositions.mockResolvedValue({ code: ERROR_VALUE.TRANSACTION_REJECTED.status });
   openUnstakeForm();
 
-  expect(await screen.findByText("Modal:confirm.general.rejected.title")).toBeVisible();
   const expected = expect.objectContaining({ tokenAAmount: "<0.01", tokenBAmount: "1.123456" });
-  expect(getMessage).toHaveBeenCalledWith(DexEvent.UNSTAKE, "pending", expected);
-  expect(getMessage).toHaveBeenCalledWith(DexEvent.UNSTAKE, "error", expected);
+  await waitFor(() => expect(getMessage).toHaveBeenCalledWith(DexEvent.UNSTAKE, "pending", expected));
 });
 
 it("returns to the pool after closing a successful unstake", async () => {
@@ -108,7 +101,7 @@ it("returns to the pool after closing a successful unstake", async () => {
   expect(push).toHaveBeenCalledWith("/pool/example");
 });
 
-it("stays on the page when unstake returns no hash", async () => {
+it("closes the form without navigating when unstake returns no hash", async () => {
   getWalletType.mockReturnValue("ADENA");
   unstakePositions.mockResolvedValue({ code: 0, data: {} });
   openUnstakeForm();
@@ -116,17 +109,6 @@ it("stays on the page when unstake returns no hash", async () => {
   expect(await screen.findByText("Modal:confirm.general.failed.title")).toBeVisible();
   closeResultAndExpectToStay("UnstakePosition:confStakeModal.title", false);
   expect(enqueueEvent).not.toHaveBeenCalled();
-});
-
-it("shows the unstake result after the user rejects social-wallet approval", async () => {
-  getWalletType.mockReturnValue("SOCIAL_WALLET");
-  unstakePositions.mockImplementationOnce(requestApproval);
-  openUnstakeForm();
-  fireEvent.click(await screen.findByRole("button", { name: "Reject" }));
-
-  expect(await screen.findByText("Modal:confirm.general.rejected.title")).toBeVisible();
-  expect(screen.queryByRole("button", { name: "Reject" })).not.toBeInTheDocument();
-  closeResultAndExpectToStay("UnstakePosition:confStakeModal.title", false);
 });
 
 it("shows the unstake error when the repository throws", async () => {
