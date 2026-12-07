@@ -2,7 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import BigNumber from "bignumber.js";
 import { useAtom, useStore } from "jotai";
 
-import { toTxOutcome, type TxOutcome } from "@utils/tx-outcome";
+import { isRecorded, submitTx } from "@utils/tx-outcome";
 import { toReceivedToken } from "@utils/common";
 import { RANGE_STATUS_OPTION, SwapFeeTierInfoMap, SwapFeeTierType } from "@constants/option.constant";
 import { useTxOutcomeFeedback } from "@hooks/common/use-tx-outcome-feedback";
@@ -117,14 +117,9 @@ export const useDecreasePositionModal = ({
       deadline,
     };
 
-    let outcome: TxOutcome;
-    try {
-      outcome = toTxOutcome(await positionRepository.decreaseLiquidity(request));
-    } catch {
-      outcome = { kind: "error" };
-    }
+    const outcome = await submitTx("DecreaseLiquidity", () => positionRepository.decreaseLiquidity(request));
     showResult(outcome, messageData);
-    if (outcome.kind === "success" || outcome.kind === "failed") {
+    if (isRecorded(outcome)) {
       enqueueEvent({
         txHash: outcome.txHash,
         action: DexEvent.REMOVE,

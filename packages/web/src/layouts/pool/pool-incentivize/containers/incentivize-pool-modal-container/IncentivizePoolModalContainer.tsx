@@ -28,7 +28,7 @@ import { useTokenData } from "@hooks/token/data/use-token-data";
 import { useWallet } from "@hooks/wallet/data/use-wallet";
 import { CreateExternalIncentiveRequest } from "@repositories/pool/request/create-external-incentive-request";
 import { makeDisplayTokenAmountString, withTokenRouteMetadata } from "@utils/token-utils";
-import { toTxOutcome, type TxOutcome } from "@utils/tx-outcome";
+import { isRecorded, submitTx } from "@utils/tx-outcome";
 
 const DAY_TIME = 24 * 60 * 60;
 const MILLISECONDS = 1000;
@@ -149,17 +149,13 @@ const IncentivizePoolModalContainer: React.FC<IncentivizePoolModalContainerProps
     const { showResult, showPending } = beginFeedback();
     showPending(ready.messageData);
 
-    let outcome: TxOutcome;
-    try {
-      outcome = toTxOutcome(await poolRepository.createExternalIncentive(ready.request));
-    } catch (err) {
-      console.error("CreateExternalIncentive Error: ", err);
-      outcome = { kind: "error" };
-    }
+    const outcome = await submitTx("CreateExternalIncentive", () =>
+      poolRepository.createExternalIncentive(ready.request),
+    );
 
     showResult(outcome, ready.messageData);
 
-    if (outcome.kind === "success" || outcome.kind === "failed") {
+    if (isRecorded(outcome)) {
       enqueueEvent({
         txHash: outcome.txHash,
         action: DexEvent.ADD_INCENTIVE,

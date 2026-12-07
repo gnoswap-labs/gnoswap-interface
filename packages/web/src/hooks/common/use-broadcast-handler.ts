@@ -3,7 +3,7 @@ import { useCallback } from "react";
 import { WalletResponse } from "@common/clients/wallet-client/protocols";
 import { BROADCAST_ERROR_VALUE, BroadcastErrorContent } from "@common/errors/broadcast/broadcast-error";
 import { DexEventType } from "@repositories/common";
-import { toTxOutcome } from "@utils/tx-outcome";
+import { isRecorded, submitTx } from "@utils/tx-outcome";
 import { useMessage } from "./use-message";
 import { SnackbarContent, useSnackbar } from "./use-snackbar";
 import { useTransactionConfirmModal } from "./use-transaction-confirm-modal";
@@ -124,15 +124,8 @@ export const useBroadcastHandler = () => {
     const { broadcastLoading, broadcastSuccess, broadcastRejected, broadcastError } = beginBroadcast();
     broadcastLoading(getMessage(eventType, "pending", messageData));
 
-    let response = null;
-    try {
-      response = await func();
-    } catch (error) {
-      console.warn(`Something wrong in ${eventType}: ${error}`);
-    }
-
-    const outcome = toTxOutcome(response);
-    if (outcome.kind === "success" || outcome.kind === "failed") {
+    const outcome = await submitTx(eventType, func);
+    if (isRecorded(outcome)) {
       enqueueEvent({
         txHash: outcome.txHash,
         action: eventType,

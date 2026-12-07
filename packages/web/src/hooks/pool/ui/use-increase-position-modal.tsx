@@ -24,7 +24,7 @@ import { IncreaseLiquidityRequest } from "@repositories/position/request";
 import { createPoolMutationRefresh } from "@utils/pool-cache";
 import { makeDisplayTokenAmount, withTokenRouteMetadata } from "@utils/token-utils";
 import { getReadyPoolState, isSamePoolState, ReadyPoolState, refreshReadyPoolState } from "@utils/pool-state-utils";
-import { toTxOutcome, type TxOutcome } from "@utils/tx-outcome";
+import { isRecorded, submitTx } from "@utils/tx-outcome";
 import IncreasePositionModalContainer from "../../../layouts/pool/pool-increase-liquidity/containers/increase-position-modal-container/IncreasePositionModalContainer";
 
 export interface Props {
@@ -159,17 +159,11 @@ export const useIncreasePositionModal = ({
       deadline,
     };
 
-    let outcome: TxOutcome;
-    try {
-      outcome = toTxOutcome(await positionRepository.increaseLiquidity(request));
-    } catch (err) {
-      console.error("IncreaseLiquidity Error: ", err);
-      outcome = { kind: "error" };
-    }
+    const outcome = await submitTx("IncreaseLiquidity", () => positionRepository.increaseLiquidity(request));
 
     showResult(outcome, messageData);
 
-    if (outcome.kind === "success" || outcome.kind === "failed") {
+    if (isRecorded(outcome)) {
       enqueueEvent({
         txHash: outcome.txHash,
         action: DexEvent.ADD,

@@ -13,7 +13,7 @@ import { QUERY_KEY } from "@query/query-keys";
 import { DexEvent } from "@repositories/common";
 import { UnstakePositionsRequest } from "@repositories/position/request";
 import { toPoolPairMessageData } from "@utils/pool-tx-message";
-import { toTxOutcome, type TxOutcome } from "@utils/tx-outcome";
+import { isRecorded, submitTx } from "@utils/tx-outcome";
 
 import UnstakePositionModal from "../../components/unstake-position-modal/UnstakePositionModal";
 
@@ -70,17 +70,11 @@ const UnstakePositionModalContainer = ({
     };
     showPending(messageData);
 
-    let outcome: TxOutcome;
-    try {
-      outcome = toTxOutcome(await positionRepository.unstakePositions(request));
-    } catch (err) {
-      console.error("UnStakePositions Error: ", err);
-      outcome = { kind: "error" };
-    }
+    const outcome = await submitTx("UnStakePositions", () => positionRepository.unstakePositions(request));
 
     showResult(outcome, messageData);
 
-    if (outcome.kind === "success" || outcome.kind === "failed") {
+    if (isRecorded(outcome)) {
       enqueueEvent({
         txHash: outcome.txHash,
         action: DexEvent.UNSTAKE,
