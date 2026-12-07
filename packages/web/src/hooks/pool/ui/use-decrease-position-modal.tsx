@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import BigNumber from "bignumber.js";
 import { useAtom, useStore } from "jotai";
+import { useRef } from "react";
 
 import { toTxOutcome, type TxOutcome } from "@utils/tx-outcome";
 import { toReceivedToken } from "@utils/common";
@@ -81,7 +82,9 @@ export const useDecreasePositionModal = ({
   const [, setOpenedModal] = useAtom(CommonState.openedModal);
   const [, setModalContent] = useAtom(CommonState.modalContent);
 
-  const decreaseLiquidity = async (): Promise<void> => {
+  const confirmationInFlightRef = useRef(false);
+
+  const decreaseLiquidity = async (isActive: () => boolean): Promise<void> => {
     const { showResult, showPending } = beginFeedback();
     if (!address || !tokenA || !tokenB || !availNetwork || !isCurrentWallet(store, account, walletClient)) {
       return;
@@ -91,6 +94,7 @@ export const useDecreasePositionModal = ({
 
     // The slippage minimums need the exact amounts the contract pays out, so read the on-chain price now.
     const sqrtPriceX96 = pooledTokenInfos ? await poolRepository.getPoolSqrtPriceX96(poolPath).catch(() => null) : null;
+    if (!isActive() || !isCurrentWallet(store, account, walletClient)) return;
     if (!pooledTokenInfos || !sqrtPriceX96) {
       showResult({ kind: "error" });
       return;
@@ -169,6 +173,14 @@ export const useDecreasePositionModal = ({
     }
   };
 
+  const confirmDecreaseLiquidity = async (isActive: () => boolean): Promise<void> => {
+    if (confirmationInFlightRef.current || !isActive()) return;
+    confirmationInFlightRef.current = true;
+    return decreaseLiquidity(isActive).finally(() => {
+      confirmationInFlightRef.current = false;
+    });
+  };
+
   const openModal = () => {
     if (!tokenA || !tokenB || !swapFeeTier) {
       return;
@@ -178,8 +190,8 @@ export const useDecreasePositionModal = ({
       tokenB,
       feeRate: SwapFeeTierInfoMap[swapFeeTier].rateStr,
     };
-    setOpenedModal(true);
-    setModalContent(
+    const isActive = (): boolean => store.get(CommonState.openedModal) && store.get(CommonState.modalContent) === modal;
+    const modal = (
       <DecreasePositionModalContainer
         amountInfo={amountInfo}
         minPriceStr={minPriceStr}
@@ -187,9 +199,11 @@ export const useDecreasePositionModal = ({
         rangeStatus={rangeStatus}
         calculateLiquidity={calculatedLiquidity}
         pooledTokenInfos={pooledTokenInfos}
-        confirm={decreaseLiquidity}
-      />,
+        confirm={() => confirmDecreaseLiquidity(isActive)}
+      />
     );
+    setOpenedModal(true);
+    setModalContent(modal);
   };
 
   return {

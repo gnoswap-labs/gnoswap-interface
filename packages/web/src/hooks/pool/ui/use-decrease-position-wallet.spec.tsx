@@ -140,3 +140,52 @@ it("sends the exact raw amounts at the on-chain price and shows received symbols
   closeResult();
   expect(back).toHaveBeenCalledTimes(1);
 });
+
+function delayPoolPrice() {
+  let resolve!: (price: bigint) => void;
+  let reject!: (error: Error) => void;
+  const price = new Promise<bigint>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  mockGetPoolSqrtPriceX96.mockReturnValue(price);
+  return { resolve, reject };
+}
+
+it.each(
+  ["close", "replace", "switch account"].flatMap(change => ["resolve", "reject"].map(outcome => [change, outcome])),
+)("drops the confirmation on %s while the pool price is pending (%s)", async (change, outcome) => {
+  const price = delayPoolPrice();
+  const { store, result } = setup("ADENA");
+  act(() => result.current.openModal());
+  const form = store.get(CommonState.modalContent) as React.ReactElement<{ confirm: () => Promise<void> }>;
+  const submission = form.props.confirm();
+  expect(mockGetPoolSqrtPriceX96).toHaveBeenCalledTimes(1);
+  act(() => {
+    if (change === "close") store.set(CommonState.openedModal, false);
+    if (change === "replace") result.current.openModal();
+    if (change === "switch account") store.set(WalletState.account, { address: "g1second", chainId: "dev" } as AccountModel);
+  });
+  await act(async () => {
+    if (outcome === "resolve") price.resolve(SQRT_PRICE_ABOVE_RANGE);
+    else price.reject(new Error("RPC unavailable"));
+    await submission;
+  });
+  expect(mockDecreaseLiquidity).not.toHaveBeenCalled();
+  expect(getMessage).not.toHaveBeenCalled();
+  expect(screen.queryByText("Modal:confirm.general.failed.title")).not.toBeInTheDocument();
+});
+
+it("sends once when confirmed twice while the pool price is pending", async () => {
+  const price = delayPoolPrice();
+  const { store, result } = setup();
+  act(() => result.current.openModal());
+  const form = store.get(CommonState.modalContent) as React.ReactElement<{ confirm: () => Promise<void> }>;
+  await act(async () => {
+    const first = form.props.confirm();
+    const second = form.props.confirm();
+    price.resolve(SQRT_PRICE_ABOVE_RANGE);
+    await Promise.all([first, second]);
+  });
+  expect(mockDecreaseLiquidity).toHaveBeenCalledTimes(1);
+});
