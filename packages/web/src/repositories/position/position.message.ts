@@ -323,6 +323,8 @@ export function makeDecreaseLiquidityMessagesWithApproves(
   {
     lpTokenId,
     calculatedLiquidity,
+    tokenA,
+    tokenB,
     tokenAAmount,
     tokenBAmount,
     slippage,
@@ -343,6 +345,9 @@ export function makeDecreaseLiquidityMessagesWithApproves(
 ): Promise<TransactionMessage[]> {
   const approveMessageInfos: TokenApproveMessageInfo[] = [];
 
+  // The amounts arrive in display units. The contract expects raw minimums.
+  const tokenAAmountRaw = makeRawTokenAmount(tokenA, tokenAAmount) || "0";
+  const tokenBAmountRaw = makeRawTokenAmount(tokenB, tokenBAmount) || "0";
   const slippageRatio = (100 - slippage) / 100;
 
   const decreaseLiquidityMessage = makeTransactionMessage({
@@ -352,8 +357,8 @@ export function makeDecreaseLiquidityMessagesWithApproves(
     args: [
       lpTokenId, // LP Token ID
       BigNumber(calculatedLiquidity).toFixed(0), // liquidity to decrease value
-      BigNumber(tokenAAmount).multipliedBy(slippageRatio).toFixed(0), // Minimum quantity of tokenA to decrease liquidity
-      BigNumber(tokenBAmount).multipliedBy(slippageRatio).toFixed(0), // Minimum quantity of tokenB to decrease liquidity
+      BigNumber(tokenAAmountRaw).multipliedBy(slippageRatio).toFixed(0, BigNumber.ROUND_FLOOR), // Minimum quantity of tokenA to decrease liquidity
+      BigNumber(tokenBAmountRaw).multipliedBy(slippageRatio).toFixed(0, BigNumber.ROUND_FLOOR), // Minimum quantity of tokenB to decrease liquidity
       deadline, // Deadline UTC time
     ],
     caller,
