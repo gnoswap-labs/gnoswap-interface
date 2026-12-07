@@ -30,6 +30,8 @@ export interface GetPositionsByAddressOptions {
   withAvailableStake?: boolean;
   /** API option: when true, only include staked positions. */
   stakedOnly?: boolean;
+  /** API option: when true, only include unstaked positions. */
+  unstakedOnly?: boolean;
 }
 
 export interface PositionRepository {

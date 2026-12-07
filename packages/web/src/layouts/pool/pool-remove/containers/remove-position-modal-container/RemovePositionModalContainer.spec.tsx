@@ -72,6 +72,10 @@ jest.mock("@hooks/pool/data/use-positions-rewards", () => ({
   }),
 }));
 jest.mock("@hooks/pool/data/use-position-data", () => ({ usePositionData: () => getPositionData() }));
+jest.mock("@hooks/pool/data/use-pool-data", () => ({ usePoolData: () => ({ pools: [], isFetchedPools: true }) }));
+jest.mock("@query/positions/use-get-staked-positions-infinite", () => ({
+  useGetStakedPositionsInfinite: () => ({ positions: [], data: { pages: [] }, isInitialLoading: false }),
+}));
 jest.mock("@query/pools", () => ({
   ...jest.requireActual("@query/pools"),
   useGetWithdrawalFee: () => ({}),

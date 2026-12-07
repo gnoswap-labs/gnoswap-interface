@@ -1,9 +1,12 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import useCustomRouter from "@hooks/common/use-custom-router";
+import { usePoolData } from "@hooks/pool/data/use-pool-data";
 import { usePositionData } from "@hooks/pool/data/use-position-data";
 import { useWallet } from "@hooks/wallet/data/use-wallet";
 import { PoolPositionModel } from "@models/position/pool-position-model";
+import { useMakePoolPositions } from "@query/positions";
+import { useGetStakedPositionsInfinite } from "@query/positions/use-get-staked-positions-infinite";
 import { PositionConverter } from "@services/converters/position";
 
 import { useRemovePositionModal } from "@hooks/pool/ui/use-remove-position-modal";
@@ -19,32 +22,50 @@ const RemoveLiquiditySelection: React.FC<RemoveLiquiditySelectionProps> = ({ poo
   const [checkedList, setCheckedList] = useState<number[]>(positionId ? [Number(positionId)] : []);
   const [pendingPositionId, setPendingPositionId] = useState<number | null>(positionId ? Number(positionId) : null);
   const {
-    positions: allPosition,
+    positions: eligiblePositions,
     loading: isLoadingPositions,
     isError,
     isPositionDataAvailable,
   } = usePositionData({
     poolPath,
     withClosed: false,
+    unstakedOnly: true,
     fetchAll: true,
     queryOption: {
       enabled: !!poolPath,
     },
   });
 
-  const positionList: PoolPositionModel[] = useMemo(() => {
-    return PositionConverter.convertPositions(allPosition);
-  }, [allPosition]);
-
-  const stakedPositions = useMemo(() => {
-    if (!connected) return [];
-    return positionList.filter(position => position.poolPath === poolPath && position.staked);
-  }, [positionList, connected, poolPath]);
-
-  const unstakedPositions = useMemo(() => {
-    if (!connected) return [];
-    return positionList.filter(position => position.poolPath === poolPath && !position.staked);
-  }, [positionList, connected, poolPath]);
+  const { pools, isFetchedPools } = usePoolData();
+  const stakedQuery = useGetStakedPositionsInfinite({
+    poolPath: poolPath ?? undefined,
+    enabled: connected && !!poolPath,
+    refetchInterval: 5_000,
+  });
+  const retryStakedPage = useRef(false);
+  const loadMoreStaked = useCallback(async () => {
+    const result = await stakedQuery.fetchNextPage();
+    retryStakedPage.current = result.isError;
+  }, [stakedQuery.fetchNextPage]);
+  useEffect(() => {
+    if (!stakedQuery.isError && !stakedQuery.isFetching) retryStakedPage.current = false;
+  }, [stakedQuery.isError, stakedQuery.isFetching]);
+  const { data: mappedStakedPositions } = useMakePoolPositions(
+    stakedQuery.positions,
+    pools,
+    !!stakedQuery.data,
+    isFetchedPools,
+  );
+  const stakedPositions = useMemo(
+    () => connected ? PositionConverter.convertPositions(mappedStakedPositions) : [],
+    [connected, mappedStakedPositions],
+  );
+  const unstakedPositions: PoolPositionModel[] = useMemo(
+    () => connected
+      ? PositionConverter.convertPositions(eligiblePositions.filter(position => position.poolPath === poolPath && !position.staked))
+      : [],
+    [connected, eligiblePositions, poolPath],
+  );
 
   useEffect(() => {
     if (!isPositionDataAvailable || isLoadingPositions || isError) return;
@@ -88,6 +109,12 @@ const RemoveLiquiditySelection: React.FC<RemoveLiquiditySelectionProps> = ({ poo
   return (
     <RemoveLiquidity
       stakedPositions={stakedPositions}
+      stakedLoading={connected && !!poolPath && stakedQuery.isInitialLoading}
+      stakedError={stakedQuery.isError}
+      stakedFetching={stakedQuery.isFetching}
+      hasMoreStaked={!!stakedQuery.hasNextPage}
+      loadMoreStaked={() => { void loadMoreStaked(); }}
+      retryStaked={() => { void (retryStakedPage.current ? loadMoreStaked() : stakedQuery.refetch()); }}
       unstakedPositions={unstakedPositions}
       checkedList={selectedIds}
       onCheckedItem={onCheckedItem}

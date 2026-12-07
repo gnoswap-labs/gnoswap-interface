@@ -3,14 +3,17 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import React from "react";
 
 import { GetPositionsByAddressResult } from "@repositories/position/response";
+import { confirmedPositionRemovalsKey } from "@utils/position-removal-cache";
 
 import { useGetPositionsByAddress } from "./use-get-positions-by-address";
 
 const getPositionsByAddress = jest.fn();
+const getAllPositionsByAddress = jest.fn();
+const getPositionById = jest.fn();
 const wallet = { currentChainId: "gnoland1", availNetwork: true };
 
 jest.mock("@hooks/common/use-gnoswap-context", () => ({
-  useGnoswapContext: () => ({ positionRepository: { getPositionsByAddress } }),
+  useGnoswapContext: () => ({ positionRepository: { getPositionsByAddress, getAllPositionsByAddress, getPositionById } }),
 }));
 
 jest.mock("@hooks/wallet/data/use-wallet", () => ({
@@ -33,6 +36,8 @@ const renderPositions = () => {
 describe("useGetPositionsByAddress", () => {
   beforeEach(() => {
     getPositionsByAddress.mockReset();
+    getAllPositionsByAddress.mockReset();
+    getPositionById.mockReset();
     wallet.currentChainId = "gnoland1";
   });
   afterEach(() => {
@@ -91,4 +96,49 @@ describe("useGetPositionsByAddress", () => {
       expect(result.current.data).toBeUndefined();
     },
   );
+
+  it("keeps filtered and unfiltered cache identities separate, including false", async () => {
+    getPositionsByAddress.mockImplementation(async (_address, options) => ({
+      positions: [],
+      totalCount: options.unstakedOnly === true ? 1 : 2,
+    }));
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const wrapper = ({ children }: { children: React.ReactNode }) => (
+      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+    );
+    const { result, rerender } = renderHook(
+      (unstakedOnly: boolean | undefined) => useGetPositionsByAddress({ address, unstakedOnly }, { refetchInterval: false }),
+      { wrapper, initialProps: undefined },
+    );
+    await waitFor(() => expect(result.current.data?.totalCount).toBe(2));
+    rerender(true);
+    await waitFor(() => expect(result.current.data?.totalCount).toBe(1));
+    rerender(false);
+    await waitFor(() => expect(result.current.data?.totalCount).toBe(2));
+    expect(getPositionsByAddress).toHaveBeenCalledTimes(3);
+    expect(getPositionsByAddress).toHaveBeenLastCalledWith(address, expect.objectContaining({ unstakedOnly: false }));
+  });
+
+  it("uses position detail to reconcile an indexed removal missing from a filtered result", async () => {
+    const removed = { lpTokenId: "42", poolPath: "pool", liquidity: 10n, closed: false, staked: false };
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const removalKey = confirmedPositionRemovalsKey(wallet.currentChainId, address);
+    queryClient.setQueryData(removalKey, [{ txHash: "tx", lpTokenId: "42", poolPath: "pool", liquidity: "10", indexedAt: Date.now() - 1 }]);
+    getAllPositionsByAddress.mockResolvedValue({ positions: [], totalCount: 0 });
+    getPositionById.mockResolvedValueOnce({ ...removed, staked: true }).mockResolvedValue({ ...removed, liquidity: 0n, closed: true });
+    const wrapper = ({ children }: { children: React.ReactNode }) => (
+      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+    );
+    const { result } = renderHook(
+      () => useGetPositionsByAddress({ address, poolPath: "pool", unstakedOnly: true, fetchAll: true }, { refetchInterval: false }),
+      { wrapper },
+    );
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(queryClient.getQueryData(removalKey)).toHaveLength(1);
+    await act(async () => { await result.current.refetch(); });
+    await waitFor(() => expect(queryClient.getQueryData(removalKey)).toEqual([]));
+    expect(getPositionById).toHaveBeenCalledWith("42");
+    expect(getAllPositionsByAddress).toHaveBeenCalledWith(address, expect.objectContaining({ unstakedOnly: true }));
+    expect(getPositionsByAddress).not.toHaveBeenCalled();
+  });
 });

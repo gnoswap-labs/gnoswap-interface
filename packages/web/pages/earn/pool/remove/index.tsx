@@ -14,7 +14,7 @@ import { EarnPoolRemoveSEOContainer } from "@containers/seo-header-container";
 export async function getStaticProps({ locale }: { locale: string }) {
   return {
     props: {
-      ...(await serverSideTranslations(locale, [...DEFAULT_I18N_NS, "RemovePosition"])),
+      ...(await serverSideTranslations(locale, [...DEFAULT_I18N_NS, "RemovePosition", "Earn", "Pool"])),
     },
   };
 }

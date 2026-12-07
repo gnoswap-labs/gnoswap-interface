@@ -2,6 +2,7 @@ import React from "react";
 import { useTranslation } from "react-i18next";
 
 import LoadingSpinner from "@components/common/loading-spinner/LoadingSpinner";
+import LoadMoreButton from "@components/common/load-more-button/LoadMoreButton";
 import { PoolPositionModel } from "@models/position/pool-position-model";
 
 import RemoveLiquiditySelectListItem from "./remove-liquidity-select-list-item/RemoveLiquiditySelectListItem";
@@ -11,6 +12,12 @@ import { RemoveLiquiditySelectListWrapper } from "./RemoveLiquiditySelectList.st
 
 interface RemoveLiquiditySelectListProps {
   stakedPositions: PoolPositionModel[];
+  stakedLoading: boolean;
+  stakedError: boolean;
+  stakedFetching: boolean;
+  hasMoreStaked: boolean;
+  loadMoreStaked: () => void;
+  retryStaked: () => void;
   unstakedPositions: PoolPositionModel[];
   checkedIds: ReadonlySet<number>;
   onCheckedItem: (checked: boolean, id: number) => void;
@@ -22,6 +29,12 @@ interface RemoveLiquiditySelectListProps {
 
 const RemoveLiquiditySelectList: React.FC<RemoveLiquiditySelectListProps> = ({
   stakedPositions,
+  stakedLoading,
+  stakedError,
+  stakedFetching,
+  hasMoreStaked,
+  loadMoreStaked,
+  retryStaked,
   unstakedPositions,
   checkedIds,
   onCheckedItem,
@@ -82,7 +95,19 @@ const RemoveLiquiditySelectList: React.FC<RemoveLiquiditySelectListProps> = ({
               disabled
             />
           ))}
-        {!isError && !isLoading && unstakedPositions.length === 0 && stakedPositions.length === 0 && (
+        {!isError && !isLoading && stakedError && (
+          <li role="alert">
+            {t("Error:issues")}{" "}
+            <button type="button" onClick={retryStaked}>{t("Pool:chart.retry")}</button>
+          </li>
+        )}
+        {!isError && !isLoading && (stakedLoading || (stakedFetching && hasMoreStaked)) && (
+          <li css={loadingWrapper}><LoadingSpinner /></li>
+        )}
+        {!isError && !isLoading && !stakedError && !stakedFetching && hasMoreStaked && (
+          <li><LoadMoreButton show onClick={loadMoreStaked} /></li>
+        )}
+        {!isError && !isLoading && !stakedLoading && !stakedError && unstakedPositions.length === 0 && stakedPositions.length === 0 && (
           <div className="no-position">{t("business:noPosition")}</div>
         )}
       </ul>

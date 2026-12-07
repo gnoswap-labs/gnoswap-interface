@@ -27,6 +27,8 @@ const removalKey = confirmedPositionRemovalsKey(chain, address);
 const openPage = [QUERY_KEY.positions, chain, address, "", 1, 1, false];
 const openAll = [QUERY_KEY.positions, chain, address, "", undefined, undefined, false, undefined, undefined, true];
 const closedAll = [QUERY_KEY.positions, chain, address, "", undefined, undefined, true, undefined, undefined, true];
+const unstakedAll = [...openAll, true];
+const unfilteredFalse = [...openAll, false];
 
 function observe(client: QueryClient, queryKey: readonly unknown[], rows: PositionModel[], totalCount: number, updatedAt: number) {
   client.setQueryData(queryKey, { positions: rows, totalCount }, { updatedAt });
@@ -81,4 +83,26 @@ test("complete open absence removes older open rows even when their liquidity di
   });
   expect(client.getQueryData(removalKey)).toEqual([]);
   stopOpen();
+});
+
+test("does not treat a filtered absence as proof of removal, but false remains unfiltered", () => {
+  const stopFiltered = observe(client, unstakedAll, [retained], 1, 120);
+  reconcileConfirmedPositionRemovals(client, chain, address, [removal]);
+  expect(client.getQueryData(removalKey)).toEqual([removal]);
+  stopFiltered();
+
+  const stopUnfiltered = observe(client, unfilteredFalse, [retained], 1, 130);
+  reconcileConfirmedPositionRemovals(client, chain, address, [removal]);
+  expect(client.getQueryData(removalKey)).toEqual([]);
+  stopUnfiltered();
+});
+
+test("removes a newly staked replacement from stale unstaked caches", () => {
+  const staked = { ...removed, staked: true, liquidity: 20n };
+  client.setQueryData(unstakedAll, { positions: [removed], totalCount: 1 }, { updatedAt: 90 });
+  const stopUnfiltered = observe(client, openAll, [staked], 1, 120);
+  reconcileConfirmedPositionRemovals(client, chain, address, [removal]);
+  expect(client.getQueryData(unstakedAll)).toMatchObject({ positions: [], totalCount: 0 });
+  expect(client.getQueryData(removalKey)).toEqual([]);
+  stopUnfiltered();
 });

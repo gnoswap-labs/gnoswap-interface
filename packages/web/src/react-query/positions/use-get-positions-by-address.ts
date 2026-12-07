@@ -3,6 +3,7 @@ import { useEffect, useMemo } from "react";
 
 import { useGnoswapContext } from "@hooks/common/use-gnoswap-context";
 import { useWallet } from "@hooks/wallet/data/use-wallet";
+import { PositionModel } from "@models/position/position-model";
 import { GetPositionsByAddressResult } from "@repositories/position/response";
 import {
   confirmedPositionRemovalsKey,
@@ -26,6 +27,8 @@ interface UseGetPositionsByAddressProps {
   withAvailableStake?: boolean;
   /** API option: when true, only include staked positions. */
   stakedOnly?: boolean;
+  /** API option: when true, only include unstaked positions. */
+  unstakedOnly?: boolean;
   /** When true, fetch every page instead of a single `page` / `limit` window. */
   fetchAll?: boolean;
 }
@@ -70,6 +73,7 @@ export const useGetPositionsByAddress = (
       props?.withAvailableStake,
       props?.stakedOnly,
       props?.fetchAll,
+      props?.unstakedOnly,
     ],
     async () => {
       if (!address) {
@@ -81,11 +85,31 @@ export const useGetPositionsByAddress = (
         withClosed: props?.withClosed,
         withAvailableStake: props?.withAvailableStake,
         stakedOnly: props?.stakedOnly,
+        unstakedOnly: props?.unstakedOnly,
       };
 
       try {
         if (props?.fetchAll) {
-          return await positionRepository.getAllPositionsByAddress(address, filterOptions);
+          const result = await positionRepository.getAllPositionsByAddress(address, filterOptions);
+          if (!props?.unstakedOnly) return result;
+
+          const pending = queryClient.getQueryData<ConfirmedPositionRemoval[]>(
+            confirmedPositionRemovalsKey(currentChainId, address),
+          );
+          const missingIds = new Set(
+            pending?.filter(removal =>
+              removal.indexedAt !== null &&
+              (!poolPath || poolPath === removal.poolPath) &&
+              !result.positions.some(position => position.lpTokenId === removal.lpTokenId && position.poolPath === removal.poolPath),
+            ).map(removal => removal.lpTokenId),
+          );
+          if (!missingIds.size) return result;
+
+          // Filtered absence alone cannot distinguish a removal from a stake.
+          const evidence = (await Promise.all(
+            [...missingIds].map(id => positionRepository.getPositionById(id).catch(() => undefined)),
+          )).filter((position): position is PositionModel => position !== undefined);
+          return evidence.length ? { ...result, removalEvidence: evidence } : result;
         }
         const window = await positionRepository.getPositionsByAddress(address, {
           ...filterOptions,

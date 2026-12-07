@@ -19,7 +19,9 @@ let poolPath = "pool";
 let positionId: string | null = null;
 let width = 1280;
 let failPage: number | null = null;
-const wallet = { connected: true, account: { address: "caller" }, currentChainId: "chain", walletClient: { getWalletType: () => "ADENA" } };
+let failStakedPage: number | null = null;
+let ignoreUnstakedFilter = false;
+const wallet = { connected: true, availNetwork: true, account: { address: "caller" }, currentChainId: "chain", walletClient: { getWalletType: () => "ADENA" } };
 const removeLiquidity = jest.fn();
 const push = jest.fn();
 let repository: PositionRepositoryImpl;
@@ -29,10 +31,13 @@ const get = jest.fn(async ({ url }: { url: string }) => {
   const request = new URL(url, "https://example.test");
   const page = Number(request.searchParams.get("page"));
   const limit = Number(request.searchParams.get("limit"));
-  if (page === failPage) throw new Error("later page unavailable");
+  const stakedOnly = request.searchParams.get("stakedOnly") === "true";
+  const unstakedOnly = request.searchParams.get("unstakedOnly") === "true";
+  if ((stakedOnly ? failStakedPage : failPage) === page) throw new Error("later page unavailable");
   const owner = request.pathname.split("/")[2];
   const filtered = positions.filter(position =>
-    position.owner === owner && position.poolPath === request.searchParams.get("poolPath") && !position.closed,
+    position.owner === owner && position.poolPath === request.searchParams.get("poolPath") && !position.closed &&
+    (!stakedOnly || position.staked) && (!unstakedOnly || ignoreUnstakedFilter || !position.staked),
   );
   return { data: { data: { positions: filtered.slice((page - 1) * limit, page * limit), totalCount: filtered.length } } };
 });
@@ -104,6 +109,8 @@ beforeEach(() => {
   positionId = null;
   width = 1280;
   failPage = null;
+  failStakedPage = null;
+  ignoreUnstakedFilter = false;
   wallet.connected = true;
   wallet.account.address = "caller";
   wallet.currentChainId = "chain";
@@ -132,19 +139,25 @@ it.each([0, 20, 21])("shows the eligible positions for %i open positions", async
   }
 });
 
-it.each([1280, 375])("selects and submits later-page positions at width %i", async viewportWidth => {
+it.each([1280, 375])("selects and submits later-page eligible positions at width %i", async viewportWidth => {
   width = viewportWidth;
-  positionId = "51";
-  positions = [...Array.from({ length: 50 }, (_, index) => makePosition(index + 1, true)), makePosition(51, false), makePosition(52, false)];
+  positionId = "101";
+  positions = [
+    ...Array.from({ length: 50 }, (_, index) => makePosition(index + 1, true)),
+    ...Array.from({ length: 52 }, (_, index) => makePosition(index + 51, false)),
+  ];
   render(page(), { wrapper: Providers });
 
-  await screen.findByText("common:select_all (1/2)");
-  expect(checkbox(1)).toBeDisabled();
-  expect(checkbox(51)).toBeChecked();
-  expect(get.mock.calls.some(([request]) => request.url.includes("page=2"))).toBe(true);
-  fireEvent.click(checkbox("all"));
-  expect(screen.getByText("common:select_all (2/2)")).toBeVisible();
-  expect(checkbox(52)).toBeChecked();
+  await screen.findByText("common:select_all (1/52)");
+  await waitFor(() => expect(checkbox(1)).toBeDisabled());
+  expect(checkbox(101)).toBeChecked();
+  expect(get.mock.calls.some(([request]) => request.url.includes("unstakedOnly=true") && request.url.includes("page=2"))).toBe(true);
+  expect(get.mock.calls.some(([request]) => {
+    const params = new URL(request.url, "https://example.test").searchParams;
+    return params.get("stakedOnly") === "true" && params.get("page") === "2";
+  })).toBe(false);
+  fireEvent.click(checkbox(102));
+  expect(screen.getByText("common:select_all (2/52)")).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "RemovePosition:title" }));
 
   const modal = document.querySelector(".modal-body") as HTMLElement;
@@ -154,18 +167,39 @@ it.each([1280, 375])("selects and submits later-page positions at width %i", asy
   fireEvent.click(confirm);
   await waitFor(() => expect(removeLiquidity).toHaveBeenCalledTimes(1));
   const request = removeLiquidity.mock.calls[0][0];
-  expect(request.lpTokenIds).toEqual(["51", "52"]);
-  expect(request.positionLiquidities["51"].toString()).toBe("5100");
-  expect(request.positionLiquidities["52"].toString()).toBe("5200");
+  expect(request.lpTokenIds).toEqual(["101", "102"]);
+  expect(request.positionLiquidities["101"].toString()).toBe("10100");
+  expect(request.positionLiquidities["102"].toString()).toBe("10200");
 });
 
-it("does not select a staked URL position or submit it through select all", async () => {
+it("selects and submits every eligible page without including staked positions", async () => {
+  positions = [
+    ...Array.from({ length: 50 }, (_, index) => makePosition(index + 1, true)),
+    ...Array.from({ length: 51 }, (_, index) => makePosition(index + 51, false)),
+  ];
+  render(page(), { wrapper: Providers });
+
+  await screen.findByText("common:select_all (0/51)");
+  fireEvent.click(checkbox("all"));
+  expect(screen.getByText("common:select_all (51/51)")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "RemovePosition:title" }));
+  const confirm = screen.getByRole("button", { name: "RemovePosition:confRemoveModal.title" });
+  await waitFor(() => expect(confirm).toBeEnabled());
+  fireEvent.click(confirm);
+  await waitFor(() => expect(removeLiquidity).toHaveBeenCalledTimes(1));
+  expect(removeLiquidity.mock.calls[0][0].lpTokenIds).toEqual(
+    Array.from({ length: 51 }, (_, index) => String(index + 51)),
+  );
+});
+
+it.each([false, true])("does not submit a staked URL position when the API ignores the filter: %s", async ignored => {
+  ignoreUnstakedFilter = ignored;
   positionId = "1";
   positions = [makePosition(1, true), makePosition(2, false)];
   render(page(), { wrapper: Providers });
   await screen.findByText("common:select_all (0/1)");
   expect(checkbox("all")).not.toBeChecked();
-  expect(checkbox(1)).toBeDisabled();
+  await waitFor(() => expect(checkbox(1)).toBeDisabled());
   expect(screen.getByRole("button", { name: "RemovePosition:btn.selectPosi" })).toBeDisabled();
   fireEvent.click(checkbox("all"));
   fireEvent.click(screen.getByRole("button", { name: "RemovePosition:title" }));
@@ -177,7 +211,7 @@ it("does not select a staked URL position or submit it through select all", asyn
 });
 
 it("does not show an empty or partial list when a later page fails, and recovers", async () => {
-  positions = [...Array.from({ length: 50 }, (_, index) => makePosition(index + 1, true)), makePosition(51, false)];
+  positions = Array.from({ length: 51 }, (_, index) => makePosition(index + 1, false));
   failPage = 2;
   jest.spyOn(console, "error").mockImplementation(() => undefined);
   render(page(), { wrapper: Providers });
@@ -188,11 +222,12 @@ it("does not show an empty or partial list when a later page fails, and recovers
   expect(checkbox(1)).toBeNull();
   failPage = null;
   await act(async () => { await client.refetchQueries(); });
-  await screen.findByText("common:select_all (0/1)");
+  await screen.findByText("common:select_all (0/51)");
   expect(checkbox(51)).not.toBeDisabled();
 });
 
-it("drops removed selections and invalidates an already open confirmation", async () => {
+it.each([false, true])("invalidates an open confirmation when a selected position becomes staked (filter ignored: %s)", async ignored => {
+  ignoreUnstakedFilter = ignored;
   positions = [makePosition(1, false), makePosition(2, false)];
   render(page(), { wrapper: Providers });
   await screen.findByText("common:select_all (0/2)");
@@ -204,6 +239,7 @@ it("drops removed selections and invalidates an already open confirmation", asyn
   positions = [makePosition(1, false), makePosition(2, true)];
   await act(async () => { await client.refetchQueries(); });
   await waitFor(() => expect(screen.getByText("common:select_all (1/1)")).toBeVisible());
+  await waitFor(() => expect(checkbox(2)).toBeDisabled());
   expect(confirm).toBeDisabled();
   positions = [makePosition(1, false), makePosition(2, false)];
   await act(async () => { await client.refetchQueries(); });
@@ -214,11 +250,11 @@ it("drops removed selections and invalidates an already open confirmation", asyn
 });
 
 it("disables an open confirmation when a later-page refresh fails", async () => {
-  positions = [...Array.from({ length: 50 }, (_, index) => makePosition(index + 1, true)), makePosition(51, false)];
+  positions = Array.from({ length: 51 }, (_, index) => makePosition(index + 1, false));
   positionId = "51";
   jest.spyOn(console, "error").mockImplementation(() => undefined);
   render(page(), { wrapper: Providers });
-  await screen.findByText("common:select_all (1/1)");
+  await screen.findByText("common:select_all (1/51)");
   fireEvent.click(screen.getByRole("button", { name: "RemovePosition:title" }));
   const confirm = screen.getByRole("button", { name: "RemovePosition:confRemoveModal.title" });
   await waitFor(() => expect(confirm).toBeEnabled());
@@ -228,6 +264,66 @@ it("disables an open confirmation when a later-page refresh fails", async () => 
   expect(confirm).toBeDisabled();
   fireEvent.click(confirm);
   expect(removeLiquidity).not.toHaveBeenCalled();
+});
+
+it("loads read-only staked rows on demand without changing the eligible selection", async () => {
+  positions = [...Array.from({ length: 45 }, (_, index) => makePosition(index + 1, true)), makePosition(46, false)];
+  render(page(), { wrapper: Providers });
+
+  await screen.findByText("common:select_all (0/1)");
+  await waitFor(() => expect(checkbox(1)).toBeDisabled());
+  expect(checkbox(21)).toBeNull();
+  expect(get.mock.calls.some(([request]) => {
+    const params = new URL(request.url, "https://example.test").searchParams;
+    return params.get("stakedOnly") === "true" && params.get("page") === "2";
+  })).toBe(false);
+  fireEvent.click(screen.getByRole("button", { name: "Earn:viewmore" }));
+  await waitFor(() => expect(checkbox(21)).toBeDisabled());
+  expect(checkbox(41)).toBeNull();
+  expect(screen.getByText("common:select_all (0/1)")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Earn:viewmore" }));
+  await waitFor(() => expect(checkbox(45)).toBeDisabled());
+  expect(screen.queryByRole("button", { name: "Earn:viewmore" })).not.toBeInTheDocument();
+});
+
+it("keeps eligible positions usable when the read-only staked list fails and retries it", async () => {
+  positions = [makePosition(1, true), makePosition(2, false)];
+  failStakedPage = 1;
+  jest.spyOn(console, "error").mockImplementation(() => undefined);
+  render(page(), { wrapper: Providers });
+
+  await screen.findByRole("alert");
+  await screen.findByText("common:select_all (0/1)");
+  fireEvent.click(checkbox(2));
+  expect(screen.getByRole("button", { name: "RemovePosition:title" })).toBeEnabled();
+  failStakedPage = null;
+  fireEvent.click(screen.getByRole("button", { name: "Pool:chart.retry" }));
+  await waitFor(() => expect(checkbox(1)).toBeDisabled());
+  expect(checkbox(2)).toBeChecked();
+});
+
+it("retries both a failed staked next page and a failed refresh of loaded pages", async () => {
+  positions = [...Array.from({ length: 21 }, (_, index) => makePosition(index + 1, true)), makePosition(22, false)];
+  jest.spyOn(console, "error").mockImplementation(() => undefined);
+  render(page(), { wrapper: Providers });
+  await screen.findByText("common:select_all (0/1)");
+  await waitFor(() => expect(checkbox(1)).toBeDisabled());
+
+  failStakedPage = 2;
+  fireEvent.click(screen.getByRole("button", { name: "Earn:viewmore" }));
+  await screen.findByRole("alert");
+  expect(checkbox(1)).toBeDisabled();
+  failStakedPage = null;
+  fireEvent.click(screen.getByRole("button", { name: "Pool:chart.retry" }));
+  await waitFor(() => expect(checkbox(21)).toBeDisabled());
+
+  failStakedPage = 1;
+  await act(async () => { await client.refetchQueries(); });
+  await screen.findByRole("alert");
+  failStakedPage = null;
+  fireEvent.click(screen.getByRole("button", { name: "Pool:chart.retry" }));
+  await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
+  expect(checkbox(21)).toBeDisabled();
 });
 
 it.each(["account", "chain", "pool", "disconnect"])(

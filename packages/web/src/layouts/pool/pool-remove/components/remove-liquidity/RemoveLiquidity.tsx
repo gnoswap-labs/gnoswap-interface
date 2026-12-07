@@ -11,6 +11,12 @@ import { wrapper } from "./RemoveLiquidity.styles";
 
 interface RemoveLiquidityProps {
   stakedPositions: PoolPositionModel[];
+  stakedLoading: boolean;
+  stakedError: boolean;
+  stakedFetching: boolean;
+  hasMoreStaked: boolean;
+  loadMoreStaked: () => void;
+  retryStaked: () => void;
   unstakedPositions: PoolPositionModel[];
   checkedList: number[];
   onCheckedItem: (checked: boolean, id: number) => void;
@@ -23,6 +29,12 @@ interface RemoveLiquidityProps {
 
 const RemoveLiquidity: React.FC<RemoveLiquidityProps> = ({
   stakedPositions,
+  stakedLoading,
+  stakedError,
+  stakedFetching,
+  hasMoreStaked,
+  loadMoreStaked,
+  retryStaked,
   unstakedPositions,
   checkedList,
   onCheckedItem,
@@ -46,6 +58,12 @@ const RemoveLiquidity: React.FC<RemoveLiquidityProps> = ({
       <h3 className="title">{t("RemovePosition:title")}</h3>
       <RemoveLiquiditySelectList
         stakedPositions={stakedPositions}
+        stakedLoading={stakedLoading}
+        stakedError={stakedError}
+        stakedFetching={stakedFetching}
+        hasMoreStaked={hasMoreStaked}
+        loadMoreStaked={loadMoreStaked}
+        retryStaked={retryStaked}
         unstakedPositions={unstakedPositions}
         checkedIds={checkedIds}
         onCheckedItem={onCheckedItem}

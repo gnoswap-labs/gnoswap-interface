@@ -46,6 +46,26 @@ describe("PositionRepositoryImpl", () => {
     });
   });
 
+  it.each([true, false])("sends unstakedOnly=%s without changing stakedOnly", async unstakedOnly => {
+    const get = jest.fn().mockResolvedValue({ data: { data: { positions: [], totalCount: 0 } } });
+    const repository = new PositionRepositoryImpl({ get } as unknown as NetworkClient, null, null);
+
+    await repository.getPositionsByAddress("g1address", { stakedOnly: false, unstakedOnly });
+
+    expect(get).toHaveBeenCalledWith({
+      url: `/users/g1address/position?stakedOnly=false&unstakedOnly=${unstakedOnly}`,
+    });
+  });
+
+  it("propagates the API rejection when both exclusive filters are requested", async () => {
+    const error = new Error("incompatible filters");
+    const get = jest.fn().mockRejectedValue(error);
+    const repository = new PositionRepositoryImpl({ get } as unknown as NetworkClient, null, null);
+
+    await expect(repository.getPositionsByAddress("g1address", { stakedOnly: true, unstakedOnly: true })).rejects.toThrow(error);
+    expect(get).toHaveBeenCalledWith({ url: "/users/g1address/position?stakedOnly=true&unstakedOnly=true" });
+  });
+
   describe("getAllPositionsByAddress", () => {
     const createRepository = (pageSizes: number[], totalCount: number) => {
       const getPositionsByAddress = jest.fn();

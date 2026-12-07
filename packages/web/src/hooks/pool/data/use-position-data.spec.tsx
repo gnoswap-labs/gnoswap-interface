@@ -102,9 +102,9 @@ describe("usePositionData", () => {
 
   it("forwards the caller's query options to the position query", () => {
     const queryOption = { enabled: false, refetchInterval: false as const };
-    renderHook(() => usePositionData({ poolPath: "pool", queryOption }));
+    renderHook(() => usePositionData({ poolPath: "pool", unstakedOnly: true, queryOption }));
     expect(mockUseGetPositionsByAddress).toHaveBeenLastCalledWith(
-      expect.objectContaining({ poolPath: "pool" }),
+      expect.objectContaining({ poolPath: "pool", unstakedOnly: true }),
       queryOption,
     );
   });

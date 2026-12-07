@@ -18,7 +18,12 @@ export interface StakedPositionsTooltipQuery {
   fetchNextPage: () => Promise<unknown>;
 }
 
-export const useGetStakedPositionsInfinite = (props?: { address?: string; poolPath?: string; enabled?: boolean }) => {
+export const useGetStakedPositionsInfinite = (props?: {
+  address?: string;
+  poolPath?: string;
+  enabled?: boolean;
+  refetchInterval?: number | false;
+}) => {
   const { positionRepository } = useGnoswapContext();
   const { account, currentChainId, availNetwork } = useWallet();
   const address = props?.address ?? account?.address ?? "";
@@ -50,6 +55,7 @@ export const useGetStakedPositionsInfinite = (props?: { address?: string; poolPa
     keepPreviousData: false,
     // Reuse loaded pages on reopen, but honor invalidations from position mutations.
     staleTime: Infinity,
+    refetchInterval: props?.refetchInterval,
     refetchOnMount: true,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,

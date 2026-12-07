@@ -102,6 +102,7 @@ export class PositionRepositoryImpl implements PositionRepository {
       options?.withClosed !== undefined ? `withClosed=${options.withClosed}` : "",
       options?.withAvailableStake !== undefined ? `withAvailableStake=${options.withAvailableStake}` : "",
       options?.stakedOnly !== undefined ? `stakedOnly=${options.stakedOnly}` : "",
+      options?.unstakedOnly !== undefined ? `unstakedOnly=${options.unstakedOnly}` : "",
     ];
     const queryString = queries.filter(item => !!item).join("&");
 
