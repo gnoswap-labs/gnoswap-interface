@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import useCustomRouter from "@hooks/common/use-custom-router";
 import { usePositionData } from "@hooks/pool/data/use-position-data";
@@ -30,7 +30,8 @@ const StakePositionContainer: React.FC<StakePositionContainerProps> = ({ onOpenV
     withAvailableStake: true,
     fetchAll: true,
   });
-  const [checkedList, setCheckedList] = useState<number[]>(positionId ? [Number(positionId)] : []);
+  const [checkedList, setCheckedList] = useState<number[]>([]);
+  const handledEntry = useRef<{ poolPath: typeof poolPath; positionId: typeof positionId }>();
 
   const positionList: PoolPositionModel[] = useMemo(() => {
     return PositionConverter.convertPositions(allPosition);
@@ -44,6 +45,16 @@ const StakePositionContainer: React.FC<StakePositionContainerProps> = ({ onOpenV
     }
     return baseList.filter(position => position.poolPath === poolPath);
   }, [positionList, poolPath]);
+
+  useEffect(() => {
+    if (!isFetched) return;
+    if (handledEntry.current?.positionId === positionId && handledEntry.current?.poolPath === poolPath) return;
+    handledEntry.current = { poolPath, positionId };
+    const id = Number(positionId);
+    if (positionId && unstakedPositions.some(position => position.id === id)) {
+      setCheckedList(prev => (prev.includes(id) ? prev : [...prev, id]));
+    }
+  }, [isFetched, poolPath, positionId, unstakedPositions]);
 
   // Drop ids no longer present in the current unstakedPositions list.
   useEffect(() => {
