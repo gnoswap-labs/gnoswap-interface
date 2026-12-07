@@ -48,6 +48,7 @@ const UnstakePositionModalContainer = ({
   const beginFeedback = useTxOutcomeFeedback({
     event: DexEvent.UNSTAKE,
     onSuccessClose: closeAfterSuccess,
+    closeFormOnFailure: true,
   });
 
   const unstakeOnSubmit = async (): Promise<void> => {

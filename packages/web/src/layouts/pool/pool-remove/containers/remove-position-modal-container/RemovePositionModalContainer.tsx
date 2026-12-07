@@ -52,6 +52,7 @@ const RemovePositionModalContainer = ({
   const beginFeedback = useTxOutcomeFeedback({
     event: DexEvent.REMOVE,
     onSuccessClose: closeAfterSuccess,
+    closeFormOnFailure: true,
   });
 
   const removeOnSubmit = async (): Promise<void> => {

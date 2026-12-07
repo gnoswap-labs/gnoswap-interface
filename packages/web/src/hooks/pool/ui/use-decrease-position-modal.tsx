@@ -68,7 +68,7 @@ export const useDecreasePositionModal = ({
     router.back();
   };
 
-  const beginFeedback = useTxOutcomeFeedback({ event: DexEvent.REMOVE, onSuccessClose, onFailureClose: null });
+  const beginFeedback = useTxOutcomeFeedback({ event: DexEvent.REMOVE, onSuccessClose });
   const { enqueueEvent } = useTransactionEventStore();
 
   const poolPath = makePoolPath(tokenA, tokenB, swapFeeTier);
@@ -92,7 +92,7 @@ export const useDecreasePositionModal = ({
 
     const receivedTokenA = toReceivedToken(tokenA);
     const receivedTokenB = toReceivedToken(tokenB);
-    const defaultMessageData = {
+    const messageData = {
       tokenASymbol: receivedTokenA.symbol,
       tokenBSymbol: receivedTokenB.symbol,
       tokenAAmount: Number(poolAmountA).toLocaleString("en-US", {
@@ -103,7 +103,7 @@ export const useDecreasePositionModal = ({
       }),
     };
 
-    showPending(defaultMessageData);
+    showPending(messageData);
 
     const request: DecreaseLiquidityRequest = {
       lpTokenId: positionId,
@@ -123,7 +123,7 @@ export const useDecreasePositionModal = ({
     } catch {
       outcome = { kind: "error" };
     }
-    showResult(outcome, defaultMessageData);
+    showResult(outcome, messageData);
     if (outcome.kind === "success" || outcome.kind === "failed") {
       enqueueEvent({
         txHash: outcome.txHash,
@@ -132,10 +132,10 @@ export const useDecreasePositionModal = ({
         checkWugnotTransfer: true,
         formatData: response => {
           if (!response) {
-            return defaultMessageData;
+            return messageData;
           }
           return {
-            ...defaultMessageData,
+            ...messageData,
             tokenAAmount: Number(makeDisplayTokenAmount(receivedTokenA, response[4])).toLocaleString("en-US", {
               maximumFractionDigits: receivedTokenA.decimals,
             }),

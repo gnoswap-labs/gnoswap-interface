@@ -1,6 +1,8 @@
+import { useStore } from "jotai";
+
 import { BROADCAST_ERROR_VALUE } from "@common/errors/broadcast/broadcast-error";
-import { useWallet } from "@hooks/wallet/data/use-wallet";
 import type { DexEventType } from "@repositories/common";
+import { WalletState } from "@states/index";
 import type { TxOutcome } from "@utils/tx-outcome";
 
 import { useBroadcastHandler } from "./use-broadcast-handler";
@@ -13,9 +15,9 @@ interface TxFeedbackOptions {
   /** Event whose pending, success and error messages the modals show. */
   event: DexEventType;
   /** Runs when the user closes a success result. */
-  onSuccessClose?: () => void;
-  /** Runs when the user closes a rejected, failed or error result. Defaults to `clearModal`. `null` keeps the form modal open. */
-  onFailureClose?: (() => void) | null;
+  onSuccessClose: () => void;
+  /** Whether closing a rejected, failed or error result also closes the form. Defaults to false. */
+  closeFormOnFailure?: boolean;
 }
 
 /** Transaction feedback for one submission. */
@@ -31,19 +33,23 @@ export interface TxFeedback {
  *
  * Call it when the user submits, before the first `await`. A result that arrives after the user leaves the page is dropped.
  */
-export function useTxOutcomeFeedback({ event, onSuccessClose, onFailureClose }: TxFeedbackOptions): () => TxFeedback {
+export function useTxOutcomeFeedback({
+  event,
+  onSuccessClose,
+  closeFormOnFailure,
+}: TxFeedbackOptions): () => TxFeedback {
   const { beginBroadcast } = useBroadcastHandler();
-  const { walletClient } = useWallet();
+  const store = useStore();
   const { getMessage } = useMessage();
   const clearModal = useClearModal();
 
-  const failureCallback = onFailureClose === null ? undefined : (onFailureClose ?? clearModal);
+  const failureCallback = closeFormOnFailure ? clearModal : undefined;
 
   return () => {
     const { broadcastLoading, broadcastSuccess, broadcastError, broadcastRejected } = beginBroadcast();
 
     function showPending(messageData: TxMessageData) {
-      if (walletClient?.getWalletType() !== "ADENA") {
+      if (store.get(WalletState.client)?.getWalletType() !== "ADENA") {
         return;
       }
       broadcastLoading(getMessage(event, "pending", messageData));

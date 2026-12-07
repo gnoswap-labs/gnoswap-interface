@@ -92,7 +92,6 @@ export const useIncreasePositionModal = ({
   const beginFeedback = useTxOutcomeFeedback({
     event: DexEvent.ADD,
     onSuccessClose: router.back,
-    onFailureClose: null,
   });
 
   const increaseLiquidity = async (quotedPoolState: ReadyPoolState, isActive: () => boolean): Promise<void> => {

@@ -1,10 +1,13 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, screen } from "@testing-library/react";
-import { Provider, type createStore } from "jotai";
+import { Provider, createStore } from "jotai";
 import { type PropsWithChildren, useState } from "react";
 
+import type { WalletType } from "@app-types/wallet.types";
+import type { WalletClient } from "@common/clients/wallet-client";
 import { ERROR_VALUE } from "@common/errors/adena";
 import GnoswapThemeProvider from "@providers/gnoswap-theme-provider/GnoswapThemeProvider";
+import { WalletState } from "@states/index";
 import { showTransactionApprovalModal } from "@utils/transaction-utils";
 
 export const push = jest.fn();
@@ -14,7 +17,9 @@ const buildMessage = (_event: string, _status: string, data: object, txHash?: st
   txHash,
 });
 export const getMessage = jest.fn(buildMessage);
-export const getWalletType = jest.fn(() => "SOCIAL_WALLET");
+export const getWalletType = jest.fn((): WalletType => "SOCIAL_WALLET");
+
+const walletClient = { getWalletType: () => getWalletType() } as WalletClient;
 
 export function resetTxFlowMocks() {
   push.mockReset();
@@ -33,7 +38,7 @@ export const approvalModal = {
 };
 
 export function walletMock(connected = false) {
-  return { useWallet: () => ({ connected, account: { address: "caller" }, walletClient: { getWalletType } }) };
+  return { useWallet: () => ({ connected, account: { address: "caller" }, walletClient }) };
 }
 
 export function i18n(valueKeys: string[] = []) {
@@ -46,10 +51,15 @@ export function i18n(valueKeys: string[] = []) {
 }
 
 export function Providers({ children, store }: PropsWithChildren<{ store?: ReturnType<typeof createStore> }>) {
+  const [walletStore] = useState(() => {
+    const walletStore = store ?? createStore();
+    if (!walletStore.get(WalletState.client)) walletStore.set(WalletState.client, walletClient);
+    return walletStore;
+  });
   const [client] = useState(() => new QueryClient());
   return (
     <QueryClientProvider client={client}>
-      <Provider store={store}>
+      <Provider store={walletStore}>
         <GnoswapThemeProvider>{children}</GnoswapThemeProvider>
       </Provider>
     </QueryClientProvider>

@@ -66,7 +66,6 @@ const StakePositionModalContainer = ({ positions, refetchPositions }: StakePosit
   const beginFeedback = useTxOutcomeFeedback({
     event: DexEvent.STAKE,
     onSuccessClose: onCloseConfirmTransactionModal,
-    onFailureClose: null,
   });
 
   const stakeOnSubmit = async (): Promise<void> => {

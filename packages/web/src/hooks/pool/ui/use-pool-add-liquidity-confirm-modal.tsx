@@ -128,7 +128,7 @@ export const usePoolAddLiquidityConfirmModal = ({
       return "-";
     }
 
-    const { maxPrice } = SwapFeeTierMaxPriceRangeMap[swapFeeTier || "NONE"];
+    const { maxPrice } = SwapFeeTierMaxPriceRangeMap[swapFeeTier];
 
     const displayPrice = BigNumber(makeDisplayPrice(price, baseToken, quoteToken));
     const currentValue = displayPrice.toNumber();
@@ -224,7 +224,7 @@ export const usePoolAddLiquidityConfirmModal = ({
     }
   };
 
-  const beginFeedback = useTxOutcomeFeedback({ event: DexEvent.ADD, onSuccessClose: moveToBack, onFailureClose: null });
+  const beginFeedback = useTxOutcomeFeedback({ event: DexEvent.ADD, onSuccessClose: moveToBack });
 
   const confirm = async (quotedPoolState: ReadyPoolState | null, isActive: () => boolean) => {
     const { showResult, showPending } = beginFeedback();
@@ -399,25 +399,21 @@ export const usePoolAddLiquidityConfirmModal = ({
       feeRate: SwapFeeTierInfoMap[swapFeeTier].rateStr,
     };
 
+    let totalGnsAmount = makeDisplayTokenAmount(GNS_TOKEN, creationFee || 0) || 0;
+    const gnsBalance = displayBalanceMap[GNS_TOKEN.priceID] || 0;
+
+    if (tokenA.priceID === GNS_TOKEN_PATH) {
+      totalGnsAmount += Number(tokenAAmount);
+    }
+
+    if (tokenB.priceID === GNS_TOKEN_PATH) {
+      totalGnsAmount += Number(tokenBAmount);
+    }
+
     const feeInfo = {
       token: GNS_TOKEN,
       fee: `${makeDisplayTokenAmount(GNS_TOKEN, creationFee || 0)}`,
-      errorMsg: (() => {
-        let totalGnsAmount = makeDisplayTokenAmount(GNS_TOKEN, creationFee || 0) || 0;
-        const gnsBalance = displayBalanceMap[GNS_TOKEN.priceID] || 0;
-
-        if (tokenA.priceID === GNS_TOKEN_PATH) {
-          totalGnsAmount += Number(tokenAAmount);
-        }
-
-        if (tokenB.priceID === GNS_TOKEN_PATH) {
-          totalGnsAmount += Number(tokenBAmount);
-        }
-
-        if (totalGnsAmount > gnsBalance) {
-          return t("AddPosition:confirmAddModal.info.feeError.InsufBal");
-        }
-      })(),
+      errorMsg: totalGnsAmount > gnsBalance ? t("AddPosition:confirmAddModal.info.feeError.InsufBal") : undefined,
     };
 
     // The stored element identifies this opening, even when another dialog replaces it.

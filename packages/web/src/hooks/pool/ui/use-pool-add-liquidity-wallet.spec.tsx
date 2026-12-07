@@ -4,7 +4,7 @@ import { createStore, Provider } from "jotai";
 import React from "react";
 
 import ModalContainer from "@containers/modal-container/ModalContainer";
-import { closeResult, closeResultAndExpectToStay, Providers, resetTxFlowMocks } from "@test/tx-flow";
+import { closeResult, closeResultAndExpectToStay, Providers, push, resetTxFlowMocks } from "@test/tx-flow";
 import { GNOT_TOKEN, GNS_TOKEN } from "@common/values/token-constant";
 import type { WalletClient } from "@common/clients/wallet-client";
 import { AccountModel } from "@models/account/account-model";
@@ -26,7 +26,6 @@ let balances: Record<string, string | null> = {};
 let creationFee = 0;
 const addLiquidity = jest.fn();
 const createPool = jest.fn();
-const push = jest.fn();
 const removeReferrerFromLocalStorage = jest.fn();
 
 jest.mock(
@@ -40,9 +39,7 @@ jest.mock("@hooks/token/data/use-token-data", () => ({
   useTokenData: () => ({ displayBalanceMap: {}, displayBalanceStringMap: balances, updateBalances: jest.fn() }),
 }));
 jest.mock("@hooks/common/use-snackbar", () => jest.requireActual("@test/tx-flow").snackbar);
-jest.mock("@hooks/common/use-transaction-event-store", () => ({
-  useTransactionEventStore: () => ({ enqueueEvent: jest.fn() }),
-}));
+jest.mock("@hooks/common/use-transaction-event-store", () => jest.requireActual("@test/tx-flow").eventStore);
 jest.mock("@hooks/common/use-referral", () => ({ useReferral: () => ({ removeReferrerFromLocalStorage }) }));
 jest.mock("@hooks/common/use-message", () => jest.requireActual("@test/tx-flow").message);
 jest.mock("@hooks/common/use-address", () => ({ useAddress: () => ({ address: wallet.account.address }) }));
@@ -123,7 +120,6 @@ beforeEach(() => {
   addLiquidity.mockReset().mockResolvedValue(null);
   createPool.mockReset().mockResolvedValue(null);
   removeReferrerFromLocalStorage.mockReset();
-  push.mockReset();
 });
 
 function openFeedbackForm() {
@@ -156,7 +152,7 @@ describe("pool confirmation result feedback", () => {
       fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
       expect(await screen.findByText("Modal:confirm.general.failed.title")).toBeVisible();
       expect(removeReferrerFromLocalStorage).not.toHaveBeenCalled();
-      closeResultAndExpectToStay("Confirm", true, push);
+      closeResultAndExpectToStay("Confirm", true);
     },
   );
 

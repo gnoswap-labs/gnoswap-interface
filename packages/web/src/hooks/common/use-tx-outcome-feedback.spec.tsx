@@ -8,7 +8,6 @@ import { CommonState } from "@states/index";
 import { closeResult, getWalletType, Providers, resetTxFlowMocks } from "@test/tx-flow";
 import { useTxOutcomeFeedback } from "./use-tx-outcome-feedback";
 
-jest.mock("@hooks/wallet/data/use-wallet", () => jest.requireActual("@test/tx-flow").walletMock());
 jest.mock("./use-snackbar", () => jest.requireActual("@test/tx-flow").snackbar);
 jest.mock("./use-message", () => jest.requireActual("@test/tx-flow").message);
 jest.mock("./use-transaction-event-store", () => jest.requireActual("@test/tx-flow").eventStore);
@@ -21,16 +20,19 @@ jest.mock(
 
 beforeEach(resetTxFlowMocks);
 
-function setup(onFailureClose?: (() => void) | null) {
+function setup(closeFormOnFailure?: boolean) {
   const store = createStore();
   store.set(CommonState.openedModal, true);
   store.set(CommonState.modalContent, <button>Confirm</button>);
   const wrapper = ({ children }: PropsWithChildren) => <Providers store={store}>{children}</Providers>;
   const onSuccessClose = jest.fn();
   render(<ModalContainer />, { wrapper });
-  const { result } = renderHook(() => useTxOutcomeFeedback({ event: DexEvent.ADD, onSuccessClose, onFailureClose }), {
-    wrapper,
-  });
+  const { result } = renderHook(
+    () => useTxOutcomeFeedback({ event: DexEvent.ADD, onSuccessClose, closeFormOnFailure }),
+    {
+      wrapper,
+    },
+  );
   return { ...result.current(), store, onSuccessClose };
 }
 
@@ -46,8 +48,8 @@ it("shows success immediately and runs the success callback only on close", () =
 const outcomes = [{ kind: "rejected" }, { kind: "error" }] as const;
 
 describe.each(outcomes)("$kind result", outcome => {
-  it("clears the form on close by default", () => {
-    const { showResult, store } = setup();
+  it("clears the form on close when requested", () => {
+    const { showResult, store } = setup(true);
     act(() => showResult(outcome));
     expect(store.get(CommonState.transactionModalData)?.status).toBe(
       outcome.kind === "rejected" ? "rejected" : "error",
@@ -56,8 +58,8 @@ describe.each(outcomes)("$kind result", outcome => {
     expect(store.get(CommonState.openedModal)).toBe(false);
   });
 
-  it("keeps the form on close when configured with null", () => {
-    const { showResult } = setup(null);
+  it("keeps the form on close by default", () => {
+    const { showResult } = setup();
     act(() => showResult(outcome));
     closeResult();
     expect(screen.getByRole("button", { name: "Confirm" })).toBeVisible();

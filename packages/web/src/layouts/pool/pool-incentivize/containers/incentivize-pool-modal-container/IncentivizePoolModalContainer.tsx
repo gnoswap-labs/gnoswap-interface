@@ -105,7 +105,6 @@ const IncentivizePoolModalContainer: React.FC<IncentivizePoolModalContainerProps
   const beginFeedback = useTxOutcomeFeedback({
     event: DexEvent.ADD_INCENTIVE,
     onSuccessClose: onCloseConfirmTransactionModal,
-    onFailureClose: null,
   });
 
   const parseIncentiveSubmit = () => {
