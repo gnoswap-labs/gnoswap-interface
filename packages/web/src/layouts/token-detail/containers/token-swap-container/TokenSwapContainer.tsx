@@ -32,6 +32,7 @@ const TokenSwapContainer: React.FC = () => {
   });
   // A link cannot start a swap from a token that is not tradable.
   const tokenA = tokenAData && isTokenTradable(tokenAData) ? tokenAData : null;
+  const rejectedSellPath = tokenAData?.tradable === false && tokenAData.path === tokenAPath ? tokenAPath : null;
   const { swapExtensionTokens } = useTokenData(true);
 
   const {
@@ -88,6 +89,12 @@ const TokenSwapContainer: React.FC = () => {
       setTokenAAmount("");
     }
   }, []);
+
+  useEffect(() => {
+    if (rejectedSellPath) {
+      setSwapValue(prev => (prev.tokenA?.path === rejectedSellPath ? { ...prev, tokenA: null } : prev));
+    }
+  }, [rejectedSellPath, setSwapValue]);
 
   useEffect(() => {
     if (!tokenA && !tokenB) return;

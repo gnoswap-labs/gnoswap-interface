@@ -34,6 +34,13 @@ describe("useGetTradableTokens", () => {
     expect(getTokens).toHaveBeenNthCalledWith(2, true, { tradable: true });
   });
 
+  it("drops explicitly non-tradable tokens without dropping older metadata", () => {
+    useGetTradableTokens(true);
+    const { select } = (useQuery as jest.Mock).mock.calls[0][0];
+    const tokens = [{ path: "a" }, { path: "b", tradable: false }, { path: "c", tradable: true }];
+    expect(select({ tokens }).tokens).toEqual([tokens[0], tokens[2]]);
+  });
+
   it("caches apart from the unfiltered token list and per verification state", () => {
     useGetTokens(true);
     useGetTradableTokens(true);

@@ -387,3 +387,31 @@ it.each([
   expect(swapValue.tokenA?.path ?? null).toBe(expectedTokenAPath);
   expect(swapValue.tokenB?.path).toBe(gns.path);
 });
+
+it.each([true, false])("clears only a matching stale sell token after metadata arrives (matches=%s)", matches => {
+  const rejected = { ...wrappedBubble, tradable: false };
+  const previous = matches ? wrappedBubble : native;
+  let swapValue: MockSwapValue = { tokenA: previous, tokenB: null, type: "EXACT_IN" };
+  let metadataReady = false;
+  (useCustomRouter as jest.Mock).mockReturnValue({
+    query: { tokenA: rejected.path, path: gns.path },
+    getTokenPath: () => gns.path,
+    getParameter: () => rejected.path,
+  });
+  (useGetToken as jest.Mock).mockImplementation((path: string) => ({
+    data: path === gns.path ? gns : metadataReady ? rejected : undefined,
+  }));
+  (useSwapHandler as jest.Mock).mockReturnValue({
+    swapValue,
+    setSwapValue: (update: (prev: MockSwapValue) => MockSwapValue) => {
+      swapValue = update(swapValue);
+    },
+    initializeSwapTokenInputAmount: jest.fn(),
+  });
+  const view = render(<TokenSwapContainer />);
+  expect(swapValue.tokenA).toBe(previous);
+  metadataReady = true;
+  view.rerender(<TokenSwapContainer />);
+  expect(swapValue.tokenA).toBe(matches ? null : previous);
+  expect(swapValue.tokenB).toBe(gns);
+});
