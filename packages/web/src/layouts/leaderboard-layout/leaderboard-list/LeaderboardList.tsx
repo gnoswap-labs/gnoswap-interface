@@ -48,7 +48,7 @@ export const TABLE_HEAD_MOBILE = {
 
 export type TABLE_HEAD = ValuesType<typeof TABLE_HEAD>;
 
-export default function LeaderboardList() {
+export default function LeaderboardList({ roundId }: { roundId?: number }) {
   const { breakpoint } = useWindowSize();
 
   const [keyword, setKeyword] = React.useState<string>("");
@@ -59,6 +59,7 @@ export default function LeaderboardList() {
 
   const handleSearch = React.useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
     setKeyword(e.target.value);
+    setPage(1);
   }, []);
 
   const onToggleSearch = React.useCallback(() => {
@@ -80,7 +81,7 @@ export default function LeaderboardList() {
         <LeaderboardListHeaderContainer
           breakpoint={breakpoint}
           keyword={keyword}
-          page={page}
+          roundId={roundId}
           onChangeKeyword={handleSearch}
           onToggleSearch={onToggleSearch}
           searchRef={searchRef}
@@ -88,7 +89,7 @@ export default function LeaderboardList() {
         />
 
         <Suspense fallback={<LeaderboardTableSkeletonContainer />}>
-          <LeaderboardTableContainer keyword={keyword} page={page} movePage={movePage} />
+          <LeaderboardTableContainer roundId={roundId} keyword={keyword} page={page} movePage={movePage} />
         </Suspense>
       </ErrorBoundary>
     </Wrapper>

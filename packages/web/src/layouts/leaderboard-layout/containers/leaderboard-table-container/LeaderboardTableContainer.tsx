@@ -1,4 +1,3 @@
-import React from "react";
 import { useTheme } from "@emotion/react";
 
 import Pagination from "@components/common/pagination/Pagination";
@@ -12,6 +11,7 @@ import { useAddress } from "@hooks/common/use-address";
 import { useGetLeaderboard, useGetLeaderboardByAddress } from "@query/leaderboard";
 
 interface LeaderboardTableContainerProps {
+  readonly roundId?: number;
   readonly keyword: string;
   readonly page: number;
   readonly movePage: (page: number) => void;
@@ -19,31 +19,27 @@ interface LeaderboardTableContainerProps {
 
 const LEADERBOARD_PAGE_SIZE = 100;
 
-export default function LeaderboardTableContainer({ keyword, page, movePage }: LeaderboardTableContainerProps) {
+export default function LeaderboardTableContainer({ roundId, keyword, page, movePage }: LeaderboardTableContainerProps) {
   const theme = useTheme();
   const { isMobile } = useWindowSize();
   const { address: myAddress } = useAddress();
 
-  const { data: leaderboardInfos } = useGetLeaderboard({ limit: LEADERBOARD_PAGE_SIZE, page });
-  const { data: leaderboardMyInfo } = useGetLeaderboardByAddress(myAddress || "");
+  const { data: leaderboardInfos } = useGetLeaderboard({
+    roundId,
+    keyword: keyword || undefined,
+    limit: LEADERBOARD_PAGE_SIZE,
+    page,
+  });
+  const { data: leaderboardMyInfo } = useGetLeaderboardByAddress(myAddress || "", roundId);
   const rankOffset = Math.max(page - 1, 0) * LEADERBOARD_PAGE_SIZE;
 
-  const filteredData = React.useMemo(() => {
-    if (!leaderboardInfos?.users) return [];
-    if (!keyword) return leaderboardInfos.users;
-
-    return leaderboardInfos.users.filter(user => user.accountAddress.toLowerCase().includes(keyword.toLowerCase()));
-  }, [leaderboardInfos, keyword]);
-
-  const totalPages = React.useMemo(() => {
-    if (!leaderboardInfos?.pageInfo.totalPages) return 0;
-    return leaderboardInfos.pageInfo.totalPages;
-  }, [leaderboardInfos?.pageInfo.totalPages]);
+  const users = leaderboardInfos?.users ?? [];
+  const totalPages = leaderboardInfos?.pageInfo.totalPages ?? 0;
 
   return (
     <>
       <LeaderboardTableWrapper>
-        {filteredData.length === 0 ? (
+        {users.length === 0 ? (
           <Box
             style={{
               display: "flex",
@@ -60,7 +56,7 @@ export default function LeaderboardTableContainer({ keyword, page, movePage }: L
           <LeaderboardTable
             myAddress={myAddress}
             currentUserData={leaderboardMyInfo}
-            leaderboardEntries={filteredData}
+            leaderboardEntries={users}
             rankOffset={rankOffset}
           />
         )}
