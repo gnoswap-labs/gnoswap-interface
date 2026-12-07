@@ -98,6 +98,9 @@ jest.mock("@hooks/wallet/data/use-wallet", () => ({
     connected: true, availNetwork: true, isSwitchNetwork: false,
   }),
 }));
+jest.mock("@hooks/pool/data/use-pool-data", () => ({
+  usePoolData: () => ({ isError: false, updatePools: jest.fn() }),
+}));
 jest.mock("@hooks/pool/data/use-position-data", () => ({
   usePositionData: () => ({ positions: mockModalPositions, isPositionDataAvailable: true, loading: false, isError: false, isFetchingPosition: false }),
 }));
