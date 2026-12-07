@@ -135,16 +135,14 @@ describe("LeaderboardList search pagination integration", () => {
   it("searches the whole leaderboard, pages matching results, and resets on change and clear", async () => {
     const { get } = setup();
     expect(await screen.findByText("round1-other-001")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "2" }));
-    expect(await screen.findByText("round1-match-101")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "3" }));
+    expect(await screen.findByText("round1-match-201")).toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText("Search"), { target: { value: "match" } });
     expect(await screen.findByText("round1-match-101")).toBeInTheDocument();
-    await waitFor(() => expect(requestSeen(get, 1, "match", 1)).toBe(true));
-    expect(screen.queryByText("round1-other-001")).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "2" })).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole("button", { name: "2" }));
+    expect(requestSeen(get, 1, "match", 1)).toBe(true);
+    expect(screen.queryByText("round1-match-201")).not.toBeInTheDocument();
+    fireEvent.click(await screen.findByRole("button", { name: "2" }));
     expect(await screen.findByText("round1-match-201")).toBeInTheDocument();
     expect(requestSeen(get, 1, "match", 2)).toBe(true);
     expect(screen.queryByText("round1-match-101")).not.toBeInTheDocument();
