@@ -12,21 +12,23 @@ import { RemoveLiquiditySelectListWrapper } from "./RemoveLiquiditySelectList.st
 interface RemoveLiquiditySelectListProps {
   stakedPositions: PoolPositionModel[];
   unstakedPositions: PoolPositionModel[];
-  checkedList: number[];
+  checkedIds: ReadonlySet<number>;
   onCheckedItem: (checked: boolean, id: number) => void;
   onCheckedAll: (checked: boolean) => void;
   checkedAll: boolean;
   isLoading: boolean;
+  isError: boolean;
 }
 
 const RemoveLiquiditySelectList: React.FC<RemoveLiquiditySelectListProps> = ({
   stakedPositions,
   unstakedPositions,
-  checkedList,
+  checkedIds,
   onCheckedItem,
   onCheckedAll,
   checkedAll,
   isLoading,
+  isError,
 }) => {
   const { t } = useTranslation();
 
@@ -38,45 +40,49 @@ const RemoveLiquiditySelectList: React.FC<RemoveLiquiditySelectListProps> = ({
             id="checkbox-all"
             type="checkbox"
             checked={checkedAll}
+            disabled={isLoading || isError || unstakedPositions.length === 0}
             onChange={e => onCheckedAll(e.target.checked)}
             autoComplete={"off"}
             spellCheck={"false"}
           />
           <label htmlFor="checkbox-all" />
           <span className="custom-label">
-            {t("common:select", {
-              context: "with",
-            })}
+            {t("common:select_all")} ({checkedIds.size}/{unstakedPositions.length})
           </span>
         </div>
         <span>{t("business:value")}</span>
       </div>
       <ul>
-        {isLoading && (
+        {isError && (
+          <div className="no-position" role="alert">
+            {t("Error:issues")}
+          </div>
+        )}
+        {!isError && isLoading && (
           <div css={loadingWrapper}>
             <LoadingSpinner />
           </div>
         )}
-        {!isLoading &&
-          unstakedPositions.map((position, index) => (
+        {!isError && !isLoading &&
+          unstakedPositions.map(position => (
             <RemoveLiquiditySelectListItem
               position={position}
-              checkedList={checkedList}
+              checkedIds={checkedIds}
               onCheckedItem={onCheckedItem}
-              key={index}
+              key={position.id}
             />
           ))}
-        {!isLoading &&
-          stakedPositions.map((position, index) => (
+        {!isError && !isLoading &&
+          stakedPositions.map(position => (
             <RemoveLiquiditySelectListItem
               position={position}
-              checkedList={checkedList}
+              checkedIds={checkedIds}
               onCheckedItem={onCheckedItem}
-              key={index}
+              key={position.id}
               disabled
             />
           ))}
-        {!isLoading && unstakedPositions.length === 0 && stakedPositions.length === 0 && (
+        {!isError && !isLoading && unstakedPositions.length === 0 && stakedPositions.length === 0 && (
           <div className="no-position">{t("business:noPosition")}</div>
         )}
       </ul>

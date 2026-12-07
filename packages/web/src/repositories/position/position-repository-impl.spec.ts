@@ -49,9 +49,9 @@ describe("PositionRepositoryImpl", () => {
   describe("getAllPositionsByAddress", () => {
     const createRepository = (pageSizes: number[], totalCount: number) => {
       const getPositionsByAddress = jest.fn();
-      pageSizes.forEach(size => {
+      pageSizes.forEach((size, page) => {
         getPositionsByAddress.mockResolvedValueOnce({
-          positions: Array.from({ length: size }, (_, index) => ({ id: `${index}` })),
+          positions: Array.from({ length: size }, (_, index) => ({ lpTokenId: `${page * 50 + index}` })),
           totalCount,
         });
       });
@@ -76,13 +76,10 @@ describe("PositionRepositoryImpl", () => {
       });
     });
 
-    it("stops when a page is not full even if totalCount is larger", async () => {
-      const { repository, getPositionsByAddress } = createRepository([50, 10], 200);
+    it("rejects an incomplete result instead of presenting it as the full list", async () => {
+      const { repository } = createRepository([50, 10], 200);
 
-      const result = await repository.getAllPositionsByAddress("g1address");
-
-      expect(result.positions).toHaveLength(60);
-      expect(getPositionsByAddress).toHaveBeenCalledTimes(2);
+      await expect(repository.getAllPositionsByAddress("g1address")).rejects.toThrow("Incomplete position list response");
     });
 
     it("stops after the last page when totalCount is an exact multiple of the page size", async () => {
@@ -92,6 +89,38 @@ describe("PositionRepositoryImpl", () => {
 
       expect(result.positions).toHaveLength(100);
       expect(getPositionsByAddress).toHaveBeenCalledTimes(2);
+    });
+
+    it("loads positions beyond the previous 100-page limit", async () => {
+      const { repository } = createRepository([...Array(100).fill(50), 1], 5001);
+
+      const result = await repository.getAllPositionsByAddress("g1address");
+      expect(result.positions).toHaveLength(5001);
+      expect(result.positions[5000].lpTokenId).toBe("5000");
+    });
+
+    it("stops with an error if the total keeps growing while pages are fetched", async () => {
+      const { repository, getPositionsByAddress } = createRepository([50], 51);
+      getPositionsByAddress.mockResolvedValueOnce({
+        positions: Array.from({ length: 50 }, (_, index) => ({ lpTokenId: `${50 + index}` })),
+        totalCount: 101,
+      });
+
+      await expect(repository.getAllPositionsByAddress("g1address")).rejects.toThrow("Incomplete position list response");
+      expect(getPositionsByAddress).toHaveBeenCalledTimes(2);
+    });
+
+    it("rejects repeated pages and later-page failures", async () => {
+      const { repository, getPositionsByAddress } = createRepository([50], 100);
+      getPositionsByAddress.mockResolvedValueOnce({
+        positions: Array.from({ length: 50 }, (_, index) => ({ lpTokenId: `${index}` })),
+        totalCount: 100,
+      });
+      await expect(repository.getAllPositionsByAddress("g1address")).rejects.toThrow("duplicate");
+
+      const failed = createRepository([50], 51);
+      failed.getPositionsByAddress.mockRejectedValueOnce(new Error("offline"));
+      await expect(failed.repository.getAllPositionsByAddress("g1address")).rejects.toThrow("offline");
     });
   });
 

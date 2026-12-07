@@ -24,7 +24,7 @@ import {
 
 interface RemoveLiquiditySelectListItemProps {
   position: PoolPositionModel;
-  checkedList: number[];
+  checkedIds: ReadonlySet<number>;
   onCheckedItem: (checked: boolean, id: number) => void;
   disabled?: boolean;
 }
@@ -69,14 +69,12 @@ const TooltipContent: React.FC<TooltipProps> = ({ position, disabled }) => {
 
 const RemoveLiquiditySelectListItem: React.FC<RemoveLiquiditySelectListItemProps> = ({
   position,
-  checkedList,
+  checkedIds,
   onCheckedItem,
   disabled = false,
 }) => {
   const { width } = useWindowSize();
-  const checked = useMemo(() => {
-    return checkedList.includes(position.id);
-  }, [checkedList, position.id]);
+  const checked = checkedIds.has(position.id);
 
   const tokenA = useMemo(() => {
     return position.pool.tokenA;

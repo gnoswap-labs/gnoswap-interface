@@ -18,6 +18,7 @@ interface RemoveLiquidityProps {
   checkedAll: boolean;
   removeLiquidity: () => void;
   isLoading: boolean;
+  isError: boolean;
 }
 
 const RemoveLiquidity: React.FC<RemoveLiquidityProps> = ({
@@ -29,14 +30,16 @@ const RemoveLiquidity: React.FC<RemoveLiquidityProps> = ({
   checkedAll,
   removeLiquidity,
   isLoading,
+  isError,
 }) => {
   const { t } = useTranslation();
+  const checkedIds = useMemo(() => new Set(checkedList), [checkedList]);
 
   const selectedPositions = useMemo(() => {
-    return unstakedPositions.filter(position => checkedList.includes(position.id));
-  }, [checkedList, unstakedPositions]);
+    return unstakedPositions.filter(position => checkedIds.has(position.id));
+  }, [checkedIds, unstakedPositions]);
 
-  const disabledRemoveLiquidity = isLoading || selectedPositions.length === 0;
+  const disabledRemoveLiquidity = isLoading || isError || selectedPositions.length === 0;
 
   return (
     <div css={wrapper}>
@@ -44,11 +47,12 @@ const RemoveLiquidity: React.FC<RemoveLiquidityProps> = ({
       <RemoveLiquiditySelectList
         stakedPositions={stakedPositions}
         unstakedPositions={unstakedPositions}
-        checkedList={checkedList}
+        checkedIds={checkedIds}
         onCheckedItem={onCheckedItem}
         onCheckedAll={onCheckedAll}
         checkedAll={checkedAll}
         isLoading={isLoading}
+        isError={isError}
       />
       <RemoveLiquiditySelectResult positions={selectedPositions} />
       <Button

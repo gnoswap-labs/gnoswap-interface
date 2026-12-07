@@ -47,7 +47,6 @@ import { ClaimRequest } from "./request/claim-request";
 import { sendGuardedTransaction } from "@utils/transaction-utils";
 
 const ALL_POSITIONS_PAGE_SIZE = 50;
-const ALL_POSITIONS_MAX_PAGES = 100;
 
 export class PositionRepositoryImpl implements PositionRepository {
   private networkClient: NetworkClient | null;
@@ -128,19 +127,29 @@ export class PositionRepositoryImpl implements PositionRepository {
     options?: Omit<GetPositionsByAddressOptions, "page" | "limit">,
   ): Promise<GetPositionsByAddressResult> => {
     const positions: PositionModel[] = [];
+    const seen = new Set<string>();
     let totalCount = 0;
+    let maxPages = 1;
 
-    for (let page = 1; page <= ALL_POSITIONS_MAX_PAGES; page++) {
+    for (let page = 1; ; page++) {
       const result = await this.getPositionsByAddress(address, {
         ...options,
         page,
         limit: ALL_POSITIONS_PAGE_SIZE,
       });
+      for (const position of result.positions) {
+        if (seen.has(position.lpTokenId)) {
+          throw new Error("Position list contains duplicate entries");
+        }
+        seen.add(position.lpTokenId);
+      }
       positions.push(...result.positions);
       totalCount = result.totalCount;
+      if (page === 1) maxPages = Math.max(1, Math.ceil(totalCount / ALL_POSITIONS_PAGE_SIZE));
 
-      if (result.positions.length < ALL_POSITIONS_PAGE_SIZE || positions.length >= totalCount) {
-        break;
+      if (positions.length >= totalCount) break;
+      if (result.positions.length < ALL_POSITIONS_PAGE_SIZE || page >= maxPages) {
+        throw new Error("Incomplete position list response");
       }
     }
 

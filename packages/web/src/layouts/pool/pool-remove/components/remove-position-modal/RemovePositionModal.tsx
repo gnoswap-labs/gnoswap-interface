@@ -28,12 +28,12 @@ import {
 
 interface Props {
   selectedPositions: PoolPositionModel[];
-  allPositions: PoolPositionModel[];
+  disabled: boolean;
   close: () => void;
   onSubmit: ({ rpcProvider }: { rpcProvider: GnoProvider | null }) => void;
 }
 
-const RemovePositionModal: React.FC<Props> = ({ selectedPositions, close, onSubmit }) => {
+const RemovePositionModal: React.FC<Props> = ({ selectedPositions, disabled, close, onSubmit }) => {
   const { t } = useTranslation();
 
   const { rpcProvider } = useGnoswapContext();
@@ -195,6 +195,7 @@ const RemovePositionModal: React.FC<Props> = ({ selectedPositions, close, onSubm
             <div className="button-wrapper">
               <Button
                 text={t("RemovePosition:confRemoveModal.title")}
+                disabled={disabled}
                 style={{
                   hierarchy: ButtonHierarchy.Primary,
                   fullWidth: true,

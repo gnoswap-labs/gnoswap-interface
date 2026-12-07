@@ -27,6 +27,15 @@ const pooledTokenInfos = [
 ];
 const getPooledTokenInfos = jest.fn(() => pooledTokenInfos);
 
+const position = {
+  id: 42,
+  lpTokenId: "42",
+  poolPath: "pool",
+  pool: { tokenA: GNOT_TOKEN, tokenB: WUGNOT_TOKEN, fee: "3000" },
+  liquidity: 100n,
+  staked: false,
+};
+
 jest.mock("@hooks/wallet/data/use-wallet", () => ({
   useWallet: () => ({ connected: true, account: { address: "caller" }, walletClient: { getWalletType } }),
 }));
@@ -81,9 +90,8 @@ function Providers({ children }: PropsWithChildren) {
 
 function RemovePage() {
   const { openModal } = useRemovePositionModal({
-    positions: [],
-    selectedIds: [],
-    positionLiquidities: {},
+    poolPath: "pool",
+    selectedIds: [42],
   });
   return <button onClick={openModal}>Remove</button>;
 }
@@ -105,7 +113,10 @@ function closeResultAndExpectToStay() {
   expect(screen.queryByRole("button", { name: "RemovePosition:confRemoveModal.title" })).not.toBeInTheDocument();
 }
 
-beforeEach(() => jest.clearAllMocks());
+beforeEach(() => {
+  jest.clearAllMocks();
+  getPositionData.mockReturnValue({ loading: false, isPositionDataAvailable: true, positions: [position] });
+});
 afterEach(() => jest.restoreAllMocks());
 
 it.each([
@@ -196,14 +207,6 @@ it("shows an error before contacting the wallet when pooled token info is empty"
 });
 
 it("waits for the URL position before opening remove confirmation", () => {
-  const position = {
-    id: 42,
-    lpTokenId: "42",
-    poolPath: "pool",
-    pool: { tokenA: GNOT_TOKEN, tokenB: WUGNOT_TOKEN, fee: "3000" },
-    liquidity: 100n,
-    staked: false,
-  };
   const page = () => (
     <>
       <RemoveLiquidityContainer />
@@ -216,7 +219,7 @@ it("waits for the URL position before opening remove confirmation", () => {
   expect(button).toBeDisabled();
   expect(button).toHaveAccessibleName("RemovePosition:btn.selectPosi");
 
-  getPositionData.mockReturnValue({ loading: false, positions: [{ ...position, id: 7 }] });
+  getPositionData.mockReturnValue({ loading: false, isPositionDataAvailable: true, positions: [{ ...position, id: 7 }] });
   rerender(page());
   expect(button).toBeDisabled();
   fireEvent.click(button);
@@ -227,7 +230,7 @@ it("waits for the URL position before opening remove confirmation", () => {
   expect(button).toBeDisabled();
   expect(button).toHaveAccessibleName("RemovePosition:btn.selectPosi");
 
-  getPositionData.mockReturnValue({ loading: false, positions: [position] });
+  getPositionData.mockReturnValue({ loading: false, isPositionDataAvailable: true, positions: [position] });
   rerender(page());
   expect(button).toBeEnabled();
   expect(button).toHaveAccessibleName("RemovePosition:title");
@@ -236,7 +239,7 @@ it("waits for the URL position before opening remove confirmation", () => {
 });
 
 it("shows an empty fee APR for an empty removal", () => {
-  render(<RemovePositionModal selectedPositions={[]} allPositions={[]} close={jest.fn()} onSubmit={jest.fn()} />, {
+  render(<RemovePositionModal selectedPositions={[]} disabled close={jest.fn()} onSubmit={jest.fn()} />, {
     wrapper: Providers,
   });
   expect(screen.getByText("confRemoveModal.warning.content -")).toBeVisible();

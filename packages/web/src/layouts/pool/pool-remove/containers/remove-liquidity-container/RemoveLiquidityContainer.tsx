@@ -1,5 +1,4 @@
-import BigNumber from "bignumber.js";
-import React, { useCallback, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 
 import useCustomRouter from "@hooks/common/use-custom-router";
 import { usePositionData } from "@hooks/pool/data/use-position-data";
@@ -10,15 +9,24 @@ import { PositionConverter } from "@services/converters/position";
 import { useRemovePositionModal } from "@hooks/pool/ui/use-remove-position-modal";
 import RemoveLiquidity from "../../components/remove-liquidity/RemoveLiquidity";
 
-const RemoveLiquidityContainer: React.FC = () => {
-  const router = useCustomRouter();
-  const { connected } = useWallet();
-  const poolPath = router.getPoolPath();
-  const positionId = router.getPositionId();
+interface RemoveLiquiditySelectionProps {
+  poolPath: string | null;
+  positionId: string | null;
+  connected: boolean;
+}
+
+const RemoveLiquiditySelection: React.FC<RemoveLiquiditySelectionProps> = ({ poolPath, positionId, connected }) => {
   const [checkedList, setCheckedList] = useState<number[]>(positionId ? [Number(positionId)] : []);
-  const { positions: allPosition, loading: isLoadingPositions } = usePositionData({
+  const [pendingPositionId, setPendingPositionId] = useState<number | null>(positionId ? Number(positionId) : null);
+  const {
+    positions: allPosition,
+    loading: isLoadingPositions,
+    isError,
+    isPositionDataAvailable,
+  } = usePositionData({
     poolPath,
     withClosed: false,
+    fetchAll: true,
     queryOption: {
       enabled: !!poolPath,
     },
@@ -38,52 +46,40 @@ const RemoveLiquidityContainer: React.FC = () => {
     return positionList.filter(position => position.poolPath === poolPath && !position.staked);
   }, [positionList, connected, poolPath]);
 
-  const selectedPositions = useMemo(() => {
-    return unstakedPositions.filter(position => checkedList.includes(position.id));
-  }, [checkedList, unstakedPositions]);
-
-  const positionLiquidities = useMemo(() => {
-    const liquidityMap: { [key: string]: BigNumber } = {};
-
-    selectedPositions.forEach(position => {
-      liquidityMap[position.lpTokenId] = BigNumber(position.liquidity.toString());
+  useEffect(() => {
+    if (!isPositionDataAvailable || isLoadingPositions || isError) return;
+    const eligibleIds = new Set(unstakedPositions.map(position => position.id));
+    setCheckedList(previous => {
+      const next = previous.filter(id => eligibleIds.has(id) || id === pendingPositionId);
+      return next.length === previous.length ? previous : next;
     });
-    return liquidityMap;
-  }, [selectedPositions]);
-
-  const { openModal } = useRemovePositionModal({
-    positions: positionList,
-    positionLiquidities,
-    selectedIds: checkedList,
-  });
-
-  const checkedAll = useMemo(() => {
-    if (unstakedPositions.length === 0) {
-      return false;
+    if (pendingPositionId !== null && eligibleIds.has(pendingPositionId)) {
+      setPendingPositionId(null);
     }
-    return unstakedPositions.length === checkedList.length;
-  }, [unstakedPositions, checkedList]);
+  }, [isPositionDataAvailable, isLoadingPositions, isError, pendingPositionId, unstakedPositions]);
 
-  const onCheckedItem = useCallback(
-    (isChecked: boolean, id: number) => {
-      if (isChecked) {
-        return setCheckedList((prev: number[]) => [...prev, id]);
-      }
-      if (!isChecked && checkedList.includes(id)) {
-        return setCheckedList(checkedList.filter(el => el !== id));
-      }
-    },
-    [checkedList],
+  const checkedIds = useMemo(() => new Set(checkedList), [checkedList]);
+  const selectedIds = useMemo(
+    () => unstakedPositions.filter(position => checkedIds.has(position.id)).map(position => position.id),
+    [checkedIds, unstakedPositions],
   );
 
-  const onCheckedAll = useCallback(() => {
-    if (checkedAll) {
-      setCheckedList([]);
-      return;
-    }
-    const checkedList = unstakedPositions.map(position => position.id);
-    setCheckedList(checkedList);
-  }, [checkedAll, unstakedPositions]);
+  const { openModal } = useRemovePositionModal({ poolPath, selectedIds });
+
+  const checkedAll = unstakedPositions.length > 0 && selectedIds.length === unstakedPositions.length;
+
+  const onCheckedItem = useCallback((isChecked: boolean, id: number) => {
+    setCheckedList(previous =>
+      isChecked ? (previous.includes(id) ? previous : [...previous, id]) : previous.filter(item => item !== id),
+    );
+  }, []);
+
+  const onCheckedAll = useCallback(
+    (isChecked: boolean) => {
+      setCheckedList(isChecked ? unstakedPositions.map(position => position.id) : []);
+    },
+    [unstakedPositions],
+  );
 
   const removeLiquidity = useCallback(() => {
     openModal();
@@ -93,14 +89,25 @@ const RemoveLiquidityContainer: React.FC = () => {
     <RemoveLiquidity
       stakedPositions={stakedPositions}
       unstakedPositions={unstakedPositions}
-      checkedList={checkedList}
+      checkedList={selectedIds}
       onCheckedItem={onCheckedItem}
       onCheckedAll={onCheckedAll}
       checkedAll={checkedAll}
       removeLiquidity={removeLiquidity}
       isLoading={isLoadingPositions}
+      isError={isError}
     />
   );
+};
+
+const RemoveLiquidityContainer: React.FC = () => {
+  const router = useCustomRouter();
+  const { connected, account, currentChainId } = useWallet();
+  const poolPath = router.getPoolPath();
+  const positionId = router.getPositionId();
+  const scope = JSON.stringify([connected, account?.address, currentChainId, poolPath, positionId]);
+
+  return <RemoveLiquiditySelection key={scope} poolPath={poolPath} positionId={positionId} connected={connected} />;
 };
 
 export default RemoveLiquidityContainer;

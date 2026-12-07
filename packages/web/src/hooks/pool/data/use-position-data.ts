@@ -101,6 +101,7 @@ export const usePositionData = (options?: UsePositionDataOption) => {
     isError: isError || isPoolError,
     hasPositionData,
     isFetchingWithoutData: isFetchingPosition && data === undefined,
+    isFetchingPosition,
     positions,
     totalPositionCount,
     refetch,

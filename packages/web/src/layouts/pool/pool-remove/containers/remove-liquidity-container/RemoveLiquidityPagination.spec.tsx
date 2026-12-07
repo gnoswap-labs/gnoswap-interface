@@ -1,0 +1,272 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { Provider } from "jotai";
+import { type PropsWithChildren } from "react";
+
+import { NetworkClient } from "@common/clients/network-client";
+import { GNOT_TOKEN, WUGNOT_TOKEN } from "@common/values/token-constant";
+import ModalContainer from "@containers/modal-container/ModalContainer";
+import { initialPool } from "@models/pool/pool-model";
+import GnoswapThemeProvider from "@providers/gnoswap-theme-provider/GnoswapThemeProvider";
+import { PositionRepositoryImpl } from "@repositories/position/position-repository-impl";
+import { PositionResponse } from "@repositories/position/response";
+
+import RemoveLiquidityContainer from "./RemoveLiquidityContainer";
+import RemovePositionModalContainer from "../remove-position-modal-container/RemovePositionModalContainer";
+
+let positions: PositionResponse[] = [];
+let poolPath = "pool";
+let positionId: string | null = null;
+let width = 1280;
+let failPage: number | null = null;
+const wallet = { connected: true, account: { address: "caller" }, currentChainId: "chain", walletClient: { getWalletType: () => "ADENA" } };
+const removeLiquidity = jest.fn();
+const push = jest.fn();
+let repository: PositionRepositoryImpl;
+let client: QueryClient;
+
+const get = jest.fn(async ({ url }: { url: string }) => {
+  const request = new URL(url, "https://example.test");
+  const page = Number(request.searchParams.get("page"));
+  const limit = Number(request.searchParams.get("limit"));
+  if (page === failPage) throw new Error("later page unavailable");
+  const owner = request.pathname.split("/")[2];
+  const filtered = positions.filter(position =>
+    position.owner === owner && position.poolPath === request.searchParams.get("poolPath") && !position.closed,
+  );
+  return { data: { data: { positions: filtered.slice((page - 1) * limit, page * limit), totalCount: filtered.length } } };
+});
+
+jest.mock("@hooks/wallet/data/use-wallet", () => ({ useWallet: () => wallet }));
+jest.mock("@hooks/common/use-gnoswap-context", () => ({ useGnoswapContext: () => ({ positionRepository: repository }) }));
+jest.mock("@hooks/common/use-custom-router", () => ({
+  __esModule: true,
+  default: () => ({ getPoolPath: () => poolPath, getPositionId: () => positionId, asPath: "/pool/remove", push }),
+}));
+jest.mock("@hooks/common/use-loading", () => ({ useLoading: () => ({ isLoading: false }) }));
+jest.mock("@hooks/pool/data/use-pool-data", () => ({
+  usePoolData: () => ({
+    pools: [
+      ...Array.from({ length: 100 }, (_, index) => ({ ...initialPool, poolPath: `other-${index}` })),
+      { ...initialPool, poolPath, tokenA: GNOT_TOKEN, tokenB: WUGNOT_TOKEN, fee: "3000" },
+    ],
+    loading: false,
+    isFetchedPools: true,
+    isError: false,
+  }),
+}));
+jest.mock("@hooks/common/use-window-size", () => ({ useWindowSize: () => ({ width, handleBreakpoint: jest.fn() }) }));
+jest.mock("@hooks/token/data/use-gnot-wugnot", () => ({ useGnotToGnot: () => ({ getGnotPath: (token: unknown) => token }) }));
+jest.mock("@hooks/common/use-snackbar", () => ({ useSnackbar: () => ({ clear: jest.fn() }) }));
+jest.mock("@hooks/common/use-gnoscan-url", () => ({ useGnoscanUrl: () => ({ getTxUrl: (hash: string) => hash }) }));
+jest.mock("@hooks/common/use-message", () => ({ useMessage: () => ({ getMessage: () => ({}) }) }));
+jest.mock("@hooks/common/use-transaction-event-store", () => ({ useTransactionEventStore: () => ({ enqueueEvent: jest.fn() }) }));
+jest.mock("@hooks/token/data/use-token-data", () => ({ useTokenData: () => ({ updateBalances: jest.fn() }) }));
+jest.mock("@hooks/pool/data/use-positions-rewards", () => ({
+  usePositionsRewards: () => ({
+    pooledTokenInfos: [
+      { token: { symbol: "GNOT", path: GNOT_TOKEN.path }, displayAmount: "1" },
+      { token: { symbol: "B", path: "b" }, displayAmount: "2" },
+    ],
+    unclaimedFees: [],
+    totalLiquidityUSD: "$3",
+  }),
+}));
+jest.mock("react-i18next", () => ({
+  useTranslation: () => ({ t: (key: string) => key }),
+  Trans: ({ i18nKey }: { i18nKey: string }) => <span>{i18nKey}</span>,
+}));
+jest.mock("@query/pools", () => ({ ...jest.requireActual("@query/pools"), useGetWithdrawalFee: () => ({}) }));
+
+function makePosition(id: number, staked: boolean, owner = "caller", path = "pool"): PositionResponse {
+  return {
+    lpTokenId: String(id), poolPath: path, owner, staked, tickLower: "0", tickUpper: "1", liquidity: String(id * 100),
+    tokenABalance: "1000000", tokenBBalance: "2000000", usdValue: "3", unclaimedFeeAAmount: "0",
+    unclaimedFeeBAmount: "0", closed: false, totalClaimedUsd: "0", unclaimedFeeAUsd: "0", unclaimedFeeBUsd: "0", tokenUri: "",
+  };
+}
+
+function Providers({ children }: PropsWithChildren) {
+  return (
+    <QueryClientProvider client={client}>
+      <Provider><GnoswapThemeProvider>{children}</GnoswapThemeProvider></Provider>
+    </QueryClientProvider>
+  );
+}
+
+const page = () => <><RemoveLiquidityContainer /><ModalContainer /></>;
+const checkbox = (id: number | "all") => document.getElementById(id === "all" ? "checkbox-all" : `checkbox-item-${id}`) as HTMLInputElement;
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  positions = [];
+  poolPath = "pool";
+  positionId = null;
+  width = 1280;
+  failPage = null;
+  wallet.connected = true;
+  wallet.account.address = "caller";
+  wallet.currentChainId = "chain";
+  client = new QueryClient({ defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } }, logger: { log: jest.fn(), warn: jest.fn(), error: jest.fn() } });
+  repository = new PositionRepositoryImpl({ get } as unknown as NetworkClient, null, null);
+  repository.removeLiquidity = removeLiquidity;
+  removeLiquidity.mockResolvedValue({ code: 5000 });
+});
+
+afterEach(() => { client.clear(); jest.restoreAllMocks(); });
+
+it.each([0, 20, 21])("shows the eligible positions for %i open positions", async count => {
+  positions = Array.from({ length: count }, (_, index) => makePosition(index + 1, index < 20));
+  render(page(), { wrapper: Providers });
+
+  if (count === 0) expect(await screen.findByText("business:noPosition")).toBeVisible();
+  if (count >= 20) await waitFor(() => expect(checkbox(1)).toBeDisabled());
+  if (count === 21) {
+    await screen.findByText("common:select_all (0/1)");
+    expect(checkbox(21)).not.toBeDisabled();
+    fireEvent.click(checkbox(21));
+    expect(screen.getByText("common:select_all (1/1)")).toBeVisible();
+    expect(screen.getByRole("button", { name: "RemovePosition:title" })).toBeEnabled();
+  } else {
+    expect(checkbox("all")).toBeDisabled();
+  }
+});
+
+it.each([1280, 375])("selects and submits later-page positions at width %i", async viewportWidth => {
+  width = viewportWidth;
+  positionId = "51";
+  positions = [...Array.from({ length: 50 }, (_, index) => makePosition(index + 1, true)), makePosition(51, false), makePosition(52, false)];
+  render(page(), { wrapper: Providers });
+
+  await screen.findByText("common:select_all (1/2)");
+  expect(checkbox(1)).toBeDisabled();
+  expect(checkbox(51)).toBeChecked();
+  expect(get.mock.calls.some(([request]) => request.url.includes("page=2"))).toBe(true);
+  fireEvent.click(checkbox("all"));
+  expect(screen.getByText("common:select_all (2/2)")).toBeVisible();
+  expect(checkbox(52)).toBeChecked();
+  fireEvent.click(screen.getByRole("button", { name: "RemovePosition:title" }));
+
+  const modal = document.querySelector(".modal-body") as HTMLElement;
+  expect(within(modal).getAllByText("GNOT/GNOT")).toHaveLength(2);
+  const confirm = screen.getByRole("button", { name: "RemovePosition:confRemoveModal.title" });
+  await waitFor(() => expect(confirm).toBeEnabled());
+  fireEvent.click(confirm);
+  await waitFor(() => expect(removeLiquidity).toHaveBeenCalledTimes(1));
+  const request = removeLiquidity.mock.calls[0][0];
+  expect(request.lpTokenIds).toEqual(["51", "52"]);
+  expect(request.positionLiquidities["51"].toString()).toBe("5100");
+  expect(request.positionLiquidities["52"].toString()).toBe("5200");
+});
+
+it("does not select a staked URL position or submit it through select all", async () => {
+  positionId = "1";
+  positions = [makePosition(1, true), makePosition(2, false)];
+  render(page(), { wrapper: Providers });
+  await screen.findByText("common:select_all (0/1)");
+  expect(checkbox("all")).not.toBeChecked();
+  expect(checkbox(1)).toBeDisabled();
+  expect(screen.getByRole("button", { name: "RemovePosition:btn.selectPosi" })).toBeDisabled();
+  fireEvent.click(checkbox("all"));
+  fireEvent.click(screen.getByRole("button", { name: "RemovePosition:title" }));
+  const confirm = screen.getByRole("button", { name: "RemovePosition:confRemoveModal.title" });
+  await waitFor(() => expect(confirm).toBeEnabled());
+  fireEvent.click(confirm);
+  await waitFor(() => expect(removeLiquidity).toHaveBeenCalledTimes(1));
+  expect(removeLiquidity.mock.calls[0][0].lpTokenIds).toEqual(["2"]);
+});
+
+it("does not show an empty or partial list when a later page fails, and recovers", async () => {
+  positions = [...Array.from({ length: 50 }, (_, index) => makePosition(index + 1, true)), makePosition(51, false)];
+  failPage = 2;
+  jest.spyOn(console, "error").mockImplementation(() => undefined);
+  render(page(), { wrapper: Providers });
+
+  expect(await screen.findByRole("alert")).toHaveTextContent("Error:issues");
+  expect(screen.queryByText("business:noPosition")).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "RemovePosition:btn.selectPosi" })).toBeDisabled();
+  expect(checkbox(1)).toBeNull();
+  failPage = null;
+  await act(async () => { await client.refetchQueries(); });
+  await screen.findByText("common:select_all (0/1)");
+  expect(checkbox(51)).not.toBeDisabled();
+});
+
+it("drops removed selections and invalidates an already open confirmation", async () => {
+  positions = [makePosition(1, false), makePosition(2, false)];
+  render(page(), { wrapper: Providers });
+  await screen.findByText("common:select_all (0/2)");
+  fireEvent.click(checkbox("all"));
+  fireEvent.click(screen.getByRole("button", { name: "RemovePosition:title" }));
+  const confirm = screen.getByRole("button", { name: "RemovePosition:confRemoveModal.title" });
+  await waitFor(() => expect(confirm).toBeEnabled());
+
+  positions = [makePosition(1, false), makePosition(2, true)];
+  await act(async () => { await client.refetchQueries(); });
+  await waitFor(() => expect(screen.getByText("common:select_all (1/1)")).toBeVisible());
+  expect(confirm).toBeDisabled();
+  positions = [makePosition(1, false), makePosition(2, false)];
+  await act(async () => { await client.refetchQueries(); });
+  await waitFor(() => expect(screen.getByText("common:select_all (1/2)")).toBeVisible());
+  expect(confirm).toBeDisabled();
+  fireEvent.click(confirm);
+  expect(removeLiquidity).not.toHaveBeenCalled();
+});
+
+it("disables an open confirmation when a later-page refresh fails", async () => {
+  positions = [...Array.from({ length: 50 }, (_, index) => makePosition(index + 1, true)), makePosition(51, false)];
+  positionId = "51";
+  jest.spyOn(console, "error").mockImplementation(() => undefined);
+  render(page(), { wrapper: Providers });
+  await screen.findByText("common:select_all (1/1)");
+  fireEvent.click(screen.getByRole("button", { name: "RemovePosition:title" }));
+  const confirm = screen.getByRole("button", { name: "RemovePosition:confRemoveModal.title" });
+  await waitFor(() => expect(confirm).toBeEnabled());
+  failPage = 2;
+  await act(async () => { await client.refetchQueries(); });
+  await screen.findByRole("alert");
+  expect(confirm).toBeDisabled();
+  fireEvent.click(confirm);
+  expect(removeLiquidity).not.toHaveBeenCalled();
+});
+
+it.each(["account", "chain", "pool", "disconnect"])(
+  "invalidates an open confirmation after a %s change",
+  async scope => {
+    positions = [makePosition(1, false)];
+    const modal = () => (
+      <RemovePositionModalContainer poolPath="pool" selectedIds={[1]} openedAddress="caller" openedChainId="chain" />
+    );
+    const { rerender } = render(modal(), { wrapper: Providers });
+    const confirm = screen.getByRole("button", { name: "RemovePosition:confRemoveModal.title" });
+    await waitFor(() => expect(confirm).toBeEnabled());
+
+    if (scope === "account") wallet.account.address = "other";
+    if (scope === "chain") wallet.currentChainId = "other";
+    if (scope === "pool") poolPath = "other";
+    if (scope === "disconnect") wallet.connected = false;
+    rerender(modal());
+    expect(confirm).toBeDisabled();
+    fireEvent.click(confirm);
+    expect(removeLiquidity).not.toHaveBeenCalled();
+  },
+);
+
+it("resets selection when the account, pool, or URL target changes", async () => {
+  positions = [makePosition(1, false), makePosition(2, false, "other"), makePosition(3, false, "other", "next")];
+  const { rerender } = render(page(), { wrapper: Providers });
+  await screen.findByText("common:select_all (0/1)");
+  fireEvent.click(checkbox(1));
+  wallet.account.address = "other";
+  rerender(page());
+  await waitFor(() => expect(checkbox(2)).not.toBeNull());
+  expect(checkbox(2)).not.toBeChecked();
+  fireEvent.click(checkbox(2));
+  poolPath = "next";
+  rerender(page());
+  await waitFor(() => expect(checkbox(3)).not.toBeNull());
+  expect(checkbox(3)).not.toBeChecked();
+  positionId = "3";
+  rerender(page());
+  await waitFor(() => expect(checkbox(3)).toBeChecked());
+});
