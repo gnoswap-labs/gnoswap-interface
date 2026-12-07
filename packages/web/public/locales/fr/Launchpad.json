@@ -136,6 +136,7 @@
       "claimableDate": "Date d'exigibilité",
       "claimed": "Réclamé"
     },
+    "loadFailed": "Impossible de charger votre participation.",
     "nodata": {
       "text1": "Dépôt <span>GNS</span>",
       "text2": "maintenant pour gagner jusqu'à",

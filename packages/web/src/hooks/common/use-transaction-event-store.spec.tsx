@@ -77,6 +77,21 @@ describe("useTransactionEventStore", () => {
     (useGetNotifications as jest.Mock).mockReturnValue({ refetch: jest.fn() });
   });
 
+  it("passes confirmed transaction receipt data to the update callback", async () => {
+    const onUpdate = jest.fn().mockResolvedValue(undefined);
+    const Probe = () => {
+      const { enqueueEvent } = useTransactionEventStore();
+      React.useEffect(() => {
+        enqueueEvent({ txHash, action: DexEvent.SWAP, onUpdate });
+      }, []);
+      return null;
+    };
+    render(<Probe />);
+    const update = eventStore.addEvent.mock.calls[0][1];
+    await act(async () => update({ status: "SUCCESS", data: ["1000000", "2345678"] }));
+    expect(onUpdate).toHaveBeenCalledWith("SUCCESS", ["1000000", "2345678"]);
+  });
+
   function setupStakeEvent(getPositionById: jest.Mock) {
     (useGnoswapContext as jest.Mock).mockReturnValue({
       eventStore,

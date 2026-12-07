@@ -69,11 +69,6 @@ const rewards: PositionRewardsResponse = {
 };
 const summary = { stakedUsd: "120", unstakedUsd: "30", stakedCount: 1201, unstakedCount: 2 };
 
-jest.mock("@adena-wallet/sdk", () => ({
-  makeMsgCallMessage: jest.fn(),
-  makeMsgSendMessage: jest.fn(),
-  TransactionBuilder: jest.fn(),
-}));
 jest.mock("@constants/environment.constant", () => ({
   ...jest.requireActual("@constants/environment.constant"),
   GNS_TOKEN_PATH: "gno.land/r/gnoswap/gns.GNS",
@@ -102,17 +97,16 @@ jest.mock("@query/token", () => ({ useGetAllTokenPrices: () => priceQuery }));
 jest.mock("@query/address", () => ({ useGetAvgBlockTime: () => ({ data: { AvgBlockTime: 2 } }) }));
 jest.mock("@hooks/common/use-broadcast-handler", () => ({
   useBroadcastHandler: () => ({
-    broadcastSuccess: jest.fn(),
-    broadcastError: jest.fn(),
-    broadcastRejected: jest.fn(),
-    broadcastLoading: jest.fn(),
+    beginBroadcast: () => ({
+      broadcastSuccess: jest.fn(),
+      broadcastError: jest.fn(),
+      broadcastRejected: jest.fn(),
+      broadcastLoading: jest.fn(),
+    }),
   }),
 }));
 jest.mock("@hooks/common/use-message", () => ({ useMessage: () => ({ getMessage: jest.fn() }) }));
 jest.mock("@hooks/common/use-prevent-scroll", () => ({ usePreventScroll: jest.fn() }));
-jest.mock("@hooks/common/use-transaction-confirm-modal", () => ({
-  useTransactionConfirmModal: () => ({ openModal: jest.fn() }),
-}));
 jest.mock("@hooks/common/use-transaction-event-store", () => ({
   useTransactionEventStore: () => ({ enqueueEvent: jest.fn() }),
 }));

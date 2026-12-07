@@ -26,10 +26,10 @@ const IncreaseLiquidityContainer: React.FC = () => {
     slippage,
     changeSlippage,
     buttonType,
+    quotedPoolState,
     isDepositTokenA,
     isDepositTokenB,
     loading,
-    refetchPositions,
     makeMaxAmountMessages,
     maxAmountDependsOn,
   } = useIncreaseHandle();
@@ -40,6 +40,7 @@ const IncreaseLiquidityContainer: React.FC = () => {
     tokenB,
     tokenAAmountInput,
     tokenBAmountInput,
+    quotedPoolState: buttonType === "INCREASE_LIQUIDITY" ? quotedPoolState : null,
     slippage,
     swapFeeTier: `FEE_${fee}` as SwapFeeTierType,
     minPriceStr,
@@ -47,9 +48,6 @@ const IncreaseLiquidityContainer: React.FC = () => {
     rangeStatus,
     isDepositTokenA,
     isDepositTokenB,
-    refetchPositions: async () => {
-      await refetchPositions();
-    },
   });
 
   if (!tokenA || !tokenB || loading) return <IncreaseLiquidityLoading />;

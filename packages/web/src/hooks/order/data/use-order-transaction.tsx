@@ -7,7 +7,6 @@ import { ERROR_VALUE } from "@common/errors/adena";
 import { BROADCAST_ERROR_VALUE, getDcaBroadcastError } from "@common/errors/broadcast/broadcast-error";
 import { useBroadcastHandler } from "@hooks/common/use-broadcast-handler";
 import { useMessage } from "@hooks/common/use-message";
-import { useTransactionConfirmModal } from "@hooks/common/use-transaction-confirm-modal";
 import { useTransactionEventStore } from "@hooks/common/use-transaction-event-store";
 import { useTokenData } from "@hooks/token/data/use-token-data";
 import { isCurrentWallet } from "@hooks/wallet/data/use-wallet.util";
@@ -64,8 +63,7 @@ export const useOrderTransaction = () => {
   const queryClient = useQueryClient();
   const { getMessage } = useMessage();
   const { enqueueEvent } = useTransactionEventStore();
-  const { openModal: openTransactionConfirmModal } = useTransactionConfirmModal();
-  const { broadcastLoading, broadcastSuccess, broadcastError, broadcastRejected } = useBroadcastHandler();
+  const { beginBroadcast } = useBroadcastHandler();
   const { updateBalances, refetchGrc20Balances } = useTokenData(true);
 
   const invalidateOrders = useCallback(
@@ -77,8 +75,8 @@ export const useOrderTransaction = () => {
     ({ action, messageData, send, onBroadcast }: SubmitOrderTransactionParams) => {
       if (!isCurrentWallet(store, account, walletClient)) return;
 
+      const { broadcastLoading, broadcastSuccess, broadcastError, broadcastRejected } = beginBroadcast();
       broadcastLoading(getMessage(action, "pending", messageData));
-      openTransactionConfirmModal();
 
       send()
         .then(response => {
@@ -100,7 +98,6 @@ export const useOrderTransaction = () => {
           if (response?.code === 0) {
             onBroadcast?.();
             broadcastSuccess(getMessage(action, "success", messageData, response.data?.hash));
-            openTransactionConfirmModal();
             return;
           }
 
@@ -109,26 +106,20 @@ export const useOrderTransaction = () => {
           } else {
             broadcastError(getOrderBroadcastError(action, response?.message));
           }
-          openTransactionConfirmModal();
         })
         .catch(error => {
           console.error(`Failed to broadcast ${action}`, error);
           broadcastError(getOrderBroadcastError(action, error instanceof Error ? error.message : null));
-          openTransactionConfirmModal();
         });
     },
     [
       account,
       store,
       walletClient,
-      broadcastError,
-      broadcastLoading,
-      broadcastRejected,
-      broadcastSuccess,
+      beginBroadcast,
       enqueueEvent,
       getMessage,
       invalidateOrders,
-      openTransactionConfirmModal,
       refetchGrc20Balances,
       updateBalances,
     ],

@@ -1,5 +1,5 @@
 {
-  "packageManager": "yarn@4.17.1",
+  "packageManager": "yarn@4.19.0",
   "workspaces": [
     "packages/*"
   ],
@@ -18,12 +18,12 @@
     "@cosmjs/encoding/@scure/base": "2.4.0"
   },
   "devDependencies": {
-    "@babel/core": "7.29.13",
-    "@babel/runtime": "7.29.15",
+    "@babel/core": "7.29.16",
+    "@babel/runtime": "7.29.16",
     "@eslint/eslintrc": "^3.3.1",
     "@typescript-eslint/eslint-plugin": "^8.0.0",
     "@typescript-eslint/parser": "^8.0.0",
-    "@yarnpkg/sdks": "3.0.0-rc.40",
+    "@yarnpkg/sdks": "3.3.2",
     "babel-loader": "9.2.1",
     "eslint": "8.57.1",
     "husky": "^9.1.4",

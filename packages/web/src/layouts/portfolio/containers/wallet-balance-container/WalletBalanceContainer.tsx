@@ -10,7 +10,6 @@ import { useBroadcastHandler } from "@hooks/common/use-broadcast-handler";
 import { useInvalidateQueries } from "@hooks/common/use-invalidate-queries";
 import { useMessage } from "@hooks/common/use-message";
 import { usePreventScroll } from "@hooks/common/use-prevent-scroll";
-import { useTransactionConfirmModal } from "@hooks/common/use-transaction-confirm-modal";
 import { useTransactionEventStore } from "@hooks/common/use-transaction-event-store";
 import { useWindowSize } from "@hooks/common/use-window-size";
 import { usePosition } from "@hooks/pool/data/use-position";
@@ -79,11 +78,10 @@ const WalletBalanceContainer: React.FC = () => {
   const isLoadingRewards = connected && !positionRewards && loadingPositionRewards;
 
   const { claimAll } = usePosition([]);
-  const { broadcastSuccess, broadcastError, broadcastRejected, broadcastLoading } = useBroadcastHandler();
+  const { beginBroadcast } = useBroadcastHandler();
   const { enqueueEvent } = useTransactionEventStore();
 
   // Refetch functions
-  const { openModal } = useTransactionConfirmModal();
   const { data: tokenPrices = {}, isLoading: isLoadingTokenPrices } = useGetAllTokenPrices();
 
   const { getMessage } = useMessage();
@@ -134,6 +132,7 @@ const WalletBalanceContainer: React.FC = () => {
   }, [positionRewards]);
 
   const claimAllReward = useCallback(() => {
+    const { broadcastSuccess, broadcastError, broadcastRejected, broadcastLoading } = beginBroadcast();
     const amount = Number(positionRewards?.totalUsd.claimable.total ?? "0");
 
     const messageData = {
@@ -162,7 +161,6 @@ const WalletBalanceContainer: React.FC = () => {
           });
         }
         if (response?.code === 0) {
-          openModal();
           broadcastSuccess(getMessage(DexEvent.CLAIM_FEE, "success", messageData, response?.data?.hash));
           setLoadingTransactionClaim(false);
         } else if (
@@ -170,15 +168,13 @@ const WalletBalanceContainer: React.FC = () => {
         ) {
           broadcastRejected(getMessage(DexEvent.CLAIM_FEE, "error", messageData), () => {});
           setLoadingTransactionClaim(false);
-          openModal();
         } else {
-          openModal();
           broadcastError(BROADCAST_ERROR_VALUE.DEFAULT);
           setLoadingTransactionClaim(false);
         }
       }
     });
-  }, [claimAll, setLoadingTransactionClaim, claimAllInput, positionRewards, openModal]);
+  }, [claimAll, setLoadingTransactionClaim, claimAllInput, positionRewards, beginBroadcast]);
 
   const stakedXgnsAmount =
     rawGrc20Balances === undefined

@@ -19,15 +19,14 @@ jest.mock("@hooks/common/use-transaction-event-store", () => ({
   useTransactionEventStore: () => ({ enqueueEvent: mockEnqueueEvent }),
 }));
 jest.mock("@hooks/common/use-message", () => ({ useMessage: () => ({ getMessage: () => ({}) }) }));
-jest.mock("@hooks/common/use-transaction-confirm-modal", () => ({
-  useTransactionConfirmModal: () => ({ openModal: jest.fn() }),
-}));
 jest.mock("@hooks/common/use-broadcast-handler", () => ({
   useBroadcastHandler: () => ({
-    broadcastLoading: jest.fn(),
-    broadcastSuccess: jest.fn(),
-    broadcastError: mockBroadcastError,
-    broadcastRejected: jest.fn(),
+    beginBroadcast: () => ({
+      broadcastLoading: jest.fn(),
+      broadcastSuccess: jest.fn(),
+      broadcastError: mockBroadcastError,
+      broadcastRejected: jest.fn(),
+    }),
   }),
 }));
 jest.mock("@hooks/token/data/use-token-data", () => ({

@@ -97,13 +97,15 @@ export class PoolRepositoryMock implements PoolRepository {
     return null;
   };
 
-  removeExternalIncentive = async (): Promise<string> => {
-    return "hash";
-  };
+  removeExternalIncentive = async (): Promise<WalletResponse<SendTransactionResponse<string[] | null>>> => ({
+    code: 0,
+    status: "success",
+    type: "TRANSACTION_SUCCESS",
+    message: "sent",
+    data: { hash: "hash", height: "1", data: null },
+  });
 
-  collectExternalIncentivePenalty = async (): Promise<string> => {
-    return "hash";
-  };
+  collectExternalIncentivePenalty = this.removeExternalIncentive;
 
   getPoolSqrtPriceX96 = async (poolPath: string): Promise<bigint> => {
     console.log("Mock getPoolSqrtPriceX96:", poolPath);

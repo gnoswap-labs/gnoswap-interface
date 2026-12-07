@@ -23,19 +23,21 @@ interface LaunchpadPoolListCardProps {
   data: LaunchpadPoolModel;
   idx: number;
   rewardInfo: ProjectRewardInfoModel;
+  isSelected: boolean;
 
   selectProjectPool: (poolId: number) => void;
 }
 
-const LaunchpadPoolListCard: React.FC<LaunchpadPoolListCardProps> = ({ data, idx, rewardInfo, selectProjectPool }) => {
+const LaunchpadPoolListCard: React.FC<LaunchpadPoolListCardProps> = ({
+  data,
+  idx,
+  rewardInfo,
+  isSelected,
+  selectProjectPool,
+}) => {
   const { t } = useTranslation();
 
   const isShowConditionTooltip = useAtomValue(LaunchpadState.isShowConditionTooltip);
-  const currentPoolId = useAtomValue(LaunchpadState.selectLaunchpadPool);
-
-  const isActiveCard = React.useMemo(() => {
-    return currentPoolId === data.id;
-  }, [currentPoolId, data.id]);
 
   const isSelectable = isLaunchpadPoolDepositable(data);
 
@@ -57,12 +59,12 @@ const LaunchpadPoolListCard: React.FC<LaunchpadPoolListCardProps> = ({ data, idx
   return (
     <CardWrapper
       className={cx({
-        active: isActiveCard,
+        active: isSelected,
         selectable: isSelectable,
       })}
       role="button"
       tabIndex={isSelectable ? 0 : -1}
-      aria-pressed={isActiveCard}
+      aria-pressed={isSelected}
       aria-disabled={!isSelectable}
       onClick={handleSelect}
       onKeyDown={event => {
@@ -80,7 +82,7 @@ const LaunchpadPoolListCard: React.FC<LaunchpadPoolListCardProps> = ({ data, idx
             {data.status === "ENDED" && <div className="chip">{t("Launchpad:common.ended")}</div>}
           </div>
         </div>
-        {isActiveCard && isShowConditionTooltip && <DepositConditionsTooltip />}
+        {isSelected && isShowConditionTooltip && <DepositConditionsTooltip />}
       </div>
 
       <div className="card-description">

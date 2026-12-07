@@ -136,6 +136,7 @@
       "claimableDate": "Ngày có thể yêu cầu bồi thường",
       "claimed": "Được tuyên bố"
     },
+    "loadFailed": "Không thể tải thông tin tham gia của bạn.",
     "nodata": {
       "text1": "Nạp tiền vào <span>GNS</span>",
       "text2": "Giờ đây, bạn có thể kiếm được tới",

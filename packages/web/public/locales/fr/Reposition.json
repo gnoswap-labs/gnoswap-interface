@@ -38,9 +38,11 @@
     "status": {
       "broadcasting": "Opération de radiodiffusion",
       "broadcastingMobile": "Radiodiffusion",
+      "confirmationPending": "La confirmation prend plus de temps que prévu. Vérifiez le statut de la transaction avant de recommencer.",
       "failed": "Échec",
       "insuffLiqui": "Liquidité insuffisante",
       "rejected": "Rejeté",
+      "swapConfirmedNoReceipt": "Swap confirmé, mais le montant reçu n'a pas pu être lu. Aucune position n'a été ajoutée. Vos jetons restent dans votre portefeuille.",
       "waitingConf": "En attente de confirmation",
       "waitingConfMobile": "Attente"
     },

@@ -65,11 +65,6 @@ let mockSwapExtensionBalanceErrors: Record<string, Error | null> = {};
 let mockSwapExtensionBalanceLoading: Record<string, boolean> = {};
 let mockTokens: TokenModel[] = [mockTokenA, mockTokenB, mockWrappedBubble];
 
-jest.mock("@adena-wallet/sdk", () => ({
-  makeMsgCallMessage: jest.fn(),
-  makeMsgSendMessage: jest.fn(),
-  TransactionBuilder: jest.fn(),
-}));
 jest.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 jest.mock("@tanstack/react-query", () => ({
   ...jest.requireActual("@tanstack/react-query"),
@@ -91,18 +86,17 @@ jest.mock("@hooks/common/use-referral", () => ({
 jest.mock("@hooks/common/use-prevent-scroll", () => ({ usePreventScroll: jest.fn() }));
 jest.mock("@hooks/common/use-broadcast-handler", () => ({
   useBroadcastHandler: () => ({
-    broadcastLoading: jest.fn(),
-    broadcastSuccess: jest.fn(),
-    broadcastError: jest.fn(),
-    broadcastRejected: jest.fn(),
+    beginBroadcast: () => ({
+      broadcastLoading: jest.fn(),
+      broadcastSuccess: jest.fn(),
+      broadcastError: jest.fn(),
+      broadcastRejected: jest.fn(),
+    }),
   }),
 }));
 jest.mock("@hooks/common/use-message", () => ({ useMessage: () => ({ getMessage: jest.fn() }) }));
 jest.mock("@hooks/common/use-slippage", () => ({
   useSlippage: () => ({ slippage: 0.5, changeSlippage: jest.fn() }),
-}));
-jest.mock("@hooks/common/use-transaction-confirm-modal", () => ({
-  useTransactionConfirmModal: () => ({ openModal: jest.fn() }),
 }));
 jest.mock("@hooks/common/use-transaction-event-store", () => ({
   useTransactionEventStore: () => ({ enqueueEvent: mockEnqueueEvent }),
@@ -563,11 +557,11 @@ describe("useSwapHandler pool cache lifecycle", () => {
       await act(async () => result.current.executeSwap(result.current.swapTokenInfo, "1"));
       const event = mockEnqueueEvent.mock.calls[0][0];
       await act(async () => {
-        await event.onUpdate("FAILED");
+        await event.onUpdate("FAILED", null);
         await event.onEmit("FAILED");
       });
       expect(mockQueryClient.getQueryState(key)?.isInvalidated).toBe(false);
-      await act(async () => event.onUpdate("SUCCESS"));
+      await act(async () => event.onUpdate("SUCCESS", null));
       expect(mockQueryClient.getQueryState(key)?.isInvalidated).toBe(true);
     } finally {
       unmount();

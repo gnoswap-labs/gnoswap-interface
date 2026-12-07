@@ -1,14 +1,22 @@
+import { Providers, push, closeResult, closeResultAndExpectToStay, resetTxFlowMocks } from "@test/tx-flow";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { createStore, Provider } from "jotai";
 import React from "react";
 
 import { GNS_TOKEN } from "@common/values/token-constant";
 import { TokenAmountInputModel } from "@hooks/token/data/use-token-amount-input";
+import { useIncentivizePoolModal } from "@hooks/pool/ui/use-incentivize-pool-modal";
 import type { WalletClient } from "@common/clients/wallet-client";
+import ModalContainer from "@containers/modal-container/ModalContainer";
 import { AccountModel } from "@models/account/account-model";
 import { PoolModel } from "@models/pool/pool-model";
 import { EarnState, WalletState } from "@states/index";
 import IncentivizePoolModalContainer from "./IncentivizePoolModalContainer";
+
+jest.mock("@hooks/common/use-snackbar", () => jest.requireActual("@test/tx-flow").snackbar);
+jest.mock("@hooks/common/use-gnoscan-url", () => jest.requireActual("@test/tx-flow").gnoscan);
+jest.mock("react-i18next", () => jest.requireActual("@test/tx-flow").i18n());
+jest.mock("@hooks/common/use-message", () => jest.requireActual("@test/tx-flow").message);
 
 const wallet = {
   account: { address: "g1first", chainId: "chain-a" },
@@ -22,19 +30,21 @@ const refetch = jest.fn();
 jest.mock("@hooks/wallet/data/use-wallet", () => ({ useWallet: () => wallet }));
 jest.mock("@hooks/common/use-address", () => ({ useAddress: () => ({ address: wallet.account.address }) }));
 jest.mock("@hooks/token/data/use-token-data", () => ({
-  useTokenData: () => ({ tokens: [GNS_TOKEN], isFetched: true, updateBalances: jest.fn(), displayBalanceStringMap: balances }),
+  useTokenData: () => ({
+    tokens: [GNS_TOKEN],
+    isFetched: true,
+    updateBalances: jest.fn(),
+    displayBalanceStringMap: balances,
+  }),
 }));
 jest.mock("@hooks/common/use-gnoswap-context", () => ({
   useGnoswapContext: () => ({ poolRepository: { createExternalIncentive } }),
 }));
-jest.mock("@hooks/common/use-broadcast-handler", () => ({
-  useBroadcastHandler: () => ({ broadcastLoading: jest.fn(), broadcastRejected: jest.fn(), broadcastSuccess: jest.fn(), broadcastError: jest.fn() }),
+jest.mock("@hooks/common/use-transaction-event-store", () => jest.requireActual("@test/tx-flow").eventStore);
+jest.mock("@hooks/common/use-custom-router", () => ({
+  __esModule: true,
+  default: () => ({ pathname: "/earn/incentivize", push }),
 }));
-jest.mock("@hooks/common/use-transaction-event-store", () => ({ useTransactionEventStore: () => ({ enqueueEvent: jest.fn() }) }));
-jest.mock("@hooks/common/use-clear-modal", () => ({ useClearModal: () => jest.fn() }));
-jest.mock("@hooks/common/use-custom-router", () => ({ __esModule: true, default: () => ({ pathname: "/earn", push: jest.fn() }) }));
-jest.mock("@hooks/common/use-message", () => ({ useMessage: () => ({ getMessage: jest.fn() }) }));
-jest.mock("@hooks/common/use-transaction-confirm-modal", () => ({ useTransactionConfirmModal: () => ({ openModal: jest.fn() }) }));
 jest.mock("@hooks/pool/data/use-position-data", () => ({ usePositionData: () => ({ refetch }) }));
 jest.mock("@query/pools", () => ({
   useGetIncentiveCreationDeposit: () => ({ data: 10 ** GNS_TOKEN.decimals }),
@@ -48,7 +58,9 @@ jest.mock("@query/pools/use-get-pool-staking-list-by-address", () => ({
 jest.mock("../../components/incentivize-pool-modal/IncentivizePoolModal", () => ({
   __esModule: true,
   default: ({ disabled, onSubmit }: { disabled: boolean; onSubmit: () => void }) => (
-    <button disabled={disabled} onClick={onSubmit}>Confirm incentive</button>
+    <button disabled={disabled} onClick={onSubmit}>
+      Confirm incentive
+    </button>
   ),
 }));
 
@@ -57,12 +69,12 @@ describe("incentive confirmation wallet balance", () => {
     wallet.account = { address: "g1first", chainId: "chain-a" };
     balances = { [GNS_TOKEN.priceID]: "5" };
     createExternalIncentive.mockReset().mockResolvedValue(null);
-    const store = createStore();
-    store.set(WalletState.account, wallet.account as AccountModel);
-    store.set(WalletState.client, wallet.walletClient);
-    store.set(EarnState.pool, { poolPath: "pool" } as PoolModel);
-    store.set(EarnState.dataModal, { token: GNS_TOKEN, amount: "3" } as TokenAmountInputModel);
-    const view = () => <Provider store={store}><IncentivizePoolModalContainer /></Provider>;
+    const store = incentiveStore();
+    const view = () => (
+      <Provider store={store}>
+        <IncentivizePoolModalContainer />
+      </Provider>
+    );
     const rendered = render(view());
     expect(screen.getByRole("button", { name: "Confirm incentive" })).toBeEnabled();
 
@@ -85,4 +97,48 @@ describe("incentive confirmation wallet balance", () => {
     expect(screen.getByRole("button", { name: "Confirm incentive" })).toBeDisabled();
     expect(createExternalIncentive).not.toHaveBeenCalled();
   });
+});
+
+function incentiveStore() {
+  const store = createStore();
+  store.set(WalletState.account, wallet.account as AccountModel);
+  store.set(WalletState.client, wallet.walletClient);
+  store.set(EarnState.pool, { poolPath: "pool" } as PoolModel);
+  store.set(EarnState.dataModal, { token: GNS_TOKEN, amount: "3" } as TokenAmountInputModel);
+  return store;
+}
+
+function IncentivePage() {
+  const { openModal } = useIncentivizePoolModal();
+  return <button onClick={openModal}>Incentivize</button>;
+}
+
+function submitIncentive() {
+  balances = { [GNS_TOKEN.priceID]: "5" };
+  render(
+    <Providers store={incentiveStore()}>
+      <IncentivePage />
+      <ModalContainer />
+    </Providers>,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Incentivize" }));
+  fireEvent.click(screen.getByRole("button", { name: "Confirm incentive" }));
+}
+
+beforeEach(resetTxFlowMocks);
+
+it("navigates after closing the successful result", async () => {
+  createExternalIncentive.mockResolvedValueOnce({ code: 0, data: { hash: "hash" } });
+  submitIncentive();
+  expect(await screen.findByText("Modal:confirm.general.submitted.title")).toBeVisible();
+  expect(push).not.toHaveBeenCalled();
+  closeResult();
+  expect(push).toHaveBeenCalledWith("/earn");
+});
+
+it("restores the form after closing a repository error", async () => {
+  createExternalIncentive.mockRejectedValueOnce(new Error("Wallet unavailable"));
+  submitIncentive();
+  expect(await screen.findByText("Modal:confirm.general.failed.title")).toBeVisible();
+  closeResultAndExpectToStay("Confirm incentive", true);
 });

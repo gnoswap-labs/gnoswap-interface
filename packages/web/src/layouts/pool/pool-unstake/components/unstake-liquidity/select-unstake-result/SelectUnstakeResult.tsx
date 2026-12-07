@@ -33,7 +33,7 @@ const SelectUnstakeResult: React.FC<SelectUnstakeResultProps> = ({ positions }) 
               <p>
                 {t("UnstakePosition:overview.pooled")} {pooledTokenInfo.token.displaySymbol}
               </p>
-              <strong>{pooledTokenInfo.amount}</strong>
+              <strong>{pooledTokenInfo.displayAmount}</strong>
             </div>
             <span className="dollar-value">{pooledTokenInfo.amountUSD}</span>
           </li>

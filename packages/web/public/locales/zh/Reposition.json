@@ -38,9 +38,11 @@
     "status": {
       "broadcasting": "广播交易",
       "broadcastingMobile": "广播",
+      "confirmationPending": "确认所需时间超出预期。请在重新尝试前检查交易状态。",
       "failed": "失败",
       "insuffLiqui": "流动性不足",
       "rejected": "拒绝",
+      "swapConfirmedNoReceipt": "兑换已确认，但无法读取收到的数量。未新增仓位，您的代币仍在钱包中。",
       "waitingConf": "等待确认",
       "waitingConfMobile": "等待"
     },

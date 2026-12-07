@@ -1,0 +1,78 @@
+import { act, render, renderHook, screen } from "@testing-library/react";
+import { createStore } from "jotai";
+import type { PropsWithChildren } from "react";
+
+import ModalContainer from "@containers/modal-container/ModalContainer";
+import { DexEvent } from "@repositories/common";
+import { CommonState } from "@states/index";
+import { closeResult, getWalletType, Providers, resetTxFlowMocks } from "@test/tx-flow";
+import { useTxOutcomeFeedback } from "./use-tx-outcome-feedback";
+
+jest.mock("./use-snackbar", () => jest.requireActual("@test/tx-flow").snackbar);
+jest.mock("./use-message", () => jest.requireActual("@test/tx-flow").message);
+jest.mock("./use-transaction-event-store", () => jest.requireActual("@test/tx-flow").eventStore);
+jest.mock("./use-gnoscan-url", () => jest.requireActual("@test/tx-flow").gnoscan);
+jest.mock("react-i18next", () => jest.requireActual("@test/tx-flow").i18n());
+jest.mock(
+  "@containers/transaction-approval-modal-container/TransactionApprovalModalContainer",
+  () => jest.requireActual("@test/tx-flow").approvalModal,
+);
+
+beforeEach(resetTxFlowMocks);
+
+function setup(closeFormOnFailure?: boolean) {
+  const store = createStore();
+  store.set(CommonState.openedModal, true);
+  store.set(CommonState.modalContent, <button>Confirm</button>);
+  const wrapper = ({ children }: PropsWithChildren) => <Providers store={store}>{children}</Providers>;
+  const onSuccessClose = jest.fn();
+  render(<ModalContainer />, { wrapper });
+  const { result } = renderHook(
+    () => useTxOutcomeFeedback({ event: DexEvent.ADD, onSuccessClose, closeFormOnFailure }),
+    {
+      wrapper,
+    },
+  );
+  return { ...result.current(), store, onSuccessClose };
+}
+
+it("shows success immediately and runs the success callback only on close", () => {
+  const { showResult, store, onSuccessClose } = setup();
+  act(() => showResult({ kind: "success", txHash: "hash" }));
+  expect(store.get(CommonState.transactionModalData)).toMatchObject({ status: "success", txHash: "hash" });
+  expect(onSuccessClose).not.toHaveBeenCalled();
+  closeResult();
+  expect(onSuccessClose).toHaveBeenCalledTimes(1);
+});
+
+const outcomes = [{ kind: "rejected" }, { kind: "error" }] as const;
+
+describe.each(outcomes)("$kind result", outcome => {
+  it("clears the form on close when requested", () => {
+    const { showResult, store } = setup(true);
+    act(() => showResult(outcome));
+    expect(store.get(CommonState.transactionModalData)?.status).toBe(
+      outcome.kind === "rejected" ? "rejected" : "error",
+    );
+    closeResult();
+    expect(store.get(CommonState.openedModal)).toBe(false);
+  });
+
+  it("keeps the form on close by default", () => {
+    const { showResult } = setup();
+    act(() => showResult(outcome));
+    closeResult();
+    expect(screen.getByRole("button", { name: "Confirm" })).toBeVisible();
+  });
+});
+
+it.each([
+  ["ADENA", true],
+  ["SOCIAL_WALLET", false],
+] as const)("gates pending feedback for %s", (wallet, opens) => {
+  getWalletType.mockReturnValue(wallet);
+  const { showPending, store } = setup();
+  act(() => showPending({}));
+  expect(store.get(CommonState.openedTransactionModal)).toBe(opens);
+  expect(store.get(CommonState.transactionModalData)?.status).toBe(opens ? "loading" : undefined);
+});

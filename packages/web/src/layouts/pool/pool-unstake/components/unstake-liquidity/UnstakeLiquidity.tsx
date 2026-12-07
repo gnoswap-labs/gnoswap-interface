@@ -38,6 +38,8 @@ const UnstakeLiquidity: React.FC<UnstakeLiquidityProps> = ({
     return stakedPositions.filter(position => checkedList.includes(position.id));
   }, [checkedList, stakedPositions]);
 
+  const disabledUnstakeLiquidity = isLoading || selectedPositions.length === 0;
+
   return (
     <div css={wrapper}>
       <h3 className="title">{t("UnstakePosition:title")}</h3>
@@ -66,13 +68,13 @@ const UnstakeLiquidity: React.FC<UnstakeLiquidityProps> = ({
         />
       )}
       <Button
-        text={checkedList.length === 0 ? t("UnstakePosition:btn.selectPosi") : t("UnstakePosition:title")}
+        text={t(disabledUnstakeLiquidity ? "UnstakePosition:btn.selectPosi" : "UnstakePosition:title")}
         style={{
           hierarchy: ButtonHierarchy.Primary,
           fullWidth: true,
         }}
         className="button-confirm"
-        disabled={checkedList.length === 0}
+        disabled={disabledUnstakeLiquidity}
         onClick={handleConfirmUnstake}
       />
     </div>

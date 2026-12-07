@@ -1,8 +1,10 @@
+import type { QueryClient } from "@tanstack/react-query";
 import type { Atom } from "jotai";
 
 import type { WalletClient } from "@common/clients/wallet-client";
 import { AccountInfo, WalletResponse } from "@common/clients/wallet-client/protocols";
 import { AdenaError, ERROR_VALUE } from "@common/errors/adena";
+import { QUERY_KEY } from "@query/query-keys";
 import { WalletState } from "@states/index";
 
 export const isWalletLockedResponse = (response: Pick<WalletResponse, "code" | "type"> | null) => {
@@ -28,6 +30,23 @@ export function isCurrentWallet(
     current.chainId === account.chainId &&
     store.get(WalletState.client) === client
   );
+}
+
+// Detect balance cache updates that have not yet reached a render before signing.
+export function getWalletBalanceQuerySnapshot(
+  queryClient: QueryClient,
+  account: WalletAccountIdentity | null,
+  tokenAPath?: string,
+  tokenBPath?: string,
+) {
+  const address = account?.address || "";
+  const chainId = account?.chainId;
+  return [
+    queryClient.getQueryData([QUERY_KEY.accountGnotTokenBalance, chainId, address, "ugnot"]),
+    queryClient.getQueryData([QUERY_KEY.tokenBalancesByAddress, address, chainId]),
+    queryClient.getQueryData([QUERY_KEY.swapExtensionBalance, tokenAPath, address, chainId]),
+    queryClient.getQueryData([QUERY_KEY.swapExtensionBalance, tokenBPath, address, chainId]),
+  ];
 }
 
 /**

@@ -5,7 +5,6 @@ import { useBroadcastHandler } from "@hooks/common/use-broadcast-handler";
 import useRouter from "@hooks/common/use-custom-router";
 import { useInvalidateQueries } from "@hooks/common/use-invalidate-queries";
 import { useMessage } from "@hooks/common/use-message";
-import { useTransactionConfirmModal } from "@hooks/common/use-transaction-confirm-modal";
 import { useWindowSize } from "@hooks/common/use-window-size";
 import { buildClaimAllInputFromPositions, usePosition } from "@hooks/pool/data/use-position";
 import { usePositionData } from "@hooks/pool/data/use-position-data";
@@ -137,12 +136,11 @@ const MyLiquidityContainer: React.FC<MyLiquidityContainerProps> = ({ isStakable,
 
   const { claimAll, claim } = usePosition(loadedPositions.filter(item => !item.closed));
   const [loadingTransactionClaim, setLoadingTransactionClaim] = useState(false);
-  const { openModal } = useTransactionConfirmModal();
   const { tokens, tokenPrices, updateBalances } = useTokenData(true);
 
   const { getMessage } = useMessage();
 
-  const { broadcastSuccess, broadcastError, broadcastRejected, broadcastLoading } = useBroadcastHandler();
+  const { beginBroadcast } = useBroadcastHandler();
   const { enqueueEvent } = useTransactionEventStore();
 
   const isOtherPosition = useMemo(() => {
@@ -216,6 +214,7 @@ const MyLiquidityContainer: React.FC<MyLiquidityContainerProps> = ({ isStakable,
 
   const claimReward = useCallback(
     async (position: PoolPositionModel) => {
+      const { broadcastSuccess, broadcastError, broadcastRejected, broadcastLoading } = beginBroadcast();
       if (!position) return;
 
       const amount = position.rewards.reduce((acc, item) => acc + Number(item.claimableUsd || 0), 0);
@@ -252,23 +251,21 @@ const MyLiquidityContainer: React.FC<MyLiquidityContainerProps> = ({ isStakable,
           if (response.code === 0) {
             broadcastSuccess(getMessage(DexEvent.CLAIM_FEE, "success", messageData, response?.data?.hash));
             setLoadingTransactionClaim(false);
-            openModal();
           } else if (response.code === ERROR_VALUE.TRANSACTION_REJECTED.status) {
             broadcastRejected(getMessage(DexEvent.CLAIM_FEE, "error", messageData), () => {});
             setLoadingTransactionClaim(false);
-            openModal();
           } else {
-            openModal();
             broadcastError(BROADCAST_ERROR_VALUE.DEFAULT);
             setLoadingTransactionClaim(false);
           }
         }
       });
     },
-    [claim, refetchPositions, updateBalances],
+    [beginBroadcast, claim, refetchPositions, updateBalances],
   );
 
   const claimAllReward = () => {
+    const { broadcastSuccess, broadcastError, broadcastRejected, broadcastLoading } = beginBroadcast();
     const amount = openedPosition
       .filter(item => !item.closed)
       .flatMap(item => item.rewards)
@@ -307,13 +304,10 @@ const MyLiquidityContainer: React.FC<MyLiquidityContainerProps> = ({ isStakable,
         if (response.code === 0) {
           broadcastSuccess(getMessage(DexEvent.CLAIM_FEE, "success", messageData, response?.data?.hash));
           setLoadingTransactionClaim(false);
-          openModal();
         } else if (response.code === ERROR_VALUE.TRANSACTION_REJECTED.status) {
           broadcastRejected(getMessage(DexEvent.CLAIM_FEE, "error", messageData), () => {});
           setLoadingTransactionClaim(false);
-          openModal();
         } else {
-          openModal();
           broadcastError(BROADCAST_ERROR_VALUE.DEFAULT);
           setLoadingTransactionClaim(false);
         }
