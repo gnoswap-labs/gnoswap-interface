@@ -18,7 +18,7 @@ const UnstakeLiquidityContainer: React.FC = () => {
     refetch: refetchPositions,
   } = usePositionData({
     poolPath,
-    stakedOnly: true,
+    staked: true,
     fetchAll: true,
     queryOption: {
       enabled: !!poolPath,

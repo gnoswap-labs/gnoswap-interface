@@ -31,39 +31,41 @@ describe("PositionRepositoryImpl", () => {
     await expect(repository.getPositionsByAddress("g1address")).rejects.toThrow("Invalid position list response");
   });
 
-  it("sends stakedOnly when requested", async () => {
-    const get = jest.fn().mockResolvedValue({
-      status: 200,
-      message: "OK",
-      data: { data: { positions: [], totalCount: 0 } },
-    });
-    const repository = new PositionRepositoryImpl({ get } as unknown as NetworkClient, null, null);
-
-    await repository.getPositionsByAddress("g1address", { poolPath: "gno.land%2Fr%2Fpool", stakedOnly: true });
-
-    expect(get).toHaveBeenCalledWith({
-      url: "/users/g1address/position?poolPath=gno.land%2Fr%2Fpool&stakedOnly=true",
-    });
-  });
-
-  it.each([true, false])("sends unstakedOnly=%s without changing stakedOnly", async unstakedOnly => {
+  it.each([true, false])("preserves the legacy stakedOnly=%s request", async stakedOnly => {
     const get = jest.fn().mockResolvedValue({ data: { data: { positions: [], totalCount: 0 } } });
     const repository = new PositionRepositoryImpl({ get } as unknown as NetworkClient, null, null);
 
-    await repository.getPositionsByAddress("g1address", { stakedOnly: false, unstakedOnly });
+    await repository.getPositionsByAddress("g1address", { poolPath: "gno.land%2Fr%2Fpool", stakedOnly });
 
     expect(get).toHaveBeenCalledWith({
-      url: `/users/g1address/position?stakedOnly=false&unstakedOnly=${unstakedOnly}`,
+      url: `/users/g1address/position?poolPath=gno.land%2Fr%2Fpool&stakedOnly=${stakedOnly}`,
     });
   });
 
-  it("propagates the API rejection when both exclusive filters are requested", async () => {
-    const error = new Error("incompatible filters");
-    const get = jest.fn().mockRejectedValue(error);
+  it.each([undefined, true, false])("serializes the optional staked=%s filter", async staked => {
+    const get = jest.fn().mockResolvedValue({ data: { data: { positions: [], totalCount: 0 } } });
     const repository = new PositionRepositoryImpl({ get } as unknown as NetworkClient, null, null);
 
-    await expect(repository.getPositionsByAddress("g1address", { stakedOnly: true, unstakedOnly: true })).rejects.toThrow(error);
-    expect(get).toHaveBeenCalledWith({ url: "/users/g1address/position?stakedOnly=true&unstakedOnly=true" });
+    await repository.getPositionsByAddress("g1address", { staked });
+
+    expect(get).toHaveBeenCalledWith({
+      url: `/users/g1address/position${staked === undefined ? "" : `?staked=${staked}`}`,
+    });
+  });
+
+  it.each([
+    [false, false],
+    [false, true],
+    [true, false],
+    [true, true],
+  ])("does not send incompatible staked=%s and stakedOnly=%s filters", async (staked, stakedOnly) => {
+    const get = jest.fn();
+    const repository = new PositionRepositoryImpl({ get } as unknown as NetworkClient, null, null);
+
+    await expect(repository.getPositionsByAddress("g1address", { staked, stakedOnly })).rejects.toThrow(
+      "staked and stakedOnly cannot be combined",
+    );
+    expect(get).not.toHaveBeenCalled();
   });
 
   describe("getAllPositionsByAddress", () => {
@@ -80,17 +82,17 @@ describe("PositionRepositoryImpl", () => {
       return { repository, getPositionsByAddress };
     };
 
-    it("fetches pages until every position is loaded", async () => {
+    it.each([false, true])("fetches every page with staked=%s", async staked => {
       const { repository, getPositionsByAddress } = createRepository([50, 50, 3], 103);
 
-      const result = await repository.getAllPositionsByAddress("g1address", { poolPath: "pool", stakedOnly: true });
+      const result = await repository.getAllPositionsByAddress("g1address", { poolPath: "pool", staked });
 
       expect(result.positions).toHaveLength(103);
       expect(result.totalCount).toBe(103);
       expect(getPositionsByAddress).toHaveBeenCalledTimes(3);
       expect(getPositionsByAddress).toHaveBeenNthCalledWith(3, "g1address", {
         poolPath: "pool",
-        stakedOnly: true,
+        staked,
         page: 3,
         limit: 50,
       });

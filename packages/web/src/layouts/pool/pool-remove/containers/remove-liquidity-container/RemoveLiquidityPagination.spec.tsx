@@ -31,13 +31,13 @@ const get = jest.fn(async ({ url }: { url: string }) => {
   const request = new URL(url, "https://example.test");
   const page = Number(request.searchParams.get("page"));
   const limit = Number(request.searchParams.get("limit"));
-  const stakedOnly = request.searchParams.get("stakedOnly") === "true";
-  const unstakedOnly = request.searchParams.get("unstakedOnly") === "true";
-  if ((stakedOnly ? failStakedPage : failPage) === page) throw new Error("later page unavailable");
+  const staked = request.searchParams.get("staked");
+  if (request.searchParams.has("stakedOnly")) throw new Error("unexpected legacy staking filter");
+  if ((staked === "true" ? failStakedPage : failPage) === page) throw new Error("later page unavailable");
   const owner = request.pathname.split("/")[2];
   const filtered = positions.filter(position =>
     position.owner === owner && position.poolPath === request.searchParams.get("poolPath") && !position.closed &&
-    (!stakedOnly || position.staked) && (!unstakedOnly || ignoreUnstakedFilter || !position.staked),
+    (staked === null || (staked === "false" && ignoreUnstakedFilter) || position.staked === (staked === "true")),
   );
   return { data: { data: { positions: filtered.slice((page - 1) * limit, page * limit), totalCount: filtered.length } } };
 });
@@ -151,10 +151,10 @@ it.each([1280, 375])("selects and submits later-page eligible positions at width
   await screen.findByText("common:select_all (1/52)");
   await waitFor(() => expect(checkbox(1)).toBeDisabled());
   expect(checkbox(101)).toBeChecked();
-  expect(get.mock.calls.some(([request]) => request.url.includes("unstakedOnly=true") && request.url.includes("page=2"))).toBe(true);
+  expect(get.mock.calls.some(([request]) => request.url.includes("staked=false") && request.url.includes("page=2"))).toBe(true);
   expect(get.mock.calls.some(([request]) => {
     const params = new URL(request.url, "https://example.test").searchParams;
-    return params.get("stakedOnly") === "true" && params.get("page") === "2";
+    return params.get("staked") === "true" && params.get("page") === "2";
   })).toBe(false);
   fireEvent.click(checkbox(102));
   expect(screen.getByText("common:select_all (2/52)")).toBeVisible();
@@ -275,7 +275,7 @@ it("loads read-only staked rows on demand without changing the eligible selectio
   expect(checkbox(21)).toBeNull();
   expect(get.mock.calls.some(([request]) => {
     const params = new URL(request.url, "https://example.test").searchParams;
-    return params.get("stakedOnly") === "true" && params.get("page") === "2";
+    return params.get("staked") === "true" && params.get("page") === "2";
   })).toBe(false);
   fireEvent.click(screen.getByRole("button", { name: "Earn:viewmore" }));
   await waitFor(() => expect(checkbox(21)).toBeDisabled());

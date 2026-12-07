@@ -44,7 +44,7 @@ export const useGetStakedPositionsInfinite = (props?: {
         poolPath: poolPath ? encodeURIComponent(poolPath) : undefined,
         page: pageParam,
         limit: STAKED_POSITIONS_PAGE_SIZE,
-        stakedOnly: true,
+        staked: true,
         withClosed: false,
       }),
     getNextPageParam: (lastPage, pages) => {

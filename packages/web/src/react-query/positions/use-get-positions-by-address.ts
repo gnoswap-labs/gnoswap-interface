@@ -27,8 +27,8 @@ interface UseGetPositionsByAddressProps {
   withAvailableStake?: boolean;
   /** API option: when true, only include staked positions. */
   stakedOnly?: boolean;
-  /** API option: when true, only include unstaked positions. */
-  unstakedOnly?: boolean;
+  /** API option: true selects staked positions; false selects unstaked positions. */
+  staked?: boolean;
   /** When true, fetch every page instead of a single `page` / `limit` window. */
   fetchAll?: boolean;
 }
@@ -73,7 +73,7 @@ export const useGetPositionsByAddress = (
       props?.withAvailableStake,
       props?.stakedOnly,
       props?.fetchAll,
-      props?.unstakedOnly,
+      props?.staked,
     ],
     async () => {
       if (!address) {
@@ -85,38 +85,44 @@ export const useGetPositionsByAddress = (
         withClosed: props?.withClosed,
         withAvailableStake: props?.withAvailableStake,
         stakedOnly: props?.stakedOnly,
-        unstakedOnly: props?.unstakedOnly,
+        staked: props?.staked,
+      };
+
+      const addRemovalEvidence = async (result: GetPositionsByAddressResult) => {
+        if (props?.staked === undefined && props?.stakedOnly !== true && !props?.withAvailableStake) return result;
+
+        const pending = queryClient.getQueryData<ConfirmedPositionRemoval[]>(
+          confirmedPositionRemovalsKey(currentChainId, address),
+        );
+        const missingIds = new Set(
+          pending?.filter(removal =>
+            removal.indexedAt !== null &&
+            (!poolPath || poolPath === removal.poolPath) &&
+            !result.positions.some(position => position.lpTokenId === removal.lpTokenId && position.poolPath === removal.poolPath),
+          ).map(removal => removal.lpTokenId),
+        );
+        if (!missingIds.size) return result;
+
+        // Filtered absence alone cannot distinguish a removal from a stake.
+        const evidence = (await Promise.all(
+          [...missingIds].map(id => positionRepository.getPositionById(id).catch(() => undefined)),
+        )).filter((position): position is PositionModel => position !== undefined);
+        return evidence.length ? { ...result, removalEvidence: evidence } : result;
       };
 
       try {
         if (props?.fetchAll) {
           const result = await positionRepository.getAllPositionsByAddress(address, filterOptions);
-          if (!props?.unstakedOnly) return result;
-
-          const pending = queryClient.getQueryData<ConfirmedPositionRemoval[]>(
-            confirmedPositionRemovalsKey(currentChainId, address),
-          );
-          const missingIds = new Set(
-            pending?.filter(removal =>
-              removal.indexedAt !== null &&
-              (!poolPath || poolPath === removal.poolPath) &&
-              !result.positions.some(position => position.lpTokenId === removal.lpTokenId && position.poolPath === removal.poolPath),
-            ).map(removal => removal.lpTokenId),
-          );
-          if (!missingIds.size) return result;
-
-          // Filtered absence alone cannot distinguish a removal from a stake.
-          const evidence = (await Promise.all(
-            [...missingIds].map(id => positionRepository.getPositionById(id).catch(() => undefined)),
-          )).filter((position): position is PositionModel => position !== undefined);
-          return evidence.length ? { ...result, removalEvidence: evidence } : result;
+          return await addRemovalEvidence(result);
         }
         const window = await positionRepository.getPositionsByAddress(address, {
           ...filterOptions,
           page: props?.page,
           limit: props?.limit,
         });
-        if ((props?.page ?? 1) === 1 && window.positions.length === window.totalCount) return window;
+        if ((props?.page ?? 1) === 1 && window.positions.length === window.totalCount) {
+          return await addRemovalEvidence(window);
+        }
         const pending = queryClient.getQueryData<ConfirmedPositionRemoval[]>(confirmedPositionRemovalsKey(currentChainId, address));
         const missing = pending?.some(removal =>
           (!poolPath || poolPath === removal.poolPath) &&
@@ -130,9 +136,10 @@ export const useGetPositionsByAddress = (
         if (!full) return window;
         if (full.positions.length !== full.totalCount) return window;
         const start = ((props?.page ?? 1) - 1) * (props?.limit ?? 0);
+        const result = await addRemovalEvidence(full);
         return {
+          ...result,
           positions: props?.limit ? full.positions.slice(start, start + props.limit) : window.positions,
-          totalCount: full.totalCount,
           completePositions: full.positions,
         };
       } catch (error) {

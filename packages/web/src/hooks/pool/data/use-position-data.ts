@@ -16,8 +16,8 @@ export interface UsePositionDataOption {
   withAvailableStake?: boolean;
   /** API option: when true, only include staked positions. */
   stakedOnly?: boolean;
-  /** API option: when true, only include unstaked positions. */
-  unstakedOnly?: boolean;
+  /** API option: true selects staked positions; false selects unstaked positions. */
+  staked?: boolean;
   /** When true, fetch every page instead of a single `page` / `limit` window. */
   fetchAll?: boolean;
   scopeId?: string;
@@ -47,7 +47,7 @@ export const usePositionData = (options?: UsePositionDataOption) => {
     withClosed: options?.withClosed,
     withAvailableStake: options?.withAvailableStake,
     stakedOnly: options?.stakedOnly,
-    unstakedOnly: options?.unstakedOnly,
+    staked: options?.staked,
     fetchAll: options?.fetchAll,
   }, options?.queryOption);
 

@@ -29,7 +29,7 @@ const RemoveLiquiditySelection: React.FC<RemoveLiquiditySelectionProps> = ({ poo
   } = usePositionData({
     poolPath,
     withClosed: false,
-    unstakedOnly: true,
+    staked: false,
     fetchAll: true,
     queryOption: {
       enabled: !!poolPath,

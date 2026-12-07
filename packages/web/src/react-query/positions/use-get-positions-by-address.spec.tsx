@@ -3,6 +3,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import React from "react";
 
 import { GetPositionsByAddressResult } from "@repositories/position/response";
+import { QUERY_KEY } from "@query/query-keys";
 import { confirmedPositionRemovalsKey } from "@utils/position-removal-cache";
 
 import { useGetPositionsByAddress } from "./use-get-positions-by-address";
@@ -97,40 +98,55 @@ describe("useGetPositionsByAddress", () => {
     },
   );
 
-  it("keeps filtered and unfiltered cache identities separate, including false", async () => {
+  it("keeps all three staked filters distinct through invalidation", async () => {
     getPositionsByAddress.mockImplementation(async (_address, options) => ({
       positions: [],
-      totalCount: options.unstakedOnly === true ? 1 : 2,
+      totalCount: options.staked === undefined ? 3 : options.staked ? 2 : 1,
     }));
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const wrapper = ({ children }: { children: React.ReactNode }) => (
       <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
     );
     const { result, rerender } = renderHook(
-      (unstakedOnly: boolean | undefined) => useGetPositionsByAddress({ address, unstakedOnly }, { refetchInterval: false }),
+      (staked: boolean | undefined) =>
+        useGetPositionsByAddress({ address, staked }, { refetchInterval: false, staleTime: Infinity }),
       { wrapper, initialProps: undefined },
     );
-    await waitFor(() => expect(result.current.data?.totalCount).toBe(2));
-    rerender(true);
-    await waitFor(() => expect(result.current.data?.totalCount).toBe(1));
+    await waitFor(() => expect(result.current.data?.totalCount).toBe(3));
     rerender(false);
+    await waitFor(() => expect(result.current.data?.totalCount).toBe(1));
+    rerender(true);
     await waitFor(() => expect(result.current.data?.totalCount).toBe(2));
     expect(getPositionsByAddress).toHaveBeenCalledTimes(3);
-    expect(getPositionsByAddress).toHaveBeenLastCalledWith(address, expect.objectContaining({ unstakedOnly: false }));
+
+    await act(async () => { await queryClient.invalidateQueries([QUERY_KEY.positions, wallet.currentChainId, address]); });
+    expect(getPositionsByAddress).toHaveBeenCalledTimes(4);
+    rerender(false);
+    await waitFor(() => expect(getPositionsByAddress).toHaveBeenCalledTimes(5));
+    expect(result.current.data?.totalCount).toBe(1);
+    rerender(undefined);
+    await waitFor(() => expect(getPositionsByAddress).toHaveBeenCalledTimes(6));
+    expect(result.current.data?.totalCount).toBe(3);
+    expect(getPositionsByAddress.mock.calls.map(([, options]) => options.staked)).toEqual([
+      undefined, false, true, true, false, undefined,
+    ]);
   });
 
-  it("uses position detail to reconcile an indexed removal missing from a filtered result", async () => {
-    const removed = { lpTokenId: "42", poolPath: "pool", liquidity: 10n, closed: false, staked: false };
+  it.each([
+    [false, false], [false, true], [true, false], [true, true],
+  ])("uses detail for a missing staked=%s position (fetchAll=%s)", async (staked, fetchAll) => {
+    const removed = { lpTokenId: "42", poolPath: "pool", liquidity: 10n, closed: false, staked };
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const removalKey = confirmedPositionRemovalsKey(wallet.currentChainId, address);
     queryClient.setQueryData(removalKey, [{ txHash: "tx", lpTokenId: "42", poolPath: "pool", liquidity: "10", indexedAt: Date.now() - 1 }]);
-    getAllPositionsByAddress.mockResolvedValue({ positions: [], totalCount: 0 });
-    getPositionById.mockResolvedValueOnce({ ...removed, staked: true }).mockResolvedValue({ ...removed, liquidity: 0n, closed: true });
+    if (fetchAll) getAllPositionsByAddress.mockResolvedValue({ positions: [], totalCount: 0 });
+    else getPositionsByAddress.mockResolvedValue({ positions: [], totalCount: 0 });
+    getPositionById.mockResolvedValueOnce({ ...removed, staked: !staked }).mockResolvedValue({ ...removed, liquidity: 0n, closed: true });
     const wrapper = ({ children }: { children: React.ReactNode }) => (
       <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
     );
     const { result } = renderHook(
-      () => useGetPositionsByAddress({ address, poolPath: "pool", unstakedOnly: true, fetchAll: true }, { refetchInterval: false }),
+      () => useGetPositionsByAddress({ address, poolPath: "pool", staked, fetchAll }, { refetchInterval: false }),
       { wrapper },
     );
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
@@ -138,7 +154,39 @@ describe("useGetPositionsByAddress", () => {
     await act(async () => { await result.current.refetch(); });
     await waitFor(() => expect(queryClient.getQueryData(removalKey)).toEqual([]));
     expect(getPositionById).toHaveBeenCalledWith("42");
-    expect(getAllPositionsByAddress).toHaveBeenCalledWith(address, expect.objectContaining({ unstakedOnly: true }));
-    expect(getPositionsByAddress).not.toHaveBeenCalled();
+    if (fetchAll) {
+      expect(getAllPositionsByAddress).toHaveBeenCalledWith(address, expect.objectContaining({ staked }));
+      expect(getPositionsByAddress).not.toHaveBeenCalled();
+    } else {
+      expect(getPositionsByAddress).toHaveBeenCalledWith(address, expect.objectContaining({ staked }));
+      expect(getAllPositionsByAddress).not.toHaveBeenCalled();
+    }
+  });
+
+  it.each([false, true])("reconciles a missing staked=%s position from a partial page", async staked => {
+    const removed = { lpTokenId: "42", poolPath: "pool", liquidity: 10n, closed: false, staked };
+    const retained = { ...removed, lpTokenId: "41" };
+    const other = { ...removed, lpTokenId: "43" };
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const removalKey = confirmedPositionRemovalsKey(wallet.currentChainId, address);
+    queryClient.setQueryData(removalKey, [{ txHash: "tx", lpTokenId: "42", poolPath: "pool", liquidity: "10", indexedAt: Date.now() - 1 }]);
+    getPositionsByAddress.mockResolvedValue({ positions: [retained], totalCount: 2 });
+    getAllPositionsByAddress.mockResolvedValue({ positions: [retained, other], totalCount: 2 });
+    getPositionById.mockResolvedValue({ ...removed, liquidity: 0n, closed: true });
+    const wrapper = ({ children }: { children: React.ReactNode }) => (
+      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+    );
+    const { result } = renderHook(
+      () => useGetPositionsByAddress(
+        { address, poolPath: "pool", staked, page: 1, limit: 1 },
+        { refetchInterval: false },
+      ),
+      { wrapper },
+    );
+    await waitFor(() => expect(queryClient.getQueryData(removalKey)).toEqual([]));
+    expect(result.current.data).toMatchObject({ positions: [retained], totalCount: 2 });
+    expect(getPositionsByAddress).toHaveBeenCalledWith(address, expect.objectContaining({ staked, page: 1, limit: 1 }));
+    expect(getAllPositionsByAddress).toHaveBeenCalledWith(address, expect.objectContaining({ staked }));
+    expect(getPositionById).toHaveBeenCalledWith("42");
   });
 });

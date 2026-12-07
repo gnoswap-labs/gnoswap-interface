@@ -53,7 +53,7 @@ const RemovePositionModalContainer = ({
   const { positions, loading, isError, isFetchingPosition, isPositionDataAvailable } = usePositionData({
     poolPath,
     withClosed: false,
-    unstakedOnly: true,
+    staked: false,
     fetchAll: true,
     queryOption: { enabled: !!poolPath && scopeMatches },
   });

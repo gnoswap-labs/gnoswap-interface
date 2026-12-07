@@ -95,6 +95,9 @@ export class PositionRepositoryImpl implements PositionRepository {
     if (!this.networkClient) {
       throw new CommonError("FAILED_INITIALIZE_PROVIDER");
     }
+    if (options?.staked !== undefined && options?.stakedOnly !== undefined) {
+      throw new Error("staked and stakedOnly cannot be combined");
+    }
     const queries = [
       options?.poolPath !== undefined ? `poolPath=${options.poolPath}` : "",
       options?.page !== undefined ? `page=${options.page}` : "",
@@ -102,7 +105,7 @@ export class PositionRepositoryImpl implements PositionRepository {
       options?.withClosed !== undefined ? `withClosed=${options.withClosed}` : "",
       options?.withAvailableStake !== undefined ? `withAvailableStake=${options.withAvailableStake}` : "",
       options?.stakedOnly !== undefined ? `stakedOnly=${options.stakedOnly}` : "",
-      options?.unstakedOnly !== undefined ? `unstakedOnly=${options.unstakedOnly}` : "",
+      options?.staked !== undefined ? `staked=${options.staked}` : "",
     ];
     const queryString = queries.filter(item => !!item).join("&");
 
