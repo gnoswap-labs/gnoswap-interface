@@ -76,6 +76,31 @@ const requestSeen = (get: jest.Mock, round: number, keyword: string, page: numbe
   });
 
 describe("LeaderboardList search pagination integration", () => {
+  it("waits for a search response and distinguishes a failed request from an empty result", async () => {
+    const { get } = setup();
+    await screen.findByText("round1-other-001");
+    let release!: () => void;
+    const pending = new Promise<void>(resolve => { release = resolve; });
+    const respond = get.getMockImplementation()!;
+    get.mockImplementationOnce(async request => {
+      await pending;
+      return respond(request);
+    });
+    const search = (value: string) => fireEvent.change(screen.getByLabelText("Search"), { target: { value } });
+    search("match");
+    expect(screen.queryByText("No users found")).not.toBeInTheDocument();
+    release();
+    await screen.findByText("round1-match-101");
+
+    get.mockRejectedValueOnce(new Error("Unavailable"));
+    search("absent");
+    await screen.findByRole("alert");
+    expect(screen.queryByText("No users found")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    await screen.findByText("No users found");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
   it("searches the whole leaderboard, pages matching results, and resets on change and clear", async () => {
     const { get } = setup();
     expect(await screen.findByText("round1-other-001")).toBeInTheDocument();

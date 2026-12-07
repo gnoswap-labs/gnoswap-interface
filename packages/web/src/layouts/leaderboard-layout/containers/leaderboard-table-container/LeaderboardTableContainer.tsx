@@ -5,6 +5,7 @@ import { useWindowSize } from "@hooks/common/use-window-size";
 
 import { Box } from "../../components/common/common.styles";
 import LeaderboardTableWrapper from "../../components/leaderboard-table-wrapper/LeaderboardTableWrapper";
+import LeaderboardTableSkeletonContainer from "../leaderboard-table-skeleton-container/LeaderboardTableSkeletonContainer";
 import LeaderboardTable from "@layouts/leaderboard-layout/components/leaderboard-table/LeaderboardTable";
 
 import { useAddress } from "@hooks/common/use-address";
@@ -24,7 +25,7 @@ export default function LeaderboardTableContainer({ roundId, keyword, page, move
   const { isMobile } = useWindowSize();
   const { address: myAddress } = useAddress();
 
-  const { data: leaderboardInfos } = useGetLeaderboard({
+  const { data: leaderboardInfos, isLoading, isError, refetch } = useGetLeaderboard({
     roundId,
     keyword: keyword || undefined,
     limit: LEADERBOARD_PAGE_SIZE,
@@ -33,8 +34,18 @@ export default function LeaderboardTableContainer({ roundId, keyword, page, move
   const { data: leaderboardMyInfo } = useGetLeaderboardByAddress(myAddress || "", roundId);
   const rankOffset = Math.max(page - 1, 0) * LEADERBOARD_PAGE_SIZE;
 
-  const users = leaderboardInfos?.users ?? [];
-  const totalPages = leaderboardInfos?.pageInfo.totalPages ?? 0;
+  if (isLoading) return <LeaderboardTableSkeletonContainer />;
+  if (isError) {
+    return (
+      <LeaderboardTableWrapper>
+        <div role="alert">
+          Could not load leaderboard results. <button onClick={() => void refetch()}>Retry</button>
+        </div>
+      </LeaderboardTableWrapper>
+    );
+  }
+
+  const { users, pageInfo: { totalPages } } = leaderboardInfos;
 
   return (
     <>
