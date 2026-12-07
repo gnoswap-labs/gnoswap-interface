@@ -73,7 +73,6 @@ const ModalContainer: React.FC = () => {
       },
       handleReject: () => {
         eventBus.emit(TX_EVENTS.REJECTED);
-        closeTransactionModal();
         closeApproveTransactionModal();
       },
       cleanup: () => {
@@ -94,12 +93,7 @@ const ModalContainer: React.FC = () => {
 
     eventBus.on(TX_EVENTS.SHOW_MODAL, handleShowModal);
     return handlers.cleanup;
-  }, [
-    closeApproveTransactionModal,
-    closeTransactionModal,
-    setOpenedApproveTransactionModal,
-    setTransactionApprovalModalContent,
-  ]);
+  }, [closeApproveTransactionModal, setOpenedApproveTransactionModal, setTransactionApprovalModalContent]);
 
   useEscCloseModal(closeTransactionModal);
 

@@ -6,6 +6,7 @@ import {
   enqueueEvent,
   closeResult,
   closeResultAndExpectToStay,
+  requestApproval,
   resetTxFlowMocks,
 } from "@test/tx-flow";
 import { fireEvent, render, screen } from "@testing-library/react";
@@ -35,6 +36,10 @@ jest.mock("@hooks/common/use-gnoswap-context", () => ({
 jest.mock("@hooks/common/use-snackbar", () => jest.requireActual("@test/tx-flow").snackbar);
 jest.mock("@hooks/common/use-gnoscan-url", () => jest.requireActual("@test/tx-flow").gnoscan);
 jest.mock("react-i18next", () => jest.requireActual("@test/tx-flow").i18n(["percent"]));
+jest.mock(
+  "@containers/transaction-approval-modal-container/TransactionApprovalModalContainer",
+  () => jest.requireActual("@test/tx-flow").approvalModal,
+);
 jest.mock("@hooks/common/use-message", () => jest.requireActual("@test/tx-flow").message);
 jest.mock("@hooks/common/use-custom-router", () => ({
   __esModule: true,
@@ -91,6 +96,17 @@ it("preserves formatted amounts and shows the received wugnot symbol in the pend
     "pending",
     expect.objectContaining({ tokenASymbol: WUGNOT_TOKEN.symbol, tokenAAmount: "<0.01" }),
   );
+});
+
+it("keeps the remove form until the social-wallet rejection is dismissed", async () => {
+  removeLiquidity.mockImplementationOnce(requestApproval);
+  openRemovalForm();
+  fireEvent.click(await screen.findByRole("button", { name: "Reject" }));
+
+  expect(await screen.findByText("Modal:confirm.general.rejected.title")).toBeVisible();
+  const form = screen.getByRole("button", { name: "RemovePosition:confRemoveModal.title", hidden: true });
+  closeResultAndExpectToStay("RemovePosition:confRemoveModal.title", false);
+  expect(form).not.toBeInTheDocument();
 });
 
 it("returns to the pool after closing a successful remove", async () => {

@@ -72,16 +72,12 @@ beforeEach(() => {
   resetTxFlowMocks();
 });
 
-it("shows the rejected result after social-wallet approval unmounts the form", async () => {
+it("keeps the stake form after closing a social-wallet rejection", async () => {
   stakePositions.mockImplementationOnce(requestApproval);
   submitStake();
   fireEvent.click(await screen.findByRole("button", { name: "Reject" }));
-  expect(
-    screen.queryByRole("button", { name: "StakePosition:confStakeModal.title", hidden: true }),
-  ).not.toBeInTheDocument();
   expect(await screen.findByText("Modal:confirm.general.rejected.title")).toBeVisible();
-  closeResult();
-  expect(push).not.toHaveBeenCalled();
+  closeResultAndExpectToStay("StakePosition:confStakeModal.title", true);
 });
 
 it("navigates after closing the successful result", async () => {
