@@ -239,7 +239,12 @@ const WalletBalanceDetail: React.FC<WalletBalanceDetailProps> = ({
         }
         valueTooltipActive={stakedTooltipActive}
         valueTooltipScope={stakedPositions.scopeKey}
-        onValueTooltipInteractionChange={setStakedTooltipActive}
+        onValueTooltipInteractionChange={active => {
+          if (active && !stakedTooltipActive && canShowStakedPositions && isError && !data && !isFetching) {
+            void stakedPositions.refetch();
+          }
+          setStakedTooltipActive(active);
+        }}
         breakpoint={breakpoint}
       />
       <WalletBalanceDetailInfo

@@ -440,6 +440,17 @@ describe("staked amount tooltip first usable data", () => {
     expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
   });
 
+  it.each(["hover", "focus"])("recovers a failed LP preload on %s", async interaction => {
+    mockGetPositions.mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce(page(rows(7)));
+    const user = userEvent.setup();
+    const view = renderDetail();
+    await waitFor(() => expect(view.client.getQueryCache().getAll()[0].state.status).toBe("error"));
+    if (interaction === "hover") await user.hover(view.trigger);
+    else act(() => view.trigger.focus());
+    expect(await screen.findByText("ID #7")).toBeVisible();
+    expect(mockGetPositions).toHaveBeenCalledTimes(2);
+  });
+
   it.each(["empty", "filtered", "error"])("never shows a blank %s response", async state => {
     if (state === "error") mockGetPositions.mockRejectedValue(new Error("offline"));
     else
@@ -448,12 +459,15 @@ describe("staked amount tooltip first usable data", () => {
       );
     const user = userEvent.setup();
     const view = renderDetail();
+    if (state === "error") {
+      await waitFor(() => expect(view.client.getQueryCache().getAll()[0].state.status).toBe("error"));
+    }
     await user.hover(view.trigger);
     await waitFor(() =>
       expect(view.client.getQueryCache().getAll()[0].state.status).toBe(state === "error" ? "error" : "success"),
     );
     expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
-    expect(mockGetPositions).toHaveBeenCalledTimes(1);
+    expect(mockGetPositions).toHaveBeenCalledTimes(state === "error" ? 2 : 1);
   });
 
   it("does not request positions for a zero staked count", async () => {
