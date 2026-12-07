@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Provider as JotaiProvider } from "jotai";
 
@@ -62,9 +62,18 @@ const props: WalletBalanceDetailProps = {
   connected: true,
   isSwitchNetwork: false,
   claimAll: jest.fn(),
+  claimControls: {
+    isClaiming: false,
+    isClaimingAll: false,
+    claimingKey: null,
+    limitExceeded: false,
+    limitedKeys: new Set(),
+    limitNotice: 0,
+    claimAll: jest.fn(),
+    claim: jest.fn(),
+  },
   breakpoint: DEVICE_TYPE.WEB,
-  loadngTransactionClaim: false,
-  positionRewards: null,
+  portfolioRewards: null,
   positionSummary: { stakedCount: 45 } as PositionSummaryResponse,
   tokens: [],
   tokenPrices: {},
@@ -476,5 +485,77 @@ describe("staked amount tooltip first usable data", () => {
     await user.hover(view.trigger);
     expect(mockGetPositions).not.toHaveBeenCalled();
     expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+  });
+});
+
+describe("claimable rewards breakdown", () => {
+  const emission = { id: "GOV_EMISSION", type: "GOV_EMISSION" as const };
+  const sections = (
+    ["SWAP_FEES", "POSITION_STAKING_REWARDS", "GNS_DELEGATION_REWARDS", "LAUNCHPAD_REWARDS"] as const
+  ).map(section => ({ section, usdValue: "0", usdCoverage: "COMPLETE" as const, tokens: [] as never[] }));
+  const claimable = {
+    usdValue: "660",
+    usdCoverage: "COMPLETE" as const,
+    sections: sections.map(section =>
+      section.section === "GNS_DELEGATION_REWARDS"
+        ? {
+            ...section,
+            usdValue: "660",
+            tokens: [
+              {
+                tokenPath: "gno.land/r/gns",
+                amount: "1320000000",
+                decimals: 6,
+                usdValue: "660",
+                usdCoverage: "COMPLETE" as const,
+                claimTargetIds: [emission.id],
+              },
+            ],
+          }
+        : section,
+    ),
+  };
+  const rewardProps = (limitNotice: number) => ({
+    positionSummary: { stakedCount: 0 } as PositionSummaryResponse,
+    balanceDetailInfo: { ...props.balanceDetailInfo, stakedBalance: "0", claimableRewards: "660" },
+    portfolioRewards: {
+      claimable,
+      claimed: { usdValue: "0", usdCoverage: "COMPLETE" as const, sections },
+      claimTargets: [emission],
+    },
+    claimControls: { ...props.claimControls, limitExceeded: limitNotice > 0, limitNotice, claim: jest.fn() },
+  });
+
+  afterEach(() => clients.splice(0).forEach(client => client.clear()));
+
+  it("opens the individual claims when Claim All exceeds the limit and keeps them reachable by keyboard", async () => {
+    const user = userEvent.setup();
+    const view = renderDetail(rewardProps(0), "$1");
+    const amount = screen.getAllByText("$660").find(element => element.classList.contains("has-tooltip"))!;
+    expect(screen.getByRole("button", { name: "Wallet:overral.claimAll.btn" })).toBeEnabled();
+    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+
+    const limited = rewardProps(1);
+    view.rerender(
+      <QueryClientProvider client={view.client}>
+        <JotaiProvider>
+          <GnoswapThemeProvider>
+            <WalletBalanceDetail {...props} {...limited} />
+          </GnoswapThemeProvider>
+        </JotaiProvider>
+      </QueryClientProvider>,
+    );
+
+    const tooltip = await screen.findByRole("tooltip");
+    expect(tooltip).toHaveTextContent("Wallet:overral.claimAll.limit");
+    expect(screen.getByRole("img", { name: "Wallet:overral.claimAll.limitIcon" })).toBeInTheDocument();
+
+    act(() => amount.focus());
+    await user.tab();
+    await user.tab();
+    const claim = within(tooltip).getByRole("button", { name: /Wallet:overral.rewardBreakdown.claim/ });
+    expect(claim).toHaveFocus();
+    await user.keyboard("{Enter}");
+    expect(limited.claimControls.claim).toHaveBeenCalledWith(emission.id, [emission], "660");
   });
 });

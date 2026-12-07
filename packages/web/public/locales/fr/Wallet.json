@@ -57,7 +57,29 @@
       "tooltip": "Montant total des récompenses non réclamées."
     },
     "claimAll": {
-      "btn": "Réclamer tout"
+      "btn": "Réclamer tout",
+      "limit": "Réclamer tout dépasse la limite de transaction. Réclamez les récompenses séparément ci-dessous.",
+      "limitIcon": "Limite de transaction dépassée"
+    },
+    "rewardBreakdown": {
+      "alsoClaims": "Réclame également {{tokens}}",
+      "claim": "Réclamer",
+      "itemLimit": "Dépasse la limite de transaction",
+      "missingPrice": "Les récompenses sans données de prix sont exclues des valeurs en USD.",
+      "noPrice": "Aucune donnée de prix",
+      "section": {
+        "gnsDelegation": "Récompenses de délégation GNS",
+        "launchpad": "Récompenses du Launchpad",
+        "positionStaking": "Récompenses de staking de position",
+        "swapFees": "Frais de swap"
+      },
+      "select": "Sélectionner",
+      "target": {
+        "deposit": "Dépôt #{{id}}",
+        "emission": "Émissions",
+        "position": "Poste #{{id}}",
+        "protocolFee": "Frais du protocole"
+      }
     },
     "stakedPosi": {
       "dataTooltip": {

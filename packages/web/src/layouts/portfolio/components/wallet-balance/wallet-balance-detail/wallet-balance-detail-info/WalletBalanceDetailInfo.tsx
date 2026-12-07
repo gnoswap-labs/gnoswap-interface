@@ -19,6 +19,10 @@ interface WalletBalanceDetailInfoProps {
   value: string;
   valueTooltip?: React.ReactNode;
   interactiveValueTooltip?: boolean;
+  /** Lets keyboard users tab from the amount into interactive tooltip content. */
+  focusableValueTooltip?: boolean;
+  /** Opens the value tooltip whenever the value changes. */
+  valueTooltipOpenRequest?: number;
   valueTooltipReady?: boolean;
   valueTooltipActive?: boolean;
   valueTooltipScope?: string;
@@ -38,6 +42,8 @@ const WalletBalanceDetailInfo: React.FC<WalletBalanceDetailInfoProps> = ({
   value,
   valueTooltip,
   interactiveValueTooltip = false,
+  focusableValueTooltip = false,
+  valueTooltipOpenRequest,
   valueTooltipReady = true,
   valueTooltipActive,
   valueTooltipScope,
@@ -98,6 +104,8 @@ const WalletBalanceDetailInfo: React.FC<WalletBalanceDetailInfoProps> = ({
               FloatingContent={valueTooltip}
               scroll={!interactiveValueTooltip}
               interactive={interactiveValueTooltip}
+              focusableContent={focusableValueTooltip}
+              openRequest={valueTooltipOpenRequest}
             >
               <span
                 className={`value ${valueTooltip ? "has-tooltip" : ""}`}

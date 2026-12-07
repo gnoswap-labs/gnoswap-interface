@@ -19,6 +19,7 @@ import { LeaderboardRepository, LeaderboardRepositoryImpl } from "@repositories/
 import { NotificationRepository, NotificationRepositoryImpl } from "@repositories/notification";
 import { OrderRepository, OrderRepositoryImpl } from "@repositories/order";
 import { PoolRepository, PoolRepositoryImpl } from "@repositories/pool";
+import { PortfolioRepository, PortfolioRepositoryImpl } from "@repositories/portfolio";
 import { PositionRepository, PositionRepositoryImpl } from "@repositories/position";
 import { StatusRepository, StatusRepositoryImpl } from "@repositories/status";
 import { SwapRouterRepository, SwapRouterRepositoryImpl } from "@repositories/swap-router";
@@ -46,6 +47,7 @@ interface GnoswapContextProps {
   swapRouterRepository: SwapRouterRepository;
   tokenRepository: TokenRepository;
   positionRepository: PositionRepository;
+  portfolioRepository: PortfolioRepository;
   dashboardRepository: DashboardRepository;
   notificationRepository: NotificationRepository;
   walletRepository: WalletRepository;
@@ -254,6 +256,10 @@ const GnoswapServiceProvider: React.FC<React.PropsWithChildren> = ({ children })
     return new PositionRepositoryImpl(gnoswapApiClient, rpcProvider, walletClient);
   }, [gnoswapApiClient, rpcProvider, walletClient]);
 
+  const portfolioRepository = useMemo(() => {
+    return new PortfolioRepositoryImpl(gnoswapApiClient);
+  }, [gnoswapApiClient]);
+
   const dashboardRepository = useMemo(() => {
     return new DashboardRepositoryImpl(gnoswapApiClient, localStorageClient);
   }, [localStorageClient, gnoswapApiClient]);
@@ -325,6 +331,7 @@ const GnoswapServiceProvider: React.FC<React.PropsWithChildren> = ({ children })
         swapRepository,
         swapRouterRepository,
         positionRepository,
+        portfolioRepository,
         dashboardRepository,
         notificationRepository,
         walletRepository,

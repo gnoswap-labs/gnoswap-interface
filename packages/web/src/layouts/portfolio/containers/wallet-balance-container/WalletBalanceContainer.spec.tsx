@@ -5,16 +5,16 @@ import React from "react";
 
 import GnoswapThemeProvider from "@providers/gnoswap-theme-provider/GnoswapThemeProvider";
 import { TokenModel } from "@models/token/token-model";
-import { PositionRewardsResponse } from "@repositories/position/response";
+import type { PortfolioRewardBucketModel, PortfolioRewardsModel } from "@models/portfolio/portfolio-rewards-model";
 import { DEVICE_TYPE } from "@styles/media";
 import { GNS_TOKEN, XGNS_TOKEN } from "@common/values/token-constant";
 import { WalletState } from "@states/index";
 
 import WalletBalanceContainer from "./WalletBalanceContainer";
 
-const getPositionRewardsByAddress = jest.fn();
+const getRewardsByAddress = jest.fn();
 const getPositionSummaryByAddress = jest.fn();
-const claimAll = jest.fn();
+const claim = jest.fn();
 const mockBalanceDetail = jest.fn();
 const token: TokenModel = {
   path: "gno.land/r/demo/usdc",
@@ -53,19 +53,30 @@ const wallet = {
   availNetwork: true,
   walletType: { type: "ADENA", socialType: null },
 };
-const rewards: PositionRewardsResponse = {
-  claimed: { swapFee: [], internalReward: [], externalReward: [] },
-  claimable: {
-    swapFee: [{ tokenPath: token.path, amount: "7000000", usdValue: "7" }],
-    internalReward: [],
-    externalReward: [],
-  },
-  totalUsd: {
-    claimed: { swapFee: "3", internalReward: "0", externalReward: "0", total: "3" },
-    claimable: { swapFee: "7", internalReward: "0", externalReward: "0", total: "7" },
-  },
-  positionsWithSwapFee: ["1201"],
-  positionsWithStakingReward: [],
+const sectionTypes = ["SWAP_FEES", "POSITION_STAKING_REWARDS", "GNS_DELEGATION_REWARDS", "LAUNCHPAD_REWARDS"] as const;
+const rewardBucket = (
+  usdValue: string | null,
+  usdCoverage: PortfolioRewardBucketModel["usdCoverage"],
+  claimTargetIds: string[] = [],
+): PortfolioRewardBucketModel => ({
+  usdValue,
+  usdCoverage,
+  sections: sectionTypes.map(section =>
+    section === "SWAP_FEES"
+      ? {
+          section,
+          usdValue,
+          usdCoverage,
+          tokens: [{ tokenPath: token.path, amount: "7000000", decimals: 6, usdValue, usdCoverage, claimTargetIds }],
+        }
+      : { section, usdValue: "0", usdCoverage: "COMPLETE", tokens: [] },
+  ),
+});
+const feeTarget = { id: "LP_FEE:position=1201", type: "LP_FEE" as const, positionId: "1201" };
+const rewards: PortfolioRewardsModel = {
+  claimed: rewardBucket("3", "UNKNOWN"),
+  claimable: rewardBucket("7", "COMPLETE", [feeTarget.id]),
+  claimTargets: [feeTarget],
 };
 const summary = { stakedUsd: "120", unstakedUsd: "30", stakedCount: 1201, unstakedCount: 2 };
 
@@ -77,7 +88,8 @@ jest.mock("@constants/environment.constant", () => ({
 jest.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 jest.mock("@hooks/common/use-gnoswap-context", () => ({
   useGnoswapContext: () => ({
-    positionRepository: { getPositionRewardsByAddress, getPositionSummaryByAddress },
+    portfolioRepository: { getRewardsByAddress },
+    positionRepository: { getPositionSummaryByAddress },
   }),
 }));
 jest.mock("@hooks/wallet/data/use-wallet", () => ({
@@ -88,9 +100,10 @@ jest.mock("@hooks/common/use-window-size", () => ({
   useWindowSize: () => ({ breakpoint: DEVICE_TYPE.WEB, width: 1200, handleBreakpoint: jest.fn() }),
 }));
 jest.mock("@hooks/token/data/use-token-data", () => ({ useTokenData: () => tokenData }));
-jest.mock("@hooks/pool/data/use-position", () => ({ usePosition: () => ({ claimAll }) }));
+jest.mock("@hooks/portfolio/data/use-portfolio-claim", () => ({
+  usePortfolioClaim: () => ({ claim, isClaiming: false }),
+}));
 jest.mock("@query/positions", () => ({
-  useGetPositionRewards: jest.requireActual("@query/positions/use-get-position-rewards").useGetPositionRewards,
   useGetPositionSummary: jest.requireActual("@query/positions/use-get-position-summary").useGetPositionSummary,
 }));
 jest.mock("@query/token", () => ({ useGetAllTokenPrices: () => priceQuery }));
@@ -202,16 +215,16 @@ describe("WalletBalanceContainer independent principal and reward requests", () 
     tokenData.loadingBalance = false;
     tokenData.isLoadingBalanceData = false;
     priceQuery.isLoading = false;
-    getPositionRewardsByAddress.mockReset();
+    getRewardsByAddress.mockReset();
     getPositionSummaryByAddress.mockReset();
     mockBalanceDetail.mockClear();
-    claimAll.mockReset().mockResolvedValue(null);
+    claim.mockReset().mockResolvedValue({ status: "success" });
     jest.spyOn(console, "error").mockImplementation(() => undefined);
   });
   afterEach(() => jest.restoreAllMocks());
 
   it("adds wallet, staked, unstaked and claimable balances from independent endpoints", async () => {
-    getPositionRewardsByAddress.mockResolvedValue(rewards);
+    getRewardsByAddress.mockResolvedValue(rewards);
     getPositionSummaryByAddress.mockResolvedValue(summary);
     const { container } = renderBalance();
     await waitFor(() => expect(container.querySelector(".amount")).toHaveTextContent("$257"));
@@ -219,7 +232,7 @@ describe("WalletBalanceContainer independent principal and reward requests", () 
   });
 
   it("values all wallet xGNS, including undelegated but uncollected tokens, without counting it as an asset", async () => {
-    getPositionRewardsByAddress.mockResolvedValue(rewards);
+    getRewardsByAddress.mockResolvedValue(rewards);
     getPositionSummaryByAddress.mockResolvedValue(summary);
     // The wallet still holds 34 xGNS even if only 25 remain delegated.
     tokenData.rawGrc20Balances = [{ path: XGNS_TOKEN.path, amount: "34000000" }];
@@ -234,7 +247,7 @@ describe("WalletBalanceContainer independent principal and reward requests", () 
   });
 
   it("values xGNS without metadata or a separate xGNS price", async () => {
-    getPositionRewardsByAddress.mockResolvedValue(rewards);
+    getRewardsByAddress.mockResolvedValue(rewards);
     getPositionSummaryByAddress.mockResolvedValue(summary);
     tokenData.rawGrc20Balances = [{ path: XGNS_TOKEN.path, amount: "25000000" }];
     prices[GNS_TOKEN.path] = { pricesBefore: { latestPrice: 2 } };
@@ -244,7 +257,7 @@ describe("WalletBalanceContainer independent principal and reward requests", () 
   });
 
   it("passes the exact decimal-shifted xGNS amount to the detail, even without a price", async () => {
-    getPositionRewardsByAddress.mockResolvedValue(rewards);
+    getRewardsByAddress.mockResolvedValue(rewards);
     getPositionSummaryByAddress.mockResolvedValue(summary);
     tokenData.rawGrc20Balances = [{ path: XGNS_TOKEN.path, amount: "9007199254740993" }];
     renderBalance();
@@ -256,7 +269,7 @@ describe("WalletBalanceContainer independent principal and reward requests", () 
   });
 
   it.each([undefined, NaN, Infinity, -1])("leaves totals unavailable for invalid GNS price %s", async price => {
-    getPositionRewardsByAddress.mockResolvedValue(rewards);
+    getRewardsByAddress.mockResolvedValue(rewards);
     getPositionSummaryByAddress.mockResolvedValue(summary);
     tokenData.rawGrc20Balances = [{ path: XGNS_TOKEN.path, amount: "25000000" }];
     if (price !== undefined) prices[GNS_TOKEN.path] = { pricesBefore: { latestPrice: price } };
@@ -268,7 +281,7 @@ describe("WalletBalanceContainer independent principal and reward requests", () 
   });
 
   it("uses zero for an absent xGNS balance without requiring a GNS price", async () => {
-    getPositionRewardsByAddress.mockResolvedValue(rewards);
+    getRewardsByAddress.mockResolvedValue(rewards);
     getPositionSummaryByAddress.mockResolvedValue(summary);
     tokenData.rawGrc20Balances = [{ path: `${XGNS_TOKEN.path}.other`, amount: "25000000" }];
     const { container } = renderBalance();
@@ -277,7 +290,7 @@ describe("WalletBalanceContainer independent principal and reward requests", () 
   });
 
   it("accepts a zero GNS price", async () => {
-    getPositionRewardsByAddress.mockResolvedValue(rewards);
+    getRewardsByAddress.mockResolvedValue(rewards);
     getPositionSummaryByAddress.mockResolvedValue(summary);
     tokenData.rawGrc20Balances = [{ path: XGNS_TOKEN.path, amount: "25000000" }];
     prices[GNS_TOKEN.path] = { pricesBefore: { latestPrice: 0 } };
@@ -289,7 +302,7 @@ describe("WalletBalanceContainer independent principal and reward requests", () 
   it("waits for raw wallet balances without hiding available tokens or LP rewards", async () => {
     tokenData.rawGrc20Balances = undefined;
     tokenData.isLoadingGrc20Balances = true;
-    getPositionRewardsByAddress.mockResolvedValue(rewards);
+    getRewardsByAddress.mockResolvedValue(rewards);
     getPositionSummaryByAddress.mockResolvedValue(summary);
     prices[GNS_TOKEN.path] = { pricesBefore: { latestPrice: 2 } };
     const { container, rerenderBalance } = renderBalance();
@@ -306,7 +319,7 @@ describe("WalletBalanceContainer independent principal and reward requests", () 
 
   it("keeps principal unknown when raw wallet balances fail to load", async () => {
     tokenData.rawGrc20Balances = undefined;
-    getPositionRewardsByAddress.mockResolvedValue(rewards);
+    getRewardsByAddress.mockResolvedValue(rewards);
     getPositionSummaryByAddress.mockResolvedValue(summary);
     const { container, queryClient } = renderBalance();
     await waitFor(() => expect(queryClient.isFetching()).toBe(0));
@@ -317,7 +330,7 @@ describe("WalletBalanceContainer independent principal and reward requests", () 
   it("waits for a missing GNS price when its query is loading", async () => {
     tokenData.rawGrc20Balances = [{ path: XGNS_TOKEN.path, amount: "25000000" }];
     priceQuery.isLoading = true;
-    getPositionRewardsByAddress.mockResolvedValue(rewards);
+    getRewardsByAddress.mockResolvedValue(rewards);
     getPositionSummaryByAddress.mockResolvedValue(summary);
     const { rerenderBalance } = renderBalance();
     await waitFor(() => expect(detailRow("Wallet:overral.claimableReward.label")).toHaveTextContent("$7"));
@@ -329,7 +342,7 @@ describe("WalletBalanceContainer independent principal and reward requests", () 
   });
 
   it("keeps principal totals visible when the reward request fails, without showing a fake total", async () => {
-    getPositionRewardsByAddress.mockRejectedValue(new Error("reward offline"));
+    getRewardsByAddress.mockRejectedValue(new Error("reward offline"));
     getPositionSummaryByAddress.mockResolvedValue(summary);
     const { container } = renderBalance();
     await waitFor(() => expect(detailRow("Wallet:overral.stakedPosi.label")).toHaveTextContent("$120"));
@@ -338,8 +351,8 @@ describe("WalletBalanceContainer independent principal and reward requests", () 
     expect(screen.queryByRole("button", { name: "Wallet:overral.claimAll.btn" })).not.toBeInTheDocument();
   });
 
-  it("keeps rewards claimable when principal fails and passes the complete reward position IDs", async () => {
-    getPositionRewardsByAddress.mockResolvedValue(rewards);
+  it("keeps rewards claimable when principal fails and claims every API target with its known USD", async () => {
+    getRewardsByAddress.mockResolvedValue(rewards);
     getPositionSummaryByAddress.mockRejectedValue(new Error("summary offline"));
     const { container } = renderBalance();
     const button = await screen.findByRole("button", { name: "Wallet:overral.claimAll.btn" });
@@ -348,14 +361,39 @@ describe("WalletBalanceContainer independent principal and reward requests", () 
     await waitFor(() => expect(container.querySelector(".amount")).toHaveTextContent("-"));
     expect(detailRow("Wallet:overral.stakedPosi.label").querySelector(".value")).toHaveTextContent("-");
     fireEvent.click(button);
-    expect(claimAll).toHaveBeenCalledWith({
-      input: {
-        swapFeeTokenPaths: [token.path],
-        hasGnotStakingReward: false,
-        positionsWithSwapFee: ["1201"],
-        positionsWithStakingReward: [],
-      },
+    expect(claim).toHaveBeenCalledWith([feeTarget], { usdValue: "7" });
+  });
+
+  it("warns on Claim All after a transaction limit and keeps it available to retry", async () => {
+    getRewardsByAddress.mockResolvedValue(rewards);
+    getPositionSummaryByAddress.mockResolvedValue(summary);
+    claim.mockResolvedValue({ status: "limit" });
+    renderBalance();
+    fireEvent.click(await screen.findByRole("button", { name: "Wallet:overral.claimAll.btn" }));
+
+    const warned = await screen.findByRole("button", {
+      name: "Wallet:overral.claimAll.limitIcon Wallet:overral.claimAll.btn",
     });
+    expect(warned).toBeEnabled();
+  });
+
+  it("adds only the valued part of partially priced rewards to the total", async () => {
+    getRewardsByAddress.mockResolvedValue({ ...rewards, claimable: rewardBucket("5.5", "PARTIAL", [feeTarget.id]) });
+    getPositionSummaryByAddress.mockResolvedValue(summary);
+    const { container } = renderBalance();
+    await waitFor(() => expect(container.querySelector(".amount")).toHaveTextContent("$255.5"));
+    expect(detailRow("Wallet:overral.claimableReward.label")).toHaveTextContent("$5.5");
+  });
+
+  it("leaves the total and claimable USD unknown when no claimable reward has a price", async () => {
+    getRewardsByAddress.mockResolvedValue({ ...rewards, claimable: rewardBucket(null, "NONE", [feeTarget.id]) });
+    getPositionSummaryByAddress.mockResolvedValue(summary);
+    const { container, queryClient } = renderBalance();
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+    expect(container.querySelector(".amount")).toHaveTextContent("-");
+    expect(detailRow("Wallet:overral.claimableReward.label").querySelector(".value")).toHaveTextContent("-");
+    expect(detailRow("Wallet:overral.totalClaimed.label")).toHaveTextContent("$3");
+    expect(screen.getByRole("button", { name: "Wallet:overral.claimAll.btn" })).toBeEnabled();
   });
 
   it("starts both requests together and does not let pending principal hide loaded rewards", async () => {
@@ -364,11 +402,11 @@ describe("WalletBalanceContainer independent principal and reward requests", () 
       resolveSummary = resolve;
     });
     getPositionSummaryByAddress.mockReturnValue(promise);
-    getPositionRewardsByAddress.mockResolvedValue(rewards);
+    getRewardsByAddress.mockResolvedValue(rewards);
     const { container } = renderBalance();
     const button = await screen.findByRole("button", { name: "Wallet:overral.claimAll.btn" });
     expect(button).toBeEnabled();
-    expect(getPositionRewardsByAddress).toHaveBeenCalledTimes(1);
+    expect(getRewardsByAddress).toHaveBeenCalledTimes(1);
     expect(getPositionSummaryByAddress).toHaveBeenCalledTimes(1);
     expect(detailRow("Wallet:overral.stakedPosi.label").querySelector(".loading")).not.toBeNull();
     expect(container.querySelector(".loading-wrapper")).not.toBeNull();
@@ -379,11 +417,11 @@ describe("WalletBalanceContainer independent principal and reward requests", () 
   });
 
   it("shows loaded principal while rewards are still pending and leaves the combined total loading", async () => {
-    let resolve!: (value: PositionRewardsResponse) => void;
-    const promise = new Promise<PositionRewardsResponse>(resolveReward => {
+    let resolve!: (value: PortfolioRewardsModel) => void;
+    const promise = new Promise<PortfolioRewardsModel>(resolveReward => {
       resolve = resolveReward;
     });
-    getPositionRewardsByAddress.mockReturnValue(promise);
+    getRewardsByAddress.mockReturnValue(promise);
     getPositionSummaryByAddress.mockResolvedValue(summary);
     const { container } = renderBalance();
     await waitFor(() => expect(detailRow("Wallet:overral.stakedPosi.label")).toHaveTextContent("$120"));
@@ -397,12 +435,12 @@ describe("WalletBalanceContainer independent principal and reward requests", () 
   });
 
   it("keeps cached balances visible throughout reconnect and background refresh", async () => {
-    getPositionRewardsByAddress.mockResolvedValue(rewards);
+    getRewardsByAddress.mockResolvedValue(rewards);
     getPositionSummaryByAddress.mockResolvedValue(summary);
     const { container, queryClient, rerenderBalance } = renderBalance();
     await waitFor(() => expect(container.querySelector(".amount")).toHaveTextContent("$257"));
 
-    getPositionRewardsByAddress.mockReturnValue(new Promise(() => {}));
+    getRewardsByAddress.mockReturnValue(new Promise(() => {}));
     getPositionSummaryByAddress.mockReturnValue(new Promise(() => {}));
     tokenData.loadingBalance = true;
     tokenData.isLoadingBalanceData = true;
@@ -423,7 +461,7 @@ describe("WalletBalanceContainer independent principal and reward requests", () 
   });
 
   it("keeps unavailable wallet data loading without hiding loaded principal or rewards", async () => {
-    getPositionRewardsByAddress.mockResolvedValue(rewards);
+    getRewardsByAddress.mockResolvedValue(rewards);
     getPositionSummaryByAddress.mockResolvedValue(summary);
     tokenData.walletBalances = { [token.path]: null };
     tokenData.hasBalanceData = false;
@@ -436,12 +474,12 @@ describe("WalletBalanceContainer independent principal and reward requests", () 
   });
 
   it.each(["address", "chain"])("does not reuse totals when the wallet %s changes", async identity => {
-    getPositionRewardsByAddress.mockResolvedValue(rewards);
+    getRewardsByAddress.mockResolvedValue(rewards);
     getPositionSummaryByAddress.mockResolvedValue(summary);
     const { container, rerenderBalance } = renderBalance();
     await waitFor(() => expect(container.querySelector(".amount")).toHaveTextContent("$257"));
 
-    getPositionRewardsByAddress.mockReturnValue(new Promise(() => {}));
+    getRewardsByAddress.mockReturnValue(new Promise(() => {}));
     getPositionSummaryByAddress.mockReturnValue(new Promise(() => {}));
     if (identity === "address") {
       wallet.account.address = "g1new";

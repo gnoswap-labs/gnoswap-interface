@@ -1,33 +1,24 @@
 import BigNumber from "bignumber.js";
 import React, { useCallback, useMemo, useState } from "react";
 
-import { ERROR_VALUE } from "@common/errors/adena";
 import { GNOT_TOKEN, XGNS_TOKEN } from "@common/values/token-constant";
 import AssetReceiveModal from "@components/wallet/asset-receive-modal/AssetReceiveModal";
 import { WRAPPED_GNOT_PATH } from "@constants/environment.constant";
-import { useAddress } from "@hooks/common/use-address";
-import { useBroadcastHandler } from "@hooks/common/use-broadcast-handler";
-import { useInvalidateQueries } from "@hooks/common/use-invalidate-queries";
-import { useMessage } from "@hooks/common/use-message";
 import { usePreventScroll } from "@hooks/common/use-prevent-scroll";
-import { useTransactionEventStore } from "@hooks/common/use-transaction-event-store";
 import { useWindowSize } from "@hooks/common/use-window-size";
-import { usePosition } from "@hooks/pool/data/use-position";
+import { usePortfolioClaim } from "@hooks/portfolio/data/use-portfolio-claim";
+import { usePortfolioRewardClaimControls } from "@hooks/portfolio/ui/use-portfolio-reward-claim-controls";
 import { useTokenData } from "@hooks/token/data/use-token-data";
 import { useWallet } from "@hooks/wallet/data/use-wallet";
 import { TokenModel } from "@models/token/token-model";
 import { useGetAvgBlockTime } from "@query/address";
-import { useGetPositionRewards, useGetPositionSummary } from "@query/positions";
-import { QUERY_KEY } from "@query/query-keys";
+import { useGetPortfolioRewards } from "@query/portfolio";
+import { useGetPositionSummary } from "@query/positions";
 import { useGetAllTokenPrices } from "@query/token";
-import { DexEvent } from "@repositories/common";
-import { delay } from "@utils/common";
 import { formatOtherPrice } from "@utils/new-number-utils";
-import { toUnitFormat } from "@utils/number-utils";
 import { makeRawTokenAmount } from "@utils/token-utils";
 import { isEmptyObject } from "@utils/validation-utils";
 
-import { BROADCAST_ERROR_VALUE } from "@common/errors/broadcast/broadcast-error";
 import useSendAsset from "@hooks/wallet/data/useSendAsset";
 import { BalanceDetailInfo } from "@layouts/portfolio/components/wallet-balance/wallet-balance-detail/WalletBalanceDetail";
 import { BalanceSummaryInfo } from "@layouts/portfolio/components/wallet-balance/wallet-balance-summary/wallet-balance-summary-info/WalletBalanceSummaryInfo";
@@ -37,14 +28,12 @@ import { getXgnsValue } from "../../xgns-valuation";
 
 const WalletBalanceContainer: React.FC = () => {
   const { connected, isSwitchNetwork, loadingConnect, account, walletType, currentChainId } = useWallet();
-  const { address: userAddress = "" } = useAddress();
   const [address] = useState("");
   const { breakpoint } = useWindowSize();
   const [isShowDepositModal, setIsShowDepositModal] = useState(false);
   const [isShowWithdrawModal, setIsShowWithDrawModal] = useState(false);
   const [depositInfo, setDepositInfo] = useState<TokenModel>();
   const [withdrawInfo, setWithDrawInfo] = useState<TokenModel>();
-  const [loadngTransactionClaim, setLoadingTransactionClaim] = useState(false);
   const [sendAssetAmount, setSendAssetAmount] = useState("");
 
   const { data: blockTimeData } = useGetAvgBlockTime();
@@ -56,36 +45,22 @@ const WalletBalanceContainer: React.FC = () => {
     isLoadingBalanceData,
     hasBalanceData,
     hasTokenPriceData,
-    updateBalances,
     tokens,
   } = useTokenData(true);
 
-  const { data: positionRewards, isLoading: loadingPositionRewards } = useGetPositionRewards();
+  const { data: portfolioRewards, isLoading: loadingPortfolioRewards } = useGetPortfolioRewards();
   const { data: positionSummary, isLoading: loadingPositionSummary } = useGetPositionSummary();
   const isPositionDataAvailable = !!positionSummary;
 
-  const { invalidateQueryKey } = useInvalidateQueries();
-
-  const handleRefreshData = useCallback(async () => {
-    invalidateQueryKey("WalletBalance, ClaimAll", [
-      [QUERY_KEY.tokenBalancesByAddress, userAddress],
-      [QUERY_KEY.positions, currentChainId, userAddress],
-      [QUERY_KEY.positionRewards, currentChainId, userAddress],
-      [QUERY_KEY.positionSummary, currentChainId, userAddress],
-    ]);
-  }, [invalidateQueryKey, currentChainId, userAddress]);
-
   const isLoadingPosition = connected && !positionSummary && loadingPositionSummary;
-  const isLoadingRewards = connected && !positionRewards && loadingPositionRewards;
+  const isLoadingRewards = connected && !portfolioRewards && loadingPortfolioRewards;
 
-  const { claimAll } = usePosition([]);
-  const { beginBroadcast } = useBroadcastHandler();
-  const { enqueueEvent } = useTransactionEventStore();
+  const portfolioClaim = usePortfolioClaim();
+  const claimControls = usePortfolioRewardClaimControls(`${currentChainId}:${account?.address ?? ""}`, portfolioClaim);
+  const { claimAll } = claimControls;
 
   // Refetch functions
   const { data: tokenPrices = {}, isLoading: isLoadingTokenPrices } = useGetAllTokenPrices();
-
-  const { getMessage } = useMessage();
 
   const changeTokenDeposit = useCallback((token?: TokenModel) => {
     setDepositInfo(token);
@@ -108,74 +83,11 @@ const WalletBalanceContainer: React.FC = () => {
     if (!address) return;
   }, [connected, address]);
 
-  const claimAllInput = useMemo(() => {
-    if (!positionRewards) {
-      return {
-        swapFeeTokenPaths: [],
-        hasGnotStakingReward: false,
-        positionsWithSwapFee: [],
-        positionsWithStakingReward: [],
-      };
-    }
-
-    const swapFeeTokenPaths = positionRewards.claimable.swapFee.map(item => item.tokenPath);
-    const hasGnotStakingReward = [
-      ...positionRewards.claimable.internalReward,
-      ...positionRewards.claimable.externalReward,
-    ].some(item => item.tokenPath === WRAPPED_GNOT_PATH);
-
-    return {
-      swapFeeTokenPaths,
-      hasGnotStakingReward,
-      positionsWithSwapFee: positionRewards.positionsWithSwapFee,
-      positionsWithStakingReward: positionRewards.positionsWithStakingReward,
-    };
-  }, [positionRewards]);
-
-  const claimAllReward = useCallback(() => {
-    const { broadcastSuccess, broadcastError, broadcastRejected, broadcastLoading } = beginBroadcast();
-    const amount = Number(positionRewards?.totalUsd.claimable.total ?? "0");
-
-    const messageData = {
-      tokenAAmount: toUnitFormat(amount, true, false),
-    };
-
-    broadcastLoading(getMessage(DexEvent.CLAIM_FEE, "pending", messageData));
-
-    setLoadingTransactionClaim(true);
-    claimAll({ input: claimAllInput }).then(response => {
-      if (response) {
-        if (response?.code === 0 || response?.code === ERROR_VALUE.TRANSACTION_FAILED.status) {
-          enqueueEvent({
-            txHash: response?.data?.hash,
-            action: DexEvent.CLAIM_FEE,
-            checkWugnotTransfer: true,
-            formatData: () => messageData,
-            onUpdate: async () => {
-              updateBalances();
-            },
-            onEmit: async () => {
-              await delay(1000);
-              handleRefreshData();
-            },
-            onSuccess: handleRefreshData,
-          });
-        }
-        if (response?.code === 0) {
-          broadcastSuccess(getMessage(DexEvent.CLAIM_FEE, "success", messageData, response?.data?.hash));
-          setLoadingTransactionClaim(false);
-        } else if (
-          response?.code === ERROR_VALUE.TRANSACTION_REJECTED.status // 4000
-        ) {
-          broadcastRejected(getMessage(DexEvent.CLAIM_FEE, "error", messageData), () => {});
-          setLoadingTransactionClaim(false);
-        } else {
-          broadcastError(BROADCAST_ERROR_VALUE.DEFAULT);
-          setLoadingTransactionClaim(false);
-        }
-      }
-    });
-  }, [claimAll, setLoadingTransactionClaim, claimAllInput, positionRewards, beginBroadcast]);
+  const claimAllRewards = useCallback(() => {
+    if (!portfolioRewards) return;
+    const { claimable, claimTargets } = portfolioRewards;
+    claimAll(claimTargets, claimable.usdCoverage === "COMPLETE" ? claimable.usdValue : null);
+  }, [portfolioRewards, claimAll]);
 
   const { displayAmount: stakedXgnsAmount, usdValue: stakedGnsBalance } = getXgnsValue(
     rawGrc20Balances,
@@ -206,7 +118,7 @@ const WalletBalanceContainer: React.FC = () => {
     isLoadingRewards ||
     isLoadingGns ||
     isLoadingAvailableBalance ||
-    (loadingConnect === "loading" && (!isPositionDataAvailable || !positionRewards));
+    (loadingConnect === "loading" && (!isPositionDataAvailable || !portfolioRewards));
 
   const availableBalance = useMemo(() => {
     return Object.entries(balancesPrice).reduce((acc, [key, value]) => {
@@ -234,18 +146,18 @@ const WalletBalanceContainer: React.FC = () => {
       : undefined;
   const unStakedBalance = positionSummary?.unstakedUsd;
 
-  const claimableRewards = Number(positionRewards?.totalUsd.claimable.total ?? "0");
-  const totalClaimedRewards = Number(positionRewards?.totalUsd.claimed.total ?? "0");
+  // A partial claimable USD already leaves unpriced rewards out; with no valued reward at
+  // all the total stays unknown rather than silently dropping them.
+  const claimableUsd = portfolioRewards?.claimable.usdValue ?? null;
 
   const sumTotalBalance = useMemo(() => {
-    if (stakedBalance === undefined || unStakedBalance === undefined || !positionRewards) {
+    if (stakedBalance === undefined || unStakedBalance === undefined || claimableUsd === null) {
       return "-";
     }
-    return formatOtherPrice(
-      BigNumber(availableBalance).plus(unStakedBalance).plus(stakedBalance).plus(claimableRewards),
-      { isKMB: false },
-    );
-  }, [availableBalance, unStakedBalance, stakedBalance, claimableRewards, positionRewards]);
+    return formatOtherPrice(BigNumber(availableBalance).plus(unStakedBalance).plus(stakedBalance).plus(claimableUsd), {
+      isKMB: false,
+    });
+  }, [availableBalance, unStakedBalance, stakedBalance, claimableUsd]);
 
   const closeDeposit = () => {
     setIsShowDepositModal(false);
@@ -292,19 +204,11 @@ const WalletBalanceContainer: React.FC = () => {
     }
 
     return {
-      amount: hasAvailableBalance && isPositionDataAvailable && positionRewards ? sumTotalBalance : "-",
+      amount: hasAvailableBalance && isPositionDataAvailable ? sumTotalBalance : "-",
       changeRate: "0.0%",
       loading: loadingTotalBalance,
     };
-  }, [
-    connected,
-    isSwitchNetwork,
-    sumTotalBalance,
-    loadingTotalBalance,
-    hasAvailableBalance,
-    isPositionDataAvailable,
-    positionRewards,
-  ]);
+  }, [connected, isSwitchNetwork, sumTotalBalance, loadingTotalBalance, hasAvailableBalance, isPositionDataAvailable]);
 
   const balanceDetailInfo: BalanceDetailInfo = React.useMemo(() => {
     if (!connected || isSwitchNetwork) {
@@ -322,7 +226,7 @@ const WalletBalanceContainer: React.FC = () => {
     }
     return {
       availableBalance: hasAvailableBalance ? `${availableBalanceStr}` : "-",
-      claimableRewards: positionRewards ? `${claimableRewards}` : "-",
+      claimableRewards: claimableUsd ?? "-",
       stakedBalance: stakedBalance?.toFixed() ?? "-",
       stakedGns: stakedGnsBalance?.toFixed() ?? "-",
       stakedXgnsAmount,
@@ -330,13 +234,13 @@ const WalletBalanceContainer: React.FC = () => {
       loadingBalance: isLoadingAvailableBalance,
       loadingPositions: isLoadingPosition || isLoadingGns,
       loadingRewards: isLoadingRewards,
-      totalClaimedRewards: positionRewards ? `${totalClaimedRewards}` : "-",
+      totalClaimedRewards: portfolioRewards?.claimed.usdValue ?? "-",
     };
   }, [
     connected,
     isSwitchNetwork,
     availableBalanceStr,
-    claimableRewards,
+    claimableUsd,
     stakedBalance,
     stakedGnsBalance,
     stakedXgnsAmount,
@@ -345,10 +249,9 @@ const WalletBalanceContainer: React.FC = () => {
     isLoadingPosition,
     isLoadingGns,
     isLoadingRewards,
-    totalClaimedRewards,
     hasAvailableBalance,
     isPositionDataAvailable,
-    positionRewards,
+    portfolioRewards,
   ]);
 
   return (
@@ -359,11 +262,11 @@ const WalletBalanceContainer: React.FC = () => {
         balanceDetailInfo={balanceDetailInfo}
         deposit={deposit}
         withdraw={withdraw}
-        claimAll={claimAllReward}
+        claimAll={claimAllRewards}
+        claimControls={claimControls}
         breakpoint={breakpoint}
         isSwitchNetwork={isSwitchNetwork}
-        loadngTransactionClaim={loadngTransactionClaim}
-        positionRewards={positionRewards ?? null}
+        portfolioRewards={portfolioRewards ?? null}
         positionSummary={positionSummary ?? null}
         tokens={tokens}
         tokenPrices={tokenPrices}

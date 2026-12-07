@@ -77,6 +77,11 @@ export class GnoProvider extends GnoJSONRPCProvider {
     }
   }
 
+  /** The block and transaction limits active on this provider's chain. */
+  public async getCurrentConsensusParams() {
+    return (await this.client.consensusParams()).consensusParams;
+  }
+
   /**
    * Returns the gas the tx uses when simulated.
    *
