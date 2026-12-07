@@ -1,10 +1,8 @@
-import { useAtom } from "jotai";
 import { useTranslation } from "react-i18next";
 
 import { REPOSITION_ENABLED } from "@constants/environment.constant";
 import useCustomRouter from "@hooks/common/use-custom-router";
 import { PoolPositionModel } from "@models/position/pool-position-model";
-import { IncreaseState } from "@states/index";
 
 import { POSITION_ACTION } from "./types";
 
@@ -22,32 +20,25 @@ interface ManageButtonProps {
 const ManageButton: React.FC<ManageButtonProps> = ({ position, inRange, isClosed, isStaked, isStakable }) => {
   const router = useCustomRouter();
   const { t } = useTranslation();
-  const [, setSelectedPosition] = useAtom(IncreaseState.selectedPosition);
 
   const handleSelect = (text: POSITION_ACTION) => {
     switch (text) {
       case POSITION_ACTION.DECREASE:
-        setSelectedPosition(position);
-        router.movePageWithPositionId("POSITION_DECREASE_LIQUIDITY", position.poolPath, position?.id);
+        router.movePageWithPositionId("POSITION_DECREASE_LIQUIDITY", position.poolPath, position.lpTokenId);
         break;
       case POSITION_ACTION.INCREASE:
-        setSelectedPosition(position);
-        router.movePageWithPositionId("POSITION_INCREASE_LIQUIDITY", position.poolPath, position?.id);
+        router.movePageWithPositionId("POSITION_INCREASE_LIQUIDITY", position.poolPath, position.lpTokenId);
         break;
       case POSITION_ACTION.REPOSITION:
-        setSelectedPosition(position);
-        router.movePageWithPositionId("POSITION_REPOSITION", position.poolPath, position?.id);
+        router.movePageWithPositionId("POSITION_REPOSITION", position.poolPath, position.lpTokenId);
         break;
       case POSITION_ACTION.REMOVE:
-        setSelectedPosition(position);
         router.movePageWithPositionId("POOL_REMOVE", position.poolPath, position?.id);
         break;
       case POSITION_ACTION.STAKE:
-        setSelectedPosition(position);
         router.movePageWithPositionId("POOL_STAKE", position.poolPath, position?.id);
         break;
       case POSITION_ACTION.UNSTAKE:
-        setSelectedPosition(position);
         router.movePageWithPositionId("POOL_UNSTAKE", position.poolPath, position?.id);
         break;
     }

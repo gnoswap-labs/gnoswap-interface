@@ -6,6 +6,7 @@ import { useSlippage } from "@hooks/common/use-slippage";
 
 import { useDecreaseHandle } from "@hooks/pool/data/use-decrease-handle";
 import { useDecreasePositionModal } from "@hooks/pool/ui/use-decrease-position-modal";
+import ManagedPositionError from "@layouts/pool/common/managed-position-error/ManagedPositionError";
 import BigNumber from "bignumber.js";
 import DecreaseLiquidity from "../../components/decrease-liquidity/DecreaseLiquidity";
 import DecreaseLiquidityLoading from "../../components/decrease-liquidity/DecreaseLiquidityLoading";
@@ -17,6 +18,7 @@ const DecreaseLiquidityContainer: React.FC = () => {
 
   const {
     loading,
+    positionStatus,
     tokenA,
     tokenB,
     fee,
@@ -56,6 +58,10 @@ const DecreaseLiquidityContainer: React.FC = () => {
       await refetchPositions();
     },
   });
+
+  if (positionStatus !== "loading" && positionStatus !== "ready") {
+    return <ManagedPositionError status={positionStatus} retry={refetchPositions} />;
+  }
 
   if (!tokenA || !tokenB || loading) return <DecreaseLiquidityLoading />;
 
