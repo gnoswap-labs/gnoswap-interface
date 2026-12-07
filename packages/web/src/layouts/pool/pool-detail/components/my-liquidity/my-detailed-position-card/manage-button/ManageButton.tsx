@@ -28,15 +28,15 @@ const ManageButton: React.FC<ManageButtonProps> = ({ position, inRange, isClosed
     switch (text) {
       case POSITION_ACTION.DECREASE:
         setSelectedPosition(position);
-        router.movePageWithPositionId("POSITION_DECREASE_LIQUIDITY", position.poolPath, position?.id);
+        router.movePageWithPositionId("POSITION_DECREASE_LIQUIDITY", position.poolPath, position.lpTokenId);
         break;
       case POSITION_ACTION.INCREASE:
         setSelectedPosition(position);
-        router.movePageWithPositionId("POSITION_INCREASE_LIQUIDITY", position.poolPath, position?.id);
+        router.movePageWithPositionId("POSITION_INCREASE_LIQUIDITY", position.poolPath, position.lpTokenId);
         break;
       case POSITION_ACTION.REPOSITION:
         setSelectedPosition(position);
-        router.movePageWithPositionId("POSITION_REPOSITION", position.poolPath, position?.id);
+        router.movePageWithPositionId("POSITION_REPOSITION", position.poolPath, position.lpTokenId);
         break;
       case POSITION_ACTION.REMOVE:
         setSelectedPosition(position);

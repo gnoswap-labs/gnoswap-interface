@@ -54,8 +54,8 @@ jest.mock("@hooks/common/use-custom-router", () => ({
     getPositionId: () => selectedPosition.lpTokenId,
   }),
 }));
-jest.mock("@hooks/pool/data/use-position-data", () => ({
-  usePositionData: () => ({ positions: [selectedPosition] }),
+jest.mock("@hooks/pool/data/use-managed-position", () => ({
+  useManagedPosition: () => ({ selectedPosition, status: "ready", refetch: jest.fn() }),
 }));
 jest.mock("@hooks/token/data/use-gnot-wugnot", () => ({
   useGnotToGnot: () => ({ getGnotPath: (token: TokenModel) => token }),
@@ -296,6 +296,21 @@ describe.each(["add", "increase"] as const)("%s liquidity confirmation freshness
       expect(mockBroadcastError).toHaveBeenCalledTimes(1);
       expect(mockBroadcastError).toHaveBeenCalledWith(BROADCAST_ERROR_VALUE.POOL_STATE_CHANGED);
     }
+  }
+
+  if (kind === "increase") {
+    it("submits the exact LP token ID from the selected position", async () => {
+      const id = "9007199254740993";
+      const previousId = selectedPosition.lpTokenId;
+      selectedPosition.lpTokenId = id;
+      try {
+        const view = await openConfirmation();
+        await act(async () => { await view.confirm(); });
+        expect(mockIncreaseLiquidity).toHaveBeenCalledWith(expect.objectContaining({ lpTokenId: id }));
+      } finally {
+        selectedPosition.lpTokenId = previousId;
+      }
+    });
   }
 
   it("rejects a saved modal callback after the pool is invalidated and tells the user", async () => {
