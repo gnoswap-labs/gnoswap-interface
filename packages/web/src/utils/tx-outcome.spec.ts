@@ -2,7 +2,7 @@ import { parseTransactionResponse } from "@common/clients/wallet-client/adena/ad
 import { ERROR_VALUE } from "@common/errors/adena";
 
 import { sendGuardedTransaction } from "./transaction-utils";
-import { toTxOutcome } from "./tx-outcome";
+import { isRecorded, submitTx, toTxOutcome, type TxOutcome } from "./tx-outcome";
 
 type WalletResponse = Parameters<typeof parseTransactionResponse>[0];
 const parse = (response: object) => parseTransactionResponse(response as WalletResponse);
@@ -41,5 +41,40 @@ describe("toTxOutcome", () => {
     jest.spyOn(console, "error").mockImplementation(() => undefined);
     const response = await sendGuardedTransaction(null, { messages: [], gasFee: 1 });
     expect(toTxOutcome(response)).toEqual({ kind: "error" });
+  });
+});
+
+describe("submitTx", () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  it("maps the transaction response", async () => {
+    const response = { code: 0, data: { hash: "abc" } };
+    await expect(submitTx("StakePositions", async () => response)).resolves.toEqual({ kind: "success", txHash: "abc" });
+  });
+
+  it.each([
+    ["async rejection", (error: Error) => Promise.reject(error)],
+    [
+      "synchronous throw",
+      (error: Error) => {
+        throw error;
+      },
+    ],
+  ] as const)("logs the label and returns an error on %s", async (_name, send) => {
+    const log = jest.spyOn(console, "error").mockImplementation(() => undefined);
+    const error = new Error("wallet unavailable");
+    await expect(submitTx("StakePositions", () => send(error))).resolves.toEqual({ kind: "error" });
+    expect(log).toHaveBeenCalledWith("StakePositions Error:", error);
+  });
+});
+
+describe("isRecorded", () => {
+  it.each<[TxOutcome, boolean]>([
+    [{ kind: "success", txHash: "abc" }, true],
+    [{ kind: "failed", txHash: "abc" }, true],
+    [{ kind: "rejected" }, false],
+    [{ kind: "error" }, false],
+  ])("classifies %j as recorded=%s", (outcome, expected) => {
+    expect(isRecorded(outcome)).toBe(expected);
   });
 });

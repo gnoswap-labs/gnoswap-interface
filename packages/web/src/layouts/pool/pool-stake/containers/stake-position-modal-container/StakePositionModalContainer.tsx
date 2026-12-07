@@ -16,7 +16,7 @@ import { StakePositionsRequest } from "@repositories/position/request";
 import { delay } from "@utils/common";
 import { formatPoolPairAmount } from "@utils/new-number-utils";
 import { toPoolPairMessageData } from "@utils/pool-tx-message";
-import { toTxOutcome, type TxOutcome } from "@utils/tx-outcome";
+import { isRecorded, submitTx } from "@utils/tx-outcome";
 
 import StakePositionModal from "../../components/stake-position-modal/StakePositionModal";
 
@@ -118,18 +118,12 @@ const StakePositionModalContainer = ({ positions, refetchPositions }: StakePosit
     };
     showPending(messageData);
 
-    let outcome: TxOutcome;
-    try {
-      outcome = toTxOutcome(await positionRepository.stakePositions(request));
-    } catch (err) {
-      console.error("StakePositions Error: ", err);
-      outcome = { kind: "error" };
-    }
+    const outcome = await submitTx("StakePositions", () => positionRepository.stakePositions(request));
 
     showResult(outcome, messageData);
     if (outcome.kind === "success") removeReferrerFromLocalStorage();
 
-    if (outcome.kind === "success" || outcome.kind === "failed") {
+    if (isRecorded(outcome)) {
       enqueueEvent({
         txHash: outcome.txHash,
         action: DexEvent.STAKE,

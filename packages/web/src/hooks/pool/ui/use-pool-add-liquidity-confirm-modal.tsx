@@ -6,7 +6,7 @@ import { useTranslation } from "react-i18next";
 
 import { WalletResponse } from "@common/clients/wallet-client/protocols";
 import TransactionConfirmModal from "@components/common/transaction-confirm-modal/TransactionConfirmModal";
-import { toTxOutcome, type TxOutcome } from "@utils/tx-outcome";
+import { isRecorded, submitTx } from "@utils/tx-outcome";
 import { GNS_TOKEN } from "@common/values/token-constant";
 import { GNS_TOKEN_PATH } from "@constants/environment.constant";
 import { SwapFeeTierInfoMap, SwapFeeTierMaxPriceRangeMap, SwapFeeTierType } from "@constants/option.constant";
@@ -356,9 +356,8 @@ export const usePoolAddLiquidityConfirmModal = ({
     };
     showPending(messageData);
 
-    let outcome: TxOutcome;
-    try {
-      const transaction = selectPool.isCreate
+    const outcome = await submitTx(selectPool.isCreate ? "CreatePool" : "AddLiquidity", () =>
+      selectPool.isCreate
         ? createPool({
             tokenAAmount,
             tokenBAmount,
@@ -375,16 +374,13 @@ export const usePoolAddLiquidityConfirmModal = ({
             maxTick,
             slippage,
             swapFeeTier,
-          });
-      outcome = toTxOutcome(await transaction);
-    } catch {
-      outcome = { kind: "error" };
-    }
+          }),
+    );
 
     showResult(outcome, messageData);
     if (outcome.kind === "success") removeReferrerFromLocalStorage();
 
-    if (outcome.kind === "success" || outcome.kind === "failed") {
+    if (isRecorded(outcome)) {
       enqueueEvent({
         txHash: outcome.txHash,
         action: DexEvent.ADD,

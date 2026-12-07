@@ -19,7 +19,7 @@ import { checkGnotPath, toReceivedToken } from "@utils/common";
 import { createPoolMutationRefresh } from "@utils/pool-cache";
 import { toPoolPairMessageData } from "@utils/pool-tx-message";
 import { markPositionRemovalsIndexed, recordConfirmedPositionRemovals } from "@utils/position-removal-cache";
-import { toTxOutcome, type TxOutcome } from "@utils/tx-outcome";
+import { isRecorded, submitTx } from "@utils/tx-outcome";
 
 import RemovePositionModal from "../../components/remove-position-modal/RemovePositionModal";
 
@@ -168,17 +168,11 @@ const RemovePositionModalContainer = ({
 
     showPending(messageData);
 
-    let outcome: TxOutcome;
-    try {
-      outcome = toTxOutcome(await positionRepository.removeLiquidity(request));
-    } catch (err) {
-      console.error("RemoveLiquidity Error: ", err);
-      outcome = { kind: "error" };
-    }
+    const outcome = await submitTx("RemoveLiquidity", () => positionRepository.removeLiquidity(request));
 
     showResult(outcome, messageData);
 
-    if (outcome.kind === "success" || outcome.kind === "failed") {
+    if (isRecorded(outcome)) {
       const { txHash } = outcome;
       const refresh = createPoolMutationRefresh(queryClient, {
         poolPaths: selectedPositions.map(position => position.poolPath),
