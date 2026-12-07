@@ -32,7 +32,7 @@ export const useManagedPosition = (
     status = axios.isAxiosError(positionQuery.error) && positionQuery.error.response?.status === 404
       ? "not-found"
       : "error";
-  } else if (positionQuery.isFetching || !position) {
+  } else if (!position) {
     status = "loading";
   } else if (position.lpTokenId !== positionId) {
     status = "not-found";

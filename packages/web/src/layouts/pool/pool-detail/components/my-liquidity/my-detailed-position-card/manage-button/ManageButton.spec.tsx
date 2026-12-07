@@ -10,7 +10,6 @@ import { PoolPositionModel } from "@models/position/pool-position-model";
 import { TokenModel } from "@models/token/token-model";
 import GnoswapThemeProvider from "@providers/gnoswap-theme-provider/GnoswapThemeProvider";
 import { PositionConverter } from "@services/converters/position";
-import { IncreaseState } from "@states/index";
 import { DEVICE_TYPE } from "@styles/media";
 import MyDetailedPositionCard from "../MyDetailedPositionCard";
 import ManageButton from "./ManageButton";
@@ -122,13 +121,6 @@ it("keeps the card's selected decrease position raw and normalizes its balances 
   fireEvent.click(screen.getByText("Pool:position.card.btn.manage.label"));
   fireEvent.click(screen.getByText("Pool:position.card.btn.manage.decrease"));
 
-  const selectedPosition = store.get(IncreaseState.selectedPosition);
-  expect(selectedPosition).toBe(rawPosition);
-  expect(selectedPosition).toMatchObject({
-    tokenABalance: "196678919822",
-    tokenBBalance: "813141175833",
-  });
-
   const { result } = renderHook(useDecreaseHandle, {
     wrapper: ({ children }: React.PropsWithChildren) => <Provider store={store}>{children}</Provider>,
   });
@@ -140,12 +132,6 @@ it("keeps the card's selected decrease position raw and normalizes its balances 
     tokenBRemainingAmount: "406570.5879165",
     poolAmountUSDA: "$5,782.36",
     poolAmountUSDB: "$813,141.17",
-  });
-  const otherActions = [...(REPOSITION_ENABLED ? [POSITION_ACTION.REPOSITION] : []), POSITION_ACTION.INCREASE];
-  otherActions.forEach(action => {
-    fireEvent.click(screen.getByText("Pool:position.card.btn.manage.label"));
-    fireEvent.click(screen.getByText(action));
-    expect(store.get(IncreaseState.selectedPosition)).toBe(rawPosition);
   });
   expect(rawPosition.tokenABalance).toBe("196678919822");
   expect(rawPosition.tokenBBalance).toBe("813141175833");

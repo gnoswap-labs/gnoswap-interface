@@ -6,7 +6,6 @@ import React from "react";
 import { initialPool } from "@models/pool/pool-model";
 import { PoolPositionModel } from "@models/position/pool-position-model";
 import { TokenModel } from "@models/token/token-model";
-import { IncreaseState } from "@states/index";
 import { tickToPrice } from "@utils/swap-utils";
 import { IPooledTokenInfo, useDecreaseHandle } from "./use-decrease-handle";
 import { ManagedPositionStatus } from "./use-managed-position";
@@ -14,9 +13,7 @@ import { useIncreaseHandle } from "./use-increase-handle";
 import { useRepositionHandle } from "./use-reposition-handle";
 
 jest.mock("@states/index", () => {
-  const { atom } = jest.requireActual("jotai");
   return {
-    IncreaseState: { selectedPosition: atom(null) },
     CommonState: jest.requireActual("@states/common"),
     WalletState: jest.requireActual("@states/wallet"),
   };
@@ -123,24 +120,17 @@ interface ManagedScreen {
   refetchPositions?: () => Promise<void>;
 }
 
-function mount<T extends ManagedScreen>(hook: () => T, prior?: PoolPositionModel) {
+function mount<T extends ManagedScreen>(hook: () => T) {
   const store = createStore();
-  if (prior) store.set(IncreaseState.selectedPosition, prior);
   return renderHook(hook, { wrapper: ({ children }: React.PropsWithChildren) => (
     <QueryClientProvider client={client}><Provider store={store}>{children}</Provider></QueryClientProvider>
   ) });
 }
 
 describe.each(paths)("%s direct position path", (_name, hook) => {
-  it.each([
-    ["1", "direct", undefined],
-    ["21", "direct", undefined],
-    ["1", "card", "1"],
-    ["21", "card", "21"],
-    ["21", "stale card", "99"],
-  ] as const)("loads position %s through %s", async (id, _source, previousId) => {
+  it.each(["1", "21"])("loads position %s directly", async id => {
     mockPositionId = id;
-    const view = mount<ManagedScreen>(hook, previousId ? position(previousId) : undefined);
+    const view = mount<ManagedScreen>(hook);
     expect(view.result.current.positionStatus).toBe("loading");
     await waitFor(() => expect(view.result.current.positionStatus).toBe("ready"));
     expect(view.result.current.tokenA?.symbol).toBe("A");
@@ -168,7 +158,7 @@ describe.each(paths)("%s direct position path", (_name, hook) => {
     mockPositionRepository.getPositionById.mockImplementation((id: string) => id === "22"
       ? new Promise<PoolPositionModel>(resolve => { resolveNew = resolve; })
       : Promise.resolve(position(id)));
-    const view = mount<ManagedScreen>(hook, position("99"));
+    const view = mount<ManagedScreen>(hook);
     await waitFor(() => expect(view.result.current.positionStatus).toBe("ready"));
     mockPositionId = "22";
     view.rerender();
@@ -182,7 +172,7 @@ describe.each(paths)("%s direct position path", (_name, hook) => {
 
   it("distinguishes a missing ID, a foreign owner, and a different pool", async () => {
     mockPositionId = null;
-    const view = mount<ManagedScreen>(hook, position("99"));
+    const view = mount<ManagedScreen>(hook);
     expect(view.result.current.positionStatus).toBe("not-found");
     expect(view.result.current.tokenA).toBeNull();
     mockPositionId = "21";
@@ -254,7 +244,7 @@ describe.each(paths)("%s direct position path", (_name, hook) => {
   });
 
   it("rejects an account switch instead of using the previous owner's cached data", async () => {
-    const view = mount<ManagedScreen>(hook, position("21"));
+    const view = mount<ManagedScreen>(hook);
     await waitFor(() => expect(view.result.current.positionStatus).toBe("ready"));
     mockAccount = { address: "g1other", chainId: "chain-1" };
     view.rerender();

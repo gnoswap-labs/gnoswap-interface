@@ -19,15 +19,13 @@ import { PoolPositionModel } from "@models/position/pool-position-model";
 import { TokenModel } from "@models/token/token-model";
 import { useGetRoutes } from "@query/router";
 import { QUERY_KEY } from "@query/query-keys";
-import { CommonState, IncreaseState, WalletState } from "@states/index";
+import { CommonState, WalletState } from "@states/index";
 import { tickToPrice } from "@utils/swap-utils";
 import { useRepositionHandle } from "./use-reposition-handle";
 
 jest.mock("@states/index", () => {
-  const { atom } = jest.requireActual("jotai");
   return {
     CommonState: jest.requireActual("@states/common"),
-    IncreaseState: { selectedPosition: atom(null) },
     WalletState: jest.requireActual("@states/wallet"),
   };
 });
@@ -161,9 +159,8 @@ const walletResult = (hash: string, data: Record<string, unknown> = {}) => ({
   data: { hash, ...data },
 });
 
-function renderReposition(fallbackPosition: PoolPositionModel, client: WalletClient = walletClient) {
+function renderReposition(client: WalletClient = walletClient) {
   const store = createStore();
-  store.set(IncreaseState.selectedPosition, fallbackPosition);
   store.set(CommonState.slippage, 1.25);
   store.set(WalletState.account, account);
   store.set(WalletState.client, client);
@@ -229,7 +226,7 @@ describe("useRepositionHandle raw position units", () => {
   afterEach(() => queryClient.clear());
 
   it("preserves the selected slippage on entry and submits it with the display quantities", async () => {
-    const { result, rerender } = renderReposition(position);
+    const { result, rerender } = renderReposition();
 
     expect(result.current.selectedPosition).toBe(position);
     expect(result.current.currentAmounts).toEqual({ amountA: "196678.919822", amountB: "813141.175833" });
@@ -267,7 +264,7 @@ describe("useRepositionHandle raw position units", () => {
     [rpcKey, dbKey, positionsKey, rewardsKey, otherKey].forEach(key => queryClient.setQueryData(key, "before"));
     mockRemoveLiquidity.mockResolvedValue(walletResult("remove"));
     mockRepositionLiquidity.mockResolvedValue({ ...walletResult(""), code: 4000, data: null });
-    const { result, unmount } = renderReposition(position);
+    const { result, unmount } = renderReposition();
 
     const removal = result.current.removePosition();
     let removalFinished = false;
@@ -309,7 +306,7 @@ describe("useRepositionHandle raw position units", () => {
     (useSelectPool as jest.Mock).mockReturnValue({ ...poolState, maxPrice: tickToPrice(200) });
     mockSendSwap.mockResolvedValue(walletResult("swap"));
     mockRepositionLiquidity.mockResolvedValue({ ...walletResult(""), code: 4000, data: null });
-    const { result, unmount } = renderReposition(position);
+    const { result, unmount } = renderReposition();
     const swapping = result.current.swapRemainToken();
     await waitFor(() => expect(mockEnqueueEvent).toHaveBeenCalledTimes(1));
     expect(queryClient.getQueryState(rpcKeys[0])?.isInvalidated).toBe(false);
@@ -340,7 +337,7 @@ describe("useRepositionHandle raw position units", () => {
     });
     rpcReceipt = null;
     mockSendSwap.mockResolvedValue(walletResult("swap"));
-    const { result } = renderReposition(position);
+    const { result } = renderReposition();
     const swapping = result.current.swapRemainToken();
     await waitFor(() => expect(mockEnqueueEvent).toHaveBeenCalledTimes(1));
     await act(async () => {
@@ -354,7 +351,7 @@ describe("useRepositionHandle raw position units", () => {
     const key = [QUERY_KEY.poolLiquidity, poolPath];
     queryClient.setQueryData(key, "before");
     mockRemoveLiquidity.mockResolvedValue({ ...walletResult("confirmed"), code: 4001, status: "error" });
-    const { result } = renderReposition(position);
+    const { result } = renderReposition();
     const removal = result.current.removePosition();
     await waitFor(() => expect(mockEnqueueEvent).toHaveBeenCalledTimes(1));
     await act(async () => { await eventStore.updatePendingEvents(); });
@@ -371,7 +368,7 @@ describe("useRepositionHandle raw position units", () => {
     const dbKey = [QUERY_KEY.poolFromDb, poolPath];
     [rpcKey, dbKey].forEach(key => queryClient.setQueryData(key, "before"));
     mockRepositionLiquidity.mockResolvedValue(walletResult("add"));
-    const { result } = renderReposition(position, activeClient);
+    const { result } = renderReposition(activeClient);
     const adding = result.current.reposition(null, null);
     let completed = false;
     void adding.then(() => { completed = true; });
@@ -393,7 +390,7 @@ describe("useRepositionHandle raw position units", () => {
     queryClient.setQueryData(key, "before");
     mockRemoveLiquidity.mockResolvedValue(walletResult("failed"));
     rpcFailed = true;
-    const { result } = renderReposition(position);
+    const { result } = renderReposition();
     const removal = result.current.removePosition();
     await waitFor(() => expect(mockEnqueueEvent).toHaveBeenCalledTimes(1));
     await act(async () => {
@@ -414,7 +411,7 @@ describe("useRepositionHandle raw position units", () => {
       queryClient.setQueryData(positionsKey, "before");
       mockRemoveLiquidity.mockResolvedValue(walletResult("pending"));
       rpcHeight = "";
-      const { result } = renderReposition(position);
+      const { result } = renderReposition();
 
       const removal = result.current.removePosition();
       await waitFor(() => expect(mockEnqueueEvent).toHaveBeenCalledTimes(1));
@@ -444,7 +441,7 @@ describe("useRepositionHandle raw position units", () => {
       isError: false,
     });
     (useSelectPool as jest.Mock).mockReturnValue({ ...poolState, maxPrice: tickToPrice(200) });
-    const { result, store } = renderReposition(position);
+    const { result, store } = renderReposition();
     const { removePosition, swapRemainToken, reposition } = result.current;
     act(() => store.set(WalletState.account, { ...account, chainId: "other" }));
 
@@ -469,7 +466,7 @@ describe("useRepositionHandle raw position units", () => {
       isError: false,
     });
     (useSelectPool as jest.Mock).mockReturnValue({ ...poolState, maxPrice: tickToPrice(200) });
-    const { result } = renderReposition(position);
+    const { result } = renderReposition();
 
     await act(async () => {
       await result.current.removePosition();
