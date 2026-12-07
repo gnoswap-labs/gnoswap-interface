@@ -1,5 +1,5 @@
 import React from "react";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { NetworkClient } from "@common/clients/network-client";
 import GnoswapThemeProvider from "@providers/gnoswap-theme-provider/GnoswapThemeProvider";
@@ -76,6 +76,36 @@ const requestSeen = (get: jest.Mock, round: number, keyword: string, page: numbe
   });
 
 describe("LeaderboardList search pagination integration", () => {
+  it("sends only the trimmed keyword after 300ms and cancels a pending search on clear", async () => {
+    jest.useFakeTimers();
+    try {
+      const { get, unmount } = setup();
+      await screen.findByText("round1-other-001");
+      fireEvent.click(screen.getByRole("button", { name: "2" }));
+      await screen.findByText("round1-match-101");
+      get.mockClear();
+      const input = screen.getByLabelText("Search");
+      const type = (value: string) => fireEvent.change(input, { target: { value } });
+      type(" m");
+      act(() => { jest.advanceTimersByTime(200); });
+      type(" match ");
+      expect(input).toHaveValue(" match ");
+      act(() => { jest.advanceTimersByTime(299); });
+      expect(get).not.toHaveBeenCalled();
+      act(() => { jest.advanceTimersByTime(1); });
+      expect(get).toHaveBeenCalledTimes(1);
+      expect(requestSeen(get, 1, "match", 1)).toBe(true);
+      type("not-sent");
+      type("   ");
+      expect(screen.getByText("round1-other-001")).toBeInTheDocument();
+      act(() => { jest.advanceTimersByTime(300); });
+      expect(get).toHaveBeenCalledTimes(1);
+      unmount();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   it("waits for a search response and distinguishes a failed request from an empty result", async () => {
     const { get } = setup();
     await screen.findByText("round1-other-001");
@@ -88,6 +118,7 @@ describe("LeaderboardList search pagination integration", () => {
     });
     const search = (value: string) => fireEvent.change(screen.getByLabelText("Search"), { target: { value } });
     search("match");
+    await waitFor(() => expect(requestSeen(get, 1, "match", 1)).toBe(true));
     expect(screen.queryByText("No users found")).not.toBeInTheDocument();
     release();
     await screen.findByText("round1-match-101");

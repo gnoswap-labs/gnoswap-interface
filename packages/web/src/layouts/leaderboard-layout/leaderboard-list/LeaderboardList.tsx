@@ -52,14 +52,22 @@ export default function LeaderboardList({ roundId }: { roundId?: number }) {
   const { breakpoint } = useWindowSize();
 
   const [keyword, setKeyword] = React.useState<string>("");
-  const [page, setPage] = React.useState(1);
-  const movePage = (page: number) => setPage(page);
+  const [{ keyword: appliedKeyword, page }, setQuery] = React.useState({ keyword: "", page: 1 });
+  const movePage = (page: number) => setQuery(query => ({ ...query, page }));
+  const trimmedKeyword = keyword.trim();
+
+  React.useEffect(() => {
+    if (!trimmedKeyword || trimmedKeyword === appliedKeyword) return;
+    const timer = setTimeout(() => setQuery({ keyword: trimmedKeyword, page: 1 }), 300);
+    return () => clearTimeout(timer);
+  }, [trimmedKeyword, appliedKeyword]);
   const [isViewSearchIcon, setIsViewSearchIcon] = React.useState<boolean>(false);
   const [searchRef, isClickOutside, setIsInside] = useClickOutside();
 
   const handleSearch = React.useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
-    setKeyword(e.target.value);
-    setPage(1);
+    const value = e.target.value;
+    setKeyword(value);
+    if (!value.trim()) setQuery({ keyword: "", page: 1 });
   }, []);
 
   const onToggleSearch = React.useCallback(() => {
@@ -89,7 +97,7 @@ export default function LeaderboardList({ roundId }: { roundId?: number }) {
         />
 
         <Suspense fallback={<LeaderboardTableSkeletonContainer />}>
-          <LeaderboardTableContainer roundId={roundId} keyword={keyword} page={page} movePage={movePage} />
+          <LeaderboardTableContainer roundId={roundId} keyword={appliedKeyword} page={page} movePage={movePage} />
         </Suspense>
       </ErrorBoundary>
     </Wrapper>
