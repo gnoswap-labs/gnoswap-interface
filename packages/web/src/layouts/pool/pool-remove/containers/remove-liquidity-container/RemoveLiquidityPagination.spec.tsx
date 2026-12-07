@@ -308,7 +308,19 @@ it("does not show an empty or partial list when a later page fails, and recovers
   expect(screen.getByRole("button", { name: "RemovePosition:btn.selectPosi" })).toBeDisabled();
   expect(checkbox(1)).toBeNull();
   failPage = null;
-  await act(async () => { await client.refetchQueries(); });
+  const getAll = repository.getAllPositionsByAddress;
+  const started = Promise.withResolvers<void>();
+  const resume = Promise.withResolvers<void>();
+  jest.spyOn(repository, "getAllPositionsByAddress").mockImplementation(async (address, options) => {
+    started.resolve();
+    await resume.promise;
+    return getAll(address, options);
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Pool:chart.retry" }));
+  await started.promise;
+  expect(checkbox("all")).toBeDisabled();
+  expect(screen.getByRole("button", { name: "RemovePosition:btn.selectPosi" })).toBeDisabled();
+  await act(async () => { resume.resolve(); });
   await screen.findByText("common:select_all (0/51)");
   expect(checkbox(51)).not.toBeDisabled();
 });
@@ -512,7 +524,8 @@ it("disables an open confirmation when a later-page refresh fails", async () => 
   await waitFor(() => expect(confirm).toBeEnabled());
   failPage = 2;
   await act(async () => { await client.refetchQueries(); });
-  await screen.findByRole("alert");
+  const modal = document.querySelector(".modal-body") as HTMLElement;
+  await within(modal).findByRole("alert");
   expect(confirm).toBeDisabled();
   fireEvent.click(confirm);
   expect(removeLiquidity).not.toHaveBeenCalled();
@@ -536,6 +549,59 @@ it("loads read-only staked rows on demand without changing the eligible selectio
   fireEvent.click(screen.getByRole("button", { name: "Earn:viewmore" }));
   await waitFor(() => expect(checkbox(45)).toBeDisabled());
   expect(screen.queryByRole("button", { name: "Earn:viewmore" })).not.toBeInTheDocument();
+});
+
+it("shows only the eligible row after an external unstake without refreshing staked pages", async () => {
+  positions = [makePosition(1, true), makePosition(2, false)];
+  render(page(), { wrapper: Providers });
+  await waitFor(() => expect(checkbox(1)).toBeDisabled());
+  const stakedRequests = () => get.mock.calls.filter(([request]) =>
+    new URL(request.url, "https://example.test").searchParams.get("staked") === "true",
+  ).length;
+  const before = stakedRequests();
+
+  positions[0] = makePosition(1, false);
+  await act(async () => {
+    await client.refetchQueries({ predicate: query => query.queryKey[0] === QUERY_KEY.positions && query.queryKey[10] === false });
+  });
+  await waitFor(() => expect(checkbox(1)).toBeEnabled());
+  expect(document.querySelectorAll('[id="checkbox-item-1"]')).toHaveLength(1);
+  fireEvent.click(checkbox(1));
+  expect(checkbox(1)).toBeChecked();
+  expect(screen.getByText("common:select_all (1/2)")).toBeVisible();
+  expect(stakedRequests()).toBe(before);
+});
+
+it("retries the eligible and staked errors independently and keeps removal disabled until eligible recovery", async () => {
+  positions = [makePosition(1, true), makePosition(2, false)];
+  failPage = 1;
+  failStakedPage = 1;
+  jest.spyOn(console, "error").mockImplementation(() => undefined);
+  render(page(), { wrapper: Providers });
+  await screen.findByRole("alert");
+  expect(checkbox("all")).toBeDisabled();
+  expect(screen.getByRole("button", { name: "RemovePosition:btn.selectPosi" })).toBeDisabled();
+
+  const countRequests = (staked: string) => get.mock.calls.filter(([request]) =>
+    new URL(request.url, "https://example.test").searchParams.get("staked") === staked,
+  ).length;
+  const stakedBefore = countRequests("true");
+  fireEvent.click(screen.getByRole("button", { name: "Pool:chart.retry" }));
+  await waitFor(() => expect(countRequests("false")).toBe(2));
+  await waitFor(() => expect(screen.getByRole("button", { name: "Pool:chart.retry" })).toBeEnabled());
+  expect(countRequests("true")).toBe(stakedBefore);
+  expect(checkbox("all")).toBeDisabled();
+
+  failPage = null;
+  fireEvent.click(screen.getByRole("button", { name: "Pool:chart.retry" }));
+  await screen.findByText("common:select_all (0/1)");
+  expect(screen.getByRole("alert")).toHaveTextContent("Error:issues");
+  expect(countRequests("true")).toBe(stakedBefore);
+  failStakedPage = null;
+  fireEvent.click(screen.getByRole("button", { name: "Pool:chart.retry" }));
+  await waitFor(() => expect(checkbox(1)).toBeDisabled());
+  fireEvent.click(checkbox(2));
+  expect(screen.getByRole("button", { name: "RemovePosition:title" })).toBeEnabled();
 });
 
 it("does not poll loaded read-only pages and refreshes them after an indexed mutation", async () => {

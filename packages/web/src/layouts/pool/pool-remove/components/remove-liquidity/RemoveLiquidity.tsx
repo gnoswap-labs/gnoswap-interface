@@ -17,6 +17,8 @@ interface RemoveLiquidityProps {
   hasMoreStaked: boolean;
   loadMoreStaked: () => void;
   retryStaked: () => void;
+  retryEligible: () => void;
+  retryingEligible: boolean;
   unstakedPositions: PoolPositionModel[];
   checkedList: number[];
   onCheckedItem: (checked: boolean, id: number) => void;
@@ -35,6 +37,8 @@ const RemoveLiquidity: React.FC<RemoveLiquidityProps> = ({
   hasMoreStaked,
   loadMoreStaked,
   retryStaked,
+  retryEligible,
+  retryingEligible,
   unstakedPositions,
   checkedList,
   onCheckedItem,
@@ -64,6 +68,8 @@ const RemoveLiquidity: React.FC<RemoveLiquidityProps> = ({
         hasMoreStaked={hasMoreStaked}
         loadMoreStaked={loadMoreStaked}
         retryStaked={retryStaked}
+        retryEligible={retryEligible}
+        retryingEligible={retryingEligible}
         unstakedPositions={unstakedPositions}
         checkedIds={checkedIds}
         onCheckedItem={onCheckedItem}

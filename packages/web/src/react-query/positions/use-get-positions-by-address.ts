@@ -15,6 +15,7 @@ import {
 import { QUERY_KEY } from "../query-keys";
 
 const REFETCH_INTERVAL = 5_000;
+const REMOVAL_EVIDENCE_TIMEOUT = 2_000;
 const NO_REMOVALS: ConfirmedPositionRemoval[] = [];
 
 interface UseGetPositionsByAddressProps {
@@ -77,7 +78,7 @@ export const useGetPositionsByAddress = (
       props?.staked,
       ...(props?.queryScope === undefined ? [] : ["scope", props.queryScope]),
     ],
-    async () => {
+    async ({ signal }) => {
       if (!address) {
         return { positions: [], totalCount: 0 };
       }
@@ -91,7 +92,9 @@ export const useGetPositionsByAddress = (
       };
 
       const addRemovalEvidence = async (result: GetPositionsByAddressResult) => {
-        if (props?.staked === undefined && props?.stakedOnly !== true && !props?.withAvailableStake) return result;
+        if (signal?.aborted || (props?.staked === undefined && props?.stakedOnly !== true && !props?.withAvailableStake)) {
+          return result;
+        }
 
         const pending = queryClient.getQueryData<ConfirmedPositionRemoval[]>(
           confirmedPositionRemovalsKey(currentChainId, address),
@@ -106,10 +109,24 @@ export const useGetPositionsByAddress = (
         if (!missingIds.size) return result;
 
         // Filtered absence alone cannot distinguish a removal from a stake.
-        const evidence = (await Promise.all(
-          [...missingIds].map(id => positionRepository.getPositionById(id).catch(() => undefined)),
-        )).filter((position): position is PositionModel => position !== undefined);
-        return evidence.length ? { ...result, removalEvidence: evidence } : result;
+        // Bound only these optional lookups, and keep any evidence that arrives in time.
+        const { promise: deadline, resolve } = Promise.withResolvers<undefined>();
+        const stopWaiting = () => resolve(undefined);
+        const timer = setTimeout(stopWaiting, REMOVAL_EVIDENCE_TIMEOUT);
+        signal?.addEventListener("abort", stopWaiting, { once: true });
+        if (signal?.aborted) stopWaiting();
+        try {
+          const evidence = (await Promise.all(
+            [...missingIds].map(id => Promise.race([
+              positionRepository.getPositionById(id, REMOVAL_EVIDENCE_TIMEOUT).catch(() => undefined),
+              deadline,
+            ])),
+          )).filter((position): position is PositionModel => position !== undefined);
+          return evidence.length ? { ...result, removalEvidence: evidence } : result;
+        } finally {
+          clearTimeout(timer);
+          signal?.removeEventListener("abort", stopWaiting);
+        }
       };
 
       try {
@@ -122,6 +139,7 @@ export const useGetPositionsByAddress = (
           page: props?.page,
           limit: props?.limit,
         });
+        if (signal?.aborted) return window;
         if ((props?.page ?? 1) === 1 && window.positions.length === window.totalCount) {
           return await addRemovalEvidence(window);
         }

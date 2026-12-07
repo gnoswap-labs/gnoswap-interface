@@ -18,6 +18,8 @@ interface RemoveLiquiditySelectListProps {
   hasMoreStaked: boolean;
   loadMoreStaked: () => void;
   retryStaked: () => void;
+  retryEligible: () => void;
+  retryingEligible: boolean;
   unstakedPositions: PoolPositionModel[];
   checkedIds: ReadonlySet<number>;
   onCheckedItem: (checked: boolean, id: number) => void;
@@ -35,6 +37,8 @@ const RemoveLiquiditySelectList: React.FC<RemoveLiquiditySelectListProps> = ({
   hasMoreStaked,
   loadMoreStaked,
   retryStaked,
+  retryEligible,
+  retryingEligible,
   unstakedPositions,
   checkedIds,
   onCheckedItem,
@@ -69,6 +73,7 @@ const RemoveLiquiditySelectList: React.FC<RemoveLiquiditySelectListProps> = ({
         {isError && (
           <div className="no-position" role="alert">
             {t("Error:issues")}
+            {" "}<button type="button" onClick={retryEligible} disabled={retryingEligible}>{t("Pool:chart.retry")}</button>
           </div>
         )}
         {!isError && isLoading && (

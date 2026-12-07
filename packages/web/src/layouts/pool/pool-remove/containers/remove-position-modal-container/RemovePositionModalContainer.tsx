@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import BigNumber from "bignumber.js";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { useClearModal } from "@hooks/common/use-clear-modal";
 import useRouter from "@hooks/common/use-custom-router";
@@ -8,6 +8,7 @@ import { useGnoswapContext } from "@hooks/common/use-gnoswap-context";
 import { useTransactionEventStore } from "@hooks/common/use-transaction-event-store";
 import { useTxOutcomeFeedback } from "@hooks/common/use-tx-outcome-feedback";
 import { usePositionData } from "@hooks/pool/data/use-position-data";
+import { usePoolData } from "@hooks/pool/data/use-pool-data";
 import { usePositionsRewards } from "@hooks/pool/data/use-positions-rewards";
 import { useTokenData } from "@hooks/token/data/use-token-data";
 import { useWallet } from "@hooks/wallet/data/use-wallet";
@@ -41,7 +42,8 @@ const RemovePositionModalContainer = ({
 }: RemovePositionModalContainerProps) => {
   const { account, connected, currentChainId } = useWallet();
   const [invalidated, setInvalidated] = useState(false);
-  const [confirmationQueryScope] = useState(() => ++nextConfirmationQueryScope);
+  const [confirmationQueryScope, setConfirmationQueryScope] = useState(() => ++nextConfirmationQueryScope);
+  const { isError: isPoolError, updatePools } = usePoolData();
   const { positionRepository } = useGnoswapContext();
   const queryClient = useQueryClient();
 
@@ -94,6 +96,20 @@ const RemovePositionModalContainer = ({
     isPositionDataAvailable &&
     selectedIds.length > 0 &&
     selectedPositions.length === selectedIds.length;
+  const currentConfirmation = useRef({ canSubmit, scopeMatches, invalidated, isError, isPoolError, confirmationQueryScope, selectedPositions });
+  currentConfirmation.current = { canSubmit, scopeMatches, invalidated, isError, isPoolError, confirmationQueryScope, selectedPositions };
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+  const retryConfirmation = () => {
+    const current = currentConfirmation.current;
+    if (!mounted.current || !current.scopeMatches || current.invalidated || !current.isError ||
+      current.confirmationQueryScope !== confirmationQueryScope) return;
+    if (current.isPoolError) void updatePools();
+    setConfirmationQueryScope(++nextConfirmationQueryScope);
+  };
   const positionLiquidities = useMemo(
     () =>
       Object.fromEntries(
@@ -120,7 +136,9 @@ const RemovePositionModalContainer = ({
 
   const removeOnSubmit = async (): Promise<void> => {
     const address = account?.address;
-    if (!address || !canSubmit) {
+    const current = currentConfirmation.current;
+    if (!mounted.current || !address || !canSubmit || !current.canSubmit ||
+      current.confirmationQueryScope !== confirmationQueryScope || current.selectedPositions !== selectedPositions) {
       return;
     }
 
@@ -201,6 +219,9 @@ const RemovePositionModalContainer = ({
     <RemovePositionModal
       selectedPositions={selectedPositions}
       disabled={!canSubmit}
+      loading={scopeMatches && !invalidated && !isError && (loading || !isPositionDataAvailable)}
+      scanError={scopeMatches && !invalidated && isError}
+      onRetry={retryConfirmation}
       close={clearModal}
       onSubmit={removeOnSubmit}
     />

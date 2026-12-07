@@ -21,11 +21,13 @@ interface RemoveLiquiditySelectionProps {
 const RemoveLiquiditySelection: React.FC<RemoveLiquiditySelectionProps> = ({ poolPath, positionId, connected }) => {
   const [checkedList, setCheckedList] = useState<number[]>(positionId ? [Number(positionId)] : []);
   const [pendingPositionId, setPendingPositionId] = useState<number | null>(positionId ? Number(positionId) : null);
+  const [retryingEligible, setRetryingEligible] = useState(false);
   const {
     positions: eligiblePositions,
     loading: isLoadingPositions,
     isError,
     isPositionDataAvailable,
+    refetch: refetchEligible,
   } = usePositionData({
     poolPath,
     withClosed: false,
@@ -37,7 +39,7 @@ const RemoveLiquiditySelection: React.FC<RemoveLiquiditySelectionProps> = ({ poo
     },
   });
 
-  const { pools, isFetchedPools } = usePoolData();
+  const { pools, isFetchedPools, isError: isPoolError, updatePools } = usePoolData();
   const stakedQuery = useGetStakedPositionsInfinite({
     poolPath: poolPath ?? undefined,
     enabled: connected && !!poolPath,
@@ -56,16 +58,26 @@ const RemoveLiquiditySelection: React.FC<RemoveLiquiditySelectionProps> = ({ poo
     !!stakedQuery.data,
     isFetchedPools,
   );
-  const stakedPositions = useMemo(
-    () => connected ? PositionConverter.convertPositions(mappedStakedPositions) : [],
-    [connected, mappedStakedPositions],
-  );
+  const retryEligible = useCallback(async () => {
+    setRetryingEligible(true);
+    try {
+      if (isPoolError) void updatePools();
+      await refetchEligible();
+    } finally {
+      setRetryingEligible(false);
+    }
+  }, [isPoolError, refetchEligible, updatePools]);
   const unstakedPositions: PoolPositionModel[] = useMemo(
     () => connected
       ? PositionConverter.convertPositions(eligiblePositions.filter(position => position.poolPath === poolPath && !position.staked && !position.closed))
       : [],
     [connected, eligiblePositions, poolPath],
   );
+  const stakedPositions = useMemo(() => {
+    if (!connected) return [];
+    const eligibleIds = new Set(unstakedPositions.map(position => position.id));
+    return PositionConverter.convertPositions(mappedStakedPositions).filter(position => !eligibleIds.has(position.id));
+  }, [connected, mappedStakedPositions, unstakedPositions]);
 
   useEffect(() => {
     if (!isPositionDataAvailable || isLoadingPositions || isError) return;
@@ -115,13 +127,15 @@ const RemoveLiquiditySelection: React.FC<RemoveLiquiditySelectionProps> = ({ poo
       hasMoreStaked={!!stakedQuery.hasNextPage}
       loadMoreStaked={() => { void loadMoreStaked(); }}
       retryStaked={() => { void (retryStakedPage.current ? loadMoreStaked() : stakedQuery.refetch()); }}
+      retryEligible={() => { void retryEligible(); }}
+      retryingEligible={retryingEligible}
       unstakedPositions={unstakedPositions}
       checkedList={selectedIds}
       onCheckedItem={onCheckedItem}
       onCheckedAll={onCheckedAll}
       checkedAll={checkedAll}
       removeLiquidity={removeLiquidity}
-      isLoading={isLoadingPositions}
+      isLoading={isLoadingPositions || retryingEligible}
       isError={isError}
     />
   );
