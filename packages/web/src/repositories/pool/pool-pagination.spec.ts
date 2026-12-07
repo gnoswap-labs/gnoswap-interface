@@ -37,7 +37,7 @@ describe.each(["getPools", "getIncentivizePools"] as const)("%s pagination", met
     const pools = await repository[method]();
 
     expect(pools.map(pool => pool.poolPath)).toEqual(Array.from({ length: count }, (_, i) => `pool-${i}`));
-    expect(get).toHaveBeenCalledTimes(Math.floor(count / 100) + 1);
+    expect(get).toHaveBeenCalledTimes(Math.ceil(count / 100) + 1);
     if (method === "getIncentivizePools") {
       for (const [request] of get.mock.calls) {
         expect(new URL(request.url, "http://test").searchParams.get("incentivized")).toBe("true");
@@ -63,6 +63,7 @@ it("retains the encoded address filter on every incentivized page", async () => 
   const repository = new PoolRepositoryImpl(network, null, null);
   await repository.getIncentivizePools("g1abc/?:");
   expect(get.mock.calls.map(([request]) => new URL(request.url, "http://test").searchParams.get("address"))).toEqual([
+    "g1abc/?:",
     "g1abc/?:",
     "g1abc/?:",
   ]);

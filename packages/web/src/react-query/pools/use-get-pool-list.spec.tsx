@@ -26,7 +26,7 @@ import { useMakePoolPositions } from "@query/positions/use-make-pool-positions";
 import { PoolRepositoryImpl } from "@repositories/pool/pool-repository-impl";
 import { PoolResponse } from "@repositories/pool/response/pool-list-response";
 import { PositionRepositoryImpl } from "@repositories/position/position-repository-impl";
-import { CommonState, SwapState } from "@states/index";
+import { CommonState, SwapState, TokenState } from "@states/index";
 import { DEVICE_TYPE } from "@styles/media";
 import { getTheme } from "@utils/theme-utils";
 import { useGetPoolList } from "./use-get-pool-list";
@@ -155,7 +155,7 @@ const makeWrapper = (device: DEVICE_TYPE = DEVICE_TYPE.WEB) => {
       </QueryClientProvider>
     </Provider>
   );
-  return { wrapper, client };
+  return { wrapper, client, store };
 };
 
 beforeEach(() => {
@@ -189,7 +189,7 @@ it("waits for every pool page before exposing inventory or joining positions", a
     return {
       status: 200,
       message: "Success",
-      data: { data: page === 1 ? mockPools.slice(0, 100) : mockPools.slice(100) },
+      data: { data: mockPools.slice((page - 1) * 100, page * 100) },
     };
   });
   mockRepository = new PoolRepositoryImpl({ get } as unknown as NetworkClient, null, null);
@@ -320,6 +320,40 @@ it("shows the missing-pool action for a complete empty inventory", async () => {
   mockRepository = new PoolRepositoryImpl({ get } as unknown as NetworkClient, null, null);
   render(<SwapLiquidityContainer />, { wrapper: makeWrapper().wrapper });
   expect(await screen.findByText("Swap:poolInfo.noPool")).toBeInTheDocument();
+});
+
+it("shows recent tokens while pools load and after a pool page fails", async () => {
+  const { promise: pageReady, resolve: releasePage } = Promise.withResolvers<void>();
+  const get = jest.fn(async ({ url }: { url: string }) => {
+    const page = Number(new URL(url, "http://test").searchParams.get("page") ?? 1);
+    if (page === 2) {
+      await pageReady;
+      throw new Error("page request failed");
+    }
+    return { data: { data: mockPools.slice(0, 100) } };
+  });
+  mockRepository = new PoolRepositoryImpl({ get } as unknown as NetworkClient, null, null);
+  const log = jest.spyOn(console, "error").mockImplementation(() => {});
+  const { wrapper, client, store } = makeWrapper();
+  store.set(TokenState.recents, JSON.stringify([{
+    path: mockLastPool.tokenA.path,
+    token: mockLastPool.tokenA,
+    isLiquid: false,
+    priceOf1d: { status: "POSITIVE", value: "0.00%" },
+    priceGradeType: "NONE",
+    isNative: false,
+  }]));
+  render(<HeaderContainer />, { wrapper });
+  fireEvent.click(screen.getByText("Open header search"));
+  await waitFor(() => expect(get).toHaveBeenCalledTimes(2));
+  expect(screen.getByText("Modal:search.recentSearch")).toBeInTheDocument();
+  expect(screen.getByText("test/LATEPOOL")).toBeInTheDocument();
+  expect(screen.queryByText("common:noDataFound")).not.toBeInTheDocument();
+  await act(async () => { releasePage(); });
+  await waitFor(() => expect(client.getQueryState([QUERY_KEY.pools])?.status).toBe("error"));
+  expect(screen.getByText("test/LATEPOOL")).toBeInTheDocument();
+  expect(screen.queryByText("common:noDataFound")).not.toBeInTheDocument();
+  log.mockRestore();
 });
 
 it("does not report no header search results when a pool page fails", async () => {

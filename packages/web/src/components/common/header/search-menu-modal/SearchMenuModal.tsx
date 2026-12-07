@@ -61,6 +61,7 @@ interface SearchMenuModalProps {
   keyword: string;
   tokens: Token[];
   isFetched: boolean;
+  isFetchedTokens: boolean;
   placeholder?: string;
   breakpoint: DEVICE_TYPE;
   mostLiquidity: Token[];
@@ -80,6 +81,7 @@ const SearchMenuModal: React.FC<SearchMenuModalProps> = ({
   movePoolPage,
   keyword,
   isFetched,
+  isFetchedTokens,
   placeholder = "Search",
   breakpoint,
   mostLiquidity,
@@ -212,10 +214,10 @@ const SearchMenuModal: React.FC<SearchMenuModalProps> = ({
           </SearchContainer>
           <ModalContainer ref={containerRef}>
             <ul>
-              {popularTokens.length === 0 && mostLiquidity.length === 0 && isFetched && (
+              {popularTokens.length === 0 && mostLiquidity.length === 0 && (keyword || recents.length === 0) && isFetched && (
                 <div className="no-data-found">{t("common:noDataFound")}</div>
               )}
-              {!keyword && recents.length > 0 && isFetched && (
+              {!keyword && recents.length > 0 && isFetchedTokens && (
                 <>
                   <div className="recent-searches">
                     {!keyword ? t("Modal:search.recentSearch") : t("Modal:search.tokens")}

@@ -27,6 +27,7 @@ export const Default: Story = {
     search: fn(),
     keyword: "",
     isFetched: true,
+    isFetchedTokens: true,
     placeholder: "Search",
     tokens: [],
   },

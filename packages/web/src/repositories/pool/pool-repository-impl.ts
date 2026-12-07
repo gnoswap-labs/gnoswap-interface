@@ -222,6 +222,7 @@ export class PoolRepositoryImpl implements PoolRepository {
     }
 
     const pools: T[] = [];
+    const seenPoolPaths = new Set<string>();
     for (let page = 1; ; page++) {
       const response = await this.networkClient.get<PoolListResponse>({
         url: `/pools?page=${page}&limit=${POOL_PAGE_SIZE}${filter ? `&${filter}` : ""}`,
@@ -230,11 +231,15 @@ export class PoolRepositoryImpl implements PoolRepository {
       if (!Array.isArray(pagePools)) {
         throw new Error("Invalid pool list response");
       }
-      for (const pool of pagePools) {
-        pools.push(mapPool(pool));
-      }
-      if (pagePools.length < POOL_PAGE_SIZE) {
+      if (pagePools.length === 0) {
         return pools;
+      }
+      for (const pool of pagePools) {
+        if (seenPoolPaths.has(pool.poolPath)) {
+          throw new Error("Duplicate pool in paginated response");
+        }
+        seenPoolPaths.add(pool.poolPath);
+        pools.push(mapPool(pool));
       }
     }
   }

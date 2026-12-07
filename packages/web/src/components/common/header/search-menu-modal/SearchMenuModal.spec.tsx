@@ -54,25 +54,44 @@ describe("SearchMenuModal Component", () => {
     movePoolPage: jest.fn(),
     keyword: "",
     isFetched: true,
+    isFetchedTokens: true,
     placeholder: "Search",
     tokens: [originToken],
     breakpoint: DEVICE_TYPE.WEB,
     mostLiquidity: [],
     popularTokens: [originToken],
-    recents: [],
+    recents: [] as Token[],
   };
 
-  const renderSearchMenu = () =>
+  const renderSearchMenu = (props: Partial<typeof mockProps> = {}) =>
     render(
       <JotaiProvider>
         <GnoswapThemeProvider>
-          <SearchMenuModal {...mockProps} />
+          <SearchMenuModal {...mockProps} {...props} />
         </GnoswapThemeProvider>
       </JotaiProvider>,
     );
 
   it("renders", () => {
     renderSearchMenu();
+  });
+
+  it("shows recent tokens without reporting no results when pools are still loading", () => {
+    renderSearchMenu({ isFetched: false, popularTokens: [], recents: [originToken] });
+    expect(screen.getByText("Modal:search.recentSearch")).toBeInTheDocument();
+    expect(screen.queryByText("common:noDataFound")).not.toBeInTheDocument();
+  });
+
+  it("does not report no results alongside recent tokens when inventories are empty", () => {
+    renderSearchMenu({ popularTokens: [], recents: [originToken] });
+    expect(screen.getByText("Modal:search.recentSearch")).toBeInTheDocument();
+    expect(screen.queryByText("common:noDataFound")).not.toBeInTheDocument();
+  });
+
+  it("reports no results for a complete empty search", () => {
+    renderSearchMenu({ keyword: "missing", popularTokens: [], recents: [originToken] });
+    expect(screen.getByText("common:noDataFound")).toBeInTheDocument();
+    expect(screen.queryByText("Modal:search.recentSearch")).not.toBeInTheDocument();
   });
 
   it("shows and opens the Bubble origin realm path", () => {

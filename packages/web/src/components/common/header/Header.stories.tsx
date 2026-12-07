@@ -48,6 +48,7 @@ export const Default: Story = {
     onSearchMenuToggle: fn(),
     tokens: [],
     isFetched: true,
+    isFetchedTokens: true,
     error: null,
     search: fn(),
     keyword: "",

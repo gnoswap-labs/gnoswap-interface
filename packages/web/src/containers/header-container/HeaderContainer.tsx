@@ -310,7 +310,8 @@ const HeaderContainer: React.FC = () => {
       searchMenuToggle={searchMenuToggle}
       onSearchMenuToggle={onSearchMenuToggle}
       tokens={tokens}
-      isFetched={isFetchedTokens && poolData !== undefined}
+      isFetched={isFetchedTokens && !error && poolData !== undefined}
+      isFetchedTokens={isFetchedTokens}
       error={error}
       search={search}
       keyword={keyword}

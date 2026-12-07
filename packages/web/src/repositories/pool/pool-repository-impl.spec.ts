@@ -67,3 +67,77 @@ describe("PoolRepositoryImpl external incentive recovery", () => {
     },
   );
 });
+
+describe.each(["getPools", "getIncentivizePools"] as const)("%s pagination", method => {
+  const pool = (id: number) => ({
+    poolPath: `pool-${id}`,
+    tokenA: { symbol: "A", path: "token-a" },
+    tokenB: { symbol: "B", path: "token-b" },
+    totalApr: "0",
+    price: 1,
+  });
+  const setup = (...pages: unknown[]) => {
+    const get = jest.fn();
+    for (const page of pages) {
+      if (page instanceof Error) {
+        get.mockRejectedValueOnce(page);
+      } else {
+        get.mockResolvedValueOnce({ data: page });
+      }
+    }
+    return { get, repository: new PoolRepositoryImpl({ get } as never, null, null) };
+  };
+
+  it("returns an empty inventory for an empty first page", async () => {
+    const { get, repository } = setup({ data: [] });
+
+    await expect(repository[method]()).resolves.toEqual([]);
+    expect(get).toHaveBeenCalledTimes(1);
+  });
+
+  it("fetches past short pages, preserving every pool and the filter", async () => {
+    const { get, repository } = setup({ data: [pool(1), pool(2)] }, { data: [pool(3)] }, { data: [] });
+
+    const pools = await repository[method]();
+
+    expect(pools.map(item => item.poolPath)).toEqual(["pool-1", "pool-2", "pool-3"]);
+    const filter = method === "getIncentivizePools" ? "&incentivized=true" : "";
+    expect(get.mock.calls.map(([request]) => request.url)).toEqual(
+      [1, 2, 3].map(page => `/pools?page=${page}&limit=100${filter}`),
+    );
+  });
+
+  it("fetches the empty page after an exact full page", async () => {
+    const page = Array.from({ length: 100 }, (_, index) => pool(index));
+    const { get, repository } = setup({ data: page }, { data: [] });
+
+    const pools = await repository[method]();
+
+    expect(pools.map(item => item.poolPath)).toEqual(page.map(item => item.poolPath));
+    expect(get).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ["repeated first page", [[pool(1), pool(2)], [pool(1), pool(2)]]],
+    ["clamped last page", [[pool(1)], [pool(2)], [pool(2)]]],
+    ["overlapping pages", [[pool(1), pool(2)], [pool(2), pool(3)]]],
+    ["duplicates within a page", [[pool(1), pool(1)]]],
+  ])("rejects %s rather than returning an incorrect inventory", async (_description, pages) => {
+    const { repository } = setup(...pages.map(data => ({ data })));
+
+    await expect(repository[method]()).rejects.toThrow("Duplicate pool in paginated response");
+  });
+
+  it("propagates an error on a later page", async () => {
+    const error = new Error("network failure");
+    const { repository } = setup({ data: [pool(1)] }, error);
+
+    await expect(repository[method]()).rejects.toThrow(error);
+  });
+
+  it("rejects malformed data on a later page", async () => {
+    const { repository } = setup({ data: [pool(1)] }, { meta: {} });
+
+    await expect(repository[method]()).rejects.toThrow("Invalid pool list response");
+  });
+});
