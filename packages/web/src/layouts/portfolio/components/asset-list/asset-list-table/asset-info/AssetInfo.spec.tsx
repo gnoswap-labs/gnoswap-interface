@@ -4,6 +4,12 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { Provider as JotaiProvider } from "jotai";
 import AssetInfo, { AssetInfoProps } from "./AssetInfo";
 
+jest.mock("@constants/environment.constant", () => ({
+  ...jest.requireActual("@constants/environment.constant"),
+  XGNS_TOKEN_PATH: "gno.land/r/gnoswap/gov/xgns.xGNS",
+  GNS_TOKEN_PATH: "gno.land/r/gnoswap/gns.GNS",
+}));
+
 jest.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }));
@@ -57,7 +63,7 @@ describe("AssetInfo Component", () => {
 });
 
 describe("AssetInfo receive/send actions", () => {
-  const renderAsset = (transfersDisabled: boolean | undefined, breakpoint: DEVICE_TYPE) => {
+  const renderAsset = (transfersDisabled: boolean | undefined, breakpoint: DEVICE_TYPE, path = "gno.land/r/test/token") => {
     const deposit = jest.fn();
     const withdraw = jest.fn();
     const moveTokenPage = jest.fn();
@@ -66,7 +72,7 @@ describe("AssetInfo receive/send actions", () => {
         <GnoswapThemeProvider>
           <AssetInfo
             asset={{
-              path: "gno.land/r/test/token",
+              path,
               type: "GRC20",
               chainId: "Gnoland",
               name: "Token",
@@ -127,5 +133,11 @@ describe("AssetInfo receive/send actions", () => {
 
     fireEvent.click(screen.getByText("Token"));
     expect(moveTokenPage).toHaveBeenCalledWith("gno.land/r/test/token");
+  });
+
+  it("opens the GNS price page for the xGNS receipt", () => {
+    const { moveTokenPage } = renderAsset(true, DEVICE_TYPE.WEB, "gno.land/r/gnoswap/gov/xgns.xGNS");
+    fireEvent.click(screen.getByText("Token"));
+    expect(moveTokenPage).toHaveBeenCalledWith("gno.land/r/gnoswap/gns.GNS");
   });
 });

@@ -6,7 +6,7 @@ import { AssetSendButton } from "@components/wallet/asset-button/AssetSendButton
 import { ASSET_INFO, ASSET_INFO_MOBILE, ASSET_INFO_TABLET } from "@constants/skeleton.constant";
 import { isNativeToken } from "@models/token/token-model";
 import { DEVICE_TYPE } from "@styles/media";
-import { GNOT_TOKEN } from "@common/values/token-constant";
+import { GNOT_TOKEN, GNS_TOKEN, XGNS_TOKEN } from "@common/values/token-constant";
 import { QUERY_PARAMETER } from "@constants/page.constant";
 import { usePrefetchNavigation } from "@hooks/common/use-prefetch-navigation";
 
@@ -24,17 +24,18 @@ export interface AssetInfoProps {
 
 const AssetInfo: React.FC<AssetInfoProps> = ({ asset, deposit, withdraw, moveTokenPage, breakpoint }) => {
   const { balance, type, path, price, transfersDisabled = false } = asset;
+  const pricePagePath = path && path === XGNS_TOKEN.path ? GNS_TOKEN.path : path;
 
   const { prefetch } = usePrefetchNavigation({
     pageType: "TOKEN",
     params: {
-      [QUERY_PARAMETER.TOKEN_PATH]: path,
+      [QUERY_PARAMETER.TOKEN_PATH]: pricePagePath,
     },
   });
 
   const handleClickItem = useCallback(() => {
-    moveTokenPage(path);
-  }, [moveTokenPage, path]);
+    moveTokenPage(pricePagePath);
+  }, [moveTokenPage, pricePagePath]);
 
   const handleMouseEnter = useCallback(() => {
     prefetch();
