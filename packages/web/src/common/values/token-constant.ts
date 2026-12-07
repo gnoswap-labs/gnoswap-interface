@@ -27,7 +27,7 @@ export const XGNS_TOKEN: TokenModel = {
   type: "GRC20",
   chainId: "dev.gnoswap",
   createdAt: "0001-01-01T00:00:00Z",
-  name: "GnoSwap",
+  name: "xGNS",
   path: XGNS_TOKEN_PATH,
   decimals: 6,
   symbol: "xGNS",

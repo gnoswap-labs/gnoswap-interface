@@ -64,8 +64,10 @@
         "date": "Fecha apostada",
         "totalValue": "Valor total"
       },
-      "label": "Posiciones apostadas",
-      "tooltip": "Suma total de posiciones apostadas."
+      "label": "Saldo apostado",
+      "lpLabel": "Posiciones LP apostadas",
+      "gnsLabel": "GNS delegados",
+      "tooltip": "Incluye tus posiciones de LP apostadas y tu saldo de xGNS. Tu xGNS se valora al precio de GNS. Después de que desdelegues, la cantidad permanece en tu saldo hasta que reclames tus GNS."
     },
     "totalBal": "Balance total",
     "totalClaimed": {

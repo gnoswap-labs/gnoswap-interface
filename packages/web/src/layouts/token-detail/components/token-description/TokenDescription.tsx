@@ -36,7 +36,7 @@ const TokenDescription: React.FC<TokenDescriptionProps> = ({
       {!loading && (
         <h2>
           {t("TokenDetails:description.title", {
-            name: `${tokenName} (${tokenSymbol})`,
+            name: tokenSymbol ? `${tokenName} (${tokenSymbol})` : tokenName,
           })}
         </h2>
       )}

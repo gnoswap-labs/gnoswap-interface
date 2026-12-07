@@ -64,8 +64,10 @@
         "date": "杭打ち日",
         "totalValue": "総額"
       },
-      "label": "ステイクドポジション",
-      "tooltip": "賭けたポジションの合計。"
+      "label": "ステーク済み残高",
+      "lpLabel": "ステーク済みLPポジション",
+      "gnsLabel": "委任済み GNS",
+      "tooltip": "ステーク中のLPポジションとxGNS残高が含まれます。xGNSはGNSの価格で評価されます。委任を解除した後、その金額はGNSを回収するまで残高に残ります。"
     },
     "totalBal": "合計残高",
     "totalClaimed": {

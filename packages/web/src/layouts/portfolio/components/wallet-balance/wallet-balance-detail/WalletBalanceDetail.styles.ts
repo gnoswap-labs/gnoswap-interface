@@ -1,4 +1,5 @@
 import styled from "@emotion/styled";
+import { fonts } from "@constants/font.constant";
 
 import { media } from "@styles/media";
 import mixins from "@styles/mixins";
@@ -33,5 +34,49 @@ export const WalletBalanceDetailWrapper = styled.div`
 
   ${media.mobile} {
     flex-direction: column;
+  }
+`;
+
+export const StakedBalanceBreakdown = styled.div`
+  ${fonts.body12}
+  width: min(300px, calc(100vw - 42px));
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  color: ${({ theme }) => theme.color.text01};
+  &:not(:last-child) {
+    margin-bottom: 8px;
+  }
+  ${media.mobile} {
+    gap: 4px;
+    ${fonts.p2}
+  }
+  .list {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    width: 100%;
+    padding: 4px 0;
+    .coin-info {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+      .token-logo {
+        width: 20px;
+        height: 20px;
+      }
+    }
+  }
+  .title {
+    color: ${({ theme }) => theme.color.text04};
+  }
+  .content {
+    color: ${({ theme }) => theme.color.text02};
+  }
+  .divider {
+    width: 100%;
+    border-top: 1px solid ${({ theme }) => theme.color.border01};
   }
 `;

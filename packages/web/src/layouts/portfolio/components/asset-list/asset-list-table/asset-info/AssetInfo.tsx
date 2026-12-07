@@ -23,7 +23,7 @@ export interface AssetInfoProps {
 }
 
 const AssetInfo: React.FC<AssetInfoProps> = ({ asset, deposit, withdraw, moveTokenPage, breakpoint }) => {
-  const { balance, type, path, price } = asset;
+  const { balance, type, path, price, transfersDisabled = false } = asset;
 
   const { prefetch } = usePrefetchNavigation({
     pageType: "TOKEN",
@@ -78,10 +78,10 @@ const AssetInfo: React.FC<AssetInfoProps> = ({ asset, deposit, withdraw, moveTok
         <span className="balance">{price}</span>
       </TableColumn>
       <TableColumn tdWidth={ASSET_INFO.list?.[4].width}>
-        <AssetReceiveButton onClick={onClickDeposit} />
+        <AssetReceiveButton onClick={onClickDeposit} disabled={transfersDisabled} />
       </TableColumn>
       <TableColumn tdWidth={ASSET_INFO.list?.[5].width}>
-        <AssetSendButton onClick={onClickWithdraw} />
+        <AssetSendButton onClick={onClickWithdraw} disabled={transfersDisabled} />
       </TableColumn>
     </AssetInfoWrapper>
   ) : breakpoint !== DEVICE_TYPE.MOBILE ? (
@@ -104,10 +104,10 @@ const AssetInfo: React.FC<AssetInfoProps> = ({ asset, deposit, withdraw, moveTok
         <span className="balance">{price}</span>
       </TableColumn>
       <TableColumn tdWidth={ASSET_INFO_TABLET.list[4].width}>
-        <AssetReceiveButton onClick={onClickDeposit} />
+        <AssetReceiveButton onClick={onClickDeposit} disabled={transfersDisabled} />
       </TableColumn>
       <TableColumn tdWidth={ASSET_INFO_TABLET.list[5].width}>
-        <AssetSendButton onClick={onClickWithdraw} />
+        <AssetSendButton onClick={onClickWithdraw} disabled={transfersDisabled} />
       </TableColumn>
     </AssetInfoWrapper>
   ) : (
@@ -130,10 +130,10 @@ const AssetInfo: React.FC<AssetInfoProps> = ({ asset, deposit, withdraw, moveTok
         <span className="balance">{price}</span>
       </TableColumn>
       <TableColumn tdWidth={ASSET_INFO_MOBILE.list[4].width}>
-        <AssetReceiveButton onClick={onClickDeposit} />
+        <AssetReceiveButton onClick={onClickDeposit} disabled={transfersDisabled} />
       </TableColumn>
       <TableColumn tdWidth={ASSET_INFO_MOBILE.list[5].width}>
-        <AssetSendButton onClick={onClickWithdraw} />
+        <AssetSendButton onClick={onClickWithdraw} disabled={transfersDisabled} />
       </TableColumn>
     </AssetInfoWrapper>
   );

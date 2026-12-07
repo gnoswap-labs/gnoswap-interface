@@ -77,6 +77,16 @@ export const TableColumn = styled.div<{ tdWidth: number }>`
     flex-shrink: 0;
     justify-content: flex-start;
   }
+
+  button:disabled {
+    opacity: 0.4;
+    &:hover {
+      color: ${({ theme }) => theme.color.text04};
+      svg * {
+        fill: ${({ theme }) => theme.color.icon03};
+      }
+    }
+  }
 `;
 
 export const LoadButton = styled.button`

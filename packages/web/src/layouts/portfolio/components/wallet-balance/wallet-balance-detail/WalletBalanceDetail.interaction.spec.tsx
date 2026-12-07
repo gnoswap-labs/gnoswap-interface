@@ -50,7 +50,8 @@ const deferred = () => {
 const props: WalletBalanceDetailProps = {
   balanceDetailInfo: {
     availableBalance: "1",
-    stakedLP: "12.5",
+    stakedBalance: "12.5",
+    stakedGns: "0",
     unstakedLP: "0",
     claimableRewards: "0",
     totalClaimedRewards: "0",
@@ -69,7 +70,7 @@ const props: WalletBalanceDetailProps = {
   tokenPrices: {},
 };
 const clients: QueryClient[] = [];
-const renderDetail = (overrides: Partial<WalletBalanceDetailProps> = {}) => {
+const renderDetail = (overrides: Partial<WalletBalanceDetailProps> = {}, triggerText = "$12.5") => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, cacheTime: 60_000 } } });
   clients.push(client);
   const surface = () => (
@@ -82,8 +83,11 @@ const renderDetail = (overrides: Partial<WalletBalanceDetailProps> = {}) => {
     </QueryClientProvider>
   );
   const view = render(surface());
-  return { ...view, client, refresh: () => view.rerender(surface()), trigger: screen.getByText("$12.5") };
+  return { ...view, client, refresh: () => view.rerender(surface()), trigger: screen.getByText(triggerText) };
 };
+
+const subtotals = (tooltip: HTMLElement) =>
+  Array.from(tooltip.querySelectorAll(".list .title"), element => element.textContent);
 
 // JSDOM has no layout. Supply the measured Chromium reference/floating geometry
 // so safePolygon receives meaningful native mouse coordinates during transfer.
@@ -147,24 +151,138 @@ describe("staked amount tooltip first usable data", () => {
     jest.restoreAllMocks();
   });
 
-  it("has no floating frame while pending, opens on response, and reopens cached rows immediately", async () => {
+  it("preloads LP positions, shows both sections together, and reopens cached rows immediately", async () => {
     const pending = deferred();
     mockGetPositions.mockReturnValue(pending.promise);
     const user = userEvent.setup();
-    const view = renderDetail();
-    expect(mockGetPositions).not.toHaveBeenCalled();
+    const view = renderDetail({
+      balanceDetailInfo: { ...props.balanceDetailInfo, stakedGns: "12.5", stakedXgnsAmount: "10" },
+    });
+    await waitFor(() => expect(mockGetPositions).toHaveBeenCalledTimes(1));
     await user.hover(view.trigger);
     await waitFor(() => expect(mockGetPositions).toHaveBeenCalledTimes(1));
     expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
     expect(document.querySelector("svg[data-floating-ui-arrow]")).not.toBeInTheDocument();
     await act(async () => pending.resolve(page()));
     await screen.findByText("ID #1");
+    expect(screen.getByRole("tooltip")).toHaveTextContent("xGNS");
     expect(screen.getByRole("tooltip")).toBeInTheDocument();
     await user.unhover(view.trigger);
     await waitFor(() => expect(screen.queryByRole("tooltip")).not.toBeInTheDocument());
     await user.hover(view.trigger);
     expect(screen.getByText("ID #1")).toBeInTheDocument();
     expect(mockGetPositions).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows the GNS and xGNS breakdown without requesting LP positions for a GNS-only balance", async () => {
+    const user = userEvent.setup();
+    const view = renderDetail({
+      balanceDetailInfo: { ...props.balanceDetailInfo, stakedGns: "12.5", stakedXgnsAmount: "1234567.123456" },
+      positionSummary: { stakedUsd: "0", unstakedUsd: "0", stakedCount: 0, unstakedCount: 0 },
+    });
+    await user.hover(view.trigger);
+    const tooltip = await screen.findByRole("tooltip");
+    expect(tooltip).toHaveTextContent("Wallet:overral.stakedPosi.gnsLabel");
+    expect(tooltip).toHaveTextContent("$12.5");
+    expect(tooltip.querySelector(".coin-info")).toHaveTextContent("xGNS");
+    expect(tooltip).toHaveTextContent("1,234,567.123456");
+    expect(tooltip).toHaveTextContent("Wallet:overral.stakedPosi.lpLabel");
+    expect(tooltip).toHaveTextContent("$0");
+    expect(mockGetPositions).not.toHaveBeenCalled();
+  });
+
+  it("opens for an xGNS-only wallet balance that is absent from priced staked GNS", async () => {
+    const user = userEvent.setup();
+    const view = renderDetail({
+      balanceDetailInfo: { ...props.balanceDetailInfo, stakedGns: "0", stakedXgnsAmount: "34" },
+      positionSummary: { stakedUsd: "0", unstakedUsd: "0", stakedCount: 0, unstakedCount: 0 },
+    });
+    await user.hover(view.trigger);
+    const tooltip = await screen.findByRole("tooltip");
+    expect(tooltip.querySelector(".coin-info")).toHaveTextContent("xGNS");
+    expect(tooltip).toHaveTextContent("34");
+    expect(mockGetPositions).not.toHaveBeenCalled();
+  });
+
+  it("omits the xGNS row when the amount is unavailable", async () => {
+    const user = userEvent.setup();
+    const view = renderDetail({
+      balanceDetailInfo: { ...props.balanceDetailInfo, stakedGns: "12.5" },
+      positionSummary: { stakedUsd: "0", unstakedUsd: "0", stakedCount: 0, unstakedCount: 0 },
+    });
+    await user.hover(view.trigger);
+    const tooltip = await screen.findByRole("tooltip");
+    expect(tooltip.querySelector(".coin-info")).not.toBeInTheDocument();
+  });
+
+  it("hides the zero xGNS row for an LP-only wallet", async () => {
+    const user = userEvent.setup();
+    mockGetPositions.mockResolvedValue(page());
+    const view = renderDetail({
+      balanceDetailInfo: { ...props.balanceDetailInfo, stakedXgnsAmount: "0" },
+      positionSummary: { stakedUsd: "12.5", unstakedUsd: "0", stakedCount: 1, unstakedCount: 0 },
+    });
+    await user.hover(view.trigger);
+    const tooltip = await screen.findByRole("tooltip");
+    expect(tooltip).toHaveTextContent("$12.5");
+    expect(tooltip.querySelector(".coin-info")).not.toBeInTheDocument();
+  });
+
+  describe("missing GNS price with active xGNS", () => {
+    const mixed = {
+      balanceDetailInfo: {
+        ...props.balanceDetailInfo,
+        stakedBalance: "-",
+        stakedGns: "-",
+        stakedXgnsAmount: "10",
+      },
+      positionSummary: { stakedUsd: "120", unstakedUsd: "0", stakedCount: 1, unstakedCount: 0 },
+    };
+
+    it("keeps the aggregate unavailable while the LP subtotal and rows open on hover", async () => {
+      mockGetPositions.mockResolvedValue(page());
+      const user = userEvent.setup();
+      const view = renderDetail(mixed, "-");
+      await user.hover(view.trigger);
+      await screen.findByText("ID #1");
+      const tooltip = screen.getByRole("tooltip");
+      expect(subtotals(tooltip)).toEqual([
+        "Wallet:overral.stakedPosi.gnsLabel",
+        "-",
+        "Wallet:overral.stakedPosi.lpLabel",
+        "$120",
+      ]);
+      expect(tooltip.querySelector(".coin-info")).toHaveTextContent("xGNS");
+      expect(view.trigger).toHaveTextContent("-");
+    });
+
+    it("does not expose the breakdown on a wrong network", async () => {
+      const user = userEvent.setup();
+      const view = renderDetail({ ...mixed, isSwitchNetwork: true }, "-");
+      await user.hover(view.trigger);
+      expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+      expect(mockGetPositions).not.toHaveBeenCalled();
+    });
+  });
+
+  it("shows an unavailable LP summary as unavailable, not $0, beside real GNS value", async () => {
+    const user = userEvent.setup();
+    const view = renderDetail(
+      {
+        balanceDetailInfo: { ...props.balanceDetailInfo, stakedBalance: "-", stakedGns: "12.5", stakedXgnsAmount: "1" },
+        positionSummary: null,
+      },
+      "-",
+    );
+    await user.hover(view.trigger);
+    const tooltip = await screen.findByRole("tooltip");
+    expect(subtotals(tooltip)).toEqual([
+      "Wallet:overral.stakedPosi.gnsLabel",
+      "$12.5",
+      "Wallet:overral.stakedPosi.lpLabel",
+      "-",
+    ]);
+    expect(mockGetPositions).not.toHaveBeenCalled();
   });
 
   it("keeps shown rows usable when the pointer moves into floating content and scrolls", async () => {
@@ -322,6 +440,17 @@ describe("staked amount tooltip first usable data", () => {
     expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
   });
 
+  it.each(["hover", "focus"])("recovers a failed LP preload on %s", async interaction => {
+    mockGetPositions.mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce(page(rows(7)));
+    const user = userEvent.setup();
+    const view = renderDetail();
+    await waitFor(() => expect(view.client.getQueryCache().getAll()[0].state.status).toBe("error"));
+    if (interaction === "hover") await user.hover(view.trigger);
+    else act(() => view.trigger.focus());
+    expect(await screen.findByText("ID #7")).toBeVisible();
+    expect(mockGetPositions).toHaveBeenCalledTimes(2);
+  });
+
   it.each(["empty", "filtered", "error"])("never shows a blank %s response", async state => {
     if (state === "error") mockGetPositions.mockRejectedValue(new Error("offline"));
     else
@@ -330,12 +459,15 @@ describe("staked amount tooltip first usable data", () => {
       );
     const user = userEvent.setup();
     const view = renderDetail();
+    if (state === "error") {
+      await waitFor(() => expect(view.client.getQueryCache().getAll()[0].state.status).toBe("error"));
+    }
     await user.hover(view.trigger);
     await waitFor(() =>
       expect(view.client.getQueryCache().getAll()[0].state.status).toBe(state === "error" ? "error" : "success"),
     );
     expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
-    expect(mockGetPositions).toHaveBeenCalledTimes(1);
+    expect(mockGetPositions).toHaveBeenCalledTimes(state === "error" ? 2 : 1);
   });
 
   it("does not request positions for a zero staked count", async () => {

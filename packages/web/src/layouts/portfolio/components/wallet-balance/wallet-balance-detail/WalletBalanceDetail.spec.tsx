@@ -87,7 +87,8 @@ describe("WalletBalanceDetail Component", () => {
   const baseProps: WalletBalanceDetailProps = {
     balanceDetailInfo: {
       availableBalance: "324,324.34",
-      stakedLP: "$2,453,251.20",
+      stakedBalance: "$2,453,251.20",
+      stakedGns: "0",
       unstakedLP: "$132,423.34",
       claimableRewards: "$1213.23",
       loadingBalance: false,
