@@ -41,8 +41,8 @@ const fee17: PortfolioRewardClaimTarget = {
   id: "LP_FEE:position=17", type: "LP_FEE", positionId: "17",
   tokenAmounts: [{ tokenPath: "usdc", amount: "5000000" }, { tokenPath: "gnot", amount: "2500000" }],
 };
-const fee42: PortfolioRewardClaimTarget = { id: "LP_FEE:position=42", type: "LP_FEE", positionId: "42" };
-const staking17: PortfolioRewardClaimTarget = { id: "LP_STAKING:position=17", type: "LP_STAKING", positionId: "17" };
+const fee42: PortfolioRewardClaimTarget = { id: "LP_FEE:position=42", type: "LP_FEE", positionId: "42", tokenAmounts: [{ tokenPath: "usdc", amount: "7000000" }] };
+const staking17: PortfolioRewardClaimTarget = { id: "LP_STAKING:position=17", type: "LP_STAKING", positionId: "17", tokenAmounts: [{ tokenPath: "gns", amount: "1320000000" }] };
 const emission: PortfolioRewardClaimTarget = { id: "GOV_EMISSION", type: "GOV_EMISSION" };
 const protocolUsdc: PortfolioRewardClaimTarget = {
   id: "GOV_PROTOCOL:token=usdc",
@@ -309,7 +309,7 @@ describe("RewardBreakdownTooltipContent", () => {
       "Wallet:overral.rewardBreakdown.target.position(42)",
     ]);
     expect(within(items[0]).getByText("5 USDC · 2.5 GNOT")).toBeInTheDocument();
-    expect(within(items[1]).getByText("USDC")).toBeInTheDocument();
+    expect(within(items[1]).getByText("7 USDC")).toBeInTheDocument();
     expect(within(items[0]).getByRole("button")).toHaveAccessibleName(
       claimName(sectionTitle("swapFees"), "Wallet:overral.rewardBreakdown.target.position(17)"),
     );

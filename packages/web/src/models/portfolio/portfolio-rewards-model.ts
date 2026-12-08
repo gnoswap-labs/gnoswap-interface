@@ -30,15 +30,20 @@ export const PORTFOLIO_REWARD_CLAIM_TARGET_TYPES = [
 export type PortfolioRewardClaimTargetType = (typeof PORTFOLIO_REWARD_CLAIM_TARGET_TYPES)[number];
 
 /** One contract claim scope. Several token rows may reference the same target. */
-export interface PortfolioRewardClaimTarget {
+type PortfolioRewardClaimTargetFields = {
   id: string;
-  type: PortfolioRewardClaimTargetType;
   positionId?: string;
   depositId?: string;
   projectId?: string;
   tokenPath?: string;
-  tokenAmounts?: { tokenPath: string; amount: string }[];
-}
+};
+
+type PortfolioRewardTargetAmount = { tokenPath: string; amount: string };
+
+export type PortfolioRewardClaimTarget = PortfolioRewardClaimTargetFields & (
+  | { type: "LP_FEE" | "LP_STAKING"; positionId: string; tokenAmounts: PortfolioRewardTargetAmount[] }
+  | { type: Exclude<PortfolioRewardClaimTargetType, "LP_FEE" | "LP_STAKING">; tokenAmounts?: PortfolioRewardTargetAmount[] }
+);
 
 export interface PortfolioRewardTokenModel {
   tokenPath: string;

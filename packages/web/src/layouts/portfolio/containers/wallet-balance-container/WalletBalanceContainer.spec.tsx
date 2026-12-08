@@ -73,7 +73,7 @@ const rewardBucket = (
       : { section, usdValue: "0", usdCoverage: "COMPLETE", tokens: [] },
   ),
 });
-const feeTarget = { id: "LP_FEE:position=1201", type: "LP_FEE" as const, positionId: "1201" };
+const feeTarget = { id: "LP_FEE:position=1201", type: "LP_FEE" as const, positionId: "1201", tokenAmounts: [{ tokenPath: "ugnot", amount: "1" }] };
 const rewards: PortfolioRewardsModel = {
   claimed: rewardBucket("3", "UNKNOWN"),
   claimable: rewardBucket("7", "COMPLETE", [feeTarget.id]),

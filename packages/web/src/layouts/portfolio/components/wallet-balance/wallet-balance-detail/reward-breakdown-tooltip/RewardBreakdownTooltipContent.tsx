@@ -193,14 +193,14 @@ const RewardBreakdownTooltipContent: React.FC<RewardBreakdownTooltipContentProps
                     <span className="content">{actionLabel}</span>
                     {tokens && (
                       <span className="position-tokens">
-                        {tokens.map(token => {
+                        {tokens.flatMap(token => {
                           const amount = amounts.get(token.path);
-                          return amount === undefined
-                            ? token.label
-                            : `${formatPoolPairAmount(BigNumber(amount).shiftedBy(-token.decimals), {
-                                decimals: token.decimals,
-                                isKMB: false,
-                              })} ${token.label}`;
+                          return amount === undefined ? [] : [
+                            `${formatPoolPairAmount(BigNumber(amount).shiftedBy(-token.decimals), {
+                              decimals: token.decimals,
+                              isKMB: false,
+                            })} ${token.label}`,
+                          ];
                         }).join(" · ")}
                       </span>
                     )}

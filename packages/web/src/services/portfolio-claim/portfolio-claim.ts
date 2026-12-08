@@ -101,7 +101,7 @@ async function makeClaimGroup(
         messages: makeCollectRewardBydepositIdMessage({ depositID: required(target.depositId, target, "deposit ID"), caller }),
       };
     default:
-      throw new PortfolioClaimError("simulation", `Unsupported claim target: ${target.id}`);
+      throw new PortfolioClaimError("simulation", "Unsupported claim target");
   }
 }
 

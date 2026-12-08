@@ -5,7 +5,7 @@ import type { PortfolioRewardClaimTarget } from "@models/portfolio/portfolio-rew
 import { usePortfolioRewardClaimControls } from "./use-portfolio-reward-claim-controls";
 
 const emission: PortfolioRewardClaimTarget = { id: "GOV_EMISSION", type: "GOV_EMISSION" };
-const fee: PortfolioRewardClaimTarget = { id: "LP_FEE:position=1", type: "LP_FEE", positionId: "1" };
+const fee: PortfolioRewardClaimTarget = { id: "LP_FEE:position=1", type: "LP_FEE", positionId: "1", tokenAmounts: [{ tokenPath: "ugnot", amount: "1" }] };
 
 const renderControls = (claim: jest.Mock) =>
   renderHook(({ scope }) => usePortfolioRewardClaimControls(scope, { claim, isClaiming: false }), {

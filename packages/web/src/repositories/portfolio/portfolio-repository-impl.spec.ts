@@ -202,6 +202,14 @@ describe("PortfolioRepositoryImpl.getRewardsByAddress", () => {
         claimTargets: [depositTarget, { ...stakingTarget, tokenAmounts: [{ tokenPath: "gno.land/r/gns", amount: "1.5" }] }],
       }),
     ],
+    ...(["LP_FEE", "LP_STAKING"] as const).flatMap((type): [string, (data: Payload) => unknown][] => [
+      [`${type} without token amounts`, (data: Payload) => ({
+        ...data, claimTargets: [depositTarget, { id: stakingTarget.id, type, positionId: "17" }],
+      })],
+      [`${type} with empty token amounts`, (data: Payload) => ({
+        ...data, claimTargets: [depositTarget, { ...stakingTarget, type, tokenAmounts: [] }],
+      })],
+    ]),
     ["a row that references an unknown claim target", (data: Payload) => ({ ...data, claimTargets: [depositTarget] })],
     [
       "a position claim target without a position",

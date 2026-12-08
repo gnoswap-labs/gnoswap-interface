@@ -52,11 +52,13 @@ const lpFee = (positionId: string): PortfolioRewardClaimTarget => ({
   id: `LP_FEE:position=${positionId}`,
   type: "LP_FEE",
   positionId,
+  tokenAmounts: Object.entries(storyTargetAmounts[`LP_FEE:position=${positionId}`]).map(([tokenPath, amount]) => ({ tokenPath, amount })),
 });
 const lpStaking = (positionId: string): PortfolioRewardClaimTarget => ({
   id: `LP_STAKING:position=${positionId}`,
   type: "LP_STAKING",
   positionId,
+  tokenAmounts: Object.entries(storyTargetAmounts[`LP_STAKING:position=${positionId}`]).map(([tokenPath, amount]) => ({ tokenPath, amount })),
 });
 const deposit = (depositId: string): PortfolioRewardClaimTarget => ({
   id: `LAUNCH_DEPOSIT:project=bubble:deposit=${depositId}`,
@@ -78,7 +80,7 @@ const storyTargetAmounts: Record<string, Record<string, string>> = {
   "LAUNCH_DEPOSIT:project=bubble:deposit=9": { [BUBBLE_PATH]: "35000000" },
   LAUNCH_EMISSION: { [GNS_PATH]: "80000000" },
 };
-const claimTargets: PortfolioRewardClaimTarget[] = ([
+const claimTargets: PortfolioRewardClaimTarget[] = [
   lpFee("17"),
   lpFee("42"),
   lpStaking("17"),
@@ -89,14 +91,7 @@ const claimTargets: PortfolioRewardClaimTarget[] = ([
   deposit("6"),
   deposit("9"),
   { id: "LAUNCH_EMISSION", type: "LAUNCH_EMISSION" },
-] satisfies PortfolioRewardClaimTarget[]).map(target =>
-  target.type === "LP_FEE" || target.type === "LP_STAKING"
-    ? {
-        ...target,
-        tokenAmounts: Object.entries(storyTargetAmounts[target.id]).map(([tokenPath, amount]) => ({ tokenPath, amount })),
-      }
-    : target,
-);
+];
 
 const targetIds = (...targets: PortfolioRewardClaimTarget[]) => targets.map(target => target.id);
 

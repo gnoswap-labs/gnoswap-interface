@@ -33,7 +33,7 @@ const account: AccountInfo = {
   publicKey: { "@type": "/tm.PubKeySecp256k1", value: "AtGyA6l3UIrUup5z7yXo90bXDcXUOmLiK34YPffgQ6pA" },
 };
 
-const target: PortfolioRewardClaimTarget = { id: "fee-1", type: "LP_FEE", positionId: "1" };
+const target: PortfolioRewardClaimTarget = { id: "fee-1", type: "LP_FEE", positionId: "1", tokenAmounts: [{ tokenPath: "ugnot", amount: "1" }] };
 
 function setup() {
   const provider = {
@@ -59,7 +59,7 @@ it("builds all reward actions, deduplicates shared targets and mint, and never c
   const result = await prepare([
     target,
     { ...target, id: "fee-alias" },
-    { id: "stake", type: "LP_STAKING", positionId: "1" },
+    { id: "stake", type: "LP_STAKING", positionId: "1", tokenAmounts: [{ tokenPath: "ugnot", amount: "1" }] },
     { id: "gov-fee", type: "GOV_PROTOCOL", tokenPath: "token-a" },
     { id: "gov-emission", type: "GOV_EMISSION" },
     { id: "launch-fee", type: "LAUNCH_PROTOCOL", tokenPath: "token-b" },
@@ -107,7 +107,7 @@ it("preserves the legacy LP reward calls for wrapped and native GNOT without app
   const { prepare } = setup();
   const result = await prepare([
     { ...target, tokenPath: "wugnot" },
-    { id: "stake", type: "LP_STAKING", positionId: "1", tokenPath: "ugnot" },
+    { id: "stake", type: "LP_STAKING", positionId: "1", tokenPath: "ugnot", tokenAmounts: [{ tokenPath: "ugnot", amount: "1" }] },
   ]);
   expect(result.status).toBe("ready");
   if (result.status !== "ready") return;

@@ -51,7 +51,7 @@ const account = {
   sequence: 2,
   publicKey: { "@type": "/tm.PubKeySecp256k1", value: "key" },
 };
-const target: PortfolioRewardClaimTarget = { id: "1", type: "LP_FEE", positionId: "1" };
+const target: PortfolioRewardClaimTarget = { id: "1", type: "LP_FEE", positionId: "1", tokenAmounts: [{ tokenPath: "ugnot", amount: "1" }] };
 const document = {
   chain_id: "chain",
   account_number: "1",

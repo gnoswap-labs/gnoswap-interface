@@ -154,7 +154,7 @@ describe("WalletBalanceDetail Component", () => {
       portfolioRewards: {
         claimable,
         claimed: bucket(usdcToken.path, "123456789000000000000", "12"),
-        claimTargets: [{ id: "LP_FEE:position=1", type: "LP_FEE", positionId: "1" }],
+        claimTargets: [{ id: "LP_FEE:position=1", type: "LP_FEE", positionId: "1", tokenAmounts: [{ tokenPath: "ugnot", amount: "1" }] }],
       },
       tokens: [usdcToken, atomToken],
     });

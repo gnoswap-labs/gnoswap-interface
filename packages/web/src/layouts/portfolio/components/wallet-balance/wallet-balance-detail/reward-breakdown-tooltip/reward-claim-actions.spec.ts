@@ -7,10 +7,10 @@ import type {
 
 import { buildRewardSectionClaims, getRewardClaimKey } from "./reward-claim-actions";
 
-const target = (id: string, type: PortfolioRewardClaimTarget["type"]): PortfolioRewardClaimTarget => ({ id, type });
-const fee17 = { ...target("LP_FEE:position=17", "LP_FEE"), positionId: "17" };
-const fee42 = { ...target("LP_FEE:position=42", "LP_FEE"), positionId: "42" };
-const staking17 = { ...target("LP_STAKING:position=17", "LP_STAKING"), positionId: "17" };
+const target = (id: string, type: Exclude<PortfolioRewardClaimTarget["type"], "LP_FEE" | "LP_STAKING">): PortfolioRewardClaimTarget => ({ id, type });
+const fee17: PortfolioRewardClaimTarget = { id: "LP_FEE:position=17", type: "LP_FEE", positionId: "17", tokenAmounts: [{ tokenPath: "usdc", amount: "1" }] };
+const fee42: PortfolioRewardClaimTarget = { id: "LP_FEE:position=42", type: "LP_FEE", positionId: "42", tokenAmounts: [{ tokenPath: "usdc", amount: "1" }] };
+const staking17: PortfolioRewardClaimTarget = { id: "LP_STAKING:position=17", type: "LP_STAKING", positionId: "17", tokenAmounts: [{ tokenPath: "gns", amount: "1" }] };
 const emission = target("GOV_EMISSION", "GOV_EMISSION");
 const protocolUsdc = { ...target("GOV_PROTOCOL:token=usdc", "GOV_PROTOCOL"), tokenPath: "usdc" };
 const deposit = { ...target("LAUNCH_DEPOSIT:project=p:deposit=1", "LAUNCH_DEPOSIT"), projectId: "p", depositId: "1" };

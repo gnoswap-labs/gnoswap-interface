@@ -84,16 +84,17 @@ function parseTarget(value: unknown): PortfolioRewardClaimTarget {
   const { id, type } = value;
   if (typeof id !== "string" || id === "") fail("a claim target has no ID");
   if (!isOneOf(PORTFOLIO_REWARD_CLAIM_TARGET_TYPES, type)) fail(`${id} has an unknown type`);
-  const target: PortfolioRewardClaimTarget = { id, type };
+  const target: { id: string; positionId?: string; depositId?: string; projectId?: string; tokenPath?: string } = { id };
   for (const field of OPTIONAL_TARGET_FIELDS) {
     const fieldValue = value[field];
     if (fieldValue === undefined) continue;
     if (typeof fieldValue !== "string" || fieldValue === "") fail(`${id} has an invalid ${field}`);
     target[field] = fieldValue;
   }
+  let tokenAmounts: { tokenPath: string; amount: string }[] | undefined;
   if (value.tokenAmounts !== undefined) {
     if (!Array.isArray(value.tokenAmounts)) fail(`${id} has invalid token amounts`);
-    target.tokenAmounts = value.tokenAmounts.map(row => {
+    tokenAmounts = value.tokenAmounts.map(row => {
       if (!isObject(row) || typeof row.tokenPath !== "string" || row.tokenPath === "" ||
           typeof row.amount !== "string" || !RAW_AMOUNT_PATTERN.test(row.amount)) {
         fail(`${id} has an invalid token amount`);
@@ -101,9 +102,13 @@ function parseTarget(value: unknown): PortfolioRewardClaimTarget {
       return { tokenPath: row.tokenPath, amount: row.amount };
     });
   }
-  if ((type === "LP_FEE" || type === "LP_STAKING") && !target.positionId) fail(`${id} has no position ID`);
+  if (type === "LP_FEE" || type === "LP_STAKING") {
+    if (!target.positionId) fail(`${id} has no position ID`);
+    if (!tokenAmounts?.length) fail(`${id} has no token amounts`);
+    return { ...target, type, positionId: target.positionId, tokenAmounts };
+  }
   if (type === "LAUNCH_DEPOSIT" && (!target.projectId || !target.depositId)) fail(`${id} has no deposit`);
-  return target;
+  return { ...target, type, ...(tokenAmounts === undefined ? {} : { tokenAmounts }) };
 }
 
 function parsePortfolioRewards(value: unknown): PortfolioRewardsModel {
