@@ -36,7 +36,7 @@ const ManageButton: React.FC<ManageButtonProps> = ({ position, inRange, isClosed
         router.movePageWithPositionId("POOL_REMOVE", position.poolPath, position?.id);
         break;
       case POSITION_ACTION.STAKE:
-        router.movePageWithPositionId("POOL_STAKE", position.poolPath, position?.id);
+        router.movePageWithPositionId("POOL_STAKE", position.poolPath, position.lpTokenId);
         break;
       case POSITION_ACTION.UNSTAKE:
         router.movePageWithPositionId("POOL_UNSTAKE", position.poolPath, position?.id);

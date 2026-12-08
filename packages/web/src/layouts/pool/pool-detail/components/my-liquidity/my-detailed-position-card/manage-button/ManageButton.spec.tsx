@@ -163,3 +163,23 @@ it("uses the full LP token ID when opening each position management action", () 
     expect(mockMovePageWithPositionId).toHaveBeenLastCalledWith(route, rawPosition.poolPath, id);
   });
 });
+
+it("opens staking with the exact LP token ID", () => {
+  const id = "9007199254740993";
+  render(
+    <Provider store={createStore()}>
+      <GnoswapThemeProvider>
+        <ManageButton
+          position={{ ...rawPosition, lpTokenId: id, id: Number(id) }}
+          inRange
+          isClosed={false}
+          isStaked={false}
+          isStakable
+        />
+      </GnoswapThemeProvider>
+    </Provider>,
+  );
+  fireEvent.click(screen.getByText("Pool:position.card.btn.manage.label"));
+  fireEvent.click(screen.getByText(POSITION_ACTION.STAKE));
+  expect(mockMovePageWithPositionId).toHaveBeenLastCalledWith("POOL_STAKE", rawPosition.poolPath, id);
+});

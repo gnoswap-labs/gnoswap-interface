@@ -8,13 +8,15 @@ import { wrapper } from "./SelectLiquidity.styles";
 
 interface SelectLiquidityProps {
   unstakedPositions: PoolPositionModel[];
-  checkedList: number[];
-  onCheckedItem: (checked: boolean, path: number) => void;
+  checkedList: string[];
+  onCheckedItem: (checked: boolean, id: string) => void;
   onCheckedAll: (checked: boolean) => void;
   checkedAll: boolean;
   isHiddenTitle?: boolean;
   isEmpty: boolean;
   isLoading: boolean;
+  disabled: boolean;
+  isError: boolean;
 }
 
 const SelectLiquidity: React.FC<SelectLiquidityProps> = ({
@@ -26,6 +28,8 @@ const SelectLiquidity: React.FC<SelectLiquidityProps> = ({
   isHiddenTitle = false,
   isEmpty,
   isLoading,
+  disabled,
+  isError,
 }) => {
   return (
     <section css={wrapper}>
@@ -38,6 +42,8 @@ const SelectLiquidity: React.FC<SelectLiquidityProps> = ({
         checkedAll={checkedAll}
         isEmpty={isEmpty}
         isLoading={isLoading}
+        disabled={disabled}
+        isError={isError}
       />
     </section>
   );
