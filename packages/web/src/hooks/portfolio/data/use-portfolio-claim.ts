@@ -35,6 +35,7 @@ class ClaimConfirmationPending extends Error {
 
 interface PendingClaim {
   txHash: string;
+  recheck: () => Promise<void>;
   snackbarId?: number;
 }
 
@@ -56,16 +57,22 @@ export function usePortfolioClaim() {
   const claim = useCallback(async (targets: PortfolioRewardClaimTarget[], options?: { usdValue?: string | null }) => {
     if (busy.current) throw new PortfolioClaimError("wallet", "A claim is already in progress");
     const keys = targets.map(target => JSON.stringify([currentChainId, account?.address, target.id]));
-    const pendingClaim = keys.map(key => pendingClaims.current.get(key)).find(Boolean);
     const showPending = (claim: PendingClaim) => {
       if (!isCurrentWallet(store, account, walletClient)) return;
       if (claim.snackbarId !== undefined) dequeue(claim.snackbarId);
       claim.snackbarId = makeRandomId();
       enqueue({ txHash: claim.txHash }, { id: claim.snackbarId, type: "pending", timeout: 0 });
     };
+    const pendingClaim = keys.map(key => pendingClaims.current.get(key)).find(Boolean);
     if (pendingClaim) {
-      showPending(pendingClaim);
-      throw new ClaimConfirmationPending(pendingClaim.txHash);
+      await pendingClaim.recheck();
+      const unresolved = keys.map(key => pendingClaims.current.get(key)).find(Boolean);
+      if (unresolved) {
+        showPending(unresolved);
+        throw new ClaimConfirmationPending(unresolved.txHash);
+      }
+      // This click only recovered receipts. Never broadcast the stale selection.
+      return { status: "rechecked" as const };
     }
     busy.current = true;
     setIsClaiming(true);
@@ -139,9 +146,9 @@ export function usePortfolioClaim() {
       let uiTimedOut = false;
       let polling = false;
       let stopped = false;
-      const pollCapturedStore = async () => {
+      const pollCapturedStore = async (manual = false) => {
         const trackedHash = tracking.hash;
-        if (polling || stopped || !trackedHash) return;
+        if (polling || (stopped && !manual) || !trackedHash) return;
         polling = true;
         try {
           await eventStore.updatePendingEvents();
@@ -199,7 +206,12 @@ export function usePortfolioClaim() {
 
       const txHash = outcome.txHash;
       tracking.hash = txHash;
-      const pending: PendingClaim = { txHash };
+      const pending: PendingClaim = {
+        txHash,
+        recheck: async () => {
+          if (stopped) await pollCapturedStore(true);
+        },
+      };
       keys.forEach(key => pendingClaims.current.set(key, pending));
       if (isCurrentWallet(store, account, walletClient)) feedback.broadcastLoading(pendingMessage);
       else closePendingModal();

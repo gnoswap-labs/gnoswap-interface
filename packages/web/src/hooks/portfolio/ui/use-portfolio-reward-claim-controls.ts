@@ -7,7 +7,7 @@ export interface PortfolioRewardClaimExecutor {
   claim: (
     targets: PortfolioRewardClaimTarget[],
     options: { usdValue: string | null },
-  ) => Promise<{ status: "success" | "limit" }>;
+  ) => Promise<{ status: "success" | "limit" | "rechecked" }>;
   isClaiming: boolean;
 }
 
@@ -75,6 +75,7 @@ export const usePortfolioRewardClaimControls = (
       const claimGeneration = generation.current;
       executeClaim(targets, { usdValue })
         .then(({ status }) => {
+          if (status === "rechecked") return;
           if (scopeRef.current !== claimScope || generation.current !== claimGeneration) return;
           setLimits(current => {
             const state =

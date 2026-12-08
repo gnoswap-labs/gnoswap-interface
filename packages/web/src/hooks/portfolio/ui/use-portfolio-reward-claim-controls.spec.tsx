@@ -24,13 +24,21 @@ describe("usePortfolioRewardClaimControls", () => {
   });
 
   it("switches to section claims only when Claim All exceeds the limit, and back after a full claim", async () => {
-    const claim = jest.fn().mockResolvedValueOnce({ status: "limit" }).mockResolvedValueOnce({ status: "success" });
+    const claim = jest
+      .fn()
+      .mockResolvedValueOnce({ status: "limit" })
+      .mockResolvedValueOnce({ status: "rechecked" })
+      .mockResolvedValueOnce({ status: "success" });
     const { result } = renderControls(claim);
 
     act(() => result.current.claimAll([emission, fee], "10"));
     expect(result.current).toMatchObject({ isClaiming: true, isClaimingAll: true, claimingKey: null });
     await waitFor(() => expect(result.current.isClaiming).toBe(false));
     expect(claim).toHaveBeenCalledWith([emission, fee], { usdValue: "10" });
+    expect(result.current).toMatchObject({ limitExceeded: true, limitNotice: 1 });
+
+    act(() => result.current.claimAll([emission, fee], "10"));
+    await waitFor(() => expect(result.current.isClaiming).toBe(false));
     expect(result.current).toMatchObject({ limitExceeded: true, limitNotice: 1 });
 
     act(() => result.current.claimAll([emission, fee], null));
