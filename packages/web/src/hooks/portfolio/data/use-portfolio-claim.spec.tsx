@@ -150,25 +150,34 @@ it("reports a wallet rejection without treating it as a size limit", async () =>
   expect(wallet.sign).not.toHaveBeenCalled();
 });
 
-it("waits for successful chain confirmation before reporting success or refreshing", async () => {
-  const { result, wallet, invalidate } = setup();
-  let pending!: Promise<{ status: "success" | "limit" }>;
-  act(() => { pending = result.current.claim([target]); });
-  await waitFor(() => expect(mockEventStore.addEvent).toHaveBeenCalledTimes(1));
-  expect(result.current.isClaiming).toBe(true);
-  expect(invalidate).not.toHaveBeenCalled();
-  expect(mockFeedback.broadcastSuccess).not.toHaveBeenCalled();
-  const [, onUpdate, onEmit] = mockEventStore.addEvent.mock.calls[0];
-  await act(async () => {
-    await onUpdate({ status: "SUCCESS" });
-    await expect(pending).resolves.toEqual({ status: "success" });
-  });
-  expect(invalidate).toHaveBeenCalledWith({ queryKey: [QUERY_KEY.portfolioRewards] });
-  expect(mockFeedback.broadcastSuccess).toHaveBeenCalled();
-  expect(wallet.sign).not.toHaveBeenCalled();
-  invalidate.mockClear();
-  await act(async () => { await onEmit({ status: "SUCCESS" }); });
-  expect(invalidate).toHaveBeenCalledWith({ queryKey: [QUERY_KEY.portfolioRewards] });
+it("tracks the accepted transaction without Promise.withResolvers and waits for chain confirmation", async () => {
+  const descriptor = Object.getOwnPropertyDescriptor(Promise, "withResolvers")!;
+  Object.defineProperty(Promise, "withResolvers", { ...descriptor, value: undefined });
+  try {
+    const { result, wallet, invalidate } = setup();
+    let pending!: Promise<{ status: "success" | "limit" }>;
+    act(() => { pending = result.current.claim([target]); });
+    await waitFor(() => expect(mockEventStore.addEvent).toHaveBeenCalledWith(
+      "txhash", expect.any(Function), expect.any(Function),
+    ));
+    expect(mockFeedback.broadcastError).not.toHaveBeenCalled();
+    expect(result.current.isClaiming).toBe(true);
+    expect(invalidate).not.toHaveBeenCalled();
+    expect(mockFeedback.broadcastSuccess).not.toHaveBeenCalled();
+    const [, onUpdate, onEmit] = mockEventStore.addEvent.mock.calls[0];
+    await act(async () => {
+      await onUpdate({ status: "SUCCESS" });
+      await expect(pending).resolves.toEqual({ status: "success" });
+    });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: [QUERY_KEY.portfolioRewards] });
+    expect(mockFeedback.broadcastSuccess).toHaveBeenCalled();
+    expect(wallet.sign).not.toHaveBeenCalled();
+    invalidate.mockClear();
+    await act(async () => { await onEmit({ status: "SUCCESS" }); });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: [QUERY_KEY.portfolioRewards] });
+  } finally {
+    Object.defineProperty(Promise, "withResolvers", descriptor);
+  }
 });
 
 it("keeps polling the submitted chain if the user changes networks before confirmation", async () => {

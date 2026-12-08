@@ -101,7 +101,6 @@ export function usePortfolioClaim() {
 
       const txHash = response.data.hash;
       feedback.broadcastLoading(getMessage(event, "pending", messageData));
-      const { promise, resolve, reject } = Promise.withResolvers<void>();
       const refresh = async () => {
         await Promise.all([
           QUERY_KEY.portfolioRewards,
@@ -116,20 +115,22 @@ export function usePortfolioClaim() {
           QUERY_KEY.launchpadParticipationInfos,
         ].map(key => queryClient.invalidateQueries({ queryKey: [key] })));
       };
-      eventStore.addEvent(
-        txHash,
-        async result => {
-          if (result.status === "SUCCESS") {
-            void refresh().catch(error => console.warn("Could not refresh confirmed claim", error));
-            resolve();
-          } else if (result.status === "FAILED") {
-            reject(new PortfolioClaimError("confirmation", "The claim failed on chain"));
-          }
-        },
-        async result => {
-          if (result.status === "SUCCESS") await refresh();
-        },
-      );
+      const confirmation = new Promise<void>((resolve, reject) => {
+        eventStore.addEvent(
+          txHash,
+          async result => {
+            if (result.status === "SUCCESS") {
+              void refresh().catch(error => console.warn("Could not refresh confirmed claim", error));
+              resolve();
+            } else if (result.status === "FAILED") {
+              reject(new PortfolioClaimError("confirmation", "The claim failed on chain"));
+            }
+          },
+          async result => {
+            if (result.status === "SUCCESS") await refresh();
+          },
+        );
+      });
       // Switching networks replaces the shared event store, even if the user
       // later switches back. Keep polling the captured store until confirmation.
       let receiptTimer: number | undefined;
@@ -143,7 +144,7 @@ export function usePortfolioClaim() {
       const unsubscribe = store.sub(WalletState.account, updateReceiptPolling);
       updateReceiptPolling();
       try {
-        await promise;
+        await confirmation;
       } finally {
         unsubscribe();
         if (receiptTimer !== undefined) window.clearInterval(receiptTimer);
