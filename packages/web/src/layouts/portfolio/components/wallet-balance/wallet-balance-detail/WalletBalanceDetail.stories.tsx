@@ -267,6 +267,7 @@ const balanceDetailInfo: BalanceDetailInfo = {
   availableBalance: "25600",
   stakedBalance: "10400",
   stakedGns: "0",
+  walletAddress: "story-wallet",
   unstakedLP: "1300",
   claimableRewards: "1302.4",
   loadingBalance: false,
@@ -405,7 +406,21 @@ const localServices = {
     getTokenByPath: (path: string) =>
       path === GNOT_TOKEN.path ? Promise.resolve(GNOT_TOKEN) : Promise.reject(new Error(`No local token for ${path}`)),
   },
-  positionRepository: { getPositionsByAddress: () => Promise.resolve({ positions: [], totalCount: 0 }) },
+  positionRepository: {
+    getPositionsByAddress: () => Promise.resolve({ positions: [], totalCount: 0 }),
+    getPositionRewardsByAddressAndId: async (_address: string, positionId: string) => {
+      await delay(150);
+      const rows = (amounts: Record<string, string>) => Object.entries(amounts).map(([tokenPath, amount]) => ({
+        tokenPath, amount, usdValue: "0",
+      }));
+      const staking = rows(storyTargetAmounts[lpStaking(positionId).id]);
+      return { claimable: {
+        swapFee: rows(storyTargetAmounts[lpFee(positionId).id]),
+        internalReward: staking.filter(token => token.tokenPath === GNS_PATH),
+        externalReward: staking.filter(token => token.tokenPath !== GNS_PATH),
+      } };
+    },
+  },
   accountRepository: {},
 } as unknown as React.ContextType<typeof GnoswapContext>;
 

@@ -64,8 +64,6 @@
     "rewardBreakdown": {
       "claim": "申领",
       "itemLimit": "超出交易限制",
-      "missingPrice": "没有价格数据的奖励不计入美元价值。",
-      "noPrice": "无价格数据",
       "section": {
         "gnsDelegation": "GNS 委托奖励",
         "launchpad": "Launchpad 奖励",

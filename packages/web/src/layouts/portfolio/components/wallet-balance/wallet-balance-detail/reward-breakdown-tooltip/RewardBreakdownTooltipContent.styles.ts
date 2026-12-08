@@ -99,9 +99,6 @@ export const RewardBreakdownWrapper = styled.div`
   .content {
     color: ${({ theme }) => theme.color.text02};
   }
-  .mark {
-    color: ${({ theme }) => theme.color.text04};
-  }
   .section-limit {
     ${mixins.flexbox("column", "flex-start", "flex-start")};
     gap: 4px;
@@ -194,10 +191,6 @@ export const RewardBreakdownWrapper = styled.div`
   .divider {
     width: 100%;
     border-top: 1px solid ${({ theme }) => theme.color.border01};
-  }
-  .note {
-    ${fonts.p4};
-    color: ${({ theme }) => theme.color.text04};
   }
 `;
 

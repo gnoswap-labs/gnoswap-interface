@@ -64,8 +64,6 @@
     "rewardBreakdown": {
       "claim": "Заявить",
       "itemLimit": "Превышает лимит транзакции",
-      "missingPrice": "Награды без данных о цене исключаются из значений в USD.",
-      "noPrice": "Нет данных о цене",
       "section": {
         "gnsDelegation": "Награды за делегирование GNS",
         "launchpad": "Награды Launchpad",

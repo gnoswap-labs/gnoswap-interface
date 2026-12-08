@@ -64,8 +64,6 @@
     "rewardBreakdown": {
       "claim": "Reclamar",
       "itemLimit": "Excede el límite de transacción",
-      "missingPrice": "Las recompensas sin datos de precio se excluyen de los valores en USD.",
-      "noPrice": "Sin datos de precio",
       "section": {
         "gnsDelegation": "Recompensas por delegación de GNS",
         "launchpad": "Recompensas de Launchpad",

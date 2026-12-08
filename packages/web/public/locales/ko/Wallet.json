@@ -64,8 +64,6 @@
     "rewardBreakdown": {
       "claim": "청구",
       "itemLimit": "거래 한도를 초과합니다",
-      "missingPrice": "가격 데이터가 없는 보상은 USD 값에서 제외됩니다.",
-      "noPrice": "가격 데이터 없음",
       "section": {
         "gnsDelegation": "GNS 위임 보상",
         "launchpad": "런치패드 보상",

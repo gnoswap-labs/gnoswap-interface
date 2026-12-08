@@ -14,6 +14,7 @@ import GnoswapThemeProvider from "@providers/gnoswap-theme-provider/GnoswapTheme
 
 import RewardBreakdownTooltipContent, { RewardBreakdownTooltipContentProps } from "./RewardBreakdownTooltipContent";
 
+jest.mock("@query/positions/use-get-position-rewards-by-id", () => ({ useGetPositionRewardsById: jest.fn() }));
 jest.mock("react-i18next", () => ({
   useTranslation: () => ({
     t: (key: string, values?: Record<string, string>) => (values ? `${key}(${Object.values(values).join("|")})` : key),
@@ -202,15 +203,7 @@ describe("RewardBreakdownTooltipContent", () => {
     expect(symbolRow("delisted")).toHaveTextContent("7");
   });
 
-  it("marks unpriced rewards and explains that USD values exclude them", () => {
-    renderBreakdown();
-
-    expect(symbolRow("BUBBLE")).toHaveTextContent("Wallet:overral.rewardBreakdown.noPrice");
-    expect(symbolRow("USDC")).not.toHaveTextContent("Wallet:overral.rewardBreakdown.noPrice");
-    expect(screen.getByText("Wallet:overral.rewardBreakdown.missingPrice")).toBeInTheDocument();
-  });
-
-  it("shows recorded USD without a missing-price note when coverage was never recorded", () => {
+  it("shows recorded USD when coverage was never recorded", () => {
     renderBreakdown({
       bucket: {
         usdValue: "12.5",
@@ -230,8 +223,6 @@ describe("RewardBreakdownTooltipContent", () => {
     expect(screen.getByText("Wallet:overral.rewardBreakdown.section.swapFees").closest(".list")).toHaveTextContent(
       "$12.5",
     );
-    expect(screen.queryByText("Wallet:overral.rewardBreakdown.missingPrice")).not.toBeInTheDocument();
-    expect(screen.queryByText("Wallet:overral.rewardBreakdown.noPrice")).not.toBeInTheDocument();
   });
 
   it("offers no claim actions in a read-only breakdown", () => {

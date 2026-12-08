@@ -64,8 +64,6 @@
     "rewardBreakdown": {
       "claim": "Nhận",
       "itemLimit": "Vượt quá giới hạn giao dịch",
-      "missingPrice": "Các phần thưởng không có dữ liệu giá sẽ bị loại trừ khỏi giá trị tính theo USD.",
-      "noPrice": "Không có dữ liệu giá",
       "section": {
         "gnsDelegation": "Phần thưởng ủy quyền GNS",
         "launchpad": "Phần thưởng Launchpad",

@@ -64,8 +64,6 @@
     "rewardBreakdown": {
       "claim": "請求",
       "itemLimit": "取引制限を超えています",
-      "missingPrice": "価格データのない報酬はUSD値に含まれません。",
-      "noPrice": "価格データなし",
       "section": {
         "gnsDelegation": "GNS委任報酬",
         "launchpad": "ローンチパッド報酬",
