@@ -88,7 +88,7 @@ const TokenListTable: React.FC<TokenListTableProps> = ({
           {isFetched && tokens.length === 0 && <div css={noDataText}>{t("Main:tokenList.emptyText")}</div>}
           {isFetched &&
             tokens.length > 0 &&
-            tokens.map((item, idx) => <TokenInfo item={item} idx={idx + 1} key={idx} />)}
+            tokens.map(item => <TokenInfo item={item} idx={item.idx} key={item.path} />)}
           {!isFetched && <TableSkeleton info={TOKEN_INFO} />}
         </div>
       </div>
@@ -121,7 +121,7 @@ const TokenListTable: React.FC<TokenListTableProps> = ({
           {isFetched && tokens.length === 0 && <div css={noDataText}>{t("Main:tokenList.emptyText")}</div>}
           {isFetched &&
             tokens.length > 0 &&
-            tokens.map((item, idx) => <MobileTokenInfo item={item} idx={item.idx + 1} key={idx} />)}
+            tokens.map(item => <MobileTokenInfo item={item} idx={item.idx} key={item.path} />)}
           {!isFetched && <TableSkeleton info={MOBILE_TOKEN_INFO} />}
         </div>
       </div>
