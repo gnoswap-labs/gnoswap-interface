@@ -103,23 +103,6 @@ export function isAmountLessThanTokenMinimum(
   return number.shiftedBy(token.decimals).lt(1);
 }
 
-export function makeShiftAmount(
-  amount: bigint | string | number,
-  shift: number,
-  options?: { decimalsWithoutRounding?: number },
-) {
-  const number = BigNumber(Number(amount));
-  if (number.isNaN()) {
-    return 0;
-  }
-
-  if (options?.decimalsWithoutRounding) {
-    return Number(number.shiftedBy(shift).toString().match(roundDownDecimalNumber(options?.decimalsWithoutRounding)));
-  }
-
-  return number.shiftedBy(shift).toNumber();
-}
-
 /**
  * Functions to format token balances for display formatting
  * @param balance
@@ -147,42 +130,6 @@ export function formatTokenPath(path: string, isNative: boolean): string {
 
   // Remove 'gno.land/' prefix if present
   return path.replace(/^gno\.land\//, "");
-}
-
-/**
- * Removes duplicates from the reward token array and returns token information converted to GNOT paths.
- *
- * @param rewardTokens Array of tokens to process
- * @param getGnotPath GNOT path conversion function
- */
-export function getUniqueRewardTokensByPath<
-  T extends { path?: string; name?: string; logoURI?: string; symbol?: string; displaySymbol?: string },
->(
-  rewardTokens: RewardTokenModel[],
-  getGnotPath: (token: T | null | undefined) => {
-    path: string;
-    name: string;
-    symbol: string;
-    displaySymbol: string;
-    logoURI: string;
-    wrappedPath: string;
-  },
-) {
-  return rewardTokens.reduce((acc, current) => {
-    const existToken = acc.some(item => item.path === getGnotPath(current as unknown as T).path);
-
-    if (!existToken) {
-      acc.push({
-        ...current,
-        logoURI: getGnotPath(current as unknown as T).logoURI,
-        symbol: getGnotPath(current as unknown as T).symbol,
-        displaySymbol: getGnotPath(current as unknown as T).displaySymbol,
-        path: getGnotPath(current as unknown as T).path,
-      });
-    }
-
-    return acc;
-  }, [] as RewardTokenModel[]);
 }
 
 /**

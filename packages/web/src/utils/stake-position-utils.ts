@@ -4,44 +4,6 @@ import BigNumber from "bignumber.js";
 import { buildPricePrefix } from "./common";
 import { removeTrailingZeros, toKMBFormat } from "./number-utils";
 
-export const convertToMB = (price: string, maximumFractionDigits?: number) => {
-  if (Number.isNaN(Number(price))) return "-";
-  if (Math.floor(Number(price)).toString().length < 7) {
-    if (Number(price) < 1) return Number(price).toString();
-    if (Number.isInteger(Number(price)))
-      return Number(price).toLocaleString("en-US", {
-        maximumFractionDigits: 0,
-        minimumFractionDigits: 0,
-      });
-    return Number(price).toLocaleString("en-US", {
-      maximumFractionDigits: maximumFractionDigits || 2,
-      minimumFractionDigits: 2,
-    });
-  } else {
-    const temp = Math.floor(Number(price));
-    if (temp >= 1e9) {
-      return (
-        (temp / 1e9).toLocaleString("en-US", {
-          maximumFractionDigits: 2,
-          minimumFractionDigits: 2,
-        }) + "B"
-      );
-    }
-    if (temp >= 1e6) {
-      return (
-        (temp / 1e6).toLocaleString("en-US", {
-          maximumFractionDigits: 2,
-          minimumFractionDigits: 2,
-        }) + "M"
-      );
-    }
-    return Number(price).toLocaleString("en-US", {
-      maximumFractionDigits: maximumFractionDigits || 2,
-      minimumFractionDigits: 2,
-    });
-  }
-};
-
 export const formatTokenExchangeRate = (
   inputNumber: string | number | BigNumber,
   {
@@ -235,18 +197,6 @@ export const formatUsdNumber = (price: string, maximumFractionDigits?: number, i
     isIgnoreKFormat: !isKMB,
   })}`;
 };
-
-export function convertLiquidityUsdValue(value: number) {
-  if (Number.isNaN(value)) return "-";
-
-  const valueInNumber = Number(value);
-
-  if (valueInNumber === 0) return "$0";
-
-  if (valueInNumber > 0 && valueInNumber < 0.01) return "<$0.01";
-
-  return "$" + BigNumber(value).toFormat(2);
-}
 
 export function isInRangePosition(position: PoolPositionModel) {
   const { tickLower, tickUpper, pool } = position;

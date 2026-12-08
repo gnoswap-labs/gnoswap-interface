@@ -80,13 +80,3 @@ export function makeTokenRouteUrl(tokenPath: string): string {
     [QUERY_PARAMETER.TOKEN_PATH]: tokenPath,
   });
 }
-
-export function makePoolRouteUrl(poolPath: string, hash?: string): string {
-  return makeRouteUrl(
-    PAGE_PATH.POOL,
-    {
-      [QUERY_PARAMETER.POOL_PATH]: poolPath,
-    },
-    hash,
-  );
-}

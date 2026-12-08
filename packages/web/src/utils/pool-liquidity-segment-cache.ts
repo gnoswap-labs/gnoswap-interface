@@ -15,7 +15,3 @@ export const getPoolLiquiditySegmentMemoByPath = (poolPath: string | null | unde
   segmentMemoByPoolPath.set(cacheKey, memo);
   return memo;
 };
-
-export const clearPoolLiquiditySegmentMemoCache = () => {
-  segmentMemoByPoolPath.clear();
-};

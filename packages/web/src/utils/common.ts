@@ -5,38 +5,8 @@ import { TokenModel } from "@models/token/token-model";
 import BigNumber from "bignumber.js";
 import { formatPrice, formatRate } from "./new-number-utils";
 
-export function wait<T>(runner: () => Promise<T>, waitTime = 1000, finishTime = 10000) {
-  return new Promise<T | null>(resolve => {
-    let finishedResult = false;
-    let result: T | null = null;
-    let currentTime = 0;
-
-    runner().then(response => {
-      result = response;
-      finishedResult = true;
-    });
-
-    const interval = setInterval(() => {
-      if (finishedResult && currentTime >= waitTime) {
-        clearInterval(interval);
-        resolve(result);
-      }
-
-      if (currentTime >= finishTime) {
-        clearInterval(interval);
-        resolve(null);
-      }
-      currentTime += 500;
-    }, 500);
-  });
-}
-
 export function delay<T = void>(ms: number, returnValue?: T): Promise<T> {
   return new Promise(resolve => setTimeout(() => resolve(returnValue as T), ms));
-}
-
-export function makeId(value: string) {
-  return encodeURIComponent(value);
 }
 
 export function encryptId(value: string) {
@@ -157,58 +127,6 @@ export const checkPositivePrice = (
     price: price,
   };
 };
-
-export function generateDateSequence(startDateString: string, endDateString: string, space: number) {
-  const startDate = new Date(startDateString);
-  if (startDate.getMinutes() !== 0) {
-    startDate.setMinutes(0);
-  }
-  startDate.setHours(startDate.getHours() + 2);
-
-  const lastDate = new Date(endDateString);
-  const temp = [];
-  while (startDate <= lastDate) {
-    temp.push(new Date(startDate.toLocaleString("en-US")));
-    startDate.setHours(startDate.getHours() + space);
-  }
-  return temp;
-}
-
-export function countPoints(startDateTime: string, endDateTime: string, intervalMinutes: number): number {
-  const startDate = new Date(startDateTime);
-  const endDate = new Date(endDateTime);
-
-  const currentDateTime = new Date(startDate);
-
-  let count = 0;
-
-  while (currentDateTime < endDate) {
-    count++;
-    currentDateTime.setMinutes(currentDateTime.getMinutes() + intervalMinutes);
-  }
-
-  return count;
-}
-
-export function randomData() {
-  const startDate = new Date("2023-12-12 01:10:00");
-  const lastDate = new Date("2023-12-13 01:00:00");
-  const temp = [];
-  while (startDate <= lastDate) {
-    const year = startDate.getFullYear();
-    const month = String(startDate.getMonth() + 1).padStart(2, "0"); // Month is 0-indexed
-    const day = String(startDate.getDate()).padStart(2, "0");
-    const hours = String(startDate.getHours()).padStart(2, "0");
-    const minutes = String(startDate.getMinutes()).padStart(2, "0");
-    const seconds = String(startDate.getSeconds()).padStart(2, "0");
-    temp.push({
-      price: "0.500041",
-      date: `${year}-${month}-${day} ${hours}:${minutes}:${seconds}`,
-    });
-    startDate.setMinutes(startDate.getMinutes() + 10);
-  }
-  return temp;
-}
 
 export const checkGnotPath = (path: string) => {
   if (path === GNOT_TOKEN.path) {

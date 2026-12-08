@@ -9,7 +9,7 @@ import { getTierDuration } from "@utils/launchpad-get-tier-number";
 import { LaunchpadPoolModel } from "@models/launchpad";
 import { ProjectRewardInfoModel } from "@layouts/launchpad/launchpad-detail/LaunchpadDetail";
 import { toNumberFormat } from "@utils/number-utils";
-import { getClaimableDays, isLaunchpadPoolDepositable } from "@utils/launchpad-get-claimable";
+import { isLaunchpadPoolDepositable } from "@utils/launchpad-get-claimable";
 
 import { Divider } from "@components/common/divider/divider";
 import { CardWrapper } from "./LaunchpadPoolListCard.styles";
@@ -92,7 +92,6 @@ const LaunchpadPoolListCard: React.FC<LaunchpadPoolListCardProps> = ({
           components={{ br: <br /> }}
           values={{
             month: getTierDuration(data.poolTier, t, false),
-            day: getClaimableDays(data.poolTier),
           }}
         />
       </div>
