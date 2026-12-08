@@ -1,4 +1,3 @@
-import { CLAIMABLE_DAYS } from "@common/values";
 import { LaunchpadPoolModel } from "@models/launchpad";
 import { safeParseTime } from "./time.utils";
 
@@ -13,10 +12,6 @@ export const getClaimableTime = (claimableThresholdSeconds?: number, startTime?:
   const claimableTimestamp = Math.max(Date.now(), startTimestamp) + claimableThresholdSeconds * MILLISECONDS_PER_SECOND;
 
   return new Date(endTimestamp == null ? claimableTimestamp : Math.min(claimableTimestamp, endTimestamp));
-};
-
-export const getClaimableDays = (poolTier: string): number => {
-  return CLAIMABLE_DAYS[poolTier as keyof typeof CLAIMABLE_DAYS] || 0;
 };
 
 export function isLaunchpadPoolEnded(endTime: string | null | undefined): boolean {
