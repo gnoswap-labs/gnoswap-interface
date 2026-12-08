@@ -6,12 +6,29 @@ import { createStore, Provider } from "jotai";
 import { WalletClient } from "@common/clients/wallet-client";
 import { PortfolioRewardClaimTarget } from "@models/portfolio/portfolio-rewards-model";
 import { QUERY_KEY } from "@query/query-keys";
+import { DexEvent } from "@repositories/common";
 import { PortfolioClaimError, preparePortfolioClaim } from "@services/portfolio-claim/portfolio-claim";
-import { WalletState } from "@states/index";
+import { CommonState, WalletState } from "@states/index";
 import { showTransactionApprovalModal } from "@utils/transaction-utils";
 import { usePortfolioClaim } from "./use-portfolio-claim";
 
-const mockEventStore = { addEvent: jest.fn(), updatePendingEvents: jest.fn().mockResolvedValue([]) };
+const mockEventStore = {
+  addEvent: jest.fn(),
+  updatePendingEvents: jest.fn().mockResolvedValue([]),
+  getEvent: jest.fn().mockReturnValue({ emitNumber: null }),
+  emitEvent: jest.fn().mockResolvedValue(true),
+};
+const mockContext = {
+  currentChainId: "chain",
+  rpcProvider: {},
+  transactionService: {},
+  eventStore: mockEventStore,
+  statusRepository: { getSyncInfo: jest.fn().mockResolvedValue({ height: 100 }) },
+};
+const mockEnqueueEvent = jest.fn();
+const mockEnqueue = jest.fn();
+const mockDequeue = jest.fn();
+const mockCloseModal = jest.fn();
 const mockFeedback = {
   broadcastLoading: jest.fn(),
   broadcastSuccess: jest.fn(),
@@ -20,12 +37,32 @@ const mockFeedback = {
 };
 
 jest.mock("@hooks/common/use-gnoswap-context", () => ({
-  useGnoswapContext: () => ({
-    currentChainId: "chain",
-    rpcProvider: {},
-    transactionService: {},
-    eventStore: mockEventStore,
-  }),
+  useGnoswapContext: () => mockContext,
+}));
+jest.mock("@hooks/common/use-transaction-event-store", () => ({
+  useTransactionEventStore: () => {
+    const eventStore = mockContext.eventStore;
+    return {
+      enqueueEvent: (options: {
+        txHash: string;
+        onUpdate: (status: string, data: string[] | null) => Promise<void>;
+        onEmit: (status: string) => Promise<void>;
+      }) => {
+        mockEnqueueEvent(options);
+        eventStore.addEvent(
+          options.txHash,
+          (result: { status: string; data: string[] | null }) => options.onUpdate(result.status, result.data),
+          (result: { status: string }) => options.onEmit(result.status),
+        );
+      },
+    };
+  },
+}));
+jest.mock("@hooks/common/use-snackbar", () => ({
+  useSnackbar: () => ({ enqueue: mockEnqueue, dequeue: mockDequeue }),
+}));
+jest.mock("@hooks/common/use-transaction-confirm-modal", () => ({
+  useTransactionConfirmModal: () => ({ closeModal: mockCloseModal }),
 }));
 jest.mock("@hooks/common/use-broadcast-handler", () => ({
   useBroadcastHandler: () => ({ beginBroadcast: () => mockFeedback }),
@@ -94,9 +131,15 @@ function setup(walletType: "ADENA" | "SOCIAL_WALLET" = "ADENA") {
 beforeEach(() => {
   jest.clearAllMocks();
   jest.mocked(preparePortfolioClaim).mockResolvedValue(prepared);
+  mockContext.eventStore = mockEventStore;
+  mockEventStore.getEvent.mockReturnValue({ emitNumber: null });
+  mockContext.statusRepository.getSyncInfo.mockResolvedValue({ height: 100 });
 });
 
-afterEach(() => jest.restoreAllMocks());
+afterEach(() => {
+  jest.useRealTimers();
+  jest.restoreAllMocks();
+});
 
 it("returns a limit without asking for approval or broadcasting", async () => {
   jest.mocked(preparePortfolioClaim).mockResolvedValue({ status: "limit" });
@@ -160,6 +203,13 @@ it("tracks the accepted transaction without Promise.withResolvers and waits for 
     await waitFor(() => expect(mockEventStore.addEvent).toHaveBeenCalledWith(
       "txhash", expect.any(Function), expect.any(Function),
     ));
+    expect(mockEnqueueEvent).toHaveBeenCalledWith(expect.objectContaining({
+      txHash: "txhash",
+      action: DexEvent.CLAIM_FEE,
+      checkWugnotTransfer: true,
+      requireMountedScope: true,
+      formatData: expect.any(Function),
+    }));
     expect(mockFeedback.broadcastError).not.toHaveBeenCalled();
     expect(result.current.isClaiming).toBe(true);
     expect(invalidate).not.toHaveBeenCalled();
@@ -199,13 +249,209 @@ it("keeps polling the submitted chain if the user changes networks before confir
   expect(typeof poll).toBe("function");
   if (typeof poll === "function") poll();
   expect(mockEventStore.updatePendingEvents).toHaveBeenCalled();
-  const [, onUpdate] = mockEventStore.addEvent.mock.calls[0];
+  const [, onUpdate, onEmit] = mockEventStore.addEvent.mock.calls[0];
   await act(async () => {
     await onUpdate({ status: "SUCCESS" });
     await expect(pending).resolves.toEqual({ status: "success" });
+    await onEmit({ status: "SUCCESS" });
   });
   expect(invalidate).toHaveBeenCalledWith({ queryKey: [QUERY_KEY.portfolioRewards] });
   expect(clearIntervalSpy).toHaveBeenCalledWith(setIntervalSpy.mock.results[0].value);
+});
+
+it("tracks the original store when the wallet answers after a network round trip", async () => {
+  const { result, wallet, store, unmount } = setup();
+  const response = Promise.withResolvers<{ code: number; status: string; data: { hash: string } }>();
+  wallet.sendTransaction.mockReturnValue(response.promise);
+  const setIntervalSpy = jest.spyOn(window, "setInterval");
+  const replacementStore = { ...mockEventStore, addEvent: jest.fn(), updatePendingEvents: jest.fn() };
+  let claim!: Promise<{ status: "success" | "limit" }>;
+  act(() => { claim = result.current.claim([target]); });
+  await waitFor(() => expect(wallet.sendTransaction).toHaveBeenCalledTimes(1));
+  act(() => {
+    store.set(WalletState.account, current => current ? { ...current, chainId: "another-chain" } : current);
+    unmount();
+    mockContext.eventStore = replacementStore;
+    store.set(WalletState.account, current => current ? { ...current, chainId: "chain" } : current);
+    response.resolve({ code: 0, status: "success", data: { hash: "txhash" } });
+  });
+  await waitFor(() => expect(mockEventStore.addEvent).toHaveBeenCalledTimes(1));
+  expect(replacementStore.addEvent).not.toHaveBeenCalled();
+  expect(setIntervalSpy).toHaveBeenCalled();
+  expect(mockEventStore.updatePendingEvents).toHaveBeenCalled();
+  const [, onUpdate, onEmit] = mockEventStore.addEvent.mock.calls[0];
+  await act(async () => {
+    await onUpdate({ status: "SUCCESS" });
+    await expect(claim).resolves.toEqual({ status: "success" });
+    await onEmit({ status: "SUCCESS" });
+  });
+});
+
+it("does not show the old transaction result on another chain", async () => {
+  const { result, store, invalidate } = setup();
+  let claim!: Promise<{ status: "success" | "limit" }>;
+  act(() => { claim = result.current.claim([target]); });
+  await waitFor(() => expect(mockEventStore.addEvent).toHaveBeenCalledTimes(1));
+  act(() => {
+    store.set(CommonState.transactionModalData, { status: "loading", description: "" });
+    store.set(WalletState.account, current => current ? { ...current, chainId: "another-chain" } : current);
+  });
+  const [, onUpdate, onEmit] = mockEventStore.addEvent.mock.calls[0];
+  await act(async () => {
+    await onUpdate({ status: "SUCCESS" });
+    await expect(claim).resolves.toEqual({ status: "success" });
+    await onEmit({ status: "SUCCESS" });
+  });
+  expect(invalidate).toHaveBeenCalledWith({ queryKey: [QUERY_KEY.portfolioRewards] });
+  expect(mockCloseModal).toHaveBeenCalled();
+  expect(mockFeedback.broadcastSuccess).not.toHaveBeenCalled();
+  expect(mockFeedback.broadcastError).not.toHaveBeenCalled();
+});
+
+it("continues tracking a detached receipt after the UI timeout and waits for indexing before emitting", async () => {
+  jest.useFakeTimers();
+  const { result, store, invalidate } = setup();
+  let claim!: Promise<{ status: "success" | "limit" }>;
+  act(() => { claim = result.current.claim([target]); });
+  const outcome = claim.catch(error => error);
+  await waitFor(() => expect(mockEventStore.addEvent).toHaveBeenCalledTimes(1));
+  act(() => {
+    store.set(WalletState.account, current => current ? { ...current, chainId: "another-chain" } : current);
+    jest.advanceTimersByTime(60_000);
+  });
+  await act(async () => { expect(await outcome).toMatchObject({ name: "ClaimConfirmationPending" }); });
+  expect(result.current.isClaiming).toBe(false);
+  const [, onUpdate, onEmit] = mockEventStore.addEvent.mock.calls[0];
+  mockEventStore.getEvent.mockReturnValue({ emitNumber: 101 });
+  await act(async () => {
+    await onUpdate({ status: "SUCCESS" });
+    jest.advanceTimersByTime(30_000);
+    await Promise.resolve();
+  });
+  expect(invalidate).toHaveBeenCalledWith({ queryKey: [QUERY_KEY.portfolioRewards] });
+  expect(mockEventStore.emitEvent).not.toHaveBeenCalled();
+  mockContext.statusRepository.getSyncInfo.mockResolvedValue({ height: 101 });
+  await act(async () => {
+    jest.advanceTimersByTime(30_000);
+    await Promise.resolve();
+  });
+  expect(mockEventStore.emitEvent).toHaveBeenCalledWith("txhash");
+  await act(async () => { await onEmit({ status: "SUCCESS" }); });
+});
+
+it("stops detached polling after its background deadline without discarding its callbacks", async () => {
+  jest.useFakeTimers();
+  const { result, store, invalidate } = setup();
+  let claim!: Promise<{ status: "success" | "limit" }>;
+  act(() => { claim = result.current.claim([target]); });
+  const outcome = claim.catch(error => error);
+  await waitFor(() => expect(mockEventStore.addEvent).toHaveBeenCalledTimes(1));
+  act(() => {
+    store.set(WalletState.account, current => current ? { ...current, chainId: "another-chain" } : current);
+    jest.advanceTimersByTime(60_000);
+  });
+  await act(async () => { await outcome; });
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(9 * 60_000);
+  });
+  const callsAtDeadline = mockEventStore.updatePendingEvents.mock.calls.length;
+  await act(async () => { await jest.advanceTimersByTimeAsync(60_000); });
+  expect(mockEventStore.updatePendingEvents).toHaveBeenCalledTimes(callsAtDeadline);
+  const [, onUpdate, onEmit] = mockEventStore.addEvent.mock.calls[0];
+  await act(async () => {
+    await onUpdate({ status: "SUCCESS" });
+    await onEmit({ status: "SUCCESS" });
+  });
+  expect(invalidate).toHaveBeenCalledWith({ queryKey: [QUERY_KEY.portfolioRewards] });
+  expect(mockFeedback.broadcastError).not.toHaveBeenCalled();
+});
+
+it("continues tracking when a detached poll rejects", async () => {
+  const warning = jest.spyOn(console, "warn").mockImplementation(() => {});
+  mockEventStore.updatePendingEvents.mockRejectedValueOnce(new Error("RPC unavailable"));
+  const { result, store } = setup();
+  let claim!: Promise<{ status: "success" | "limit" }>;
+  act(() => { claim = result.current.claim([target]); });
+  await waitFor(() => expect(mockEventStore.addEvent).toHaveBeenCalledTimes(1));
+  act(() => {
+    store.set(WalletState.account, current => current ? { ...current, chainId: "another-chain" } : current);
+  });
+  await waitFor(() => expect(warning).toHaveBeenCalledWith("Could not poll detached claim", expect.any(Error)));
+  const [, onUpdate, onEmit] = mockEventStore.addEvent.mock.calls[0];
+  await act(async () => {
+    await onUpdate({ status: "SUCCESS" });
+    await expect(claim).resolves.toEqual({ status: "success" });
+    await onEmit({ status: "SUCCESS" });
+  });
+});
+
+it("releases the UI on an unknown receipt, prevents overlapping claims, and refreshes a late success", async () => {
+  jest.useFakeTimers();
+  const { result, wallet, invalidate, store } = setup();
+  let claim!: Promise<{ status: "success" | "limit" }>;
+  act(() => { claim = result.current.claim([target]); });
+  const outcome = claim.catch(error => error);
+  await waitFor(() => expect(mockEventStore.addEvent).toHaveBeenCalledTimes(1));
+  act(() => {
+    store.set(CommonState.transactionModalData, { status: "loading", description: "" });
+    jest.advanceTimersByTime(60_000);
+  });
+  await act(async () => {
+    expect(await outcome).toMatchObject({ name: "ClaimConfirmationPending", txHash: "txhash" });
+  });
+  expect(result.current.isClaiming).toBe(false);
+  expect(mockCloseModal).toHaveBeenCalled();
+  expect(mockEnqueue).toHaveBeenCalledWith(
+    { txHash: "txhash" },
+    expect.objectContaining({ type: "pending" }),
+  );
+  expect(mockFeedback.broadcastError).not.toHaveBeenCalled();
+  expect(mockFeedback.broadcastSuccess).not.toHaveBeenCalled();
+  await act(async () => {
+    await expect(result.current.claim([target])).rejects.toMatchObject({
+      name: "ClaimConfirmationPending",
+      txHash: "txhash",
+    });
+  });
+  expect(wallet.sendTransaction).toHaveBeenCalledTimes(1);
+
+  const other = { ...target, id: "2", positionId: "2" };
+  wallet.sendTransaction.mockResolvedValue({ code: 0, status: "success", data: { hash: "other-hash" } });
+  let independent!: Promise<{ status: "success" | "limit" }>;
+  act(() => { independent = result.current.claim([other]); });
+  await waitFor(() => expect(mockEventStore.addEvent).toHaveBeenCalledTimes(2));
+  const [, onOtherUpdate, onOtherEmit] = mockEventStore.addEvent.mock.calls[1];
+  await act(async () => {
+    await onOtherUpdate({ status: "SUCCESS" });
+    await expect(independent).resolves.toEqual({ status: "success" });
+    await onOtherEmit({ status: "SUCCESS" });
+  });
+  invalidate.mockClear();
+  mockFeedback.broadcastSuccess.mockClear();
+  const [, onUpdate, onEmit] = mockEventStore.addEvent.mock.calls[0];
+  await act(async () => {
+    await onUpdate({ status: "SUCCESS" });
+    await onEmit({ status: "SUCCESS" });
+  });
+  expect(invalidate).toHaveBeenCalledWith({ queryKey: [QUERY_KEY.portfolioRewards] });
+  expect(mockDequeue).toHaveBeenCalled();
+  expect(mockFeedback.broadcastSuccess).not.toHaveBeenCalled();
+  expect(wallet.sendTransaction).toHaveBeenCalledTimes(2);
+});
+
+it("tracks a wallet-reported on-chain failure with a hash until RPC confirms it", async () => {
+  const { result, wallet, invalidate } = setup();
+  wallet.sendTransaction.mockResolvedValue({ code: 4001, status: "failure", data: { hash: "txhash" } });
+  let claim!: Promise<{ status: "success" | "limit" }>;
+  act(() => { claim = result.current.claim([target]); });
+  await waitFor(() => expect(mockEventStore.addEvent).toHaveBeenCalledTimes(1));
+  const [, onUpdate, onEmit] = mockEventStore.addEvent.mock.calls[0];
+  await act(async () => {
+    await onUpdate({ status: "SUCCESS" });
+    await expect(claim).resolves.toEqual({ status: "success" });
+    await onEmit({ status: "SUCCESS" });
+  });
+  expect(invalidate).toHaveBeenCalledWith({ queryKey: [QUERY_KEY.portfolioRewards] });
 });
 
 it("does not refresh after an on-chain failure", async () => {

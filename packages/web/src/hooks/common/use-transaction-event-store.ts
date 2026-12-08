@@ -53,7 +53,7 @@ function makeSnackbarConfig(type: SnackbarType, timeout = DEFAULT_SNACKBAR_TIMEO
 
 export const useTransactionEventStore = () => {
   const { account } = useWallet();
-  const { eventStore, tokenRepository, poolRepository, positionRepository } = useGnoswapContext();
+  const { currentChainId, eventStore, tokenRepository, poolRepository, positionRepository } = useGnoswapContext();
   const { hasBadgeSnackbar, enqueue, change } = useSnackbar();
   const router = useCustomRouter();
   const { unwrapAll } = useWrap();
@@ -63,11 +63,13 @@ export const useTransactionEventStore = () => {
   // Keep account generations in React state so abandoned renders cannot invalidate committed receipts.
   const [renderedAccountScope, setRenderedAccountScope] = React.useState({
     address: account?.address,
+    chainId: currentChainId,
     generation: 0,
   });
-  if (renderedAccountScope.address !== account?.address) {
+  if (renderedAccountScope.address !== account?.address || renderedAccountScope.chainId !== currentChainId) {
     setRenderedAccountScope({
       address: account?.address,
+      chainId: currentChainId,
       generation: renderedAccountScope.generation + 1,
     });
   }
@@ -103,6 +105,7 @@ export const useTransactionEventStore = () => {
     action,
     visibleEmitResult = false,
     checkWugnotTransfer = false,
+    requireMountedScope = false,
     checkStakePosition = false,
     formatData = () => ({}),
     onUpdate = async () => {},
@@ -113,6 +116,7 @@ export const useTransactionEventStore = () => {
     action: DexEventType;
     visibleEmitResult?: boolean;
     checkWugnotTransfer?: boolean;
+    requireMountedScope?: boolean;
     checkStakePosition?: boolean;
     formatData?: (result: string[] | null) => {
       tokenASymbol?: string;
@@ -129,14 +133,16 @@ export const useTransactionEventStore = () => {
     const isCurrentAccountScope = () =>
       mountedRef.current &&
       accountScopeRef.current.generation === eventAccountScope.generation &&
-      accountScopeRef.current.address === eventAccountScope.address;
+      accountScopeRef.current.address === eventAccountScope.address &&
+      accountScopeRef.current.chainId === eventAccountScope.chainId;
 
     if (!txHash) {
       return;
     }
 
-    const pendingSnackbarConfig = makeSnackbarConfig("pending");
-    enqueue({ txHash }, pendingSnackbarConfig);
+    if (!requireMountedScope || isCurrentAccountScope()) {
+      enqueue({ txHash }, makeSnackbarConfig("pending"));
+    }
 
     const updatingSnackbarConfig = makeSnackbarConfig("updating", UPDATING_SNACKBAR_TIMEOUT);
     const receiveWugnotSnackbarConfig = makeSnackbarConfig("receive-wugnot", BADGE_SNACKBAR_TIMEOUT);
@@ -145,18 +151,23 @@ export const useTransactionEventStore = () => {
     }
     const stakePositionSnackbarConfig = makeSnackbarConfig("stake-position", BADGE_SNACKBAR_TIMEOUT);
     let updatingSnackbarEnqueued = false;
+    let alreadyUpdated = false;
     let alreadyEmitted = false;
     let wugnotCheckStarted = false;
 
     eventStore.addEvent(
       txHash,
       async event => {
+        if (alreadyUpdated) return;
+        alreadyUpdated = true;
         const messageType = event.status === "SUCCESS" ? "success" : "error";
         const message = getMessage(action, messageType, formatData(event.data), txHash);
-        enqueue(message, makeSnackbarConfig(messageType, TX_RESULT_SNACKBAR_TIMEOUT));
+        if (!requireMountedScope || isCurrentAccountScope()) {
+          enqueue(message, makeSnackbarConfig(messageType, TX_RESULT_SNACKBAR_TIMEOUT));
+        }
         await onUpdate(event.status, event.data);
 
-        if (visibleEmitResult && event.status === "SUCCESS") {
+        if (visibleEmitResult && event.status === "SUCCESS" && (!requireMountedScope || isCurrentAccountScope())) {
           // Show updating snackbar after TX_RESULT_SNACKBAR_TIMEOUT
           setTimeout(() => {
             enqueue({ txHash: message.txHash }, updatingSnackbarConfig);
@@ -173,6 +184,7 @@ export const useTransactionEventStore = () => {
         }
       },
       async event => {
+        if (alreadyEmitted) return;
         console.log("emitted event");
         alreadyEmitted = true;
         onEmitCommon();
@@ -251,7 +263,9 @@ export const useTransactionEventStore = () => {
           maximumFractionDigits: GNOT_TOKEN.decimals,
         });
         enqueue(
-          getReceiveWugnotMessage(txHash, tokenAAmount, () => unwrapAll(txHash)),
+          getReceiveWugnotMessage(txHash, tokenAAmount, () =>
+            isCurrentAccountScope() || !mountedRef.current ? unwrapAll(txHash) : null,
+          ),
           config,
         );
         return;

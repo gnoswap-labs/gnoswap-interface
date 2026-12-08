@@ -8,32 +8,77 @@ import { BROADCAST_ERROR_VALUE } from "@common/errors/broadcast/broadcast-error"
 import { useBroadcastHandler } from "@hooks/common/use-broadcast-handler";
 import { useGnoswapContext } from "@hooks/common/use-gnoswap-context";
 import { useMessage } from "@hooks/common/use-message";
+import { useSnackbar } from "@hooks/common/use-snackbar";
+import { useTransactionConfirmModal } from "@hooks/common/use-transaction-confirm-modal";
+import { useTransactionEventStore } from "@hooks/common/use-transaction-event-store";
 import { isCurrentWallet } from "@hooks/wallet/data/use-wallet.util";
 import { PortfolioRewardClaimTarget } from "@models/portfolio/portfolio-rewards-model";
 import { QUERY_KEY } from "@query/query-keys";
 import { DexEvent } from "@repositories/common";
 import { PortfolioClaimError, preparePortfolioClaim } from "@services/portfolio-claim/portfolio-claim";
-import { WalletState } from "@states/index";
+import { CommonState, WalletState } from "@states/index";
+import { makeRandomId } from "@utils/common";
+import { toTxOutcome } from "@utils/tx-outcome";
 import { showTransactionApprovalModal, withGasFee } from "@utils/transaction-utils";
+
+const CLAIM_CONFIRMATION_TIMEOUT_MS = 60_000;
+const RECEIPT_POLL_INTERVAL_MS = 1_000;
+const BACKGROUND_RECEIPT_POLL_INTERVAL_MS = 30_000;
+const DETACHED_RECEIPT_POLL_TIMEOUT_MS = 10 * 60_000;
+
+class ClaimConfirmationPending extends Error {
+  constructor(readonly txHash: string) {
+    super("The claim is still awaiting confirmation");
+    this.name = "ClaimConfirmationPending";
+  }
+}
+
+interface PendingClaim {
+  txHash: string;
+  snackbarId?: number;
+}
 
 export function usePortfolioClaim() {
   const account = useAtomValue(WalletState.account);
   const walletClient = useAtomValue(WalletState.client);
   const store = useStore();
-  const { currentChainId, rpcProvider, transactionService, eventStore } = useGnoswapContext();
+  const { currentChainId, rpcProvider, transactionService, eventStore, statusRepository } = useGnoswapContext();
   const queryClient = useQueryClient();
   const { beginBroadcast } = useBroadcastHandler();
+  const { closeModal } = useTransactionConfirmModal();
+  const { enqueue, dequeue } = useSnackbar();
+  const { enqueueEvent } = useTransactionEventStore();
   const { getMessage } = useMessage();
   const [isClaiming, setIsClaiming] = useState(false);
   const busy = useRef(false);
+  const pendingClaims = useRef(new Map<string, PendingClaim>());
 
   const claim = useCallback(async (targets: PortfolioRewardClaimTarget[], options?: { usdValue?: string | null }) => {
     if (busy.current) throw new PortfolioClaimError("wallet", "A claim is already in progress");
+    const keys = targets.map(target => JSON.stringify([currentChainId, account?.address, target.id]));
+    const pendingClaim = keys.map(key => pendingClaims.current.get(key)).find(Boolean);
+    const showPending = (claim: PendingClaim) => {
+      if (!isCurrentWallet(store, account, walletClient)) return;
+      if (claim.snackbarId !== undefined) dequeue(claim.snackbarId);
+      claim.snackbarId = makeRandomId();
+      enqueue({ txHash: claim.txHash }, { id: claim.snackbarId, type: "pending", timeout: 0 });
+    };
+    if (pendingClaim) {
+      showPending(pendingClaim);
+      throw new ClaimConfirmationPending(pendingClaim.txHash);
+    }
     busy.current = true;
     setIsClaiming(true);
     const feedback = beginBroadcast();
     const messageData = { tokenAAmount: options?.usdValue == null ? "—" : `$${options.usdValue}` };
     const event = DexEvent.CLAIM_FEE;
+    const pendingMessage = getMessage(event, "pending", messageData);
+    const closePendingModal = () => {
+      const modal = store.get(CommonState.transactionModalData);
+      if (modal?.status === "loading" && modal.description === (pendingMessage.description || "")) closeModal();
+    };
+    let stopTracking: (() => void) | undefined;
+    let trackingStarted = false;
 
     try {
       if (!account || !walletClient || !rpcProvider || account.chainId !== currentChainId) {
@@ -79,28 +124,85 @@ export function usePortfolioClaim() {
           if (preflight.claim.gasWanted === prepared.gasWanted && preflight.claim.gasFee === prepared.gasFee) break;
         }
       } else {
-        feedback.broadcastLoading(getMessage(event, "pending", messageData));
+        feedback.broadcastLoading(pendingMessage);
         await walletClient.addEstablishedSite("Gnoswap");
       }
 
       await currentAccount(walletClient);
       const prepared = preflight.claim;
+      // Subscribe before opening the wallet: it can answer after a network
+      // round trip, when a different store already owns the active poller.
+      let detached = false;
+      const tracking: { hash?: string } = {};
+      let receiptTimer: number | undefined;
+      let receiptDeadline: number | undefined;
+      let uiTimedOut = false;
+      let polling = false;
+      let stopped = false;
+      const pollCapturedStore = async () => {
+        const trackedHash = tracking.hash;
+        if (polling || stopped || !trackedHash) return;
+        polling = true;
+        try {
+          await eventStore.updatePendingEvents();
+          const tracked = eventStore.getEvent(trackedHash);
+          if (!tracked) {
+            stopTracking?.();
+          } else if (tracked.emitNumber !== null) {
+            const sync = await statusRepository.getSyncInfo().catch(() => null);
+            if (sync?.height && sync.height >= tracked.emitNumber) await eventStore.emitEvent(trackedHash);
+          }
+        } catch (error) {
+          console.warn("Could not poll detached claim", error);
+        } finally {
+          polling = false;
+        }
+      };
+      const startDetachedPolling = () => {
+        if (!detached || !tracking.hash || receiptTimer !== undefined || stopped) return;
+        receiptTimer = window.setInterval(
+          () => { void pollCapturedStore(); },
+          uiTimedOut ? BACKGROUND_RECEIPT_POLL_INTERVAL_MS : RECEIPT_POLL_INTERVAL_MS,
+        );
+        receiptDeadline = window.setTimeout(() => stopTracking?.(), DETACHED_RECEIPT_POLL_TIMEOUT_MS);
+        void pollCapturedStore();
+      };
+      const updateReceiptPolling = () => {
+        if (store.get(WalletState.account)?.chainId !== currentChainId) {
+          detached = true;
+          startDetachedPolling();
+        }
+      };
+      const unsubscribe = store.sub(WalletState.account, updateReceiptPolling);
+      stopTracking = () => {
+        stopped = true;
+        unsubscribe();
+        if (receiptTimer !== undefined) window.clearInterval(receiptTimer);
+        if (receiptDeadline !== undefined) window.clearTimeout(receiptDeadline);
+      };
+      updateReceiptPolling();
+
       const response = await walletClient.sendTransaction({
         messages: prepared.messages,
         gasWanted: prepared.gasWanted,
         gasFee: prepared.gasFee,
         memo: prepared.document.memo,
       });
-      if (response.code === 4000 || response.type === "TRANSACTION_REJECTED") {
+      const outcome = toTxOutcome(response);
+      if (outcome.kind === "rejected" || response.type === "TRANSACTION_REJECTED") {
         throw new PortfolioClaimError("rejected", response.message || "Transaction rejected");
       }
-      if (response.code !== 0 || response.status !== "success" || !response.data?.hash) {
+      if (outcome.kind === "error") {
         const kind = /insufficient(?:\s|\w)*(?:funds|coins|balance)/i.test(response.message) ? "insufficient" : "wallet";
         throw new PortfolioClaimError(kind, response.message || "Transaction was not accepted");
       }
 
-      const txHash = response.data.hash;
-      feedback.broadcastLoading(getMessage(event, "pending", messageData));
+      const txHash = outcome.txHash;
+      tracking.hash = txHash;
+      const pending: PendingClaim = { txHash };
+      keys.forEach(key => pendingClaims.current.set(key, pending));
+      if (isCurrentWallet(store, account, walletClient)) feedback.broadcastLoading(pendingMessage);
+      else closePendingModal();
       const refresh = async () => {
         await Promise.all([
           QUERY_KEY.portfolioRewards,
@@ -115,44 +217,64 @@ export function usePortfolioClaim() {
           QUERY_KEY.launchpadParticipationInfos,
         ].map(key => queryClient.invalidateQueries({ queryKey: [key] })));
       };
-      const confirmation = new Promise<void>((resolve, reject) => {
-        eventStore.addEvent(
+      const confirmation = new Promise<"success" | "failed" | "pending">(resolve => {
+        const timeout = window.setTimeout(() => resolve("pending"), CLAIM_CONFIRMATION_TIMEOUT_MS);
+        enqueueEvent({
           txHash,
-          async result => {
-            if (result.status === "SUCCESS") {
+          action: event,
+          checkWugnotTransfer: true,
+          requireMountedScope: true,
+          formatData: () => messageData,
+          onUpdate: async status => {
+            if (status === "PENDING") return;
+            window.clearTimeout(timeout);
+            keys.forEach(key => {
+              if (pendingClaims.current.get(key) === pending) pendingClaims.current.delete(key);
+            });
+            if (pending.snackbarId !== undefined) dequeue(pending.snackbarId);
+            if (status === "SUCCESS") {
               void refresh().catch(error => console.warn("Could not refresh confirmed claim", error));
-              resolve();
-            } else if (result.status === "FAILED") {
-              reject(new PortfolioClaimError("confirmation", "The claim failed on chain"));
+              resolve("success");
+            } else {
+              resolve("failed");
             }
           },
-          async result => {
-            if (result.status === "SUCCESS") await refresh();
+          onEmit: async status => {
+            if (status === "SUCCESS") {
+              void refresh().catch(error => console.warn("Could not refresh indexed claim", error));
+            }
+            stopTracking?.();
           },
-        );
+        });
       });
-      // Switching networks replaces the shared event store, even if the user
-      // later switches back. Keep polling the captured store until confirmation.
-      let receiptTimer: number | undefined;
-      const updateReceiptPolling = () => {
-        if (store.get(WalletState.account)?.chainId !== currentChainId) {
-          receiptTimer ??= window.setInterval(() => {
-            void eventStore.updatePendingEvents();
-          }, 1000);
+      trackingStarted = true;
+      startDetachedPolling();
+      const confirmationStatus = await confirmation;
+      if (confirmationStatus === "pending") {
+        uiTimedOut = true;
+        if (receiptTimer !== undefined) {
+          window.clearInterval(receiptTimer);
+          receiptTimer = window.setInterval(() => { void pollCapturedStore(); }, BACKGROUND_RECEIPT_POLL_INTERVAL_MS);
         }
-      };
-      const unsubscribe = store.sub(WalletState.account, updateReceiptPolling);
-      updateReceiptPolling();
-      try {
-        await confirmation;
-      } finally {
-        unsubscribe();
-        if (receiptTimer !== undefined) window.clearInterval(receiptTimer);
+        closePendingModal();
+        showPending(pending);
+        throw new ClaimConfirmationPending(txHash);
       }
-      feedback.broadcastSuccess(getMessage(event, "success", messageData, txHash));
+      if (confirmationStatus === "failed") {
+        throw new PortfolioClaimError("confirmation", "The claim failed on chain");
+      }
+      if (isCurrentWallet(store, account, walletClient)) {
+        feedback.broadcastSuccess(getMessage(event, "success", messageData, txHash));
+      } else {
+        closePendingModal();
+      }
       return { status: "success" as const };
     } catch (error) {
-      if (error instanceof PortfolioClaimError && error.kind === "rejected") {
+      if (trackingStarted && !isCurrentWallet(store, account, walletClient)) {
+        closePendingModal();
+      } else if (error instanceof ClaimConfirmationPending) {
+        // A timeout is not a transaction failure; the captured store keeps tracking it.
+      } else if (error instanceof PortfolioClaimError && error.kind === "rejected") {
         feedback.broadcastRejected(getMessage(event, "error", messageData));
       } else if (error instanceof PortfolioClaimError && error.kind === "insufficient") {
         feedback.broadcastError({ ...BROADCAST_ERROR_VALUE.DEFAULT, title: "common:btn.insuffiBal" });
@@ -161,10 +283,11 @@ export function usePortfolioClaim() {
       }
       throw error;
     } finally {
+      if (!trackingStarted) stopTracking?.();
       busy.current = false;
       setIsClaiming(false);
     }
-  }, [account, walletClient, currentChainId, rpcProvider, transactionService, eventStore, queryClient, store, beginBroadcast, getMessage]);
+  }, [account, walletClient, currentChainId, rpcProvider, transactionService, eventStore, statusRepository, queryClient, store, beginBroadcast, closeModal, enqueue, dequeue, enqueueEvent, getMessage]);
 
   return { claim, isClaiming };
 }

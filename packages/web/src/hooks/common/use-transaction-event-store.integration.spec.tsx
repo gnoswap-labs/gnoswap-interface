@@ -1,5 +1,8 @@
-import { act, cleanup, renderHook } from "@testing-library/react";
+import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
+import React from "react";
+import { createStore, Provider } from "jotai";
 
+import { WalletClient } from "@common/clients/wallet-client";
 import { NetworkClient } from "@common/clients/network-client";
 import { MockStorageClient } from "@common/clients/storage-client/mock-storage-client";
 import { TransactionEventStore } from "@common/modules/event-store/transaction-event-store";
@@ -10,6 +13,7 @@ import { useWallet } from "@hooks/wallet/data/use-wallet";
 import { DexEvent, DexEventType } from "@repositories/common";
 import { TokenRepositoryImpl } from "@repositories/token/token-repository-impl";
 import { IGrc20BalanceReceiptWireResponse } from "@repositories/token/response/balance-by-address-response";
+import { WalletState } from "@states/index";
 import { useTransactionEventStore } from "./use-transaction-event-store";
 
 jest.mock("@hooks/common/use-gnoswap-context", () => ({ useGnoswapContext: jest.fn() }));
@@ -45,6 +49,25 @@ function setup(response: IGrc20BalanceReceiptWireResponse = applied()) {
   const evaluateExpression = jest.fn();
   const abciQuery = jest.fn();
   const getAddress = jest.fn().mockResolvedValue("g1user");
+  const getAccount = jest.fn(async () => ({
+    status: "success",
+    data: { address: await getAddress(), chainId: "chain-1" },
+  }));
+  const walletClient = { getAddress, getAccount } as unknown as WalletClient;
+  const account = {
+    address: "g1user",
+    chainId: "chain-1",
+    status: "ACTIVE" as const,
+    balances: [],
+    publicKeyType: "",
+    publicKeyValue: "",
+    accountNumber: 1,
+    sequence: 1,
+    email: "",
+  };
+  const store = createStore();
+  store.set(WalletState.account, account);
+  store.set(WalletState.client, walletClient);
   const get = jest.fn().mockResolvedValue({ data: response });
   const tokenRepository = new TokenRepositoryImpl({ get } as unknown as NetworkClient, new MockStorageClient("LOCAL"));
   const eventStore = new TransactionEventStore({
@@ -52,25 +75,29 @@ function setup(response: IGrc20BalanceReceiptWireResponse = applied()) {
       data: { result: { height: "100", tx_result: { ResponseBase: {} } } },
     }),
   });
-  (useWallet as jest.Mock).mockReturnValue({ account: { address: "g1user" }, walletClient: { getAddress } });
+  (useWallet as jest.Mock).mockReturnValue({ account, walletClient });
   (useSnackbar as jest.Mock).mockReturnValue({ enqueue });
   (useGnoswapContext as jest.Mock).mockReturnValue({
+    currentChainId: "chain-1",
     eventStore,
     rpcProvider: { evaluateExpression, abciQuery },
     swapRouterRepository: { sendUnwrapToken },
     tokenRepository,
   });
-  const { result, unmount, rerender } = renderHook(() => useTransactionEventStore());
+  const wrapper = ({ children }: React.PropsWithChildren) => <Provider store={store}>{children}</Provider>;
+  const { result, unmount, rerender } = renderHook(() => useTransactionEventStore(), { wrapper });
   return {
     get,
     getAddress,
+    getAccount,
+    store,
     sendUnwrapToken,
     unmount,
     rerender,
     eventStore,
-    async confirm(failed = false, action: DexEventType = DexEvent.SWAP) {
+    async confirm(failed = false, action: DexEventType = DexEvent.SWAP, requireMountedScope = false) {
       await act(async () => {
-        result.current.enqueueEvent({ txHash, action, checkWugnotTransfer: true });
+        result.current.enqueueEvent({ txHash, action, checkWugnotTransfer: true, requireMountedScope });
         if (failed) {
           const event = eventStore.getEvent(txHash)!;
           event.status = "FAILED";
@@ -336,6 +363,16 @@ describe("unwrap guidance account-balance receipts", () => {
     expect(probe.sendUnwrapToken).toHaveBeenCalledWith(expect.objectContaining({ tokenAmount: "13.000001" }));
   });
 
+  it("allows a network-scoped badge after its host unmounts if the wallet is still on that chain", async () => {
+    const probe = setup();
+    await probe.confirm(false, DexEvent.SWAP, true);
+    const onClick = probe.receiveBadges()[0][0].onClick;
+    probe.unmount();
+    probe.get.mockResolvedValue({ data: applied("13000001") });
+    await onClick();
+    expect(probe.sendUnwrapToken).toHaveBeenCalledWith(expect.objectContaining({ tokenAmount: "13.000001" }));
+  });
+
   it("suppresses click submission after the account disconnects", async () => {
     const probe = setup();
     await probe.confirm();
@@ -358,6 +395,44 @@ describe("unwrap guidance account-balance receipts", () => {
     probe.rerender();
     response.resolve({ data: applied() });
     await clicking;
+    expect(probe.sendUnwrapToken).not.toHaveBeenCalled();
+  });
+
+  it("does not unwrap when the chain changes while the receipt is loading", async () => {
+    const probe = setup();
+    await probe.confirm();
+    const receipt = Promise.withResolvers<{ data: IGrc20BalanceReceiptWireResponse }>();
+    probe.get.mockReturnValue(receipt.promise);
+    const clicking = probe.receiveBadges()[0][0].onClick();
+    act(() => {
+      probe.store.set(WalletState.account, current => current ? { ...current, chainId: "chain-2" } : current);
+      receipt.resolve({ data: applied() });
+    });
+    await clicking;
+    expect(probe.sendUnwrapToken).not.toHaveBeenCalled();
+  });
+
+  it("does not unwrap when the wallet changes chain while its signer is being checked", async () => {
+    const probe = setup();
+    await probe.confirm();
+    const signer = Promise.withResolvers<{ status: string; data: { address: string; chainId: string } }>();
+    probe.getAccount.mockReturnValue(signer.promise);
+    const clicking = probe.receiveBadges()[0][0].onClick();
+    await Promise.resolve();
+    await waitFor(() => expect(probe.getAccount).toHaveBeenCalled());
+    act(() => {
+      probe.store.set(WalletState.account, current => current ? { ...current, chainId: "chain-2" } : current);
+      signer.resolve({ status: "success", data: { address: "g1user", chainId: "chain-1" } });
+    });
+    await clicking;
+    expect(probe.sendUnwrapToken).not.toHaveBeenCalled();
+  });
+
+  it("does not unwrap when the actual wallet reports a different chain", async () => {
+    const probe = setup();
+    await probe.confirm();
+    probe.getAccount.mockResolvedValue({ status: "success", data: { address: "g1user", chainId: "chain-2" } });
+    await probe.receiveBadges()[0][0].onClick();
     expect(probe.sendUnwrapToken).not.toHaveBeenCalled();
   });
 
