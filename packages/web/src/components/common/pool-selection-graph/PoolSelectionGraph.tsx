@@ -1,7 +1,7 @@
 import { useTheme } from "@emotion/react";
 import BigNumber from "bignumber.js";
 import * as d3 from "d3";
-import React, { useEffect, useId, useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { EventBlocker, PoolSelectionGraphTooltipWrapper, PoolSelectionGraphWrapper } from "./PoolSelectionGraph.styles";
 
 import { LIQUIDITY_GRAPH_VISIBLE_TICK_RANGES } from "@constants/graph.constant";
@@ -14,13 +14,7 @@ import { convertToKMB, formatTokenExchangeRate } from "@utils/stake-position-uti
 import { displayTickNumber } from "@utils/string-utils";
 import { priceToTick, tickToPrice } from "@utils/swap-utils";
 
-import {
-  drawLiquidityBar,
-  getLiquidityBarColors,
-  getLiquidityBarFills,
-  LiquidityBarGradients,
-  LiquidityBarLegend,
-} from "../pool-graph/LiquidityBar";
+import { drawLiquidityBar, getLiquidityBarColors, LiquidityBarLegend } from "../pool-graph/LiquidityBar";
 import FloatingTooltip from "../tooltip/FloatingTooltip";
 import { PoolSelectionGraphBinTooptip, TooltipInfo } from "./PoolSelectionGraphBinTooltip";
 import {
@@ -121,7 +115,6 @@ const PoolSelectionGraph: React.FC<PoolSelectionGraphProps> = ({
   onFinishMove,
 }) => {
   const { themeKey, color } = useTheme();
-  const graphId = useId();
   const svgRef = useRef<SVGSVGElement>(null);
   const chartRef = useRef(null);
   const brushRef = useRef<SVGGElement | null>(null);
@@ -539,7 +532,7 @@ const PoolSelectionGraph: React.FC<PoolSelectionGraphProps> = ({
   function updateChart() {
     const currentLinePosition = scaleX(currentTick - graphMinTick) - 0.5;
 
-    const fills = getLiquidityBarFills(color, graphId);
+    const fills = getLiquidityBarColors(color);
 
     // Clean child elements.
     d3.select(chartRef.current).selectChildren().remove();
@@ -772,7 +765,6 @@ const PoolSelectionGraph: React.FC<PoolSelectionGraphProps> = ({
       >
         <svg ref={svgRef}>
           <defs>
-            <LiquidityBarGradients color={color} graphId={graphId} themeKey={themeKey} />
             <linearGradient id="gradient-selection-area" gradientTransform="rotate(0)">
               <stop offset="0%" stopColor={selectionColor.start} />
               <stop offset="100%" stopColor={selectionColor.end} />

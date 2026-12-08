@@ -1,7 +1,7 @@
 import styled from "@emotion/styled";
 import { select } from "d3-selection";
 
-import { ThemeColorType, ThemeKeys } from "@styles/ThemeTypes";
+import { ThemeColorType } from "@styles/ThemeTypes";
 
 interface LiquidityBarColors {
   tokenA: string;
@@ -14,37 +14,6 @@ export const getLiquidityBarColors = (color: ThemeColorType): LiquidityBarColors
   tokenB: color.chartCandleUp,
   neutral: color.background05,
 });
-
-const getLiquidityBarGradientId = (graphId: string, token: "tokenA" | "tokenB") => `liquidity-bar-${graphId}-${token}`;
-
-export const getLiquidityBarFills = (color: ThemeColorType, graphId: string): LiquidityBarColors => ({
-  tokenA: `url(#${getLiquidityBarGradientId(graphId, "tokenA")})`,
-  tokenB: `url(#${getLiquidityBarGradientId(graphId, "tokenB")})`,
-  neutral: color.background05,
-});
-
-export function LiquidityBarGradients({
-  color,
-  graphId,
-  themeKey,
-}: {
-  color: ThemeColorType;
-  graphId: string;
-  themeKey: ThemeKeys;
-}) {
-  const colors = getLiquidityBarColors(color);
-  const dark = themeKey === "dark";
-  return (
-    <>
-      {(["tokenA", "tokenB"] as const).map(token => (
-        <linearGradient key={token} id={getLiquidityBarGradientId(graphId, token)} x1="0" x2="0" y1="0" y2="1">
-          <stop offset="0%" stopColor={colors[token]} stopOpacity={dark ? 0.7 : 1} />
-          <stop offset="100%" stopColor={colors[token]} stopOpacity={dark ? 0.14 : 0.2} />
-        </linearGradient>
-      ))}
-    </>
-  );
-}
 
 const Legend = styled.div`
   display: flex;
