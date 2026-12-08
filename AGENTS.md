@@ -89,7 +89,6 @@ packages/web/src/
 - **Arrow parens**: Avoid when possible (`x => x` not `(x) => x`)
 - **No `any`**: `@typescript-eslint/no-explicit-any` is set to error
 - **No unused vars**: Enforced via ESLint
-- **Browser promises**: Use `new Promise(...)` instead of `Promise.withResolvers()` in runtime code. The Jest polyfill is test-only. See the [browser promise verification skill](.agents/skills/verify-browser-promises/SKILL.md).
 - **Test files**: `*.spec.ts` / `*.spec.tsx` — excluded from ESLint (JS files, spec files, and stories are ignored)
 - **Pre-commit hook**: Husky runs `yarn lint-staged` which applies `eslint --fix` to staged `.ts/.tsx/.js/.jsx` files
 
