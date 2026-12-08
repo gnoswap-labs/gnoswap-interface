@@ -1,3 +1,6 @@
+import { useEffect, useRef } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+
 import { useAddress } from "@hooks/common/use-address";
 import { useTxOutcomeFeedback } from "@hooks/common/use-tx-outcome-feedback";
 import { useClearModal } from "@hooks/common/use-clear-modal";
@@ -15,6 +18,7 @@ import { DexEvent } from "@repositories/common";
 import { StakePositionsRequest } from "@repositories/position/request";
 import { delay } from "@utils/common";
 import { formatPoolPairAmount } from "@utils/new-number-utils";
+import { confirmedPositionRemovalsKey, ConfirmedPositionRemoval } from "@utils/position-removal-cache";
 import { toPoolPairMessageData } from "@utils/pool-tx-message";
 import { toTxOutcome, type TxOutcome } from "@utils/tx-outcome";
 
@@ -23,11 +27,24 @@ import StakePositionModal from "../../components/stake-position-modal/StakePosit
 interface StakePositionModalContainerProps {
   positions: PoolPositionModel[];
   refetchPositions: () => Promise<void>;
+  onStaked?: (ids: string[]) => void;
 }
 
-const StakePositionModalContainer = ({ positions, refetchPositions }: StakePositionModalContainerProps) => {
+const StakePositionModalContainer = ({ positions, refetchPositions, onStaked }: StakePositionModalContainerProps) => {
   const router = useCustomRouter();
   const { account, currentChainId } = useWallet();
+  const queryClient = useQueryClient();
+  const initialScope = useRef({ address: account?.address, chainId: currentChainId });
+  const currentScope = useRef(initialScope.current);
+  const mounted = useRef(true);
+  const submitting = useRef(false);
+  currentScope.current = { address: account?.address, chainId: currentChainId };
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const { address } = useAddress();
   const { enqueueEvent } = useTransactionEventStore();
 
@@ -70,11 +87,50 @@ const StakePositionModalContainer = ({ positions, refetchPositions }: StakePosit
 
   const stakeOnSubmit = async (): Promise<void> => {
     const address = account?.address;
-    if (!address) {
+    if (!address || submitting.current) {
       return;
     }
 
     const { showResult, showPending } = beginFeedback();
+    const scopeMatches = () =>
+      mounted.current &&
+      currentScope.current.address === initialScope.current.address &&
+      currentScope.current.chainId === initialScope.current.chainId;
+    const hasPendingRemoval = () => {
+      const removals = queryClient.getQueryData<ConfirmedPositionRemoval[]>(
+        confirmedPositionRemovalsKey(currentChainId, address),
+      ) ?? [];
+      return positions.some(position => removals.some(
+        removal => removal.lpTokenId === position.lpTokenId && removal.poolPath === position.poolPath,
+      ));
+    };
+    if (!scopeMatches() || !positions.length || hasPendingRemoval() ||
+      positions.some(position => position.owner.toLowerCase() !== address.toLowerCase())) {
+      showResult({ kind: "error" });
+      return;
+    }
+    submitting.current = true;
+    try {
+      const latest = await Promise.all(positions.map(position => positionRepository.getPositionById(position.lpTokenId)));
+      if (!scopeMatches()) {
+        submitting.current = false;
+        return;
+      }
+      if (hasPendingRemoval() || latest.some((position, index) =>
+        position.lpTokenId !== positions[index].lpTokenId ||
+        position.poolPath !== positions[index].poolPath ||
+        position.owner.toLowerCase() !== address.toLowerCase() ||
+        position.closed || position.staked
+      )) {
+        submitting.current = false;
+        showResult({ kind: "error" });
+        return;
+      }
+    } catch {
+      submitting.current = false;
+      if (scopeMatches()) showResult({ kind: "error" });
+      return;
+    }
 
     // Group balances by token path across the selected positions. With same-pool
     // selection this collapses to the pool's tokenA/tokenB exactly as before;
@@ -107,12 +163,13 @@ const StakePositionModalContainer = ({ positions, refetchPositions }: StakePosit
       })),
     );
     if (!messageData) {
+      submitting.current = false;
       showResult({ kind: "error" });
       return;
     }
 
     const request: StakePositionsRequest = {
-      lpTokenIds: positions.map(position => position.id.toString()),
+      lpTokenIds: positions.map(position => position.lpTokenId),
       caller: address,
       referrerAddress: getNextReferralAddress(),
     };
@@ -125,9 +182,13 @@ const StakePositionModalContainer = ({ positions, refetchPositions }: StakePosit
       console.error("StakePositions Error: ", err);
       outcome = { kind: "error" };
     }
+    submitting.current = false;
 
     showResult(outcome, messageData);
-    if (outcome.kind === "success") removeReferrerFromLocalStorage();
+    if (outcome.kind === "success") {
+      onStaked?.(positions.map(position => position.lpTokenId));
+      removeReferrerFromLocalStorage();
+    }
 
     if (outcome.kind === "success" || outcome.kind === "failed") {
       enqueueEvent({

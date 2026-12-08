@@ -8,22 +8,25 @@ import StakePositionModalContainer from "@layouts/pool/pool-stake/containers/sta
 
 export interface Props {
   positions: PoolPositionModel[];
-  selectedIds: number[];
+  selectedIds: string[];
   refetchPositions: () => Promise<void>;
+  onStaked?: (ids: string[]) => void;
 }
 
-export const useStakePositionModal = ({ positions, selectedIds, refetchPositions }: Props) => {
+export const useStakePositionModal = ({ positions, selectedIds, refetchPositions, onStaked }: Props) => {
   const [, setOpenedModal] = useAtom(CommonState.openedModal);
   const [, setModalContent] = useAtom(CommonState.modalContent);
 
   const selectedPositions = useMemo(() => {
-    return positions.filter(position => selectedIds.includes(position.id));
+    return positions.filter(position => selectedIds.includes(position.lpTokenId));
   }, [positions, selectedIds]);
 
   const openModal = useCallback(() => {
     setOpenedModal(true);
-    setModalContent(<StakePositionModalContainer positions={selectedPositions} refetchPositions={refetchPositions} />);
-  }, [refetchPositions, selectedPositions, setModalContent, setOpenedModal]);
+    setModalContent(
+      <StakePositionModalContainer positions={selectedPositions} refetchPositions={refetchPositions} onStaked={onStaked} />,
+    );
+  }, [onStaked, refetchPositions, selectedPositions, setModalContent, setOpenedModal]);
 
   return {
     openModal,

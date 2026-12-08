@@ -10,12 +10,14 @@ import { loadingWrapper, wrapper } from "./SelectLiquidityList.styles";
 
 interface SelectLiquidityProps {
   unstakedPositions: PoolPositionModel[];
-  checkedList: number[];
-  onCheckedItem: (checked: boolean, path: number) => void;
+  checkedList: string[];
+  onCheckedItem: (checked: boolean, id: string) => void;
   onCheckedAll: (checked: boolean) => void;
   checkedAll: boolean;
   isEmpty: boolean;
   isLoading: boolean;
+  disabled: boolean;
+  isError: boolean;
 }
 
 const SelectLiquidityList: React.FC<SelectLiquidityProps> = ({
@@ -26,6 +28,8 @@ const SelectLiquidityList: React.FC<SelectLiquidityProps> = ({
   checkedAll,
   isEmpty,
   isLoading,
+  disabled,
+  isError,
 }) => {
   const { t } = useTranslation();
 
@@ -35,8 +39,10 @@ const SelectLiquidityList: React.FC<SelectLiquidityProps> = ({
         <div className="wrapper-check-label">
           <input
             id="checkbox-all"
+            aria-label={t("common:select", { context: "all" })}
             type="checkbox"
             checked={checkedAll}
+            disabled={disabled || isLoading || isEmpty}
             onChange={e => onCheckedAll(e.target.checked)}
             autoComplete={"off"}
             spellCheck={"false"}
@@ -56,18 +62,20 @@ const SelectLiquidityList: React.FC<SelectLiquidityProps> = ({
             <LoadingSpinner />
           </div>
         )}
+        {isError && <div role="alert" className="no-position">{t("Error:issues")}</div>}
         {!isLoading &&
           unstakedPositions
             .filter(item => item.closed === false)
-            .map((position, index) => (
+            .map(position => (
               <SelectLiquidityListItem
                 position={position}
                 checkedList={checkedList}
                 onCheckedItem={onCheckedItem}
-                key={index}
+                disabled={disabled}
+                key={position.lpTokenId}
               />
             ))}
-        {!isLoading && isEmpty && <div className="no-position">{t("StakePosition:noPosi")}</div>}
+        {!isLoading && !isError && isEmpty && <div className="no-position">{t("StakePosition:noPosi")}</div>}
       </ul>
     </div>
   );
