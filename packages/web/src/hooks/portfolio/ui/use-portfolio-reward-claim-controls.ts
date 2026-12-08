@@ -78,7 +78,13 @@ export const usePortfolioRewardClaimControls = (
       inFlight.current = true;
       setClaimingKey(key);
       const claimGeneration = generation.current;
-      executeClaim(targets, subject === undefined ? { usdValue } : { usdValue, subject })
+      // Temporary preview: force only the Claim All fallback. Section claims still use the wallet.
+      const forceClaimAllLimit =
+        key === CLAIM_ALL_KEY && new URLSearchParams(window.location.search).get("claim-limit-preview") === "1";
+      const claimResult = forceClaimAllLimit
+        ? Promise.resolve({ status: "limit" } as const)
+        : executeClaim(targets, subject === undefined ? { usdValue } : { usdValue, subject });
+      claimResult
         .then(({ status }) => {
           if (status === "rechecked") return;
           if (scopeRef.current !== claimScope || generation.current !== claimGeneration) return;

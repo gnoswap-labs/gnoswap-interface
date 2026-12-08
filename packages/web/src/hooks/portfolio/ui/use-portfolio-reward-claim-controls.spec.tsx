@@ -24,6 +24,25 @@ describe("usePortfolioRewardClaimControls", () => {
     expect(result.current.limitedKeys.size).toBe(0);
   });
 
+  it("forces Claim All into fallback in the preview and leaves section claims on the real path", async () => {
+    const url = window.location.href;
+    const preview = new URL(url);
+    preview.searchParams.set("claim-limit-preview", "1");
+    window.history.replaceState(null, "", preview);
+    try {
+      const claim = jest.fn().mockResolvedValue({ status: "success" });
+      const { result } = renderControls(claim);
+      await act(async () => result.current.claimAll([emission, fee], "10"));
+      expect(result.current).toMatchObject({ limitExceeded: true, limitNotice: 1 });
+      expect(claim).not.toHaveBeenCalled();
+
+      await act(async () => result.current.claim(fee.id, [fee], "2"));
+      expect(claim).toHaveBeenCalledWith([fee], { usdValue: "2" });
+    } finally {
+      window.history.replaceState(null, "", url);
+    }
+  });
+
   it("switches to section claims only when Claim All exceeds the limit, and back after a full claim", async () => {
     const claim = jest
       .fn()
