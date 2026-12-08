@@ -316,6 +316,64 @@ it("does not show the old transaction result on another chain", async () => {
   expect(mockFeedback.broadcastError).not.toHaveBeenCalled();
 });
 
+it.each(["SUCCESS", "FAILED"] as const)(
+  "does not overwrite a different transaction modal when the claim receipt reports %s",
+  async status => {
+    const { result, store, invalidate } = setup();
+    let claim!: ClaimPromise;
+    act(() => { claim = result.current.claim([target]); });
+    const outcome = claim.catch(error => error);
+    await waitFor(() => expect(mockEventStore.addEvent).toHaveBeenCalledTimes(1));
+    const replacement = { status: "loading" as const, description: "Another transaction" };
+    const [, onUpdate, onEmit] = mockEventStore.addEvent.mock.calls[0];
+    await act(async () => {
+      store.set(CommonState.transactionModalData, replacement);
+      await onUpdate({ status });
+      await expect(outcome).resolves.toMatchObject(status === "SUCCESS" ? { status: "success" } : { kind: "confirmation" });
+      await onEmit({ status });
+    });
+
+    expect(store.get(CommonState.transactionModalData)).toBe(replacement);
+    expect(mockFeedback.broadcastSuccess).not.toHaveBeenCalled();
+    expect(mockFeedback.broadcastError).not.toHaveBeenCalled();
+    expect(mockCloseModal).not.toHaveBeenCalled();
+    if (status === "SUCCESS") {
+      expect(invalidate).toHaveBeenCalledWith({ queryKey: [QUERY_KEY.portfolioRewards] });
+    }
+  },
+);
+
+it.each([true, false])("preserves a replacement modal while the wallet responds (accepted: %s)", async accepted => {
+  const { result, wallet, store } = setup();
+  const response = createDeferred<unknown>();
+  wallet.sendTransaction.mockReturnValue(response.promise);
+  let claim!: ClaimPromise;
+  act(() => { claim = result.current.claim([target]); });
+  const outcome = claim.catch(error => error);
+  await waitFor(() => expect(wallet.sendTransaction).toHaveBeenCalledTimes(1));
+  const replacement = { status: "loading" as const, description: "Another transaction" };
+  await act(async () => {
+    store.set(CommonState.transactionModalData, replacement);
+    response.resolve(accepted
+      ? { code: 0, status: "success", data: { hash: "txhash" } }
+      : { code: 4000, status: "failure", data: null });
+  });
+  if (accepted) {
+    await waitFor(() => expect(mockEventStore.addEvent).toHaveBeenCalledTimes(1));
+    const [, onUpdate, onEmit] = mockEventStore.addEvent.mock.calls[0];
+    await act(async () => {
+      await onUpdate({ status: "SUCCESS" });
+      await expect(outcome).resolves.toMatchObject({ status: "success" });
+      await onEmit({ status: "SUCCESS" });
+    });
+  } else {
+    await expect(outcome).resolves.toMatchObject({ kind: "rejected" });
+  }
+  expect(store.get(CommonState.transactionModalData)).toBe(replacement);
+  expect(mockFeedback.broadcastSuccess).not.toHaveBeenCalled();
+  expect(mockFeedback.broadcastRejected).not.toHaveBeenCalled();
+});
+
 it("does not close an unrelated loading modal with the same description after a claim timeout", async () => {
   jest.useFakeTimers();
   const { result, store } = setup();

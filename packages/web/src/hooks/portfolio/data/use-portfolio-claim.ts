@@ -80,12 +80,18 @@ export function usePortfolioClaim() {
     const messageData = { tokenAAmount: options?.usdValue == null ? "—" : `$${options.usdValue}` };
     const event = DexEvent.CLAIM_FEE;
     const pendingMessage = getMessage(event, "pending", messageData);
-    let pendingModal: ReturnType<typeof feedback.broadcastLoading> | undefined;
-    const closePendingModal = () => {
-      if (pendingModal && store.get(CommonState.transactionModalData) === pendingModal) closeModal();
-    };
+    let pendingModal: ReturnType<typeof feedback.broadcastLoading> | null = null;
     let stopTracking: (() => void) | undefined;
     let trackingStarted = false;
+    const canUseModal = () => store.get(CommonState.transactionModalData) === pendingModal;
+    const showPendingModal = () => {
+      if (canUseModal()) pendingModal = feedback.broadcastLoading(pendingMessage);
+    };
+    const closePendingModal = () => {
+      if (pendingModal && canUseModal()) closeModal();
+    };
+    // An accepted claim can still report through transaction tracking when another modal owns the slot.
+    const canShowResult = () => canUseModal() && (!trackingStarted || pendingModal !== null);
 
     try {
       if (!account || !walletClient || !rpcProvider || account.chainId !== currentChainId) {
@@ -131,7 +137,7 @@ export function usePortfolioClaim() {
           if (preflight.claim.gasWanted === prepared.gasWanted && preflight.claim.gasFee === prepared.gasFee) break;
         }
       } else {
-        pendingModal = feedback.broadcastLoading(pendingMessage);
+        showPendingModal();
         await walletClient.addEstablishedSite("Gnoswap");
       }
 
@@ -213,7 +219,7 @@ export function usePortfolioClaim() {
         },
       };
       keys.forEach(key => pendingClaims.current.set(key, pending));
-      if (isCurrentWallet(store, account, walletClient)) pendingModal = feedback.broadcastLoading(pendingMessage);
+      if (isCurrentWallet(store, account, walletClient)) showPendingModal();
       else closePendingModal();
       const refresh = async () => {
         await Promise.all([
@@ -275,7 +281,7 @@ export function usePortfolioClaim() {
       if (confirmationStatus === "failed") {
         throw new PortfolioClaimError("confirmation", "The claim failed on chain");
       }
-      if (isCurrentWallet(store, account, walletClient)) {
+      if (isCurrentWallet(store, account, walletClient) && canShowResult()) {
         feedback.broadcastSuccess(getMessage(event, "success", messageData, txHash));
       } else {
         closePendingModal();
@@ -284,14 +290,14 @@ export function usePortfolioClaim() {
     } catch (error) {
       if (trackingStarted && !isCurrentWallet(store, account, walletClient)) {
         closePendingModal();
-      } else if (error instanceof ClaimConfirmationPending) {
-        // A timeout is not a transaction failure; the captured store keeps tracking it.
-      } else if (error instanceof PortfolioClaimError && error.kind === "rejected") {
-        feedback.broadcastRejected(getMessage(event, "error", messageData));
-      } else if (error instanceof PortfolioClaimError && error.kind === "insufficient") {
-        feedback.broadcastError({ ...BROADCAST_ERROR_VALUE.DEFAULT, title: "common:btn.insuffiBal" });
-      } else {
-        feedback.broadcastError(BROADCAST_ERROR_VALUE.DEFAULT);
+      } else if (!(error instanceof ClaimConfirmationPending) && canShowResult()) {
+        if (error instanceof PortfolioClaimError && error.kind === "rejected") {
+          feedback.broadcastRejected(getMessage(event, "error", messageData));
+        } else if (error instanceof PortfolioClaimError && error.kind === "insufficient") {
+          feedback.broadcastError({ ...BROADCAST_ERROR_VALUE.DEFAULT, title: "common:btn.insuffiBal" });
+        } else {
+          feedback.broadcastError(BROADCAST_ERROR_VALUE.DEFAULT);
+        }
       }
       throw error;
     } finally {
