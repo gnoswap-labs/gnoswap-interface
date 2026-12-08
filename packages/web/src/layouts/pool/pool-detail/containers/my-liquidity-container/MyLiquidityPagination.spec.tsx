@@ -269,19 +269,41 @@ it("reconciles loaded pages after the first page shrinks", async () => {
   expect(screen.queryByRole("button", { name: "Earn:viewmore" })).not.toBeInTheDocument();
 });
 
-it("does not poll additional pages while the first page continues to refresh", async () => {
+it("refreshes loaded later pages in rotation when the first page and total do not change", async () => {
   jest.useFakeTimers();
   positions = Array.from({ length: 40 }, (_, index) => makePosition(index + 1));
   render(view(), { wrapper: Providers });
   await waitFor(() => expect(cards()).toHaveLength(20));
   fireEvent.click(screen.getByRole("button", { name: "Earn:viewmore" }));
   await waitFor(() => expect(cards()).toHaveLength(40));
+  positions = [...positions.slice(0, 39), makePosition(41)];
   const firstRequests = requests().filter(request => request.searchParams.get("page") === "1").length;
   for (let index = 0; index < 3; index += 1) {
     await act(async () => { jest.advanceTimersByTime(5_000); await Promise.resolve(); });
   }
   expect(requests().filter(request => request.searchParams.get("page") === "1").length).toBeGreaterThan(firstRequests);
   expect(requests().filter(request => request.searchParams.get("page") === "2")).toHaveLength(1);
+  await act(async () => { jest.advanceTimersByTime(15_000); });
+  await waitFor(() => expect(screen.getByText("Position 41", { exact: false })).toBeInTheDocument());
+  expect(screen.queryByText("Position 40", { exact: false })).not.toBeInTheDocument();
+  expect(cards()).toHaveLength(40);
+});
+
+it("issues one later-page refresh per interval rather than polling all loaded pages together", async () => {
+  jest.useFakeTimers();
+  positions = Array.from({ length: 60 }, (_, index) => makePosition(index + 1));
+  render(view(), { wrapper: Providers });
+  for (const count of [20, 40]) {
+    await waitFor(() => expect(cards()).toHaveLength(count));
+    fireEvent.click(screen.getByRole("button", { name: "Earn:viewmore" }));
+  }
+  await waitFor(() => expect(cards()).toHaveLength(60));
+  const laterPages = () => requests().map(request => request.searchParams.get("page")).filter(page => page !== "1");
+  const baseline = laterPages().length;
+  await act(async () => { jest.advanceTimersByTime(30_000); });
+  expect(laterPages().slice(baseline)).toEqual(["2"]);
+  await act(async () => { jest.advanceTimersByTime(30_000); });
+  expect(laterPages().slice(baseline)).toEqual(["2", "3"]);
 });
 
 it("keeps additional-page data stable across unrelated rerenders", async () => {

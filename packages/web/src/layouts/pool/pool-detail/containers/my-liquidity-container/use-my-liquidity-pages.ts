@@ -106,6 +106,25 @@ export function useMyLiquidityPages({
     }),
   });
 
+  const lastRefreshPage = Math.min(page, Math.ceil(totalCount / POSITION_PAGE_SIZE));
+  useEffect(() => {
+    if (lastRefreshPage < 2 || !address || !poolPath) return;
+    let nextPage = 2;
+    let refreshing = false;
+    // One extra request per interval regardless of how many pages are open.
+    const timer = window.setInterval(() => {
+      if (document.hidden || refreshing || sync.current.running) return;
+      const key = pageKey(nextPage);
+      nextPage = nextPage === lastRefreshPage ? 2 : nextPage + 1;
+      const state = queryClient.getQueryState(key);
+      if (state?.status !== "success" || state.fetchStatus !== "idle") return;
+      refreshing = true;
+      void queryClient.refetchQueries({ queryKey: key, exact: true, type: "active" })
+        .finally(() => { refreshing = false; });
+    }, 30_000);
+    return () => window.clearInterval(timer);
+  }, [address, lastRefreshPage, pageKey, poolPath, queryClient]);
+
   const pageDataRef = useRef<{ scope: string; pages: PageData[] }>({ scope, pages: [] });
   if (
     pageDataRef.current.scope !== scope ||
