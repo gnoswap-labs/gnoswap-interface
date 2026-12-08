@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import { Provider } from "jotai";
 import type { PropsWithChildren } from "react";
 
@@ -16,13 +16,16 @@ import type { PositionResponse } from "@repositories/position/response";
 import { recordConfirmedPositionRemovals } from "@utils/position-removal-cache";
 
 import MyLiquidityContainer from "./MyLiquidityContainer";
+import { useMyLiquidityPages } from "./use-my-liquidity-pages";
 
 let positions: PositionResponse[] = [];
 let poolPath = "pool";
 let breakpoint = "web";
 let failPage: number | null = null;
 let failFirstAll = false;
+let failFirstOpen = false;
 let duplicatePage = false;
+let emptyPage: number | null = null;
 let blockedPage: Promise<void> | null = null;
 const wallet = { connected: true, account: { address: "caller" }, currentChainId: "chain", isSwitchNetwork: false };
 const claimAll = jest.fn();
@@ -36,6 +39,7 @@ const get = jest.fn(async ({ url }: { url: string }) => {
   const limit = Number(request.searchParams.get("limit"));
   const withClosed = request.searchParams.get("withClosed") === "true";
   const owner = request.pathname.split("/")[2];
+  if (page === 1 && !withClosed && failFirstOpen) throw new Error("initial page unavailable");
   if (page === 1 && withClosed && failFirstAll) throw new Error("initial page unavailable");
   if (page === failPage) throw new Error("page unavailable");
   if (page === 2 && blockedPage) await blockedPage;
@@ -44,6 +48,7 @@ const get = jest.fn(async ({ url }: { url: string }) => {
     (withClosed || !position.closed),
   );
   const rows = filtered.slice((page - 1) * limit, page * limit);
+  if (page === emptyPage) rows.length = 0;
   if (duplicatePage && page === 2 && rows.length) rows[0] = filtered[19];
   return { data: { data: { positions: rows, totalCount: filtered.length } } };
 });
@@ -122,7 +127,9 @@ beforeEach(() => {
   breakpoint = "web";
   failPage = null;
   failFirstAll = false;
+  failFirstOpen = false;
   duplicatePage = false;
+  emptyPage = null;
   blockedPage = null;
   wallet.account.address = "caller";
   wallet.currentChainId = "chain";
@@ -134,7 +141,7 @@ beforeEach(() => {
   Object.defineProperty(HTMLElement.prototype, "scrollIntoView", { configurable: true, value: jest.fn() });
 });
 
-afterEach(() => { client.clear(); jest.restoreAllMocks(); });
+afterEach(() => { client.clear(); jest.useRealTimers(); jest.restoreAllMocks(); });
 
 it.each(["web", "mobile"])("appends 20 positions per click on %s, including a final partial page, and claims the loaded positions", async viewport => {
   breakpoint = viewport;
@@ -182,23 +189,114 @@ it("retries an unavailable first page needed for the closed-position switch", as
   positions = [makePosition(1), makePosition(2, "caller", "pool", true)];
   failFirstAll = true;
   render(view(), { wrapper: Providers });
-  const retry = await screen.findByRole("button", { name: "Pool:chart.retry" });
+  const retry = await screen.findByRole("button", { name: "Pool:chart.retry: Pool:position.showClosed" });
   failFirstAll = false;
   fireEvent.click(retry);
   expect(await screen.findByRole("button", { name: "Closed false" })).toBeVisible();
 });
 
-it("deduplicates overlapping pages and still allows the remaining page", async () => {
+it("allows a later page after an overlap and offers retry rather than reporting a complete list", async () => {
   positions = Array.from({ length: 45 }, (_, index) => makePosition(index + 1));
   duplicatePage = true;
   render(view(), { wrapper: Providers });
   await waitFor(() => expect(cards()).toHaveLength(20));
   fireEvent.click(screen.getByRole("button", { name: "Earn:viewmore" }));
   await waitFor(() => expect(cards()).toHaveLength(39));
+  await waitFor(() => expect(screen.getByRole("button", { name: "Earn:viewmore" })).toBeEnabled());
+  expect(requests().filter(request => request.searchParams.get("page") === "2")).toHaveLength(2);
   expect(screen.getAllByText("Position 20", { exact: false })).toHaveLength(1);
   fireEvent.click(screen.getByRole("button", { name: "Earn:viewmore" }));
   await waitFor(() => expect(cards()).toHaveLength(44));
+  const retry = await screen.findByRole("button", { name: "Pool:chart.retry" });
+  expect(requests().filter(request => request.searchParams.get("page") === "2").length).toBeLessThanOrEqual(3);
+  duplicatePage = false;
+  fireEvent.click(retry);
+  await waitFor(() => expect(cards()).toHaveLength(45));
+  expect(screen.queryByRole("button", { name: "Pool:chart.retry" })).not.toBeInTheDocument();
+});
+
+it("refreshes shifted pages and reaches every position inserted before the next offset", async () => {
+  positions = Array.from({ length: 40 }, (_, index) => makePosition(index + 1));
+  render(view(), { wrapper: Providers });
+  await waitFor(() => expect(cards()).toHaveLength(20));
+  positions.unshift(makePosition(41));
+  fireEvent.click(screen.getByRole("button", { name: "Earn:viewmore" }));
+  await waitFor(() => expect(screen.getByText("Position 41", { exact: false })).toBeInTheDocument());
+  await waitFor(() => expect(screen.getByRole("button", { name: "Earn:viewmore" })).toBeEnabled());
+  fireEvent.click(screen.getByRole("button", { name: "Earn:viewmore" }));
+  await waitFor(() => expect(cards()).toHaveLength(41));
+  expect(new Set(cards().map(card => card.id))).toEqual(new Set(Array.from({ length: 41 }, (_, index) => String(index + 1))));
   expect(screen.queryByRole("button", { name: "Earn:viewmore" })).not.toBeInTheDocument();
+});
+
+it("repairs overlapping pages when ordering changes without changing the total", async () => {
+  positions = Array.from({ length: 40 }, (_, index) => makePosition(index + 1));
+  render(view(), { wrapper: Providers });
+  await waitFor(() => expect(cards()).toHaveLength(20));
+  [positions[0], positions[20]] = [positions[20], positions[0]];
+  fireEvent.click(screen.getByRole("button", { name: "Earn:viewmore" }));
+  await waitFor(() => expect(cards()).toHaveLength(40));
+  expect(screen.getByText("Position 21", { exact: false })).toBeInTheDocument();
+  expect(cards().filter(card => card.id === "1")).toHaveLength(1);
+  expect(screen.queryByRole("button", { name: "Pool:chart.retry" })).not.toBeInTheDocument();
+});
+
+it("keeps a later page reachable when an intermediate page is unexpectedly empty", async () => {
+  positions = Array.from({ length: 45 }, (_, index) => makePosition(index + 1));
+  emptyPage = 2;
+  render(view(), { wrapper: Providers });
+  await waitFor(() => expect(cards()).toHaveLength(20));
+  fireEvent.click(screen.getByRole("button", { name: "Earn:viewmore" }));
+  await waitFor(() => expect(requests().filter(request => request.searchParams.get("page") === "2").length).toBeGreaterThan(0));
+  await waitFor(() => expect(screen.getByRole("button", { name: "Earn:viewmore" })).toBeEnabled());
+  fireEvent.click(screen.getByRole("button", { name: "Earn:viewmore" }));
+  await waitFor(() => expect(screen.getByText("Position 45", { exact: false })).toBeInTheDocument());
+  expect(await screen.findByRole("button", { name: "Pool:chart.retry" })).toBeEnabled();
+});
+
+it("reconciles loaded pages after the first page shrinks", async () => {
+  positions = Array.from({ length: 40 }, (_, index) => makePosition(index + 1));
+  render(view(), { wrapper: Providers });
+  await waitFor(() => expect(cards()).toHaveLength(20));
+  fireEvent.click(screen.getByRole("button", { name: "Earn:viewmore" }));
+  await waitFor(() => expect(cards()).toHaveLength(40));
+  positions = positions.slice(0, 5);
+  await act(async () => {
+    await client.refetchQueries({ queryKey: [QUERY_KEY.positions, "chain", "caller", "pool", 1, 20, false], exact: false });
+  });
+  await waitFor(() => expect(cards()).toHaveLength(5));
+  expect(screen.queryByText("Position 40", { exact: false })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Earn:viewmore" })).not.toBeInTheDocument();
+});
+
+it("does not poll additional pages while the first page continues to refresh", async () => {
+  jest.useFakeTimers();
+  positions = Array.from({ length: 40 }, (_, index) => makePosition(index + 1));
+  render(view(), { wrapper: Providers });
+  await waitFor(() => expect(cards()).toHaveLength(20));
+  fireEvent.click(screen.getByRole("button", { name: "Earn:viewmore" }));
+  await waitFor(() => expect(cards()).toHaveLength(40));
+  const firstRequests = requests().filter(request => request.searchParams.get("page") === "1").length;
+  for (let index = 0; index < 3; index += 1) {
+    await act(async () => { jest.advanceTimersByTime(5_000); await Promise.resolve(); });
+  }
+  expect(requests().filter(request => request.searchParams.get("page") === "1").length).toBeGreaterThan(firstRequests);
+  expect(requests().filter(request => request.searchParams.get("page") === "2")).toHaveLength(1);
+});
+
+it("keeps additional-page data stable across unrelated rerenders", async () => {
+  positions = Array.from({ length: 40 }, (_, index) => makePosition(index + 1));
+  const { result, rerender } = renderHook(() => useMyLiquidityPages({
+    address: "caller", poolPath: "pool", withClosed: false, totalCount: 40,
+    firstPageFetched: true, targetPosition: null,
+  }), { wrapper: Providers });
+  act(() => result.current.loadMore());
+  await waitFor(() => expect(result.current.positions).toHaveLength(20));
+  const loadedPositions = result.current.positions;
+  const pageNumbers = result.current.pageNumbers;
+  rerender();
+  expect(result.current.positions).toBe(loadedPositions);
+  expect(result.current.pageNumbers).toBe(pageNumbers);
 });
 
 it("ignores a pending page from the previous owner or pool", async () => {
@@ -265,11 +363,11 @@ it("keeps loaded rows and offers retry when a first-page refresh fails", async (
   await waitFor(() => expect(cards()).toHaveLength(20));
   fireEvent.click(screen.getByRole("button", { name: "Earn:viewmore" }));
   await waitFor(() => expect(cards()).toHaveLength(25));
-  failFirstAll = true;
+  failFirstOpen = true;
   await act(async () => { await client.invalidateQueries([QUERY_KEY.positions, "chain", "caller"]); });
   const retry = await screen.findByRole("button", { name: "Pool:chart.retry" });
   expect(cards()).toHaveLength(25);
-  failFirstAll = false;
+  failFirstOpen = false;
   fireEvent.click(retry);
   await waitFor(() => expect(screen.queryByRole("button", { name: "Pool:chart.retry" })).not.toBeInTheDocument());
   expect(cards()).toHaveLength(25);
@@ -321,4 +419,75 @@ it("honors the closed toggle for a linked off-page position and excludes it from
   await waitFor(() => expect(screen.queryByText("Position 99", { exact: false })).not.toBeInTheDocument());
   fireEvent.click(screen.getByRole("button", { name: "Closed false" }));
   expect(await screen.findByText("Position 99", { exact: false })).toBeInTheDocument();
+});
+
+it("reopens pagination after an insertion ahead of two already loaded pages", async () => {
+  positions = Array.from({ length: 40 }, (_, index) => makePosition(index + 1));
+  render(view(), { wrapper: Providers });
+  await waitFor(() => expect(cards()).toHaveLength(20));
+  fireEvent.click(screen.getByRole("button", { name: "Earn:viewmore" }));
+  await waitFor(() => expect(cards()).toHaveLength(40));
+  expect(screen.queryByRole("button", { name: "Earn:viewmore" })).not.toBeInTheDocument();
+
+  positions.unshift(makePosition(41));
+  await act(async () => {
+    await client.refetchQueries({ queryKey: [QUERY_KEY.positions, "chain", "caller", "pool", 1, 20, false] });
+  });
+  const more = await screen.findByRole("button", { name: "Earn:viewmore" });
+  await waitFor(() => expect(more).toBeEnabled());
+  fireEvent.click(more);
+  await waitFor(() => expect(cards()).toHaveLength(41));
+  expect(new Set(cards().map(card => card.id))).toEqual(new Set(Array.from({ length: 41 }, (_, index) => String(index + 1))));
+});
+
+it("releases the loading state when returning to a scope whose reconciliation is pending", async () => {
+  positions = [
+    ...Array.from({ length: 40 }, (_, index) => makePosition(index + 1)),
+    makePosition(101, "other-owner"),
+  ];
+  const { rerender } = render(view(), { wrapper: Providers });
+  await waitFor(() => expect(cards()).toHaveLength(20));
+  fireEvent.click(screen.getByRole("button", { name: "Earn:viewmore" }));
+  await waitFor(() => expect(cards()).toHaveLength(40));
+
+  const deferred = Promise.withResolvers<void>();
+  blockedPage = deferred.promise;
+  positions.unshift(makePosition(41));
+  await act(async () => {
+    await client.refetchQueries({ queryKey: [QUERY_KEY.positions, "chain", "caller", "pool", 1, 20, false] });
+  });
+  await waitFor(() => expect(screen.getByRole("button", { name: "Earn:viewmore" })).toBeDisabled());
+  rerender(view("other-owner"));
+  await waitFor(() => expect(cards()).toHaveLength(1));
+  rerender(view());
+  await waitFor(() => expect(screen.getByRole("button", { name: "Earn:viewmore" })).toBeEnabled());
+  blockedPage = null;
+  await act(async () => { deferred.resolve(); await deferred.promise; });
+});
+
+it("uses a later page's increased total even without an overlap", async () => {
+  positions = Array.from({ length: 40 }, (_, index) => makePosition(index + 1));
+  render(view(), { wrapper: Providers });
+  await waitFor(() => expect(cards()).toHaveLength(20));
+  positions.push(makePosition(41));
+  fireEvent.click(screen.getByRole("button", { name: "Earn:viewmore" }));
+  await waitFor(() => expect(cards()).toHaveLength(40));
+  await waitFor(() => expect(screen.getByRole("button", { name: "Earn:viewmore" })).toBeEnabled());
+  fireEvent.click(screen.getByRole("button", { name: "Earn:viewmore" }));
+  await waitFor(() => expect(cards()).toHaveLength(41));
+  expect(screen.getByText("Position 41", { exact: false })).toBeInTheDocument();
+});
+
+it("repairs a lower total reported between offset fetches", async () => {
+  positions = Array.from({ length: 40 }, (_, index) => makePosition(index + 1));
+  render(view(), { wrapper: Providers });
+  await waitFor(() => expect(cards()).toHaveLength(20));
+  positions = positions.slice(15);
+  fireEvent.click(screen.getByRole("button", { name: "Earn:viewmore" }));
+  await waitFor(() => expect(cards()).toHaveLength(25));
+  await waitFor(() => expect(cards().map(card => card.id)).toEqual(
+    expect.arrayContaining(Array.from({ length: 25 }, (_, index) => String(index + 16))),
+  ));
+  expect(screen.queryByText("Position 1", { exact: true })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Pool:chart.retry" })).not.toBeInTheDocument();
 });

@@ -392,20 +392,18 @@ const MyLiquidityContainer: React.FC<MyLiquidityContainerProps> = ({ isStakable,
     return haveNotClosedPosition;
   }, [connectedWallet, haveNotClosedPosition, isSwitchNetwork]);
 
-  const firstPageError = openPositionData.isError || allPositionData.isError;
+  const firstPageError = activePositionData.isError;
   const isPositionPageError = firstPageError || pageData.isError;
   const showViewMorePositions = !!address && (isPositionPageError || pageData.hasMore || pageData.isFetchingPage);
-  const isLoadingMorePositions = pageData.isFetchingPage ||
-    (firstPageError && (openPositionData.isFetchingPosition || allPositionData.isFetchingPosition));
+  const isLoadingMorePositions = pageData.isFetchingPage || (firstPageError && activePositionData.isFetchingPosition);
 
   const handleViewMorePositions = useCallback(() => {
     if (firstPageError) {
-      if (openPositionData.isError) void openPositionData.refetch();
-      if (allPositionData.isError) void allPositionData.refetch();
+      void activePositionData.refetch();
       return;
     }
     pageData.loadMore();
-  }, [allPositionData, firstPageError, openPositionData, pageData]);
+  }, [activePositionData, firstPageError, pageData]);
 
   return (
     <MyLiquidity
@@ -435,6 +433,9 @@ const MyLiquidityContainer: React.FC<MyLiquidityContainerProps> = ({ isStakable,
       handleSetIsClosePosition={handleSetIsClosePosition}
       isHiddenAddPosition={!!((address && account?.address && address !== account?.address) || !account?.address)}
       showClosePositionButton={showClosePositionButton}
+      showClosedFilterRetry={!!address && !isShowClosePosition && allPositionData.isError}
+      isRetryingClosedFilter={allPositionData.isFetchingPosition}
+      handleRetryClosedFilter={allPositionData.refetch}
       tokenPrices={tokenPrices}
       tokens={tokens}
       positionRewards={positionRewards ?? null}

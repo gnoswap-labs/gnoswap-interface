@@ -42,6 +42,9 @@ interface MyLiquidityProps {
   handleSetIsClosePosition: () => void;
   isHiddenAddPosition: boolean;
   showClosePositionButton: boolean;
+  showClosedFilterRetry: boolean;
+  isRetryingClosedFilter: boolean;
+  handleRetryClosedFilter: () => void;
   tokenPrices: Record<string, TokenPriceModel>;
   tokens: TokenModel[];
   positionRewards: PositionRewardsResponse | null;
@@ -78,6 +81,9 @@ const MyLiquidity: React.FC<MyLiquidityProps> = ({
   handleSetIsClosePosition,
   isHiddenAddPosition,
   showClosePositionButton,
+  showClosedFilterRetry,
+  isRetryingClosedFilter,
+  handleRetryClosedFilter,
   tokenPrices,
   tokens,
   positionRewards,
@@ -117,6 +123,16 @@ const MyLiquidity: React.FC<MyLiquidityProps> = ({
           showClosePositionButton={showClosePositionButton}
           isLoadingPositionsById={isHeaderLoading}
         />
+        {showClosedFilterRetry && (
+          <div className="view-more-wrap">
+            <LoadMoreButton
+              show={true}
+              onClick={handleRetryClosedFilter}
+              disabled={isRetryingClosedFilter}
+              label={`${t("Pool:chart.retry")}: ${t("Pool:position.showClosed")}`}
+            />
+          </div>
+        )}
         <MyLiquidityContent
           connected={connected}
           positions={openedPosition}
