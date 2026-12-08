@@ -49,6 +49,12 @@ const protocolUsdc: PortfolioRewardClaimTarget = {
   type: "GOV_PROTOCOL",
   tokenPath: "usdc",
 };
+const launchEmission: PortfolioRewardClaimTarget = { id: "LAUNCH_EMISSION", type: "LAUNCH_EMISSION" };
+const launchProtocolUsdc: PortfolioRewardClaimTarget = {
+  id: "LAUNCH_PROTOCOL:token=usdc",
+  type: "LAUNCH_PROTOCOL",
+  tokenPath: "usdc",
+};
 const deposit5: PortfolioRewardClaimTarget = {
   id: "LAUNCH_DEPOSIT:project=p:deposit=5",
   type: "LAUNCH_DEPOSIT",
@@ -61,7 +67,7 @@ const deposit6: PortfolioRewardClaimTarget = {
   projectId: "p",
   depositId: "6",
 };
-const claimTargets = [fee17, fee42, staking17, emission, protocolUsdc, deposit5, deposit6];
+const claimTargets = [fee17, fee42, staking17, emission, protocolUsdc, launchEmission, launchProtocolUsdc, deposit5, deposit6];
 
 const row = (
   tokenPath: string,
@@ -115,8 +121,8 @@ const governanceSection: PortfolioRewardSectionModel = {
   usdValue: "672",
   usdCoverage: "COMPLETE",
   tokens: [
-    row("gns", "1320000000", 6, { usdValue: "660", usdCoverage: "COMPLETE" }, [emission.id]),
-    row("usdc", "12000000", 6, { usdValue: "12", usdCoverage: "COMPLETE" }, [protocolUsdc.id]),
+    row("gns", "1320000000", 6, { usdValue: "660", usdCoverage: "COMPLETE" }, [emission.id, launchEmission.id]),
+    row("usdc", "12000000", 6, { usdValue: "12", usdCoverage: "COMPLETE" }, [protocolUsdc.id, launchProtocolUsdc.id]),
   ],
 };
 const launchpadSection: PortfolioRewardSectionModel = {
@@ -136,7 +142,7 @@ const claimable: PortfolioRewardBucketModel = {
 };
 
 const swapFeesKey = `${fee17.id} ${fee42.id}`;
-const governanceKey = `${emission.id} ${protocolUsdc.id}`;
+const governanceKey = `${emission.id} ${protocolUsdc.id} ${launchEmission.id} ${launchProtocolUsdc.id}`;
 const launchpadKey = `${deposit5.id} ${deposit6.id}`;
 
 const controls = (overrides: Partial<PortfolioRewardClaimControls> = {}): PortfolioRewardClaimControls => ({
@@ -262,7 +268,9 @@ describe("RewardBreakdownTooltipContent", () => {
     expect(claimControls.claim).toHaveBeenLastCalledWith(staking17.id, [staking17], "9");
 
     await userEvent.click(screen.getByRole("button", { name: claimName(sectionTitle("gnsDelegation")) }));
-    expect(claimControls.claim).toHaveBeenLastCalledWith(governanceKey, [emission, protocolUsdc], "672");
+    expect(claimControls.claim).toHaveBeenLastCalledWith(
+      governanceKey, [emission, launchEmission, protocolUsdc, launchProtocolUsdc], "672",
+    );
     expect(claimControls.claim).toHaveBeenCalledTimes(3);
   });
 
@@ -320,7 +328,7 @@ describe("RewardBreakdownTooltipContent", () => {
     expect(claimControls.claim).toHaveBeenCalledWith(fee42.id, [fee42], null);
   });
 
-  it("tells protocol fees apart by token and names every target of a limited section", () => {
+  it("distinguishes direct and Launchpad-routed targets when delegation rewards must be claimed separately", () => {
     renderClaiming(controls({ limitedKeys: new Set([governanceKey]) }));
 
     const items = within(sectionNamed("gnsDelegation").querySelector<HTMLElement>(".targets")!).getAllByRole(
@@ -328,10 +336,12 @@ describe("RewardBreakdownTooltipContent", () => {
     );
     expect(items.map(item => item.querySelector(".content")?.textContent)).toEqual([
       "Wallet:overral.rewardBreakdown.target.emission",
+      "Wallet:overral.rewardBreakdown.target.emission (HeaderFooter:launchpad)",
       "Wallet:overral.rewardBreakdown.target.protocolFee(USDC)",
+      "Wallet:overral.rewardBreakdown.target.protocolFee(USDC) (HeaderFooter:launchpad)",
     ]);
-    expect(within(items[1]).getByRole("button")).toHaveAccessibleName(
-      claimName(sectionTitle("gnsDelegation"), "Wallet:overral.rewardBreakdown.target.protocolFee(USDC)"),
+    expect(within(items[3]).getByRole("button")).toHaveAccessibleName(
+      claimName(sectionTitle("gnsDelegation"), "Wallet:overral.rewardBreakdown.target.protocolFee(USDC) (HeaderFooter:launchpad)"),
     );
   });
 

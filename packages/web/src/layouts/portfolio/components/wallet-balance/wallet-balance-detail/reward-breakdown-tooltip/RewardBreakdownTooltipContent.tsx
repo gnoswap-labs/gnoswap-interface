@@ -76,6 +76,9 @@ const RewardBreakdownTooltipContent: React.FC<RewardBreakdownTooltipContentProps
   };
 
   const targetLabel = (target: PortfolioRewardClaimTarget): string => {
+    const route = target.type === "LAUNCH_PROTOCOL" || target.type === "LAUNCH_EMISSION"
+      ? ` (${t("HeaderFooter:launchpad")})`
+      : "";
     switch (target.type) {
       case "LP_FEE":
       case "LP_STAKING":
@@ -84,13 +87,13 @@ const RewardBreakdownTooltipContent: React.FC<RewardBreakdownTooltipContentProps
         return t("Wallet:overral.rewardBreakdown.target.deposit", { id: target.depositId });
       case "GOV_PROTOCOL":
       case "LAUNCH_PROTOCOL":
-        // Each token's protocol fees are claimed on their own, so the token tells them apart.
+        // The token and delegation route distinguish each protocol fee claim.
         return t("Wallet:overral.rewardBreakdown.target.protocolFee", {
           token: displayToken(target.tokenPath ?? "").label,
-        });
+        }) + route;
       case "GOV_EMISSION":
       case "LAUNCH_EMISSION":
-        return t("Wallet:overral.rewardBreakdown.target.emission");
+        return t("Wallet:overral.rewardBreakdown.target.emission") + route;
     }
   };
 

@@ -158,11 +158,24 @@ describe("PortfolioRepositoryImpl.getRewardsBySection", () => {
     await expect(repository.getRewardsBySection("g1wallet", "SWAP_FEES")).rejects.toThrow("Invalid portfolio rewards response");
   });
 
+  it.each([
+    { id: "LAUNCH_PROTOCOL:token=t", type: "LAUNCH_PROTOCOL", tokenPath: "t" },
+    { id: "LAUNCH_EMISSION", type: "LAUNCH_EMISSION" },
+  ] satisfies RawTarget[])("accepts $type only in the delegation section", async launchTarget => {
+    const { repository } = repositoryReturning(payload("GNS_DELEGATION_REWARDS", launchTarget));
+    const { repository: oldRepository } = repositoryReturning(payload("LAUNCHPAD_REWARDS", launchTarget));
+    await expect(repository.getRewardsBySection("g1wallet", "GNS_DELEGATION_REWARDS")).resolves.toMatchObject({
+      claimTargets: [launchTarget],
+    });
+    await expect(oldRepository.getRewardsBySection("g1wallet", "LAUNCHPAD_REWARDS")).rejects.toThrow(
+      "Invalid portfolio rewards response",
+    );
+  });
+
   it.each(["GOV_PROTOCOL", "LAUNCH_PROTOCOL"] as const)("requires a token path for %s", async type => {
-    const section = type === "GOV_PROTOCOL" ? "GNS_DELEGATION_REWARDS" : "LAUNCHPAD_REWARDS";
     for (const tokenPath of [undefined, "", "   "]) {
-      const { repository } = repositoryReturning(payload(section, { id: type, type, tokenPath }));
-      await expect(repository.getRewardsBySection("g1wallet", section)).rejects.toThrow(/token.?path/i);
+      const { repository } = repositoryReturning(payload("GNS_DELEGATION_REWARDS", { id: type, type, tokenPath }));
+      await expect(repository.getRewardsBySection("g1wallet", "GNS_DELEGATION_REWARDS")).rejects.toThrow(/token.?path/i);
     }
   });
 

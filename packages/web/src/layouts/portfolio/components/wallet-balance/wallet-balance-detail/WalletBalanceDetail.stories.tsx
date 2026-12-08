@@ -147,16 +147,16 @@ const claimable: PortfolioRewardBucketModel = {
     },
     {
       section: "GNS_DELEGATION_REWARDS",
-      usdValue: "320",
+      usdValue: "360",
       usdCoverage: "COMPLETE",
       tokens: [
         {
           tokenPath: GNS_PATH,
-          amount: "240000000",
+          amount: "320000000",
           decimals: 6,
-          usdValue: "120",
+          usdValue: "160",
           usdCoverage: "COMPLETE",
-          claimTargetIds: ["GOV_EMISSION"],
+          claimTargetIds: ["GOV_EMISSION", "LAUNCH_EMISSION"],
         },
         {
           tokenPath: USDC_PATH,
@@ -170,7 +170,7 @@ const claimable: PortfolioRewardBucketModel = {
     },
     {
       section: "LAUNCHPAD_REWARDS",
-      usdValue: "120",
+      usdValue: "80",
       usdCoverage: "COMPLETE",
       tokens: [
         {
@@ -180,14 +180,6 @@ const claimable: PortfolioRewardBucketModel = {
           usdValue: "80",
           usdCoverage: "COMPLETE",
           claimTargetIds: targetIds(deposit("5"), deposit("6"), deposit("9")),
-        },
-        {
-          tokenPath: GNS_PATH,
-          amount: "80000000",
-          decimals: 6,
-          usdValue: "40",
-          usdCoverage: "COMPLETE",
-          claimTargetIds: ["LAUNCH_EMISSION"],
         },
       ],
     },
