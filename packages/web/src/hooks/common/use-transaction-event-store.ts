@@ -29,17 +29,16 @@ const WUGNOT_RECEIPT_RETRY_DEADLINE = 8_000;
 const useCommitEffect = typeof window === "undefined" ? React.useEffect : React.useLayoutEffect;
 
 function waitForWugnotRetry(signal: AbortSignal): Promise<void> {
-  const { promise, resolve } = Promise.withResolvers<void>();
-  const timer = setTimeout(() => {
-    signal.removeEventListener("abort", onAbort);
-    resolve();
-  }, WUGNOT_RECEIPT_RETRY_INTERVAL);
-  function onAbort() {
-    clearTimeout(timer);
-    resolve();
-  }
-  signal.addEventListener("abort", onAbort, { once: true });
-  return promise;
+  return new Promise(resolve => {
+    const timer = setTimeout(finish, WUGNOT_RECEIPT_RETRY_INTERVAL);
+    function finish() {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", finish);
+      resolve();
+    }
+    signal.addEventListener("abort", finish, { once: true });
+    if (signal.aborted) finish();
+  });
 }
 
 function makeSnackbarConfig(type: SnackbarType, timeout = DEFAULT_SNACKBAR_TIMEOUT): SnackbarOptions {
