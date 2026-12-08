@@ -3,6 +3,8 @@ import {
   IChainResponse,
   ITokenDetailResponse,
   ITokenResponse,
+  MarketTokenListRequest,
+  MarketTokenListResponse,
   TokenListResponse,
   TokenPriceListResponse,
   TokenRepository,
@@ -75,6 +77,35 @@ export class TokenRepositoryImpl implements TokenRepository {
         .map(normalizeTokenDisplay)
         .sort(customSort) || [];
     return { tokens };
+  };
+
+  public getMarketTokens = async (params: MarketTokenListRequest): Promise<MarketTokenListResponse> => {
+    if (!this.networkClient) {
+      throw new CommonError("FAILED_INITIALIZE_PROVIDER");
+    }
+    const query = new URLSearchParams({
+      page: String(params.page),
+      limit: String(params.limit),
+      keyword: params.keyword,
+      showUnverified: String(params.showUnverified),
+      tradable: "true",
+      sortBy: params.sortBy,
+      order: params.order,
+    });
+    if (params.type) {
+      query.set("type", params.type);
+    }
+    const response = await this.networkClient.get<{ data: MarketTokenListResponse }>({
+      url: `/tokens?${query.toString()}`,
+    });
+    return {
+      ...response.data.data,
+      tokens: response.data.data.tokens.map(item => ({
+        ...item,
+        token: normalizeTokenDisplay(item.token),
+        poolTokens: item.poolTokens.map(normalizeTokenDisplay),
+      })),
+    };
   };
 
   public getTokenPrices = async (): Promise<TokenPriceListResponse> => {

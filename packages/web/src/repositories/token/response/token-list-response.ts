@@ -1,7 +1,19 @@
 import { Grc20Routes, TokenModel } from "@models/token/token-model";
+import { TokenPriceModel } from "@models/token/token-price-model";
 
 export interface TokenListResponse {
   tokens: TokenModel[];
+}
+
+export interface MarketToken {
+  token: TokenModel;
+  price: TokenPriceModel;
+  poolTokens: TokenModel[];
+}
+
+export interface MarketTokenListResponse {
+  tokens: MarketToken[];
+  totalCount: number;
 }
 
 export interface ITokenResponse {

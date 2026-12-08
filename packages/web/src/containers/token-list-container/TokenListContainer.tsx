@@ -1,17 +1,15 @@
-import { EMPTY_TOKEN_PRICES } from "@common/values/token-constant";
 import TokenList from "@components/home/token-list/TokenList";
 import { MATH_NEGATIVE_TYPE, SwapFeeTierInfoMap, SwapFeeTierType } from "@constants/option.constant";
 import { MAIN_TOKEN_LIST_SIZE } from "@constants/table.constant";
 import useClickOutside from "@hooks/common/use-click-outside";
-import { useLoading } from "@hooks/common/use-loading";
 import { useWindowSize } from "@hooks/common/use-window-size";
 import { useGnotToGnot } from "@hooks/token/data/use-gnot-wugnot";
 import { type TokenInfo } from "@models/token/token-info";
-import { isNativeToken, TokenModel } from "@models/token/token-model";
+import { isNativeToken } from "@models/token/token-model";
 import { type TokenPairInfo } from "@models/token/token-pair-info";
 import { TOKEN_PRICE_GRADE_TYPE } from "@models/token/token-price-grade";
-import { TokenPriceModel } from "@models/token/token-price-model";
-import { useGetAllTokenPrices, useGetTradableTokens } from "@query/token";
+import { useGetMarketTokens } from "@query/token";
+import { MarketTokenSort } from "@repositories/token";
 import { TokenState } from "@states/index";
 import { useAtom } from "jotai";
 import { checkPositivePrice } from "@utils/common";
@@ -23,7 +21,6 @@ import { getLast7dGraphStatus } from "./token-list-graph-status";
 interface NegativeStatusType {
   status: MATH_NEGATIVE_TYPE;
   value: string;
-  realValue: number;
 }
 export interface MostLiquidPool {
   poolId: string;
@@ -97,17 +94,14 @@ export const createDummyTokenList = (): Token[] => [
     priceOf1d: {
       status: MATH_NEGATIVE_TYPE.POSITIVE,
       value: "12.08%",
-      realValue: 0,
     },
     priceOf7d: {
       status: MATH_NEGATIVE_TYPE.NEGATIVE,
       value: "19.92%",
-      realValue: 0,
     },
     priceOf30d: {
       status: MATH_NEGATIVE_TYPE.NEGATIVE,
       value: "19.12%",
-      realValue: 0,
     },
     marketCap: "$311,421,241,255",
     liquidity: "$1,421,241,255",
@@ -141,9 +135,20 @@ export const createDummyTokenList = (): Token[] => [
   },
 ];
 
+const SORT_BY: Partial<Record<TABLE_HEAD, MarketTokenSort>> = {
+  [TABLE_HEAD.INDEX]: "volume24h",
+  [TABLE_HEAD.NAME]: "name",
+  [TABLE_HEAD.PRICE]: "price",
+  [TABLE_HEAD.PRICE_OF_1D]: "change1d",
+  [TABLE_HEAD.PRICE_OF_7D]: "change7d",
+  [TABLE_HEAD.PRICE_OF_30D]: "change30d",
+  [TABLE_HEAD.MARKET_CAP]: "marketCap",
+  [TABLE_HEAD.LIQUIDITY]: "liquidity",
+  [TABLE_HEAD.VOLUME]: "volume24h",
+};
+
 const TokenListContainer: React.FC = () => {
   const [tokenType, setTokenType] = useState<TOKEN_TYPE>(TOKEN_TYPE.ALL);
-  const [page, setPage] = useState(0);
   const [keyword, setKeyword] = useState("");
   const [showUnverifiedTokens, setShowUnverifiedTokens] = useAtom(TokenState.showUnverifiedTokens);
   const [sortOption, setSortOption] = useState<SortOption>({
@@ -151,17 +156,21 @@ const TokenListContainer: React.FC = () => {
     direction: "desc",
     firstActive: false,
   });
+  const filterKey = JSON.stringify([tokenType, keyword, showUnverifiedTokens, sortOption.key, sortOption.direction]);
+  const [pagination, setPagination] = useState({ filterKey, page: 1 });
+  const page = pagination.filterKey === filterKey ? pagination.page : 1;
   const { breakpoint } = useWindowSize();
   const [searchIcon, setSearchIcon] = useState(false);
   const [componentRef, isClickOutside, setIsInside] = useClickOutside();
-  const { wugnotPath, getGnotPath } = useGnotToGnot();
-  const { isLoadingTokens } = useLoading();
+  const { getGnotPath } = useGnotToGnot();
 
   useEffect(() => {
-    if (!keyword) {
-      if (isClickOutside) {
-        setSearchIcon(false);
-      }
+    setPagination({ filterKey, page: 1 });
+  }, [filterKey]);
+
+  useEffect(() => {
+    if (!keyword && isClickOutside) {
+      setSearchIcon(false);
     }
   }, [isClickOutside, keyword]);
 
@@ -170,22 +179,31 @@ const TokenListContainer: React.FC = () => {
     setIsInside(true);
   };
 
-  const { data: tokenPricesData } = useGetAllTokenPrices();
-  const tokenPrices = tokenPricesData ?? EMPTY_TOKEN_PRICES;
-  // Only tradable tokens are listed. The full token list stays untouched for the other consumers.
-  const { data: { tokens = [] } = {}, error, isFetched: isFetchedTokens } = useGetTradableTokens(showUnverifiedTokens);
+  const order =
+    sortOption.key === TABLE_HEAD.INDEX
+      ? sortOption.direction === "asc" ? "desc" : "asc"
+      : sortOption.direction;
+  const { data, error, isFetched: isFetchedTokens } = useGetMarketTokens({
+    page,
+    limit: MAIN_TOKEN_LIST_SIZE,
+    keyword,
+    showUnverified: showUnverifiedTokens,
+    type: tokenType === TOKEN_TYPE.GRC20 ? "grc20" : undefined,
+    sortBy: SORT_BY[sortOption.key] ?? "volume24h",
+    order,
+  });
+
+  useEffect(() => {
+    if (data) {
+      const lastPage = Math.max(1, Math.ceil(data.totalCount / MAIN_TOKEN_LIST_SIZE));
+      if (page > lastPage) {
+        setPagination({ filterKey, page: lastPage });
+      }
+    }
+  }, [data, filterKey, page]);
 
   const changeTokenType = useCallback((newType: string) => {
-    switch (newType) {
-      case TOKEN_TYPE.ALL:
-        setTokenType(TOKEN_TYPE.ALL);
-        break;
-      case TOKEN_TYPE.GRC20:
-        setTokenType(TOKEN_TYPE.GRC20);
-        break;
-      default:
-        setTokenType(TOKEN_TYPE.ALL);
-    }
+    setTokenType(newType === TOKEN_TYPE.GRC20 ? TOKEN_TYPE.GRC20 : TOKEN_TYPE.ALL);
   }, []);
 
   const search = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
@@ -193,261 +211,87 @@ const TokenListContainer: React.FC = () => {
   }, []);
 
   const movePage = useCallback((newPage: number) => {
-    setPage(newPage);
-  }, []);
+    setPagination({ filterKey, page: newPage });
+  }, [filterKey]);
 
   const toggleShowUnverifiedTokens = useCallback(() => {
     setShowUnverifiedTokens(prev => !prev);
-    setPage(0);
   }, [setShowUnverifiedTokens]);
 
   const isSortOption = useCallback((head: TABLE_HEAD) => {
-    const disableItems = [TABLE_HEAD.MOST_LIQUID_POOL.toString(), TABLE_HEAD.LAST_7_DAYS.toString()];
-
-    return !disableItems.includes(head);
+    return head in SORT_BY;
   }, []);
 
-  const sort = useCallback(
-    (item: TABLE_HEAD) => {
-      const key = item;
-      const direction = sortOption?.key !== item ? "desc" : sortOption.direction === "asc" ? "desc" : "asc";
+  const sort = useCallback((item: TABLE_HEAD) => {
+    setSortOption(prev => ({
+      key: item,
+      direction: prev.key !== item ? "desc" : prev.direction === "asc" ? "desc" : "asc",
+      firstActive: false,
+    }));
+  }, []);
 
-      setSortOption({
-        key,
-        direction,
-        firstActive: false,
-      });
-    },
-    [sortOption],
-  );
+  const rows = useMemo(() => (data?.tokens ?? []).map(({ token: item, price, poolTokens }, index): Token => {
+    const splitMostLiquidity = price.mostLiquidityPool?.split(":") || [];
+    const swapFeeType = `FEE_${splitMostLiquidity[2]}` as SwapFeeTierType;
+    const tokenA = poolTokens.find(token => token.path === splitMostLiquidity[0]);
+    const tokenB = poolTokens.find(token => token.path === splitMostLiquidity[1]);
+    const data1day = checkPositivePrice(price.pricesBefore?.latestPrice, price.pricesBefore?.price1d);
+    const data7day = checkPositivePrice(price.pricesBefore?.latestPrice, price.pricesBefore?.price7d);
+    const data30D = checkPositivePrice(price.pricesBefore?.latestPrice, price.pricesBefore?.price30d);
+    const last7days = [
+      ...[...(price.last7d || [])]
+        .sort((a, b) => new Date(a.time).getTime() - new Date(b.time).getTime())
+        .map(point => Number(point.price || 0)),
+      ...(price.pricesBefore?.latestPrice ? [Number(price.pricesBefore.latestPrice)] : []),
+    ];
 
-  const firstData = useMemo(() => {
-    const grc20 = tokenType === TOKEN_TYPE.GRC20 ? "gno.land/r/" : "";
-
-    let temp = tokens.filter((token: TokenModel) => token.path !== wugnotPath).map((item: TokenModel) => {
-      const isGnot = item.path === "ugnot";
-      const priceDataPath = isGnot ? wugnotPath : item.path;
-      const selectedPriceData: TokenPriceModel = tokenPrices[priceDataPath] ?? {};
-      const gnotPriceData = tokenPrices.ugnot;
-      const rowMarketCap = isGnot ? gnotPriceData?.marketCap : selectedPriceData.marketCap;
-      const splitMostLiquidity: string[] = selectedPriceData.mostLiquidityPool?.split(":") || [];
-      const swapFeeType: SwapFeeTierType = `FEE_${splitMostLiquidity[2]}` as SwapFeeTierType;
-      const tempTokenA = tokens.filter((_item: TokenModel) => _item.path === splitMostLiquidity[0]);
-      const tempTokenB = tokens.filter((_item: TokenModel) => _item.path === splitMostLiquidity[1]);
-
-      const data1day = checkPositivePrice(
-        selectedPriceData.pricesBefore?.latestPrice,
-        selectedPriceData.pricesBefore?.price1d,
-      );
-
-      const data7day = checkPositivePrice(
-        selectedPriceData.pricesBefore?.latestPrice,
-        selectedPriceData.pricesBefore?.price7d,
-      );
-      const last7days = [
-        ...[...(selectedPriceData.last7d || [])]
-          .sort((a, b) => new Date(a.time).getTime() - new Date(b.time).getTime())
-          .map(item => Number(item.price || 0)),
-        ...(selectedPriceData.pricesBefore?.latestPrice ? [Number(selectedPriceData.pricesBefore.latestPrice)] : []),
-      ];
-      const graphStatus = getLast7dGraphStatus(last7days);
-
-      const data30D = checkPositivePrice(
-        selectedPriceData.pricesBefore?.latestPrice,
-        selectedPriceData.pricesBefore?.price30d,
-      );
-
-      return {
-        ...selectedPriceData,
-        priceGradeType: selectedPriceData.priceGradeType,
-        token: {
-          path: item.path,
-          name: item.name,
-          symbol: item.symbol,
-          displaySymbol: item.displaySymbol,
-          logoURI: item.logoURI,
-        },
-        mostLiquidPool: selectedPriceData.mostLiquidityPool
-          ? {
-              poolId: Math.floor(Math.random() * 50 + 1).toString(),
-              tokenPair: {
-                tokenA: {
-                  path: !tempTokenA ? "" : tempTokenA?.[0]?.path,
-                  name: getGnotPath(tempTokenA?.[0]).name,
-                  symbol: getGnotPath(tempTokenA?.[0]).symbol,
-                  displaySymbol: getGnotPath(tempTokenA?.[0]).displaySymbol,
-                  logoURI: getGnotPath(tempTokenA?.[0]).logoURI,
-                },
-                tokenB: {
-                  path: !tempTokenB ? "" : tempTokenB?.[0]?.path,
-                  name: getGnotPath(tempTokenB?.[0]).name,
-                  symbol: getGnotPath(tempTokenB?.[0]).symbol,
-                  displaySymbol: getGnotPath(tempTokenB?.[0]).displaySymbol,
-                  logoURI: getGnotPath(tempTokenB?.[0]).logoURI,
-                },
-              },
-              feeRate: splitMostLiquidity.length > 1 ? `${SwapFeeTierInfoMap[swapFeeType].rateStr}` : "0.02%",
-            }
-          : undefined,
-        last7days,
-        marketCap: rowMarketCap ? `$${Math.floor(Number(rowMarketCap || 0)).toLocaleString()}` : "-",
-        liquidity: formatOtherPrice(selectedPriceData.lockedTokensUsd, {
-          decimals: 0,
-          isKMB: false,
-        }),
-        volume24h: formatOtherPrice(selectedPriceData.volumeUsd24h, {
-          decimals: 0,
-          isKMB: false,
-        }),
-        price: selectedPriceData.usd
-          ? formatPrice(selectedPriceData.usd, { isKMB: false, forcedDecimals: true })
-          : "--",
-        priceOf1d: {
-          status: data1day.status,
-          value:
-            data1day.percentDisplay !== "-" ? data1day.percentDisplay.replace(/[+-]/g, "") : data1day.percentDisplay,
-          realValue:
-            data1day.percentDisplay === "-" ? -100000000000 : Number(data1day.percentDisplay.replace(/[%]/g, "")),
-        },
-        priceOf7d: {
-          status: data7day.status,
-          value:
-            data7day.percentDisplay !== "-" ? data7day.percentDisplay.replace(/[+-]/g, "") : data7day.percentDisplay,
-          realValue:
-            data7day.percentDisplay === "-" ? -100000000000 : Number(data7day.percentDisplay.replace(/[%]/g, "")),
-        },
-        priceOf30d: {
-          status: data30D.status,
-          value: data30D.percentDisplay !== "-" ? data30D.percentDisplay.replace(/[+-]/g, "") : data30D.percentDisplay,
-          realValue:
-            data30D.percentDisplay === "-" ? -100000000000 : Number(data30D.percentDisplay.replace(/[%]/g, "")),
-        },
-        idx: 1,
-        graphStatus,
-        isNative: isNativeToken(item),
-      };
-    });
-
-    temp.sort((a: Token, b: Token) => {
-      const volumeCompare =
-        Number(b.volume24h.replace(/,/g, "").slice(1)) - Number(a.volume24h.replace(/,/g, "").slice(1));
-      const marketCapCompare =
-        Number(b.marketCap.replace(/,/g, "").slice(1)) - Number(a.marketCap.replace(/,/g, "").slice(1));
-      const liquidityCompare =
-        Number(b.liquidity.replace(/,/g, "").slice(1)) - Number(a.liquidity.replace(/,/g, "").slice(1));
-      const alphabeticalCompare = a.token.name.localeCompare(b.token.name);
-
-      if (volumeCompare !== 0) {
-        return volumeCompare;
-      } else if (marketCapCompare !== 0) {
-        return marketCapCompare;
-      } else if (liquidityCompare !== 0) {
-        return liquidityCompare;
-      } else {
-        return alphabeticalCompare;
-      }
-    });
-    temp = temp.filter((item: Token) => item.token.path.includes(grc20));
-    return temp.map((item: Token, i: number) => ({ ...item, idx: i }));
-  }, [getGnotPath, showUnverifiedTokens, tokenType, tokens, wugnotPath, tokenPrices]);
-
-  const sortedData = useMemo(() => {
-    const grc20 = tokenType === TOKEN_TYPE.GRC20 ? "gno.land/r/" : "";
-    const temp = firstData.filter((item: Token) => item.token.path.includes(grc20));
-    if (keyword) {
-      return temp.filter(
-        (item: Token) =>
-          item.token.name.toLowerCase().includes(keyword.toLowerCase()) ||
-          item.token.symbol.toLowerCase().includes(keyword.toLowerCase()),
-      );
-    }
-    if (sortOption) {
-      if (sortOption.key === TABLE_HEAD.NAME) {
-        if (sortOption.direction === "asc") {
-          temp.sort((a: Token, b: Token) => b.token.name.localeCompare(a.token.name));
-        } else {
-          temp.sort((a: Token, b: Token) => a.token.name.localeCompare(b.token.name));
-        }
-      } else if (sortOption.key === TABLE_HEAD.PRICE) {
-        if (sortOption.direction === "asc") {
-          temp.sort((a: Token, b: Token) => Number(a.price.slice(1)) - Number(b.price.slice(1)));
-        } else {
-          temp.sort((a: Token, b: Token) => -Number(a.price.slice(1)) + Number(b.price.slice(1)));
-        }
-      } else if (sortOption.key === TABLE_HEAD.PRICE_OF_1D) {
-        if (sortOption.direction === "asc") {
-          temp.sort((a: Token, b: Token) => a.priceOf1d.realValue - b.priceOf1d.realValue);
-        } else {
-          temp.sort((a: Token, b: Token) => -a.priceOf1d.realValue + b.priceOf1d.realValue);
-        }
-      } else if (sortOption.key === TABLE_HEAD.PRICE_OF_30D) {
-        if (sortOption.direction === "asc") {
-          temp.sort((a: Token, b: Token) => a.priceOf30d.realValue - b.priceOf30d.realValue);
-        } else {
-          temp.sort((a: Token, b: Token) => -a.priceOf30d.realValue + b.priceOf30d.realValue);
-        }
-      } else if (sortOption.key === TABLE_HEAD.PRICE_OF_7D) {
-        if (sortOption.direction === "asc") {
-          temp.sort((a: Token, b: Token) => a.priceOf7d.realValue - b.priceOf7d.realValue);
-        } else {
-          temp.sort((a: Token, b: Token) => -a.priceOf7d.realValue + b.priceOf7d.realValue);
-        }
-      } else if (sortOption.key === TABLE_HEAD.MARKET_CAP) {
-        if (sortOption.direction === "asc") {
-          temp.sort(
-            (a: Token, b: Token) =>
-              Number(a.marketCap.replace(/,/g, "").slice(1)) - Number(b.marketCap.replace(/,/g, "").slice(1)),
-          );
-        } else {
-          temp.sort(
-            (a: Token, b: Token) =>
-              -Number(a.marketCap.replace(/,/g, "").slice(1)) + Number(b.marketCap.replace(/,/g, "").slice(1)),
-          );
-        }
-      } else if (sortOption.key === TABLE_HEAD.VOLUME) {
-        if (sortOption.direction === "asc") {
-          temp.sort(
-            (a: Token, b: Token) =>
-              Number(a.volume24h.replace(/,/g, "").slice(1)) - Number(b.volume24h.replace(/,/g, "").slice(1)),
-          );
-        } else {
-          temp.sort(
-            (a: Token, b: Token) =>
-              -Number(a.volume24h.replace(/,/g, "").slice(1)) + Number(b.volume24h.replace(/,/g, "").slice(1)),
-          );
-        }
-      } else if (sortOption.key === TABLE_HEAD.INDEX) {
-        if (sortOption.direction === "asc") {
-          temp.sort((a: Token, b: Token) => a.idx - b.idx);
-        } else {
-          temp.sort((a: Token, b: Token) => -a.idx + b.idx);
-        }
-      } else if (sortOption.key === TABLE_HEAD.LIQUIDITY) {
-        if (sortOption.direction === "asc") {
-          temp.sort(
-            (a: Token, b: Token) =>
-              Number(a.liquidity.replace(/,/g, "").slice(1)) - Number(b.liquidity.replace(/,/g, "").slice(1)),
-          );
-        } else {
-          temp.sort(
-            (a: Token, b: Token) =>
-              -Number(a.liquidity.replace(/,/g, "").slice(1)) + Number(b.liquidity.replace(/,/g, "").slice(1)),
-          );
-        }
-      } else {
-        temp.sort(
-          (a: Token, b: Token) =>
-            -Number(a.volume24h.replace(/,/g, "").slice(1)) + Number(b.volume24h.replace(/,/g, "").slice(1)),
-        );
-      }
-    }
-    return temp.slice(page * MAIN_TOKEN_LIST_SIZE, (page + 1) * MAIN_TOKEN_LIST_SIZE);
-  }, [keyword, tokenType, sortOption, firstData, page]);
+    return {
+      path: item.path,
+      token: {
+        path: item.path,
+        name: item.name,
+        symbol: item.symbol,
+        displaySymbol: item.displaySymbol,
+        logoURI: item.logoURI,
+      },
+      priceGradeType: price.priceGradeType,
+      mostLiquidPool: price.mostLiquidityPool
+        ? {
+            poolId: price.mostLiquidityPool,
+            tokenPair: {
+              tokenA: { ...getGnotPath(tokenA), path: tokenA?.path || "" },
+              tokenB: { ...getGnotPath(tokenB), path: tokenB?.path || "" },
+            },
+            feeRate: splitMostLiquidity.length > 1 ? SwapFeeTierInfoMap[swapFeeType].rateStr : "0.02%",
+          }
+        : undefined,
+      last7days,
+      marketCap: price.marketCap ? `$${Math.floor(Number(price.marketCap || 0)).toLocaleString()}` : "-",
+      liquidity: formatOtherPrice(price.lockedTokensUsd, { decimals: 0, isKMB: false }),
+      volume24h: formatOtherPrice(price.volumeUsd24h, { decimals: 0, isKMB: false }),
+      price: price.usd ? formatPrice(price.usd, { isKMB: false, forcedDecimals: true }) : "--",
+      priceOf1d: {
+        status: data1day.status,
+        value: data1day.percentDisplay !== "-" ? data1day.percentDisplay.replace(/[+-]/g, "") : data1day.percentDisplay,
+      },
+      priceOf7d: {
+        status: data7day.status,
+        value: data7day.percentDisplay !== "-" ? data7day.percentDisplay.replace(/[+-]/g, "") : data7day.percentDisplay,
+      },
+      priceOf30d: {
+        status: data30D.status,
+        value: data30D.percentDisplay !== "-" ? data30D.percentDisplay.replace(/[+-]/g, "") : data30D.percentDisplay,
+      },
+      idx: (page - 1) * MAIN_TOKEN_LIST_SIZE + index + 1,
+      graphStatus: getLast7dGraphStatus(last7days),
+      isNative: isNativeToken(item),
+    };
+  }), [data, getGnotPath, page]);
 
   return (
     <TokenList
-      tokens={sortedData}
-      isFetched={isFetchedTokens && !isLoadingTokens}
+      tokens={rows}
+      isFetched={isFetchedTokens}
       error={error}
       tokenType={tokenType}
       sortOption={sortOption}
@@ -455,7 +299,7 @@ const TokenListContainer: React.FC = () => {
       search={search}
       keyword={keyword}
       currentPage={page}
-      totalPage={Math.ceil(firstData.length / MAIN_TOKEN_LIST_SIZE)}
+      totalPage={Math.ceil((data?.totalCount ?? 0) / MAIN_TOKEN_LIST_SIZE)}
       movePage={movePage}
       isSortOption={isSortOption}
       sort={sort}
