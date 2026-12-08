@@ -158,8 +158,10 @@ const RewardBreakdownTooltipContent: React.FC<RewardBreakdownTooltipContentProps
     sectionLabel: string,
   ) => {
     if (!limitControls.limitedKeys.has(sectionClaim.action.key)) return null;
-    const byPosition = sectionClaim.targetActions.length > 1 &&
-      (section.section === "SWAP_FEES" || section.section === "POSITION_STAKING_REWARDS");
+    if (sectionClaim.targetActions.length === 1) {
+      return <div className="section-limit">{renderItemLimit(limitControls, sectionClaim.action)}</div>;
+    }
+    const byPosition = section.section === "SWAP_FEES" || section.section === "POSITION_STAKING_REWARDS";
     const positionTokens = new Map<string, { path: string; decimals: number; label: string }[]>();
     if (byPosition) {
       for (const token of section.tokens) {
@@ -173,45 +175,38 @@ const RewardBreakdownTooltipContent: React.FC<RewardBreakdownTooltipContentProps
       }
     }
     return (
-      <div className={byPosition ? "section-limit by-position" : "section-limit"}>
-        {byPosition ? (
-          <div className="position-list-heading">
-            <strong>{t("Wallet:myPosi")}</strong>
-            {renderItemLimit(limitControls, sectionClaim.action)}
-          </div>
-        ) : renderItemLimit(limitControls, sectionClaim.action)}
-        {sectionClaim.targetActions.length > 1 && (
-          <ul className="targets">
-            {sectionClaim.targetActions.map(action => {
-              const actionLabel = targetLabel(action.targets[0]);
-              const target = action.targets[0];
-              const tokens = positionTokens.get(target.id);
-              const amounts = new Map(target.tokenAmounts?.map(item => [item.tokenPath, item.amount]));
-              return (
-                <li className="target" key={action.key}>
-                  <div className="target-info">
-                    <span className="content">{actionLabel}</span>
-                    {tokens && (
-                      <span className="position-tokens">
-                        {tokens.flatMap(token => {
-                          const amount = amounts.get(token.path);
-                          return amount === undefined ? [] : [
-                            `${formatPoolPairAmount(BigNumber(amount).shiftedBy(-token.decimals), {
-                              decimals: token.decimals,
-                              isKMB: false,
-                            })} ${token.label}`,
-                          ];
-                        }).join(" · ")}
-                      </span>
-                    )}
-                    {renderItemLimit(limitControls, action)}
-                  </div>
-                  {renderClaimButton(limitControls, action, `${sectionLabel} ${actionLabel}`)}
-                </li>
-              );
-            })}
-          </ul>
-        )}
+      <div className="section-limit claim-target-card">
+        {renderItemLimit(limitControls, sectionClaim.action)}
+        <ul className="targets">
+          {sectionClaim.targetActions.map(action => {
+            const target = action.targets[0];
+            const actionLabel = targetLabel(target);
+            const tokens = positionTokens.get(target.id);
+            const amounts = tokens && new Map(target.tokenAmounts?.map(item => [item.tokenPath, item.amount]));
+            return (
+              <li className="target" key={action.key}>
+                <div className="target-info">
+                  <span className="content">{actionLabel}</span>
+                  {tokens && amounts && (
+                    <span className="position-tokens">
+                      {tokens.flatMap(token => {
+                        const amount = amounts.get(token.path);
+                        return amount === undefined ? [] : [
+                          `${formatPoolPairAmount(BigNumber(amount).shiftedBy(-token.decimals), {
+                            decimals: token.decimals,
+                            isKMB: false,
+                          })} ${token.label}`,
+                        ];
+                      }).join(" · ")}
+                    </span>
+                  )}
+                  {renderItemLimit(limitControls, action)}
+                </div>
+                {renderClaimButton(limitControls, action, `${sectionLabel} ${actionLabel}`)}
+              </li>
+            );
+          })}
+        </ul>
       </div>
     );
   };

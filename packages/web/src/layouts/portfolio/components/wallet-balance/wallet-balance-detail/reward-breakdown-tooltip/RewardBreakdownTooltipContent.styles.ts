@@ -105,25 +105,14 @@ export const RewardBreakdownWrapper = styled.div`
     width: 100%;
     padding: 4px 0;
   }
-  .targets {
-    ${mixins.flexbox("column", "flex-start", "flex-start")};
-    gap: 4px;
-    padding-left: 28px;
-  }
-  .by-position {
+  .claim-target-card {
     background: ${({ theme }) => theme.color.background20};
     border-radius: 8px;
     margin: 8px 0 4px;
     padding: 10px 12px;
-    .position-list-heading {
-      ${mixins.flexbox("row", "center", "space-between")};
-      flex-wrap: wrap;
-      gap: 4px 12px;
-      width: 100%;
-    }
     .targets {
-      padding-left: 0;
-      gap: 0;
+      width: 100%;
+      ${mixins.flexbox("column", "flex-start", "flex-start")};
     }
     .target {
       padding: 6px 0;

@@ -328,6 +328,29 @@ describe("RewardBreakdownTooltipContent", () => {
     expect(claimControls.claim).toHaveBeenCalledWith(fee42.id, [fee42], null);
   });
 
+  it("groups split targets in the same card for all four reward sections", () => {
+    const staking42: PortfolioRewardClaimTarget = {
+      ...staking17, id: "LP_STAKING:position=42", positionId: "42",
+    };
+    const stakingKey = `${staking17.id} ${staking42.id}`;
+    const staking = {
+      ...stakingSection,
+      tokens: stakingSection.tokens.map(token => ({ ...token, claimTargetIds: [staking17.id, staking42.id] })),
+    };
+    const claimControls = controls({ limitedKeys: new Set([swapFeesKey, stakingKey, governanceKey, launchpadKey]) });
+    renderClaiming(claimControls, {
+      bucket: { ...claimable, sections: [swapFeesSection, staking, governanceSection, launchpadSection] },
+      claim: { controls: claimControls, targets: [...claimTargets, staking42] },
+    });
+
+    for (const [name, count] of [["swapFees", 2], ["positionStaking", 2], ["gnsDelegation", 4], ["launchpad", 2]] as const) {
+      const card = sectionNamed(name).querySelector<HTMLElement>(".claim-target-card")!;
+      expect(within(card).getByRole("status")).toHaveTextContent("Wallet:overral.rewardBreakdown.itemLimit");
+      expect(within(card).getAllByRole("listitem")).toHaveLength(count);
+      expect(within(card).getAllByRole("button")).toHaveLength(count);
+    }
+  });
+
   it("distinguishes direct and Launchpad-routed targets when delegation rewards must be claimed separately", () => {
     renderClaiming(controls({ limitedKeys: new Set([governanceKey]) }));
 

@@ -280,7 +280,7 @@ const idleClaimControls: PortfolioRewardClaimControls = {
   claim: fn(),
 };
 
-// Simulate a limit when combining LP positions; each position can still claim separately.
+// Combined claims exceed the simulated limit; individual targets can still claim separately.
 const useStoryClaimExecutor = (
   onSuccess: (targets: PortfolioRewardClaimTarget[]) => void,
 ): PortfolioRewardClaimExecutor => {
@@ -290,9 +290,7 @@ const useStoryClaimExecutor = (
       setIsClaiming(true);
       await delay(500);
       setIsClaiming(false);
-      const exceeds =
-        targets.length > 1 && targets.some(target => target.type === "LP_FEE" || target.type === "LP_STAKING");
-      if (exceeds) return { status: "limit" as const };
+      if (targets.length > 1) return { status: "limit" as const };
       onSuccess(targets);
       return { status: "success" as const };
     },
