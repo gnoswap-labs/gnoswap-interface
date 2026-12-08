@@ -3,7 +3,7 @@ import { select } from "d3-selection";
 
 import { ThemeKeys } from "@styles/ThemeTypes";
 
-import { drawLiquidityBar, getLiquidityBarColors } from "../LiquidityBar";
+import { drawLiquidityBar, getLiquidityBarFills, LiquidityBarGradients } from "../LiquidityBar";
 import { ReservedBin } from "../PoolGraph.types";
 import { PoolGraphSVGContainer } from "./PoolGraphSVG.styles";
 import { useTheme } from "@emotion/react";
@@ -111,7 +111,7 @@ const PoolGraphSVG = forwardRef<SVGSVGElement, PoolGraphSVGProps>(
 
     /** Update Chart by data */
     function updateChart() {
-      const colors = getLiquidityBarColors(theme.color);
+      const fills = getLiquidityBarFills(theme.color, graphId);
       const showPosition = isPosition && !disableBlackBars;
 
       // Create a chart bar.
@@ -150,7 +150,7 @@ const PoolGraphSVG = forwardRef<SVGSVGElement, PoolGraphSVGProps>(
               y,
               height,
               showPosition ? undefined : bin.tokenAValueShare,
-              colors,
+              fills,
               "bin-inner",
             );
 
@@ -163,7 +163,7 @@ const PoolGraphSVG = forwardRef<SVGSVGElement, PoolGraphSVGProps>(
                 position.y,
                 position.height,
                 bin.positionTokenAValueShare,
-                colors,
+                fills,
                 "bin-position-overlay",
               );
             }
@@ -243,6 +243,9 @@ const PoolGraphSVG = forwardRef<SVGSVGElement, PoolGraphSVGProps>(
         onMouseLeave={onMouseLeave}
         onTouchStart={onTouchStart}
       >
+        <defs>
+          <LiquidityBarGradients color={theme.color} graphId={graphId} themeKey={themeKey} />
+        </defs>
         <g
           ref={chartRef}
           width={boundsWidth}

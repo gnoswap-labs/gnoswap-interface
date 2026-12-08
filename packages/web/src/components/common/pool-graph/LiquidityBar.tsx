@@ -1,7 +1,7 @@
 import styled from "@emotion/styled";
 import { select } from "d3-selection";
 
-import { ThemeColorType } from "@styles/ThemeTypes";
+import { ThemeColorType, ThemeKeys } from "@styles/ThemeTypes";
 
 interface LiquidityBarColors {
   tokenA: string;
@@ -14,6 +14,37 @@ export const getLiquidityBarColors = (color: ThemeColorType): LiquidityBarColors
   tokenB: color.chartCandleUp,
   neutral: color.background05,
 });
+
+const getLiquidityBarGradientId = (graphId: string, token: "tokenA" | "tokenB") => `liquidity-bar-${graphId}-${token}`;
+
+export const getLiquidityBarFills = (color: ThemeColorType, graphId: string): LiquidityBarColors => ({
+  tokenA: `url(#${getLiquidityBarGradientId(graphId, "tokenA")})`,
+  tokenB: `url(#${getLiquidityBarGradientId(graphId, "tokenB")})`,
+  neutral: color.background05,
+});
+
+export function LiquidityBarGradients({
+  color,
+  graphId,
+  themeKey,
+}: {
+  color: ThemeColorType;
+  graphId: string;
+  themeKey: ThemeKeys;
+}) {
+  const colors = getLiquidityBarColors(color);
+  const dark = themeKey === "dark";
+  return (
+    <>
+      {(["tokenA", "tokenB"] as const).map(token => (
+        <linearGradient key={token} id={getLiquidityBarGradientId(graphId, token)} x1="0" x2="0" y1="0" y2="1">
+          <stop offset="0%" stopColor={colors[token]} stopOpacity={dark ? 0.7 : 1} />
+          <stop offset="100%" stopColor={colors[token]} stopOpacity={dark ? 0.14 : 0.2} />
+        </linearGradient>
+      ))}
+    </>
+  );
+}
 
 const Legend = styled.div`
   display: flex;
@@ -68,7 +99,7 @@ export function drawLiquidityBar(
   y: number,
   height: number,
   tokenAValueShare: number | undefined,
-  colors: LiquidityBarColors,
+  fills: LiquidityBarColors,
   className: string,
 ) {
   if (height <= 0 || width <= 0) return;
@@ -87,13 +118,13 @@ export function drawLiquidityBar(
   };
 
   if (tokenAValueShare === undefined) {
-    draw(y, height, colors.neutral);
+    draw(y, height, fills.neutral);
     return;
   }
 
   // Stack within the existing visible height, including bars raised to the minimum pixel height.
   const tokenAHeight = tokenAValueShare * height;
   const tokenBHeight = height - tokenAHeight;
-  if (tokenBHeight > 0) draw(y, tokenBHeight, colors.tokenB);
-  if (tokenAHeight > 0) draw(y + tokenBHeight, tokenAHeight, colors.tokenA);
+  if (tokenBHeight > 0) draw(y, tokenBHeight, fills.tokenB);
+  if (tokenAHeight > 0) draw(y + tokenBHeight, tokenAHeight, fills.tokenA);
 }
