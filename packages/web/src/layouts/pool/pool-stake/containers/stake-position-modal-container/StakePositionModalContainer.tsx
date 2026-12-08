@@ -1,3 +1,4 @@
+import axios from "axios";
 import { useEffect, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 
@@ -27,10 +28,10 @@ import StakePositionModal from "../../components/stake-position-modal/StakePosit
 interface StakePositionModalContainerProps {
   positions: PoolPositionModel[];
   refetchPositions: () => Promise<void>;
-  onStaked?: (ids: string[]) => void;
+  onDeselect?: (ids: string[]) => void;
 }
 
-const StakePositionModalContainer = ({ positions, refetchPositions, onStaked }: StakePositionModalContainerProps) => {
+const StakePositionModalContainer = ({ positions, refetchPositions, onDeselect }: StakePositionModalContainerProps) => {
   const router = useCustomRouter();
   const { account, currentChainId } = useWallet();
   const queryClient = useQueryClient();
@@ -96,32 +97,56 @@ const StakePositionModalContainer = ({ positions, refetchPositions, onStaked }: 
       mounted.current &&
       currentScope.current.address === initialScope.current.address &&
       currentScope.current.chainId === initialScope.current.chainId;
-    const hasPendingRemoval = () => {
+    const removedIds = () => {
       const removals = queryClient.getQueryData<ConfirmedPositionRemoval[]>(
         confirmedPositionRemovalsKey(currentChainId, address),
       ) ?? [];
-      return positions.some(position => removals.some(
+      return positions.filter(position => removals.some(
         removal => removal.lpTokenId === position.lpTokenId && removal.poolPath === position.poolPath,
-      ));
+      )).map(position => position.lpTokenId);
     };
-    if (!scopeMatches() || !positions.length || hasPendingRemoval() ||
+    if (!scopeMatches() || !positions.length ||
       positions.some(position => position.owner.toLowerCase() !== address.toLowerCase())) {
       showResult({ kind: "error" });
       return;
     }
+    const rejectInvalid = (ids: string[]) => {
+      onDeselect?.(ids);
+      submitting.current = false;
+      showResult({ kind: "error" });
+    };
+    const removed = removedIds();
+    if (removed.length) {
+      rejectInvalid(removed);
+      return;
+    }
     submitting.current = true;
     try {
-      const latest = await Promise.all(positions.map(position => positionRepository.getPositionById(position.lpTokenId)));
+      const latest = await Promise.allSettled(positions.map(position => positionRepository.getPositionById(position.lpTokenId)));
       if (!scopeMatches()) {
         submitting.current = false;
         return;
       }
-      if (hasPendingRemoval() || latest.some((position, index) =>
-        position.lpTokenId !== positions[index].lpTokenId ||
-        position.poolPath !== positions[index].poolPath ||
-        position.owner.toLowerCase() !== address.toLowerCase() ||
-        position.closed || position.staked
-      )) {
+      const invalid = new Set(removedIds());
+      let unavailable = false;
+      latest.forEach((result, index) => {
+        const selected = positions[index];
+        if (result.status === "rejected") {
+          if (axios.isAxiosError(result.reason) && result.reason.response?.status === 404) invalid.add(selected.lpTokenId);
+          else unavailable = true;
+          return;
+        }
+        const position = result.value;
+        if (!position || position.lpTokenId !== selected.lpTokenId || position.poolPath !== selected.poolPath ||
+          position.owner.toLowerCase() !== address.toLowerCase() || position.closed || position.staked) {
+          invalid.add(selected.lpTokenId);
+        }
+      });
+      if (invalid.size) {
+        rejectInvalid([...invalid]);
+        return;
+      }
+      if (unavailable) {
         submitting.current = false;
         showResult({ kind: "error" });
         return;
@@ -186,7 +211,7 @@ const StakePositionModalContainer = ({ positions, refetchPositions, onStaked }: 
 
     showResult(outcome, messageData);
     if (outcome.kind === "success") {
-      onStaked?.(positions.map(position => position.lpTokenId));
+      onDeselect?.(positions.map(position => position.lpTokenId));
       removeReferrerFromLocalStorage();
     }
 

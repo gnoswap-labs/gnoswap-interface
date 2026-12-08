@@ -10,10 +10,10 @@ export interface Props {
   positions: PoolPositionModel[];
   selectedIds: string[];
   refetchPositions: () => Promise<void>;
-  onStaked?: (ids: string[]) => void;
+  onDeselect?: (ids: string[]) => void;
 }
 
-export const useStakePositionModal = ({ positions, selectedIds, refetchPositions, onStaked }: Props) => {
+export const useStakePositionModal = ({ positions, selectedIds, refetchPositions, onDeselect }: Props) => {
   const [, setOpenedModal] = useAtom(CommonState.openedModal);
   const [, setModalContent] = useAtom(CommonState.modalContent);
 
@@ -24,9 +24,9 @@ export const useStakePositionModal = ({ positions, selectedIds, refetchPositions
   const openModal = useCallback(() => {
     setOpenedModal(true);
     setModalContent(
-      <StakePositionModalContainer positions={selectedPositions} refetchPositions={refetchPositions} onStaked={onStaked} />,
+      <StakePositionModalContainer positions={selectedPositions} refetchPositions={refetchPositions} onDeselect={onDeselect} />,
     );
-  }, [onStaked, refetchPositions, selectedPositions, setModalContent, setOpenedModal]);
+  }, [onDeselect, refetchPositions, selectedPositions, setModalContent, setOpenedModal]);
 
   return {
     openModal,

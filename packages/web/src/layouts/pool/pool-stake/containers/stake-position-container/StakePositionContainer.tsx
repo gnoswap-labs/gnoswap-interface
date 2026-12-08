@@ -154,7 +154,7 @@ const ScopedStakePositionContainer: React.FC<StakePositionContainerProps> = ({ o
     refetchPositions: async () => {
       await refetchPositions();
     },
-    onStaked: ids => setSelectedPositions(previous => previous.filter(position => !ids.includes(position.lpTokenId))),
+    onDeselect: ids => setSelectedPositions(previous => previous.filter(position => !ids.includes(position.lpTokenId))),
   });
 
   const checkedAll = total > 0 && selectedPositions.length === total &&

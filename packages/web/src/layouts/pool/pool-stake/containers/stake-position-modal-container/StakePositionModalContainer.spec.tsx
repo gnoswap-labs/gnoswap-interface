@@ -67,11 +67,14 @@ jest.mock("@hooks/common/use-transaction-event-store", () => jest.requireActual(
 jest.mock("@hooks/token/data/use-token-data", () => ({ useTokenData: () => ({}) }));
 jest.mock("@query/pools", () => ({ useGetPoolList: () => ({}), useRefetchGetPoolDetailByPath: () => ({}) }));
 
+const onDeselect = jest.fn();
+
 function StakePage({ positions }: { positions: PoolPositionModel[] }) {
   const { openModal } = useStakePositionModal({
     positions,
     selectedIds: positions.map(item => item.lpTokenId),
     refetchPositions: jest.fn(),
+    onDeselect,
   });
   return <button onClick={openModal}>Stake</button>;
 }
@@ -147,16 +150,27 @@ it.each([
   { owner: "another-wallet" },
   { poolPath: "another-pool" },
 ])("refuses to stake a position that changed after selection: %o", async changes => {
-  getPositionById.mockResolvedValueOnce({ ...position, ...changes });
-  submitStake();
+  const valid = { ...position, lpTokenId: "2" };
+  getPositionById.mockResolvedValueOnce(valid).mockResolvedValueOnce({ ...position, ...changes });
+  submitStake([valid, position]);
   expect(await screen.findByText("Modal:confirm.general.failed.title")).toBeVisible();
   expect(stakePositions).not.toHaveBeenCalled();
+  expect(onDeselect).toHaveBeenCalledWith([position.lpTokenId]);
 });
 
 it("does not stake if a selected position cannot be refreshed", async () => {
   getPositionById.mockRejectedValueOnce(new Error("network"));
   submitStake();
   expect(await screen.findByText("Modal:confirm.general.failed.title")).toBeVisible();
+  expect(stakePositions).not.toHaveBeenCalled();
+  expect(onDeselect).not.toHaveBeenCalled();
+});
+
+it("deselects a missing position without submitting the remaining selection", async () => {
+  getPositionById.mockResolvedValueOnce(position).mockRejectedValueOnce({ isAxiosError: true, response: { status: 404 } });
+  submitStake([position, { ...position, lpTokenId: "2" }]);
+  expect(await screen.findByText("Modal:confirm.general.failed.title")).toBeVisible();
+  expect(onDeselect).toHaveBeenCalledWith(["2"]);
   expect(stakePositions).not.toHaveBeenCalled();
 });
 
