@@ -2,6 +2,7 @@ import { act, renderHook } from "@testing-library/react";
 
 import { WalletClient } from "@common/clients/wallet-client";
 import { AccountModel } from "@models/account/account-model";
+import { createDeferred } from "@test/deferred";
 
 import { useAdenaAccountResync } from "./use-adena-account-resync";
 
@@ -80,17 +81,116 @@ describe("useAdenaAccountResync", () => {
     await fireVisible();
 
     expect(onAccountChanged).toHaveBeenCalledTimes(1);
-    expect(walletClient.getAccount).not.toHaveBeenCalled();
+    expect(walletClient.getAccount).toHaveBeenCalledTimes(1);
+  });
+
+  it("resyncs a changed account without waiting for the network lookup", async () => {
+    const network = createDeferred<string | null>();
+    const walletClient = createWalletClient("ADENA", { address: "g1other", chainId: account.chainId });
+    walletClient.getNetworkChainId = jest.fn().mockReturnValue(network.promise);
+    const onAccountChanged = jest.fn();
+    renderHook(() => useAdenaAccountResync(walletClient, account, onAccountChanged));
+
+    await fireVisible();
+    expect(onAccountChanged).toHaveBeenCalledTimes(1);
+    expect(walletClient.getNetworkChainId).toHaveBeenCalledTimes(1);
+    expect(walletClient.getAccount).toHaveBeenCalledTimes(1);
+
+    await fireVisible();
+    await act(async () => network.resolve("onyx-1"));
+    expect(onAccountChanged).toHaveBeenCalledTimes(1);
+    expect(walletClient.getNetworkChainId).toHaveBeenCalledTimes(1);
+    expect(walletClient.getAccount).toHaveBeenCalledTimes(1);
+  });
+
+  it("resyncs a changed network without waiting for the account lookup", async () => {
+    const lookup = createDeferred<{ status: "success"; data: AccountData }>();
+    const walletClient = createWalletClient("ADENA", null);
+    walletClient.getAccount.mockReturnValue(lookup.promise);
+    walletClient.getNetworkChainId = jest.fn().mockResolvedValue("onyx-1");
+    const onAccountChanged = jest.fn();
+    renderHook(() => useAdenaAccountResync(walletClient, account, onAccountChanged));
+
+    await fireVisible();
+    expect(onAccountChanged).toHaveBeenCalledTimes(1);
+    expect(walletClient.getAccount).toHaveBeenCalledTimes(1);
+
+    await fireVisible();
+    await act(async () => lookup.resolve({ status: "success", data: { address: "g1other", chainId: "onyx-1" } }));
+    expect(onAccountChanged).toHaveBeenCalledTimes(1);
+    expect(walletClient.getNetworkChainId).toHaveBeenCalledTimes(1);
+    expect(walletClient.getAccount).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["network", "account"] as const)("detects a mismatch when the %s lookup fails", async failed => {
+    const walletClient = createWalletClient("ADENA", { address: "g1other", chainId: account.chainId });
+    walletClient.getNetworkChainId = jest.fn().mockResolvedValue("onyx-1");
+    if (failed === "network") {
+      (walletClient.getNetworkChainId as jest.Mock).mockRejectedValue(new Error("network unavailable"));
+    } else {
+      walletClient.getAccount.mockRejectedValue(new Error("account unavailable"));
+    }
+    const onAccountChanged = jest.fn();
+    renderHook(() => useAdenaAccountResync(walletClient, account, onAccountChanged));
+
+    await fireVisible();
+    expect(onAccountChanged).toHaveBeenCalledTimes(1);
+  });
+
+  it("coalesces focus events until both unchanged lookups settle, then rechecks", async () => {
+    const network = createDeferred<string | null>();
+    const lookup = createDeferred<{ status: "success"; data: AccountData }>();
+    const walletClient = createWalletClient("ADENA", null);
+    walletClient.getNetworkChainId = jest.fn().mockReturnValueOnce(network.promise).mockResolvedValue(account.chainId);
+    walletClient.getAccount
+      .mockReturnValueOnce(lookup.promise)
+      .mockResolvedValue({ status: "success", data: { address: "g1other", chainId: account.chainId } });
+    const onAccountChanged = jest.fn();
+    renderHook(() => useAdenaAccountResync(walletClient, account, onAccountChanged));
+
+    await fireVisible();
+    await fireVisible();
+    await act(async () => network.resolve(account.chainId));
+    expect(walletClient.getNetworkChainId).toHaveBeenCalledTimes(1);
+    expect(walletClient.getAccount).toHaveBeenCalledTimes(1);
+    expect(onAccountChanged).not.toHaveBeenCalled();
+
+    await act(async () => lookup.resolve({ status: "success", data: account }));
+    expect(walletClient.getNetworkChainId).toHaveBeenCalledTimes(2);
+    expect(walletClient.getAccount).toHaveBeenCalledTimes(2);
+    expect(onAccountChanged).toHaveBeenCalledTimes(1);
+  });
+
+  it("discards both lookup results when the account changes on the same wallet client", async () => {
+    const network = createDeferred<string | null>();
+    const lookup = createDeferred<{ status: "success"; data: AccountData }>();
+    const walletClient = createWalletClient("ADENA", null);
+    walletClient.getNetworkChainId = jest.fn().mockReturnValue(network.promise);
+    walletClient.getAccount.mockReturnValue(lookup.promise);
+    const onAccountChanged = jest.fn();
+    const { rerender } = renderHook(current => useAdenaAccountResync(walletClient, current, onAccountChanged), {
+      initialProps: account,
+    });
+
+    await fireVisible();
+    rerender({ ...account, address: "g1next" });
+    await act(async () => {
+      network.resolve("onyx-1");
+      lookup.resolve({ status: "success", data: { address: "g1other", chainId: "onyx-1" } });
+    });
+    expect(onAccountChanged).not.toHaveBeenCalled();
   });
 
   it("does nothing when the Adena account is unchanged", async () => {
     const walletClient = createWalletClient("ADENA", { address: "g1current", chainId: "dev.gnoswap" });
+    walletClient.getNetworkChainId = jest.fn().mockResolvedValue(account.chainId);
     const onAccountChanged = jest.fn();
     renderHook(() => useAdenaAccountResync(walletClient, account, onAccountChanged));
 
     await fireVisible();
 
     expect(walletClient.getAccount).toHaveBeenCalledTimes(1);
+    expect(walletClient.getNetworkChainId).toHaveBeenCalledTimes(1);
     expect(onAccountChanged).not.toHaveBeenCalled();
   });
 

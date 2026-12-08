@@ -55,26 +55,25 @@ export const useAdenaAccountResync = (
 
       checking = true;
       let resynced = false;
-      try {
-        // GetAccount needs the selected network's RPC. A chain mismatch must
-        // still invalidate the old account when that RPC is slow or unavailable.
-        const chainId = await walletClient.getNetworkChainId?.().catch(() => null);
-        if (!isOriginActive(origin)) return;
-        if (chainId && chainId !== origin.chainId) {
-          resynced = true;
-          onAccountChangedRef.current();
-        } else {
-          const response = await walletClient.getAccount();
-          if (isOriginActive(origin) && hasWalletAccountChanged(origin, response)) {
-            resynced = true;
-            onAccountChangedRef.current();
-          }
-        }
-      } catch {
-        // A failed lookup leaves the current state as is.
-      } finally {
-        checking = false;
-      }
+      const resync = () => {
+        if (resynced || !isOriginActive(origin)) return;
+        resynced = true;
+        onAccountChangedRef.current();
+      };
+
+      // Either lookup can be slow, so a mismatch from one must not wait for the other.
+      const checkNetwork = async () => {
+        const chainId = await walletClient.getNetworkChainId?.();
+        if (chainId && chainId !== origin.chainId) resync();
+      };
+      const checkWalletAccount = async () => {
+        const response = await walletClient.getAccount();
+        if (hasWalletAccountChanged(origin, response)) resync();
+      };
+
+      // Failures leave the current state as is, without blocking a mismatch from the other lookup.
+      await Promise.allSettled([checkNetwork(), checkWalletAccount()]);
+      checking = false;
 
       if (resynced || !isOriginActive(origin)) {
         recheckPending = false;
