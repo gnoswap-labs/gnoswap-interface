@@ -140,6 +140,59 @@ describe("PortfolioRepositoryImpl.getRewardsByAddress", () => {
     expect(get).toHaveBeenCalledWith({ url: "/users/g1%2F..%2Fx/rewards" });
   });
 
+  it.each(["GOV_PROTOCOL", "LAUNCH_PROTOCOL"])("accepts a referenced %s target with a token path", async type => {
+    const data = payload();
+    const target = { id: type, type, tokenPath: "gno.land/r/token.TOKEN" };
+    data.claimable.sections[1] = section("SWAP_FEES", [{
+      tokenPath: target.tokenPath, amount: "1", decimals: 6, usdValue: "1", usdCoverage: "COMPLETE",
+      claimTargetIds: [target.id],
+    }]);
+    const { repository } = repositoryReturning({ ...data, claimTargets: [...data.claimTargets, target] });
+    await expect(repository.getRewardsByAddress("g1wallet")).resolves.toMatchObject({
+      claimTargets: expect.arrayContaining([target]),
+    });
+  });
+
+  it("accepts a zero claimable row without references and claimed rows without references", async () => {
+    const data = payload();
+    data.claimable.sections[1] = section("SWAP_FEES", [{
+      tokenPath: "zero", amount: "000", decimals: 6, usdValue: "0", usdCoverage: "COMPLETE", claimTargetIds: [],
+    }]);
+    const { repository } = repositoryReturning(data);
+    await expect(repository.getRewardsByAddress("g1wallet")).resolves.toMatchObject({
+      claimable: { sections: expect.arrayContaining([expect.objectContaining({
+        section: "SWAP_FEES", tokens: expect.arrayContaining([expect.objectContaining({ tokenPath: "zero" })]),
+      })]) },
+    });
+  });
+
+  it.each(["GOV_PROTOCOL", "LAUNCH_PROTOCOL"])("rejects %s targets with missing or empty token paths", async type => {
+    for (const tokenPath of [undefined, "", "   "]) {
+      const data = payload();
+      const target = { id: "protocol", type, tokenPath };
+      const { repository } = repositoryReturning({ ...data, claimTargets: [...data.claimTargets, target] });
+      await expect(repository.getRewardsByAddress("g1wallet")).rejects.toThrow(/token.?path/i);
+    }
+  });
+
+  it.each([undefined, []])("rejects a positive claimable row with missing or empty references", async claimTargetIds => {
+    const data = payload();
+    const row = { tokenPath: "orphan-row", amount: "0001", decimals: 6, usdValue: "1", usdCoverage: "COMPLETE", claimTargetIds };
+    data.claimable.sections[1] = section("SWAP_FEES", [row]);
+    const { repository } = repositoryReturning(data);
+    await expect(repository.getRewardsByAddress("g1wallet")).rejects.toThrow("has no claim targets");
+  });
+
+  it("rejects targets not referenced by any positive claimable row", async () => {
+    const data = payload();
+    const target = { id: "unreferenced", type: "GOV_EMISSION" };
+    data.claimable.sections[1] = section("SWAP_FEES", [{
+      tokenPath: "zero", amount: "0", decimals: 6, usdValue: "0", usdCoverage: "COMPLETE", claimTargetIds: [target.id],
+    }]);
+    const { repository } = repositoryReturning({ ...data, claimTargets: [...data.claimTargets, target] });
+    await expect(repository.getRewardsByAddress("g1wallet")).rejects.toThrow("unreferenced claim target");
+  });
+
   it.each([
     ["a missing payload", () => undefined],
     ["a missing section", (data: Payload) => ({ ...data, claimed: bucket(emptySections().slice(1)) })],

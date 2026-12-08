@@ -73,7 +73,7 @@
       "target": {
         "deposit": "Dépôt #{{id}}",
         "emission": "Émissions",
-        "position": "Poste #{{id}}",
+        "position": "Position #{{id}}",
         "protocolFee": "Frais du protocole {{token}}"
       }
     },

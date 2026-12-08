@@ -41,7 +41,7 @@ function parseUsd(value: JsonObject, name: string): Pick<PortfolioRewardTokenMod
   return { usdValue, usdCoverage };
 }
 
-function parseToken(value: unknown, targetIds: ReadonlySet<string>): PortfolioRewardTokenModel {
+function parseToken(value: unknown, targetIds: ReadonlySet<string>, referencedTargets?: Set<string>): PortfolioRewardTokenModel {
   if (!isObject(value)) fail("a token row is not an object");
   const { tokenPath, amount, decimals, claimTargetIds = [] } = value;
   if (typeof tokenPath !== "string" || tokenPath === "") fail("a token row has no token path");
@@ -50,25 +50,33 @@ function parseToken(value: unknown, targetIds: ReadonlySet<string>): PortfolioRe
     fail(`${tokenPath} has invalid decimals`);
   }
   if (!Array.isArray(claimTargetIds)) fail(`${tokenPath} has invalid claim targets`);
+  const positive = /[1-9]/.test(amount);
+  if (referencedTargets && positive && claimTargetIds.length === 0) fail(`${tokenPath} has no claim targets`);
   const ids: string[] = [];
   for (const id of claimTargetIds) {
     if (typeof id !== "string" || !targetIds.has(id)) fail(`${tokenPath} references an unknown claim target`);
+    if (referencedTargets && positive) referencedTargets.add(id);
     ids.push(id);
   }
   return { tokenPath, amount, decimals, ...parseUsd(value, tokenPath), claimTargetIds: ids };
 }
 
-function parseSection(value: unknown, targetIds: ReadonlySet<string>): PortfolioRewardSectionModel {
+function parseSection(value: unknown, targetIds: ReadonlySet<string>, referencedTargets?: Set<string>): PortfolioRewardSectionModel {
   if (!isObject(value)) fail("a reward section is not an object");
   const { section, tokens } = value;
   if (!isOneOf(PORTFOLIO_REWARD_SECTION_TYPES, section)) fail("unknown reward section");
   if (!Array.isArray(tokens)) fail(`${section} has no token rows`);
-  return { section, ...parseUsd(value, section), tokens: tokens.map(token => parseToken(token, targetIds)) };
+  return { section, ...parseUsd(value, section), tokens: tokens.map(token => parseToken(token, targetIds, referencedTargets)) };
 }
 
-function parseBucket(value: unknown, name: string, targetIds: ReadonlySet<string>): PortfolioRewardBucketModel {
+function parseBucket(
+  value: unknown,
+  name: string,
+  targetIds: ReadonlySet<string>,
+  referencedTargets?: Set<string>,
+): PortfolioRewardBucketModel {
   if (!isObject(value) || !Array.isArray(value.sections)) fail(`${name} has no sections`);
-  const sections = value.sections.map(section => parseSection(section, targetIds));
+  const sections = value.sections.map(section => parseSection(section, targetIds, referencedTargets));
   return {
     ...parseUsd(value, name),
     sections: PORTFOLIO_REWARD_SECTION_TYPES.map(type => {
@@ -88,7 +96,7 @@ function parseTarget(value: unknown): PortfolioRewardClaimTarget {
   for (const field of OPTIONAL_TARGET_FIELDS) {
     const fieldValue = value[field];
     if (fieldValue === undefined) continue;
-    if (typeof fieldValue !== "string" || fieldValue === "") fail(`${id} has an invalid ${field}`);
+    if (typeof fieldValue !== "string" || fieldValue.trim() === "") fail(`${id} has an invalid ${field}`);
     target[field] = fieldValue;
   }
   let tokenAmounts: { tokenPath: string; amount: string }[] | undefined;
@@ -108,6 +116,7 @@ function parseTarget(value: unknown): PortfolioRewardClaimTarget {
     return { ...target, type, positionId: target.positionId, tokenAmounts };
   }
   if (type === "LAUNCH_DEPOSIT" && (!target.projectId || !target.depositId)) fail(`${id} has no deposit`);
+  if ((type === "GOV_PROTOCOL" || type === "LAUNCH_PROTOCOL") && !target.tokenPath) fail(`${id} has no token path`);
   return { ...target, type, ...(tokenAmounts === undefined ? {} : { tokenAmounts }) };
 }
 
@@ -116,8 +125,11 @@ function parsePortfolioRewards(value: unknown): PortfolioRewardsModel {
   const claimTargets = value.claimTargets.map(parseTarget);
   const targetIds = new Set(claimTargets.map(target => target.id));
   if (targetIds.size !== claimTargets.length) fail("duplicate claim target IDs");
+  const referencedTargets = new Set<string>();
+  const claimable = parseBucket(value.claimable, "claimable", targetIds, referencedTargets);
+  if (referencedTargets.size !== targetIds.size) fail("an unreferenced claim target");
   return {
-    claimable: parseBucket(value.claimable, "claimable", targetIds),
+    claimable,
     // Claimed history is read-only; a claim target there would be a contract violation.
     claimed: parseBucket(value.claimed, "claimed", new Set()),
     claimTargets,
