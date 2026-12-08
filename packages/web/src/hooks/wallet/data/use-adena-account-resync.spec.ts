@@ -137,27 +137,34 @@ describe("useAdenaAccountResync", () => {
     expect(onAccountChanged).toHaveBeenCalledTimes(1);
   });
 
-  it("coalesces focus events until both unchanged lookups settle, then rechecks", async () => {
+  it.each(["account", "network"] as const)("rechecks the settled %s lookup while its peer is pending", async ready => {
     const network = createDeferred<string | null>();
     const lookup = createDeferred<{ status: "success"; data: AccountData }>();
-    const walletClient = createWalletClient("ADENA", null);
-    walletClient.getNetworkChainId = jest.fn().mockReturnValueOnce(network.promise).mockResolvedValue(account.chainId);
-    walletClient.getAccount
-      .mockReturnValueOnce(lookup.promise)
-      .mockResolvedValue({ status: "success", data: { address: "g1other", chainId: account.chainId } });
+    const walletClient = createWalletClient("ADENA", account);
+    const getNetwork = jest.fn();
+    walletClient.getNetworkChainId = getNetwork;
+    if (ready === "account") {
+      getNetwork.mockReturnValue(network.promise);
+      walletClient.getAccount.mockResolvedValueOnce({ status: "success", data: account }).mockResolvedValue({
+        status: "success",
+        data: { ...account, address: "g1other" },
+      });
+    } else {
+      walletClient.getAccount.mockReturnValue(lookup.promise);
+      getNetwork.mockResolvedValueOnce(account.chainId).mockResolvedValue("onyx-1");
+    }
     const onAccountChanged = jest.fn();
     renderHook(() => useAdenaAccountResync(walletClient, account, onAccountChanged));
-
     await fireVisible();
-    await fireVisible();
-    await act(async () => network.resolve(account.chainId));
-    expect(walletClient.getNetworkChainId).toHaveBeenCalledTimes(1);
-    expect(walletClient.getAccount).toHaveBeenCalledTimes(1);
     expect(onAccountChanged).not.toHaveBeenCalled();
-
-    await act(async () => lookup.resolve({ status: "success", data: account }));
-    expect(walletClient.getNetworkChainId).toHaveBeenCalledTimes(2);
-    expect(walletClient.getAccount).toHaveBeenCalledTimes(2);
+    await fireVisible();
+    expect(onAccountChanged).toHaveBeenCalledTimes(1);
+    expect(getNetwork).toHaveBeenCalledTimes(ready === "network" ? 2 : 1);
+    expect(walletClient.getAccount).toHaveBeenCalledTimes(ready === "account" ? 2 : 1);
+    await act(async () => {
+      network.resolve("onyx-1");
+      lookup.resolve({ status: "success", data: { ...account, address: "g1other" } });
+    });
     expect(onAccountChanged).toHaveBeenCalledTimes(1);
   });
 

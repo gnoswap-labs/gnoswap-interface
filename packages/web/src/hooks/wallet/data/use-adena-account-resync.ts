@@ -28,8 +28,7 @@ export const useAdenaAccountResync = (
     }
 
     let disposed = false;
-    let checking = false;
-    let recheckPending = false;
+    let resynced = false;
 
     // A lookup only applies while its wallet client and account are still the active ones.
     const isOriginActive = (origin: AccountModel) => {
@@ -43,47 +42,47 @@ export const useAdenaAccountResync = (
       );
     };
 
-    const checkAccount = async () => {
+    const makeCheck = (mismatch: (origin: AccountModel) => Promise<boolean>) => {
+      let checking = false;
+      let pending = false;
+      return async (origin: AccountModel) => {
+        if (checking) {
+          pending = true;
+          return;
+        }
+        checking = true;
+        try {
+          do {
+            pending = false;
+            let changed = false;
+            try {
+              changed = await mismatch(origin);
+            } catch {
+              // An unavailable lookup is not evidence of an identity change.
+            }
+            if (resynced || !isOriginActive(origin)) return;
+            if (changed) {
+              resynced = true;
+              onAccountChangedRef.current();
+              return;
+            }
+          } while (pending && document.visibilityState === "visible");
+        } finally {
+          checking = false;
+        }
+      };
+    };
+
+    const checkNetwork = makeCheck(async origin => {
+      const chainId = await walletClient.getNetworkChainId?.();
+      return !!chainId && chainId !== origin.chainId;
+    });
+    const checkWalletAccount = makeCheck(async origin => hasWalletAccountChanged(origin, await walletClient.getAccount()));
+    const checkAccount = () => {
       const origin = accountRef.current;
-      if (disposed || document.visibilityState !== "visible" || !origin) {
-        return;
-      }
-      if (checking) {
-        recheckPending = true;
-        return;
-      }
-
-      checking = true;
-      let resynced = false;
-      const resync = () => {
-        if (resynced || !isOriginActive(origin)) return;
-        resynced = true;
-        onAccountChangedRef.current();
-      };
-
-      // Either lookup can be slow, so a mismatch from one must not wait for the other.
-      const checkNetwork = async () => {
-        const chainId = await walletClient.getNetworkChainId?.();
-        if (chainId && chainId !== origin.chainId) resync();
-      };
-      const checkWalletAccount = async () => {
-        const response = await walletClient.getAccount();
-        if (hasWalletAccountChanged(origin, response)) resync();
-      };
-
-      // Failures leave the current state as is, without blocking a mismatch from the other lookup.
-      await Promise.allSettled([checkNetwork(), checkWalletAccount()]);
-      checking = false;
-
-      if (resynced || !isOriginActive(origin)) {
-        recheckPending = false;
-        return;
-      }
-      const shouldRecheck = recheckPending;
-      recheckPending = false;
-      if (shouldRecheck) {
-        void checkAccount();
-      }
+      if (!origin || resynced || disposed || document.visibilityState !== "visible") return;
+      void checkNetwork(origin);
+      void checkWalletAccount(origin);
     };
 
     document.addEventListener("visibilitychange", checkAccount);
@@ -93,5 +92,5 @@ export const useAdenaAccountResync = (
       document.removeEventListener("visibilitychange", checkAccount);
       window.removeEventListener("focus", checkAccount);
     };
-  }, [walletClient]);
+  }, [walletClient, account?.address, account?.chainId]);
 };
