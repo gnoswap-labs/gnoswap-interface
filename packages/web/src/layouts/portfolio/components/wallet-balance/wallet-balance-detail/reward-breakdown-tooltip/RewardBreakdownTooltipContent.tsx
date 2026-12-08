@@ -24,8 +24,6 @@ import { makeFallbackRewardToken, makeRewardTokenMap } from "@utils/position-rew
 import { buildRewardSectionClaims, RewardClaimAction, RewardSectionClaim } from "./reward-claim-actions";
 import { RewardBreakdownWrapper, VisuallyHidden } from "./RewardBreakdownTooltipContent.styles";
 
-import { PositionClaimAmounts, type PositionClaimToken } from "./PositionClaimAmounts";
-
 const SECTION_LABEL_KEYS: Record<PortfolioRewardSectionType, string> = {
   SWAP_FEES: "Wallet:overral.rewardBreakdown.section.swapFees",
   POSITION_STAKING_REWARDS: "Wallet:overral.rewardBreakdown.section.positionStaking",
@@ -34,7 +32,6 @@ const SECTION_LABEL_KEYS: Record<PortfolioRewardSectionType, string> = {
 };
 
 export interface RewardBreakdownClaim {
-  address?: string;
   targets: PortfolioRewardClaimTarget[];
   controls: PortfolioRewardClaimControls;
 }
@@ -163,7 +160,7 @@ const RewardBreakdownTooltipContent: React.FC<RewardBreakdownTooltipContentProps
     if (!limitControls.limitedKeys.has(sectionClaim.action.key)) return null;
     const byPosition = sectionClaim.targetActions.length > 1 &&
       (section.section === "SWAP_FEES" || section.section === "POSITION_STAKING_REWARDS");
-    const positionTokens = new Map<string, PositionClaimToken[]>();
+    const positionTokens = new Map<string, { path: string; decimals: number; label: string }[]>();
     if (byPosition) {
       for (const token of section.tokens) {
         if (!BigNumber(token.amount).isGreaterThan(0)) continue;
@@ -189,16 +186,22 @@ const RewardBreakdownTooltipContent: React.FC<RewardBreakdownTooltipContentProps
               const actionLabel = targetLabel(action.targets[0]);
               const target = action.targets[0];
               const tokens = positionTokens.get(target.id);
+              const amounts = new Map(target.tokenAmounts?.map(item => [item.tokenPath, item.amount]));
               return (
                 <li className="target" key={action.key}>
                   <div className="target-info">
                     <span className="content">{actionLabel}</span>
                     {tokens && (
                       <span className="position-tokens">
-                        {claim?.address && target.positionId ? (
-                          <PositionClaimAmounts address={claim.address} positionId={target.positionId}
-                            swapFees={section.section === "SWAP_FEES"} tokens={tokens} />
-                        ) : tokens.map(token => token.label).join(" · ")}
+                        {tokens.map(token => {
+                          const amount = amounts.get(token.path);
+                          return amount === undefined
+                            ? token.label
+                            : `${formatPoolPairAmount(BigNumber(amount).shiftedBy(-token.decimals), {
+                                decimals: token.decimals,
+                                isKMB: false,
+                              })} ${token.label}`;
+                        }).join(" · ")}
                       </span>
                     )}
                     {renderItemLimit(limitControls, action)}

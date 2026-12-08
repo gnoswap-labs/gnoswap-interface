@@ -242,7 +242,6 @@ const WalletBalanceContainer: React.FC = () => {
       };
     }
     return {
-      walletAddress: account?.address,
       availableBalance: hasAvailableBalance ? `${availableBalanceStr}` : "-",
       claimableRewards: claimableUsd ?? "-",
       stakedBalance: stakedBalance?.toFixed() ?? "-",
@@ -255,7 +254,6 @@ const WalletBalanceContainer: React.FC = () => {
       totalClaimedRewards: portfolioRewards?.claimed.usdValue ?? "-",
     };
   }, [
-    account?.address,
     connected,
     isSwitchNetwork,
     availableBalanceStr,

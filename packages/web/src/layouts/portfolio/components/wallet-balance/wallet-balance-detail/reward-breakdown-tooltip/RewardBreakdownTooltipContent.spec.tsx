@@ -14,7 +14,6 @@ import GnoswapThemeProvider from "@providers/gnoswap-theme-provider/GnoswapTheme
 
 import RewardBreakdownTooltipContent, { RewardBreakdownTooltipContentProps } from "./RewardBreakdownTooltipContent";
 
-jest.mock("@query/positions/use-get-position-rewards-by-id", () => ({ useGetPositionRewardsById: jest.fn() }));
 jest.mock("react-i18next", () => ({
   useTranslation: () => ({
     t: (key: string, values?: Record<string, string>) => (values ? `${key}(${Object.values(values).join("|")})` : key),
@@ -38,7 +37,10 @@ const token = (path: string, symbol: string, decimals = 6): TokenModel => ({
 });
 const tokens = [token("usdc", "USDC"), token("gnot", "GNOT"), token("gns", "GNS"), token("bubble", "BUBBLE", 18)];
 
-const fee17: PortfolioRewardClaimTarget = { id: "LP_FEE:position=17", type: "LP_FEE", positionId: "17" };
+const fee17: PortfolioRewardClaimTarget = {
+  id: "LP_FEE:position=17", type: "LP_FEE", positionId: "17",
+  tokenAmounts: [{ tokenPath: "usdc", amount: "5000000" }, { tokenPath: "gnot", amount: "2500000" }],
+};
 const fee42: PortfolioRewardClaimTarget = { id: "LP_FEE:position=42", type: "LP_FEE", positionId: "42" };
 const staking17: PortfolioRewardClaimTarget = { id: "LP_STAKING:position=17", type: "LP_STAKING", positionId: "17" };
 const emission: PortfolioRewardClaimTarget = { id: "GOV_EMISSION", type: "GOV_EMISSION" };
@@ -306,7 +308,7 @@ describe("RewardBreakdownTooltipContent", () => {
       "Wallet:overral.rewardBreakdown.target.position(17)",
       "Wallet:overral.rewardBreakdown.target.position(42)",
     ]);
-    expect(within(items[0]).getByText("USDC · GNOT")).toBeInTheDocument();
+    expect(within(items[0]).getByText("5 USDC · 2.5 GNOT")).toBeInTheDocument();
     expect(within(items[1]).getByText("USDC")).toBeInTheDocument();
     expect(within(items[0]).getByRole("button")).toHaveAccessibleName(
       claimName(sectionTitle("swapFees"), "Wallet:overral.rewardBreakdown.target.position(17)"),

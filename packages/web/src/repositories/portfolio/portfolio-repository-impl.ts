@@ -91,6 +91,16 @@ function parseTarget(value: unknown): PortfolioRewardClaimTarget {
     if (typeof fieldValue !== "string" || fieldValue === "") fail(`${id} has an invalid ${field}`);
     target[field] = fieldValue;
   }
+  if (value.tokenAmounts !== undefined) {
+    if (!Array.isArray(value.tokenAmounts)) fail(`${id} has invalid token amounts`);
+    target.tokenAmounts = value.tokenAmounts.map(row => {
+      if (!isObject(row) || typeof row.tokenPath !== "string" || row.tokenPath === "" ||
+          typeof row.amount !== "string" || !RAW_AMOUNT_PATTERN.test(row.amount)) {
+        fail(`${id} has an invalid token amount`);
+      }
+      return { tokenPath: row.tokenPath, amount: row.amount };
+    });
+  }
   if ((type === "LP_FEE" || type === "LP_STAKING") && !target.positionId) fail(`${id} has no position ID`);
   if (type === "LAUNCH_DEPOSIT" && (!target.projectId || !target.depositId)) fail(`${id} has no deposit`);
   return target;

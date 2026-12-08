@@ -65,19 +65,6 @@ const deposit = (depositId: string): PortfolioRewardClaimTarget => ({
   depositId,
 });
 
-const claimTargets: PortfolioRewardClaimTarget[] = [
-  lpFee("17"),
-  lpFee("42"),
-  lpStaking("17"),
-  lpStaking("42"),
-  { id: "GOV_EMISSION", type: "GOV_EMISSION" },
-  { id: `GOV_PROTOCOL:token=${USDC_PATH}`, type: "GOV_PROTOCOL", tokenPath: USDC_PATH },
-  deposit("5"),
-  deposit("6"),
-  deposit("9"),
-  { id: "LAUNCH_EMISSION", type: "LAUNCH_EMISSION" },
-];
-
 // Per-target amounts make partial claims in the simulator update the aggregated rows accurately.
 const storyTargetAmounts: Record<string, Record<string, string>> = {
   "LP_FEE:position=17": { [USDC_PATH]: "70000000", [WUGNOT_TOKEN.path]: "2500000" },
@@ -91,6 +78,26 @@ const storyTargetAmounts: Record<string, Record<string, string>> = {
   "LAUNCH_DEPOSIT:project=bubble:deposit=9": { [BUBBLE_PATH]: "35000000" },
   LAUNCH_EMISSION: { [GNS_PATH]: "80000000" },
 };
+const claimTargets: PortfolioRewardClaimTarget[] = ([
+  lpFee("17"),
+  lpFee("42"),
+  lpStaking("17"),
+  lpStaking("42"),
+  { id: "GOV_EMISSION", type: "GOV_EMISSION" },
+  { id: `GOV_PROTOCOL:token=${USDC_PATH}`, type: "GOV_PROTOCOL", tokenPath: USDC_PATH },
+  deposit("5"),
+  deposit("6"),
+  deposit("9"),
+  { id: "LAUNCH_EMISSION", type: "LAUNCH_EMISSION" },
+] satisfies PortfolioRewardClaimTarget[]).map(target =>
+  target.type === "LP_FEE" || target.type === "LP_STAKING"
+    ? {
+        ...target,
+        tokenAmounts: Object.entries(storyTargetAmounts[target.id]).map(([tokenPath, amount]) => ({ tokenPath, amount })),
+      }
+    : target,
+);
+
 const targetIds = (...targets: PortfolioRewardClaimTarget[]) => targets.map(target => target.id);
 
 const claimable: PortfolioRewardBucketModel = {
@@ -267,7 +274,6 @@ const balanceDetailInfo: BalanceDetailInfo = {
   availableBalance: "25600",
   stakedBalance: "10400",
   stakedGns: "0",
-  walletAddress: "story-wallet",
   unstakedLP: "1300",
   claimableRewards: "1302.4",
   loadingBalance: false,
@@ -408,18 +414,6 @@ const localServices = {
   },
   positionRepository: {
     getPositionsByAddress: () => Promise.resolve({ positions: [], totalCount: 0 }),
-    getPositionRewardsByAddressAndId: async (_address: string, positionId: string) => {
-      await delay(150);
-      const rows = (amounts: Record<string, string>) => Object.entries(amounts).map(([tokenPath, amount]) => ({
-        tokenPath, amount, usdValue: "0",
-      }));
-      const staking = rows(storyTargetAmounts[lpStaking(positionId).id]);
-      return { claimable: {
-        swapFee: rows(storyTargetAmounts[lpFee(positionId).id]),
-        internalReward: staking.filter(token => token.tokenPath === GNS_PATH),
-        externalReward: staking.filter(token => token.tokenPath !== GNS_PATH),
-      } };
-    },
   },
   accountRepository: {},
 } as unknown as React.ContextType<typeof GnoswapContext>;

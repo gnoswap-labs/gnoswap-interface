@@ -22,7 +22,10 @@ const emptySections = () => [
   section("LAUNCHPAD_REWARDS"),
 ];
 
-const stakingTarget = { id: "LP_STAKING:position=17", type: "LP_STAKING", positionId: "17" };
+const stakingTarget = {
+  id: "LP_STAKING:position=17", type: "LP_STAKING", positionId: "17",
+  tokenAmounts: [{ tokenPath: "gno.land/r/gns", amount: "1320000000" }],
+};
 const depositTarget = {
   id: "LAUNCH_DEPOSIT:project=p:deposit=4",
   type: "LAUNCH_DEPOSIT",
@@ -190,6 +193,13 @@ describe("PortfolioRepositoryImpl.getRewardsByAddress", () => {
           ),
           ...emptySections().slice(1),
         ]),
+      }),
+    ],
+    [
+      "an invalid target token amount",
+      (data: Payload) => ({
+        ...data,
+        claimTargets: [depositTarget, { ...stakingTarget, tokenAmounts: [{ tokenPath: "gno.land/r/gns", amount: "1.5" }] }],
       }),
     ],
     ["a row that references an unknown claim target", (data: Payload) => ({ ...data, claimTargets: [depositTarget] })],

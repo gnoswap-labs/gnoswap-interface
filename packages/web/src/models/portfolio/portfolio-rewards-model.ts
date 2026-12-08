@@ -37,6 +37,7 @@ export interface PortfolioRewardClaimTarget {
   depositId?: string;
   projectId?: string;
   tokenPath?: string;
+  tokenAmounts?: { tokenPath: string; amount: string }[];
 }
 
 export interface PortfolioRewardTokenModel {

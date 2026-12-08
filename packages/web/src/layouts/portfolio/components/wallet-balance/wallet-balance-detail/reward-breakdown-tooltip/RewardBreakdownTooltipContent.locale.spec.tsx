@@ -22,7 +22,6 @@ import viWallet from "../../../../../../../public/locales/vi/Wallet.json";
 import zhWallet from "../../../../../../../public/locales/zh/Wallet.json";
 import RewardBreakdownTooltipContent from "./RewardBreakdownTooltipContent";
 
-jest.mock("@query/positions/use-get-position-rewards-by-id", () => ({ useGetPositionRewardsById: jest.fn() }));
 jest.mock("@hooks/token/data/use-gnot-wugnot", () => ({
   useGnotToGnot: () => ({ getGnotPath: (token: TokenModel) => token }),
 }));

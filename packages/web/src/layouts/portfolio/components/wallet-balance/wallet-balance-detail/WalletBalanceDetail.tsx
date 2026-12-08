@@ -24,7 +24,6 @@ import WalletBalanceDetailInfo from "./wallet-balance-detail-info/WalletBalanceD
 import { StakedBalanceBreakdown, WalletBalanceDetailWrapper } from "./WalletBalanceDetail.styles";
 
 export interface BalanceDetailInfo {
-  walletAddress?: string;
   availableBalance: string;
   stakedBalance: string;
   stakedGns: string;
@@ -206,7 +205,7 @@ const WalletBalanceDetail: React.FC<WalletBalanceDetailProps> = ({
               bucket={rewards.claimable}
               tokens={tokens}
               scrollable
-              claim={canClaimAll ? { address: balanceDetailInfo.walletAddress, targets: rewards.claimTargets, controls: claimControls } : undefined}
+              claim={canClaimAll ? { targets: rewards.claimTargets, controls: claimControls } : undefined}
             />
           ) : undefined
         }
