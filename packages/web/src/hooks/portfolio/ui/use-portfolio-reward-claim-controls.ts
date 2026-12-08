@@ -78,10 +78,11 @@ export const usePortfolioRewardClaimControls = (
       inFlight.current = true;
       setClaimingKey(key);
       const claimGeneration = generation.current;
-      // Temporary preview: force only the Claim All fallback. Section claims still use the wallet.
-      const forceClaimAllLimit =
-        key === CLAIM_ALL_KEY && new URLSearchParams(window.location.search).get("claim-limit-preview") === "1";
-      const claimResult = forceClaimAllLimit
+      // Temporary preview: split combined claims, but leave single-target claims on the regular wallet path.
+      const forceClaimLimit =
+        (key === CLAIM_ALL_KEY || targets.length > 1) &&
+        new URLSearchParams(window.location.search).get("claim-limit-preview") === "1";
+      const claimResult = forceClaimLimit
         ? Promise.resolve({ status: "limit" } as const)
         : executeClaim(targets, subject === undefined ? { usdValue } : { usdValue, subject });
       claimResult

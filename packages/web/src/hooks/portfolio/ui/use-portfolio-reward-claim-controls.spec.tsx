@@ -24,7 +24,7 @@ describe("usePortfolioRewardClaimControls", () => {
     expect(result.current.limitedKeys.size).toBe(0);
   });
 
-  it("forces Claim All into fallback in the preview and leaves section claims on the real path", async () => {
+  it("forces Claim All and combined section claims into fallback while allowing individual claims", async () => {
     const url = window.location.href;
     const preview = new URL(url);
     preview.searchParams.set("claim-limit-preview", "1");
@@ -34,6 +34,12 @@ describe("usePortfolioRewardClaimControls", () => {
       const { result } = renderControls(claim);
       await act(async () => result.current.claimAll([emission, fee], "10"));
       expect(result.current).toMatchObject({ limitExceeded: true, limitNotice: 1 });
+      expect(claim).not.toHaveBeenCalled();
+
+      const anotherFee: PortfolioRewardClaimTarget = { ...fee, id: "LP_FEE:position=2", positionId: "2" };
+      const sectionKey = `${fee.id} ${anotherFee.id}`;
+      await act(async () => result.current.claim(sectionKey, [fee, anotherFee], "4"));
+      expect(result.current.limitedKeys).toEqual(new Set([sectionKey]));
       expect(claim).not.toHaveBeenCalled();
 
       await act(async () => result.current.claim(fee.id, [fee], "2"));
