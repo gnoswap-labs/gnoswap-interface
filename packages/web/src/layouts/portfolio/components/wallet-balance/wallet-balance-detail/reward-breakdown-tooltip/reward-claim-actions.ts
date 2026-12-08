@@ -1,39 +1,25 @@
+import BigNumber from "bignumber.js";
+
 import {
   PortfolioRewardBucketModel,
   PortfolioRewardClaimTarget,
-  PortfolioRewardClaimTargetType,
   PortfolioRewardSectionType,
-  PortfolioRewardTokenModel,
 } from "@models/portfolio/portfolio-rewards-model";
-
-// One row can aggregate many positions or deposits whose claims also collect other
-// tokens, so these are offered per target instead of as one row-wide claim.
-const CLAIMS_PER_TARGET: Record<PortfolioRewardClaimTargetType, boolean> = {
-  LP_FEE: true,
-  LP_STAKING: true,
-  LAUNCH_DEPOSIT: true,
-  GOV_PROTOCOL: false,
-  GOV_EMISSION: false,
-  LAUNCH_PROTOCOL: false,
-  LAUNCH_EMISSION: false,
-};
-
-/** Whether claiming the target can collect other tokens, so it is chosen per position or deposit. */
-export const isPerTargetClaim = (target: PortfolioRewardClaimTarget): boolean => CLAIMS_PER_TARGET[target.type];
 
 export interface RewardClaimAction {
   /** Identifies the claim scope; equal scopes share the same in-flight and limit state. */
   key: string;
   targets: PortfolioRewardClaimTarget[];
-  /** Other reward tokens the same contract calls collect. */
-  relatedTokenPaths: string[];
   /** Known USD of everything the action claims, or null when it cannot be attributed. */
   usdValue: string | null;
 }
 
-export type RewardRowClaim =
-  | { kind: "direct"; action: RewardClaimAction }
-  | { kind: "perTarget"; actions: RewardClaimAction[] };
+export interface RewardSectionClaim {
+  /** Claims everything claimable in the section in one transaction. */
+  action: RewardClaimAction;
+  /** The same targets one by one, for a section whose own claim exceeded the transaction limit. */
+  targetActions: RewardClaimAction[];
+}
 
 export const getRewardClaimKey = (targets: PortfolioRewardClaimTarget[]): string =>
   targets
@@ -41,54 +27,43 @@ export const getRewardClaimKey = (targets: PortfolioRewardClaimTarget[]): string
     .sort()
     .join(" ");
 
-export const getRewardRowKey = (section: PortfolioRewardSectionType, tokenPath: string): string =>
-  `${section}:${tokenPath}`;
-
-/** Individual claims for every claimable row, keyed by `getRewardRowKey`. */
-export const buildRewardRowClaims = (
+/**
+ * One claim per section that holds claimable rewards, keyed by section. A target shared by
+ * several token rows is claimed once, and a section only ever claims its own rows' targets.
+ */
+export const buildRewardSectionClaims = (
   bucket: PortfolioRewardBucketModel,
   claimTargets: PortfolioRewardClaimTarget[],
-): Map<string, RewardRowClaim> => {
+): Map<PortfolioRewardSectionType, RewardSectionClaim> => {
   const targetById = new Map(claimTargets.map(target => [target.id, target]));
-  const tokenPathsByTarget = new Map<string, Set<string>>();
-  for (const section of bucket.sections) {
-    for (const token of section.tokens) {
-      for (const id of token.claimTargetIds) {
-        const tokenPaths = tokenPathsByTarget.get(id) ?? new Set<string>();
-        tokenPaths.add(token.tokenPath);
-        tokenPathsByTarget.set(id, tokenPaths);
-      }
-    }
-  }
+  const claims = new Map<PortfolioRewardSectionType, RewardSectionClaim>();
 
-  const makeAction = (token: PortfolioRewardTokenModel, targets: PortfolioRewardClaimTarget[]): RewardClaimAction => {
-    const related = new Set<string>();
-    for (const target of targets) {
-      tokenPathsByTarget.get(target.id)?.forEach(tokenPath => {
-        if (tokenPath !== token.tokenPath) related.add(tokenPath);
-      });
-    }
-    const claimsExactlyRow = targets.length === token.claimTargetIds.length && related.size === 0;
-    return {
-      key: getRewardClaimKey(targets),
-      targets,
-      relatedTokenPaths: Array.from(related),
-      usdValue: claimsExactlyRow && token.usdCoverage === "COMPLETE" ? token.usdValue : null,
-    };
-  };
-
-  const claims = new Map<string, RewardRowClaim>();
   for (const section of bucket.sections) {
+    const targets = new Map<string, PortfolioRewardClaimTarget>();
+    // The section USD describes the claim only when the claim collects every reward in it.
+    let claimsEveryReward = true;
     for (const token of section.tokens) {
-      const targets = token.claimTargetIds.flatMap(id => targetById.get(id) ?? []);
-      if (targets.length === 0) continue;
-      claims.set(
-        getRewardRowKey(section.section, token.tokenPath),
-        targets.length > 1 && targets.some(isPerTargetClaim)
-          ? { kind: "perTarget", actions: targets.map(target => makeAction(token, [target])) }
-          : { kind: "direct", action: makeAction(token, targets) },
-      );
+      if (!BigNumber(token.amount).isGreaterThan(0)) continue;
+      const rowTargets = token.claimTargetIds.flatMap(id => targetById.get(id) ?? []);
+      if (rowTargets.length === 0 || rowTargets.length !== token.claimTargetIds.length) claimsEveryReward = false;
+      for (const target of rowTargets) targets.set(target.id, target);
     }
+    if (targets.size === 0) continue;
+
+    const sectionTargets = Array.from(targets.values());
+    claims.set(section.section, {
+      action: {
+        key: getRewardClaimKey(sectionTargets),
+        targets: sectionTargets,
+        usdValue: claimsEveryReward && section.usdCoverage === "COMPLETE" ? section.usdValue : null,
+      },
+      // Token rows add up many targets, so one target's share of a row's USD is unknown.
+      targetActions: sectionTargets.map(target => ({
+        key: getRewardClaimKey([target]),
+        targets: [target],
+        usdValue: null,
+      })),
+    });
   }
   return claims;
 };

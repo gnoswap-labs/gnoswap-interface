@@ -62,7 +62,6 @@
       "limitIcon": "超出交易限制"
     },
     "rewardBreakdown": {
-      "alsoClaims": "同时申领 {{tokens}}",
       "claim": "申领",
       "itemLimit": "超出交易限制",
       "missingPrice": "没有价格数据的奖励不计入美元价值。",
@@ -73,12 +72,11 @@
         "positionStaking": "仓位质押奖励",
         "swapFees": "兑换手续费"
       },
-      "select": "选择",
       "target": {
         "deposit": "存款 #{{id}}",
         "emission": "发放",
         "position": "仓位 #{{id}}",
-        "protocolFee": "协议费用"
+        "protocolFee": "{{token}} 协议费用"
       }
     },
     "stakedPosi": {

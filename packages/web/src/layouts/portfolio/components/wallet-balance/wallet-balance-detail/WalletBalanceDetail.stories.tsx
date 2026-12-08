@@ -1,7 +1,8 @@
 import type { Meta, StoryObj } from "@storybook/nextjs";
 import { fn } from "@storybook/test";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import React, { useCallback, useState } from "react";
+import BigNumber from "bignumber.js";
+import React, { useCallback, useMemo, useState } from "react";
 
 import { GNOT_TOKEN, WUGNOT_TOKEN } from "@common/values/token-constant";
 import {
@@ -76,10 +77,24 @@ const claimTargets: PortfolioRewardClaimTarget[] = [
   deposit("9"),
   { id: "LAUNCH_EMISSION", type: "LAUNCH_EMISSION" },
 ];
+
+// Per-target amounts make partial claims in the simulator update the aggregated rows accurately.
+const storyTargetAmounts: Record<string, Record<string, string>> = {
+  "LP_FEE:position=17": { [USDC_PATH]: "70000000", [WUGNOT_TOKEN.path]: "2500000" },
+  "LP_FEE:position=42": { [USDC_PATH]: "80000000" },
+  "LP_STAKING:position=17": { [GNS_PATH]: "600000000", [USDC_PATH]: "50000000" },
+  "LP_STAKING:position=42": { [GNS_PATH]: "720000000" },
+  GOV_EMISSION: { [GNS_PATH]: "240000000" },
+  [`GOV_PROTOCOL:token=${USDC_PATH}`]: { [USDC_PATH]: "200000000" },
+  "LAUNCH_DEPOSIT:project=bubble:deposit=5": { [BUBBLE_PATH]: "20000000" },
+  "LAUNCH_DEPOSIT:project=bubble:deposit=6": { [BUBBLE_PATH]: "25000000" },
+  "LAUNCH_DEPOSIT:project=bubble:deposit=9": { [BUBBLE_PATH]: "35000000" },
+  LAUNCH_EMISSION: { [GNS_PATH]: "80000000" },
+};
 const targetIds = (...targets: PortfolioRewardClaimTarget[]) => targets.map(target => target.id);
 
 const claimable: PortfolioRewardBucketModel = {
-  usdValue: "1252.4",
+  usdValue: "1302.4",
   usdCoverage: "COMPLETE",
   sections: [
     {
@@ -107,7 +122,7 @@ const claimable: PortfolioRewardBucketModel = {
     },
     {
       section: "POSITION_STAKING_REWARDS",
-      usdValue: "660",
+      usdValue: "710",
       usdCoverage: "COMPLETE",
       tokens: [
         {
@@ -117,6 +132,14 @@ const claimable: PortfolioRewardBucketModel = {
           usdValue: "660",
           usdCoverage: "COMPLETE",
           claimTargetIds: targetIds(lpStaking("17"), lpStaking("42")),
+        },
+        {
+          tokenPath: USDC_PATH,
+          amount: "50000000",
+          decimals: 6,
+          usdValue: "50",
+          usdCoverage: "COMPLETE",
+          claimTargetIds: targetIds(lpStaking("17")),
         },
       ],
     },
@@ -245,7 +268,7 @@ const balanceDetailInfo: BalanceDetailInfo = {
   stakedBalance: "10400",
   stakedGns: "0",
   unstakedLP: "1300",
-  claimableRewards: "1252.4",
+  claimableRewards: "1302.4",
   loadingBalance: false,
   loadingPositions: false,
   loadingRewards: false,
@@ -263,28 +286,112 @@ const idleClaimControls: PortfolioRewardClaimControls = {
   claim: fn(),
 };
 
-// Preview only: stands in for wallet simulation and signing. Claim All and position #42's
-// staking reward exceed the limit; every other claim confirms after a short delay.
-const useStoryClaimExecutor = (): PortfolioRewardClaimExecutor => {
+// Simulate a limit when combining LP positions; each position can still claim separately.
+const useStoryClaimExecutor = (
+  onSuccess: (targets: PortfolioRewardClaimTarget[]) => void,
+): PortfolioRewardClaimExecutor => {
   const [isClaiming, setIsClaiming] = useState(false);
-  const claim = useCallback(async (targets: PortfolioRewardClaimTarget[]) => {
-    setIsClaiming(true);
-    await delay(900);
-    setIsClaiming(false);
-    const exceeds =
-      targets.length === claimTargets.length || targets.some(target => target.id === "LP_STAKING:position=42");
-    return { status: exceeds ? ("limit" as const) : ("success" as const) };
-  }, []);
+  const claim = useCallback(
+    async (targets: PortfolioRewardClaimTarget[]) => {
+      setIsClaiming(true);
+      await delay(500);
+      setIsClaiming(false);
+      const exceeds =
+        targets.length > 1 && targets.some(target => target.type === "LP_FEE" || target.type === "LP_STAKING");
+      if (exceeds) return { status: "limit" as const };
+      onSuccess(targets);
+      return { status: "success" as const };
+    },
+    [onSuccess],
+  );
   return { claim, isClaiming };
 };
 
 const ClaimLimitPreview = (props: WalletBalanceDetailProps) => {
-  const claimControls = usePortfolioRewardClaimControls("story", useStoryClaimExecutor());
+  const [remainingTargets, setRemainingTargets] = useState(claimTargets);
+  const onSuccess = useCallback((targets: PortfolioRewardClaimTarget[]) => {
+    const completed = new Set(targets.map(target => target.id));
+    setRemainingTargets(current => current.filter(target => !completed.has(target.id)));
+  }, []);
+  const executor = useStoryClaimExecutor(onSuccess);
+  const claimControls = usePortfolioRewardClaimControls("story", executor, remainingTargets.length === 0);
+  const rewards = useMemo(() => {
+    const remaining = new Set(remainingTargets.map(target => target.id));
+    const claimableSections = claimable.sections.map(section => {
+      const tokens = section.tokens.flatMap(token => {
+        const ids = token.claimTargetIds.filter(id => remaining.has(id));
+        if (ids.length === 0) return [];
+        const amount = ids.reduce((sum, id) => sum.plus(storyTargetAmounts[id][token.tokenPath]), BigNumber(0));
+        return [
+          {
+            ...token,
+            amount: amount.toFixed(),
+            usdValue: BigNumber(token.usdValue ?? "0").multipliedBy(amount).dividedBy(token.amount).toFixed(),
+            claimTargetIds: ids,
+          },
+        ];
+      });
+      return {
+        ...section,
+        usdValue: tokens.reduce((sum, token) => sum.plus(token.usdValue), BigNumber(0)).toFixed(),
+        tokens,
+      };
+    });
+    const claimedSections = claimed.sections.map((section, index) => {
+      const original = claimable.sections[index];
+      const remainingSection = claimableSections[index];
+      const historyTokens = [...section.tokens];
+      original.tokens.forEach(token => {
+        const remainingToken = remainingSection.tokens.find(row => row.tokenPath === token.tokenPath);
+        const receivedAmount = BigNumber(token.amount).minus(remainingToken?.amount ?? "0");
+        if (receivedAmount.isZero()) return;
+        const receivedUsd = BigNumber(token.usdValue ?? "0").minus(remainingToken?.usdValue ?? "0");
+        const existingIndex = historyTokens.findIndex(history => history.tokenPath === token.tokenPath);
+        if (existingIndex === -1) {
+          historyTokens.push({
+            ...token,
+            amount: receivedAmount.toFixed(),
+            usdValue: receivedUsd.toFixed(),
+            claimTargetIds: [],
+          });
+          return;
+        }
+        const existing = historyTokens[existingIndex];
+        historyTokens[existingIndex] = {
+          ...existing,
+          amount: BigNumber(existing.amount).plus(receivedAmount).toFixed(),
+          usdValue: BigNumber(existing.usdValue ?? "0").plus(receivedUsd).toFixed(),
+          usdCoverage: existing.usdCoverage === "NONE" ? "PARTIAL" : existing.usdCoverage,
+        };
+      });
+      return {
+        ...section,
+        usdValue: BigNumber(section.usdValue ?? "0")
+          .plus(original.usdValue ?? "0")
+          .minus(remainingSection.usdValue)
+          .toFixed(),
+        tokens: historyTokens,
+      };
+    });
+    const claimableTotal = claimableSections.reduce((sum, section) => sum.plus(section.usdValue ?? "0"), BigNumber(0));
+    const claimedTotal = claimedSections.reduce((sum, section) => sum.plus(section.usdValue ?? "0"), BigNumber(0));
+    return {
+      claimTargets: remainingTargets,
+      claimable: { ...claimable, usdValue: claimableTotal.toFixed(), sections: claimableSections },
+      claimed: { ...claimed, usdValue: claimedTotal.toFixed(), sections: claimedSections },
+    };
+  }, [remainingTargets]);
   return (
     <WalletBalanceDetail
       {...props}
+      balanceDetailInfo={{
+        ...props.balanceDetailInfo,
+        claimableRewards: rewards.claimable.usdValue,
+        totalClaimedRewards: rewards.claimed.usdValue,
+      }}
+      portfolioRewards={rewards}
       claimControls={claimControls}
-      claimAll={() => claimControls.claimAll(claimTargets, claimable.usdValue)}
+      claimAll={() => claimControls.claimAll(rewards.claimTargets, rewards.claimable.usdValue)}
     />
   );
 };
@@ -341,7 +448,7 @@ type Story = StoryObj<typeof WalletBalanceDetail>;
 
 export const Default: Story = {};
 
-/** Claim All exceeds the limit, then rewards are claimed individually from the breakdown. */
+/** Claim All exceeds the limit; section claims run entirely in the local simulator. */
 export const ClaimLimit: Story = {
   render: args => <ClaimLimitPreview {...args} />,
 };

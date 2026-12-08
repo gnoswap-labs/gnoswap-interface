@@ -62,7 +62,6 @@
       "limitIcon": "거래 한도 초과"
     },
     "rewardBreakdown": {
-      "alsoClaims": "{{tokens}}도 함께 청구됩니다",
       "claim": "청구",
       "itemLimit": "거래 한도를 초과합니다",
       "missingPrice": "가격 데이터가 없는 보상은 USD 값에서 제외됩니다.",
@@ -73,12 +72,11 @@
         "positionStaking": "포지션 스테이킹 보상",
         "swapFees": "스왑 수수료"
       },
-      "select": "선택",
       "target": {
         "deposit": "예치 #{{id}}",
         "emission": "에미션",
         "position": "포지션 #{{id}}",
-        "protocolFee": "프로토콜 수수료"
+        "protocolFee": "{{token}} 프로토콜 수수료"
       }
     },
     "stakedPosi": {

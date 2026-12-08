@@ -102,7 +102,6 @@ const WalletBalanceDetail: React.FC<WalletBalanceDetailProps> = ({
   // Rewards stay unavailable, never empty, while loading, after a failure, or on another network.
   const rewards = connected && !isSwitchNetwork && !balanceDetailInfo.loadingRewards ? portfolioRewards : null;
   const canClaimAll = !!rewards && rewards.claimTargets.length > 0;
-  const showIndividualClaims = canClaimAll && claimControls.limitExceeded;
 
   return (
     <WalletBalanceDetailWrapper>
@@ -184,9 +183,12 @@ const WalletBalanceDetail: React.FC<WalletBalanceDetailProps> = ({
               label={t("Wallet:overral.totalClaimed.label")}
               bucket={rewards.claimed}
               tokens={tokens}
+              scrollable
             />
           ) : undefined
         }
+        interactiveValueTooltip
+        focusableValueTooltip
         breakpoint={breakpoint}
       />
       <WalletBalanceDetailInfo
@@ -203,7 +205,7 @@ const WalletBalanceDetail: React.FC<WalletBalanceDetailProps> = ({
               bucket={rewards.claimable}
               tokens={tokens}
               scrollable
-              claim={showIndividualClaims ? { targets: rewards.claimTargets, controls: claimControls } : undefined}
+              claim={canClaimAll ? { targets: rewards.claimTargets, controls: claimControls } : undefined}
             />
           ) : undefined
         }
@@ -227,7 +229,7 @@ const WalletBalanceDetail: React.FC<WalletBalanceDetailProps> = ({
               leftIcon={
                 claimControls.isClaimingAll ? (
                   <LoadingSpinner className="loading-button" />
-                ) : showIndividualClaims ? (
+                ) : claimControls.limitExceeded ? (
                   <span className="claim-limit-icon" role="img" aria-label={t("Wallet:overral.claimAll.limitIcon")}>
                     <IconTriangleWarningOutlined stroke={theme.color.goldenrod} />
                   </span>

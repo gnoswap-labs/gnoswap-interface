@@ -62,7 +62,6 @@
       "limitIcon": "Transaction limit exceeded"
     },
     "rewardBreakdown": {
-      "alsoClaims": "Also claims {{tokens}}",
       "claim": "Claim",
       "itemLimit": "Exceeds the transaction limit",
       "missingPrice": "Rewards without price data are excluded from USD values.",
@@ -73,12 +72,11 @@
         "positionStaking": "Position Staking Rewards",
         "swapFees": "Swap Fees"
       },
-      "select": "Select",
       "target": {
         "deposit": "Deposit #{{id}}",
         "emission": "Emissions",
         "position": "Position #{{id}}",
-        "protocolFee": "Protocol Fees"
+        "protocolFee": "{{token}} Protocol Fees"
       }
     },
     "stakedPosi": {

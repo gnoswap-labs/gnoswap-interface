@@ -62,7 +62,6 @@
       "limitIcon": "取引制限を超えました"
     },
     "rewardBreakdown": {
-      "alsoClaims": "また{{tokens}}も請求します",
       "claim": "請求",
       "itemLimit": "取引制限を超えています",
       "missingPrice": "価格データのない報酬はUSD値に含まれません。",
@@ -73,12 +72,11 @@
         "positionStaking": "ポジションのステーキング報酬",
         "swapFees": "スワップ手数料"
       },
-      "select": "選択",
       "target": {
         "deposit": "預け入れ #{{id}}",
         "emission": "エミッション",
         "position": "ポジション #{{id}}",
-        "protocolFee": "プロトコル手数料"
+        "protocolFee": "{{token}}プロトコル手数料"
       }
     },
     "stakedPosi": {

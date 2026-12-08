@@ -48,7 +48,12 @@ const WalletBalanceContainer: React.FC = () => {
     tokens,
   } = useTokenData(true);
 
-  const { data: portfolioRewards, isLoading: loadingPortfolioRewards } = useGetPortfolioRewards();
+  const {
+    data: portfolioRewards,
+    isLoading: loadingPortfolioRewards,
+    isFetching: fetchingPortfolioRewards,
+    isSuccess: portfolioRewardsSucceeded,
+  } = useGetPortfolioRewards();
   const { data: positionSummary, isLoading: loadingPositionSummary } = useGetPositionSummary();
   const isPositionDataAvailable = !!positionSummary;
 
@@ -56,7 +61,19 @@ const WalletBalanceContainer: React.FC = () => {
   const isLoadingRewards = connected && !portfolioRewards && loadingPortfolioRewards;
 
   const portfolioClaim = usePortfolioClaim();
-  const claimControls = usePortfolioRewardClaimControls(`${currentChainId}:${account?.address ?? ""}`, portfolioClaim);
+  const confirmedEmptyRewards =
+    connected &&
+    !isSwitchNetwork &&
+    !!account?.address &&
+    portfolioRewardsSucceeded &&
+    !fetchingPortfolioRewards &&
+    !!portfolioRewards &&
+    portfolioRewards.claimTargets.length === 0;
+  const claimControls = usePortfolioRewardClaimControls(
+    `${currentChainId}:${account?.address ?? ""}`,
+    portfolioClaim,
+    confirmedEmptyRewards,
+  );
   const { claimAll } = claimControls;
 
   // Refetch functions

@@ -62,7 +62,6 @@
       "limitIcon": "Límite de transacción excedido"
     },
     "rewardBreakdown": {
-      "alsoClaims": "También reclama {{tokens}}",
       "claim": "Reclamar",
       "itemLimit": "Excede el límite de transacción",
       "missingPrice": "Las recompensas sin datos de precio se excluyen de los valores en USD.",
@@ -73,12 +72,11 @@
         "positionStaking": "Recompensas por posición apostada",
         "swapFees": "Comisiones de swap"
       },
-      "select": "Seleccionar",
       "target": {
         "deposit": "Depósito #{{id}}",
         "emission": "Emisiones",
         "position": "Posición #{{id}}",
-        "protocolFee": "Comisiones de protocolo"
+        "protocolFee": "Comisiones de protocolo de {{token}}"
       }
     },
     "stakedPosi": {

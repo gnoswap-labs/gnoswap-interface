@@ -15,13 +15,13 @@ export interface PortfolioRewardClaimControls {
   /** A claim is being checked, signed, or confirmed; every claim action waits for it. */
   isClaiming: boolean;
   isClaimingAll: boolean;
-  /** The individual claim in progress. */
+  /** The section or individual claim in progress. */
   claimingKey: string | null;
-  /** Claim All exceeded a transaction limit, so rewards are offered individually. */
+  /** Claim All exceeded a transaction limit, so rewards are offered by section. */
   limitExceeded: boolean;
-  /** Individual claims that exceeded a transaction limit on their own. */
+  /** Section or individual claims that exceeded a transaction limit on their own. */
   limitedKeys: ReadonlySet<string>;
-  /** Increases each time Claim All exceeds the limit, so the individual claims can be shown. */
+  /** Increases when Claim All first exceeds the limit in a fallback episode. */
   limitNotice: number;
   claimAll: (targets: PortfolioRewardClaimTarget[], usdValue: string | null) => void;
   claim: (key: string, targets: PortfolioRewardClaimTarget[], usdValue: string | null) => void;
@@ -44,16 +44,27 @@ const NO_KEYS: ReadonlySet<string> = new Set();
 export const usePortfolioRewardClaimControls = (
   scope: string,
   executor: PortfolioRewardClaimExecutor,
+  confirmedEmpty = false,
 ): PortfolioRewardClaimControls => {
   const { claim: executeClaim, isClaiming } = executor;
   const [claimingKey, setClaimingKey] = useState<string | typeof CLAIM_ALL_KEY | null>(null);
   const [limits, setLimits] = useState<ClaimLimitState>({ scope, exceeded: false, keys: NO_KEYS, notice: 0 });
   const scopeRef = useRef(scope);
+  const generation = useRef(0);
   const inFlight = useRef(false);
 
   useEffect(() => {
+    const scopeChanged = scopeRef.current !== scope;
     scopeRef.current = scope;
-  }, [scope]);
+    if (!scopeChanged && !confirmedEmpty) return;
+
+    generation.current += 1;
+    setLimits(current =>
+      current.scope === scope && !current.exceeded && current.keys.size === 0
+        ? current
+        : { scope, exceeded: false, keys: NO_KEYS, notice: current.notice },
+    );
+  }, [scope, confirmedEmpty]);
 
   const run = useCallback(
     (key: string | typeof CLAIM_ALL_KEY, targets: PortfolioRewardClaimTarget[], usdValue: string | null) => {
@@ -61,9 +72,10 @@ export const usePortfolioRewardClaimControls = (
       inFlight.current = true;
       setClaimingKey(key);
       const claimScope = scopeRef.current;
+      const claimGeneration = generation.current;
       executeClaim(targets, { usdValue })
         .then(({ status }) => {
-          if (scopeRef.current !== claimScope) return;
+          if (scopeRef.current !== claimScope || generation.current !== claimGeneration) return;
           setLimits(current => {
             const state =
               current.scope === claimScope
@@ -71,10 +83,16 @@ export const usePortfolioRewardClaimControls = (
                 : { ...current, scope: claimScope, exceeded: false, keys: NO_KEYS };
             if (key === CLAIM_ALL_KEY) {
               return status === "limit"
-                ? { ...state, exceeded: true, notice: state.notice + 1 }
+                ? state.exceeded
+                  ? state
+                  : { ...state, exceeded: true, notice: state.notice + 1 }
                 : { ...state, exceeded: false, keys: NO_KEYS };
             }
-            return status === "limit" ? { ...state, keys: new Set(state.keys).add(key) } : state;
+            if (status === "limit") return { ...state, keys: new Set(state.keys).add(key) };
+            if (!state.keys.has(key)) return state;
+            const keys = new Set(state.keys);
+            keys.delete(key);
+            return { ...state, keys };
           });
         })
         .catch(() => {

@@ -6,6 +6,7 @@ import type { PortfolioRewardClaimControls } from "@hooks/portfolio/ui/use-portf
 import type {
   PortfolioRewardBucketModel,
   PortfolioRewardClaimTarget,
+  PortfolioRewardSectionModel,
   PortfolioRewardTokenModel,
 } from "@models/portfolio/portfolio-rewards-model";
 import type { TokenModel } from "@models/token/token-model";
@@ -38,8 +39,26 @@ const tokens = [token("usdc", "USDC"), token("gnot", "GNOT"), token("gns", "GNS"
 
 const fee17: PortfolioRewardClaimTarget = { id: "LP_FEE:position=17", type: "LP_FEE", positionId: "17" };
 const fee42: PortfolioRewardClaimTarget = { id: "LP_FEE:position=42", type: "LP_FEE", positionId: "42" };
+const staking17: PortfolioRewardClaimTarget = { id: "LP_STAKING:position=17", type: "LP_STAKING", positionId: "17" };
 const emission: PortfolioRewardClaimTarget = { id: "GOV_EMISSION", type: "GOV_EMISSION" };
-const claimTargets = [fee17, fee42, emission];
+const protocolUsdc: PortfolioRewardClaimTarget = {
+  id: "GOV_PROTOCOL:token=usdc",
+  type: "GOV_PROTOCOL",
+  tokenPath: "usdc",
+};
+const deposit5: PortfolioRewardClaimTarget = {
+  id: "LAUNCH_DEPOSIT:project=p:deposit=5",
+  type: "LAUNCH_DEPOSIT",
+  projectId: "p",
+  depositId: "5",
+};
+const deposit6: PortfolioRewardClaimTarget = {
+  id: "LAUNCH_DEPOSIT:project=p:deposit=6",
+  type: "LAUNCH_DEPOSIT",
+  projectId: "p",
+  depositId: "6",
+};
+const claimTargets = [fee17, fee42, staking17, emission, protocolUsdc, deposit5, deposit6];
 
 const row = (
   tokenPath: string,
@@ -81,6 +100,42 @@ const bucket: PortfolioRewardBucketModel = {
   ],
 };
 
+const [swapFeesSection] = bucket.sections;
+const stakingSection: PortfolioRewardSectionModel = {
+  section: "POSITION_STAKING_REWARDS",
+  usdValue: "9",
+  usdCoverage: "COMPLETE",
+  tokens: [row("gns", "9000000", 6, { usdValue: "9", usdCoverage: "COMPLETE" }, [staking17.id])],
+};
+const governanceSection: PortfolioRewardSectionModel = {
+  section: "GNS_DELEGATION_REWARDS",
+  usdValue: "672",
+  usdCoverage: "COMPLETE",
+  tokens: [
+    row("gns", "1320000000", 6, { usdValue: "660", usdCoverage: "COMPLETE" }, [emission.id]),
+    row("usdc", "12000000", 6, { usdValue: "12", usdCoverage: "COMPLETE" }, [protocolUsdc.id]),
+  ],
+};
+const launchpadSection: PortfolioRewardSectionModel = {
+  section: "LAUNCHPAD_REWARDS",
+  usdValue: "3",
+  usdCoverage: "PARTIAL",
+  tokens: [
+    row("bubble", "5000000000000000000", 18, { usdValue: null, usdCoverage: "NONE" }, [deposit5.id, deposit6.id]),
+    row("usdc", "3000000", 6, { usdValue: "3", usdCoverage: "COMPLETE" }, [deposit5.id]),
+  ],
+};
+// Every section holds something to claim, as after Claim All exceeded the limit.
+const claimable: PortfolioRewardBucketModel = {
+  usdValue: "696.5",
+  usdCoverage: "PARTIAL",
+  sections: [swapFeesSection, stakingSection, governanceSection, launchpadSection],
+};
+
+const swapFeesKey = `${fee17.id} ${fee42.id}`;
+const governanceKey = `${emission.id} ${protocolUsdc.id}`;
+const launchpadKey = `${deposit5.id} ${deposit6.id}`;
+
 const controls = (overrides: Partial<PortfolioRewardClaimControls> = {}): PortfolioRewardClaimControls => ({
   isClaiming: false,
   isClaimingAll: false,
@@ -102,11 +157,26 @@ const renderBreakdown = (props: Partial<RewardBreakdownTooltipContentProps> = {}
     </JotaiProvider>,
   );
 
+const renderClaiming = (
+  claimControls: PortfolioRewardClaimControls,
+  props: Partial<RewardBreakdownTooltipContentProps> = {},
+) => renderBreakdown({ bucket: claimable, claim: { targets: claimTargets, controls: claimControls }, ...props });
+
 // Logos and button labels repeat the symbol, so rows are found by their symbol cell.
 const symbolRow = (symbol: string) =>
   Array.from(document.querySelectorAll(".symbol"))
     .find(element => element.textContent === symbol)!
     .closest("li")!;
+
+const sectionTitle = (name: string) => `Wallet:overral.rewardBreakdown.section.${name}`;
+
+// Button names repeat the title, so sections are found by their title element.
+const sectionNamed = (name: string) =>
+  Array.from(document.querySelectorAll<HTMLElement>(".section")).find(
+    element => element.querySelector(".section-heading > .title")?.textContent === sectionTitle(name),
+  )!;
+
+const claimName = (...subject: string[]) => ["Wallet:overral.rewardBreakdown.claim", ...subject].join(" ");
 
 const sectionHeaders = (container: HTMLElement) =>
   Array.from(container.querySelectorAll(".section > .list"), header => header.textContent);
@@ -164,68 +234,147 @@ describe("RewardBreakdownTooltipContent", () => {
     expect(screen.queryByText("Wallet:overral.rewardBreakdown.noPrice")).not.toBeInTheDocument();
   });
 
-  it("offers no claim actions until Claim All has exceeded the limit", () => {
+  it("offers no claim actions in a read-only breakdown", () => {
     renderBreakdown();
 
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
     expect(screen.queryByText("Wallet:overral.claimAll.limit")).not.toBeInTheDocument();
   });
 
-  it("claims a token-only row directly with its known USD", async () => {
-    const claimControls = controls();
-    renderBreakdown({ claim: { targets: claimTargets, controls: claimControls } });
+  it("puts each Claim button beside its subtotal and keeps token rows read-only", () => {
+    const { container } = renderClaiming(controls());
 
     expect(screen.getByRole("status")).toHaveTextContent("Wallet:overral.claimAll.limit");
-    await userEvent.click(screen.getByRole("button", { name: "Wallet:overral.rewardBreakdown.claim GNS" }));
-
-    expect(claimControls.claim).toHaveBeenCalledWith(emission.id, [emission], "660");
+    const names = ["swapFees", "positionStaking", "gnsDelegation", "launchpad"];
+    const buttons = screen.getAllByRole("button");
+    expect(buttons).toHaveLength(names.length);
+    names.forEach((name, index) => {
+      const heading = sectionNamed(name).querySelector<HTMLElement>(".section-heading")!;
+      expect(buttons[index]).toHaveAccessibleName(claimName(sectionTitle(name)));
+      expect(within(heading).getByRole("button")).toBe(buttons[index]);
+      expect(buttons[index].previousElementSibling).toHaveClass("subtotal");
+    });
+    expect(container.querySelectorAll(".rows button, .rows [aria-expanded]")).toHaveLength(0);
+    expect(container.querySelector(".targets")).toBeNull();
   });
 
-  it("lets a position row expand into per-position claims that name the other tokens they collect", async () => {
+  it("claims a section as one action, once per shared target, with its complete USD", async () => {
     const claimControls = controls();
-    renderBreakdown({ claim: { targets: claimTargets, controls: claimControls } });
-    const toggle = screen.getByRole("button", { name: "Wallet:overral.rewardBreakdown.select USDC" });
-    const list = document.getElementById(toggle.getAttribute("aria-controls") ?? "");
+    renderClaiming(claimControls);
 
-    expect(toggle).toHaveAttribute("aria-expanded", "false");
-    expect(list).not.toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: claimName(sectionTitle("swapFees")) }));
+    expect(claimControls.claim).toHaveBeenLastCalledWith(swapFeesKey, [fee17, fee42], "12.5");
 
-    await userEvent.click(toggle);
+    await userEvent.click(screen.getByRole("button", { name: claimName(sectionTitle("positionStaking")) }));
+    expect(claimControls.claim).toHaveBeenLastCalledWith(staking17.id, [staking17], "9");
 
-    expect(toggle).toHaveAttribute("aria-expanded", "true");
-    expect(list).toBeVisible();
-    const items = within(list!).getAllByRole("listitem");
-    expect(items[0]).toHaveTextContent("Wallet:overral.rewardBreakdown.target.position(17)");
-    expect(items[0]).toHaveTextContent("Wallet:overral.rewardBreakdown.alsoClaims(GNOT)");
-    expect(items[1]).toHaveTextContent("Wallet:overral.rewardBreakdown.target.position(42)");
-    expect(items[1]).not.toHaveTextContent("Wallet:overral.rewardBreakdown.alsoClaims");
-
-    await userEvent.click(within(items[1]).getByRole("button"));
-    expect(claimControls.claim).toHaveBeenCalledWith(fee42.id, [fee42], null);
+    await userEvent.click(screen.getByRole("button", { name: claimName(sectionTitle("gnsDelegation")) }));
+    expect(claimControls.claim).toHaveBeenLastCalledWith(governanceKey, [emission, protocolUsdc], "672");
+    expect(claimControls.claim).toHaveBeenCalledTimes(3);
   });
 
-  it("explains what a single-position row also collects next to its direct claim", () => {
-    renderBreakdown({ claim: { targets: claimTargets, controls: controls() } });
+  it("sends no USD for a section whose price coverage is incomplete", async () => {
+    const claimControls = controls();
+    renderClaiming(claimControls);
 
-    const gnotRow = symbolRow("GNOT");
-    expect(gnotRow).toHaveTextContent(
-      "Wallet:overral.rewardBreakdown.target.position(17) · Wallet:overral.rewardBreakdown.alsoClaims(USDC)",
-    );
-    expect(within(gnotRow!).getByRole("button", { name: "Wallet:overral.rewardBreakdown.claim GNOT" })).toBeEnabled();
+    await userEvent.click(screen.getByRole("button", { name: claimName(sectionTitle("launchpad")) }));
+
+    expect(claimControls.claim).toHaveBeenCalledWith(launchpadKey, [deposit5, deposit6], null);
   });
 
-  it("waits for the claim in progress and flags claims that exceed the limit on their own", () => {
-    renderBreakdown({
-      claim: {
-        targets: claimTargets,
-        controls: controls({ isClaiming: true, claimingKey: emission.id, limitedKeys: new Set([fee17.id]) }),
+  it("hides the Claim button of sections with nothing to claim", () => {
+    renderClaiming(controls(), {
+      bucket: {
+        ...claimable,
+        sections: [
+          { ...swapFeesSection, tokens: [] },
+          { ...stakingSection, tokens: stakingSection.tokens.map(item => ({ ...item, amount: "0" })) },
+          { ...governanceSection, tokens: governanceSection.tokens.map(item => ({ ...item, claimTargetIds: [] })) },
+          launchpadSection,
+        ],
       },
     });
 
-    screen
-      .getAllByRole("button", { name: /Wallet:overral.rewardBreakdown.claim/ })
-      .forEach(button => expect(button).toBeDisabled());
-    expect(symbolRow("GNOT")).toHaveTextContent("Wallet:overral.rewardBreakdown.itemLimit");
-    expect(symbolRow("GNS")).not.toHaveTextContent("Wallet:overral.rewardBreakdown.itemLimit");
+    expect(screen.getAllByRole("button")).toHaveLength(1);
+    expect(within(sectionNamed("launchpad")).getByRole("button")).toBeInTheDocument();
+    expect(sectionNamed("positionStaking").querySelector(".section-heading")).toHaveTextContent("$9");
+  });
+
+  it("splits a section into its own targets only once that section exceeds the limit", async () => {
+    const claimControls = controls({ limitedKeys: new Set([swapFeesKey]) });
+    renderClaiming(claimControls);
+
+    const swapFees = sectionNamed("swapFees");
+    const list = swapFees.querySelector(".targets")!;
+    expect(claimControls.claim).not.toHaveBeenCalled();
+    expect(document.querySelectorAll(".targets")).toHaveLength(1);
+    expect(swapFees.querySelector(".rows")!.compareDocumentPosition(list)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(within(swapFees).getByRole("status")).toHaveTextContent("Wallet:overral.rewardBreakdown.itemLimit");
+    const items = within(list as HTMLElement).getAllByRole("listitem");
+    expect(items.map(item => item.querySelector(".content")?.textContent)).toEqual([
+      "Wallet:overral.rewardBreakdown.target.position(17)",
+      "Wallet:overral.rewardBreakdown.target.position(42)",
+    ]);
+    expect(within(items[0]).getByText("USDC · GNOT")).toBeInTheDocument();
+    expect(within(items[1]).getByText("USDC")).toBeInTheDocument();
+    expect(within(items[0]).getByRole("button")).toHaveAccessibleName(
+      claimName(sectionTitle("swapFees"), "Wallet:overral.rewardBreakdown.target.position(17)"),
+    );
+
+    await userEvent.click(within(items[1]).getByRole("button"));
+
+    expect(claimControls.claim).toHaveBeenCalledTimes(1);
+    expect(claimControls.claim).toHaveBeenCalledWith(fee42.id, [fee42], null);
+  });
+
+  it("tells protocol fees apart by token and names every target of a limited section", () => {
+    renderClaiming(controls({ limitedKeys: new Set([governanceKey]) }));
+
+    const items = within(sectionNamed("gnsDelegation").querySelector<HTMLElement>(".targets")!).getAllByRole(
+      "listitem",
+    );
+    expect(items.map(item => item.querySelector(".content")?.textContent)).toEqual([
+      "Wallet:overral.rewardBreakdown.target.emission",
+      "Wallet:overral.rewardBreakdown.target.protocolFee(USDC)",
+    ]);
+    expect(within(items[1]).getByRole("button")).toHaveAccessibleName(
+      claimName(sectionTitle("gnsDelegation"), "Wallet:overral.rewardBreakdown.target.protocolFee(USDC)"),
+    );
+  });
+
+  it("only flags a section that has a single target, since it cannot be split further", () => {
+    renderClaiming(controls({ limitedKeys: new Set([staking17.id]) }));
+
+    const staking = sectionNamed("positionStaking");
+    expect(within(staking).getByRole("status")).toHaveTextContent("Wallet:overral.rewardBreakdown.itemLimit");
+    expect(staking.querySelector(".targets")).toBeNull();
+    expect(within(staking).getAllByRole("button")).toHaveLength(1);
+  });
+
+  it("keeps the other sections whole when one section exceeds the limit", () => {
+    renderClaiming(controls({ limitedKeys: new Set([deposit5.id]) }));
+
+    // A limit that belongs to a single deposit never splits or flags the section it is part of.
+    expect(document.querySelector(".targets")).toBeNull();
+    expect(screen.getAllByRole("status")).toHaveLength(1);
+    expect(screen.getAllByRole("button")).toHaveLength(4);
+  });
+
+  it("waits for the claim in progress and shows which claim is running", () => {
+    renderClaiming(controls({ isClaiming: true, claimingKey: staking17.id }));
+
+    screen.getAllByRole("button").forEach(button => expect(button).toBeDisabled());
+    expect(document.querySelectorAll(".claim-loading")).toHaveLength(1);
+    expect(sectionNamed("positionStaking").querySelector(".claim-loading")).not.toBeNull();
+  });
+
+  it("flags an individual claim that exceeds the limit on its own", () => {
+    renderClaiming(controls({ limitedKeys: new Set([swapFeesKey, fee42.id]) }));
+
+    const [first, second] = within(sectionNamed("swapFees").querySelector<HTMLElement>(".targets")!).getAllByRole(
+      "listitem",
+    );
+    expect(first).not.toHaveTextContent("Wallet:overral.rewardBreakdown.itemLimit");
+    expect(second).toHaveTextContent("Wallet:overral.rewardBreakdown.itemLimit");
   });
 });

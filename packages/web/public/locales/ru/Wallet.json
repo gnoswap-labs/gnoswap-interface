@@ -62,7 +62,6 @@
       "limitIcon": "Лимит транзакции превышен"
     },
     "rewardBreakdown": {
-      "alsoClaims": "Также будет заявлено {{tokens}}",
       "claim": "Заявить",
       "itemLimit": "Превышает лимит транзакции",
       "missingPrice": "Награды без данных о цене исключаются из значений в USD.",
@@ -73,12 +72,11 @@
         "positionStaking": "Награды за размещение позиции",
         "swapFees": "Комиссии обмена"
       },
-      "select": "Выбрать",
       "target": {
         "deposit": "Депозит #{{id}}",
         "emission": "Эмиссии",
         "position": "Позиция #{{id}}",
-        "protocolFee": "Комиссии протокола"
+        "protocolFee": "Комиссии протокола {{token}}"
       }
     },
     "stakedPosi": {

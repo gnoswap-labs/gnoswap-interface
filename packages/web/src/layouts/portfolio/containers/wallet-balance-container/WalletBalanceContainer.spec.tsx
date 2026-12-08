@@ -6,6 +6,7 @@ import React from "react";
 import GnoswapThemeProvider from "@providers/gnoswap-theme-provider/GnoswapThemeProvider";
 import { TokenModel } from "@models/token/token-model";
 import type { PortfolioRewardBucketModel, PortfolioRewardsModel } from "@models/portfolio/portfolio-rewards-model";
+import { QUERY_KEY } from "@query/query-keys";
 import { DEVICE_TYPE } from "@styles/media";
 import { GNS_TOKEN, XGNS_TOKEN } from "@common/values/token-constant";
 import { WalletState } from "@states/index";
@@ -376,6 +377,61 @@ describe("WalletBalanceContainer independent principal and reward requests", () 
       name: "Wallet:overral.claimAll.limitIcon Wallet:overral.claimAll.btn",
     });
     expect(warned).toBeEnabled();
+  });
+
+  it("forgets the limit after rewards are confirmed empty, even if rewards later reappear", async () => {
+    getRewardsByAddress.mockResolvedValue(rewards);
+    getPositionSummaryByAddress.mockResolvedValue(summary);
+    claim.mockResolvedValue({ status: "limit" });
+    const { queryClient } = renderBalance();
+    fireEvent.click(await screen.findByRole("button", { name: "Wallet:overral.claimAll.btn" }));
+    await screen.findByRole("img", { name: "Wallet:overral.claimAll.limitIcon" });
+
+    const key = [QUERY_KEY.portfolioRewards, wallet.currentChainId, wallet.account.address];
+    const empty = { ...rewards, claimable: rewardBucket("0", "COMPLETE"), claimTargets: [] };
+    act(() => {
+      queryClient.setQueryData(key, empty);
+    });
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Wallet:overral.claimAll.btn" })).toBeNull());
+    act(() => {
+      queryClient.setQueryData(key, rewards);
+    });
+    expect(await screen.findByRole("button", { name: "Wallet:overral.claimAll.btn" })).toBeEnabled();
+    expect(screen.queryByRole("img", { name: "Wallet:overral.claimAll.limitIcon" })).toBeNull();
+  });
+
+  it("preserves the fallback when an empty cached result is loading or its refresh fails", async () => {
+    getRewardsByAddress.mockResolvedValue(rewards);
+    getPositionSummaryByAddress.mockResolvedValue(summary);
+    claim.mockResolvedValue({ status: "limit" });
+    const { queryClient } = renderBalance();
+    fireEvent.click(await screen.findByRole("button", { name: "Wallet:overral.claimAll.btn" }));
+    await screen.findByRole("img", { name: "Wallet:overral.claimAll.limitIcon" });
+
+    const refresh = Promise.withResolvers<PortfolioRewardsModel>();
+    getRewardsByAddress.mockReturnValue(refresh.promise);
+    const key = [QUERY_KEY.portfolioRewards, wallet.currentChainId, wallet.account.address];
+    const empty = { ...rewards, claimable: rewardBucket("0", "COMPLETE"), claimTargets: [] };
+    act(() => {
+      void queryClient.invalidateQueries({ queryKey: key });
+      queryClient.setQueryData(key, empty);
+    });
+    await waitFor(() => expect(screen.queryByRole("button", { name: /Wallet:overral.claimAll.btn/ })).toBeNull());
+    act(() => {
+      queryClient.setQueryData(key, rewards);
+    });
+    await screen.findByRole("img", { name: "Wallet:overral.claimAll.limitIcon" });
+
+    act(() => {
+      queryClient.setQueryData(key, empty);
+    });
+    await waitFor(() => expect(screen.queryByRole("button", { name: /Wallet:overral.claimAll.btn/ })).toBeNull());
+    await act(async () => refresh.reject(new Error("offline")));
+    await waitFor(() => expect(queryClient.getQueryState(key)?.status).toBe("error"));
+    act(() => {
+      queryClient.setQueryData(key, rewards);
+    });
+    expect(await screen.findByRole("img", { name: "Wallet:overral.claimAll.limitIcon" })).toBeInTheDocument();
   });
 
   it("adds only the valued part of partially priced rewards to the total", async () => {

@@ -24,9 +24,18 @@ export const RewardBreakdownWrapper = styled.div`
     & > * {
       flex-shrink: 0;
     }
+    &:focus-visible {
+      outline: 2px solid ${({ theme }) => theme.color.text07};
+      outline-offset: 2px;
+    }
   }
   &.claiming {
     width: min(400px, calc(100vw - 42px));
+    /* Every section keeps one height, whether or not it has a Claim button. */
+    .section-heading {
+      min-height: 32px;
+      padding: 0;
+    }
   }
   .limit-notice {
     ${mixins.flexbox("row", "flex-start", "flex-start")};
@@ -54,6 +63,18 @@ export const RewardBreakdownWrapper = styled.div`
     min-height: 28px;
     padding: 4px 0;
   }
+  .section-values {
+    ${mixins.flexbox("row", "center", "flex-end")};
+    gap: 8px;
+    flex-shrink: 0;
+    .subtotal {
+      font-variant-numeric: tabular-nums;
+      text-align: right;
+    }
+  }
+  &.claiming .section-heading > .title {
+    color: ${({ theme }) => theme.color.text02};
+  }
   .coin-info {
     ${mixins.flexbox("row", "center", "flex-start")};
     gap: 8px;
@@ -68,9 +89,8 @@ export const RewardBreakdownWrapper = styled.div`
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .row-end {
-    ${mixins.flexbox("row", "center", "flex-end")};
-    gap: 8px;
+  .subtotal,
+  .amount {
     flex-shrink: 0;
   }
   .title {
@@ -82,20 +102,47 @@ export const RewardBreakdownWrapper = styled.div`
   .mark {
     color: ${({ theme }) => theme.color.text04};
   }
-  .detail {
+  .section-limit {
     ${mixins.flexbox("column", "flex-start", "flex-start")};
-    gap: 2px;
+    gap: 4px;
     width: 100%;
-    padding: 0 0 4px 28px;
-    ${fonts.p4};
-    color: ${({ theme }) => theme.color.text04};
+    padding: 4px 0;
   }
   .targets {
     ${mixins.flexbox("column", "flex-start", "flex-start")};
     gap: 4px;
-    padding: 0 0 4px 28px;
-    &[hidden] {
-      display: none;
+    padding-left: 28px;
+  }
+  .by-position {
+    background: ${({ theme }) => theme.color.background20};
+    border-radius: 8px;
+    margin: 8px 0 4px;
+    padding: 10px 12px;
+    .position-list-heading {
+      ${mixins.flexbox("row", "center", "space-between")};
+      flex-wrap: wrap;
+      gap: 4px 12px;
+      width: 100%;
+    }
+    .targets {
+      padding-left: 0;
+      gap: 0;
+    }
+    .target {
+      padding: 6px 0;
+      & + .target {
+        border-top: 1px solid ${({ theme }) => theme.color.border01};
+      }
+    }
+    .target-info {
+      flex-direction: row;
+      align-items: baseline;
+      flex-wrap: wrap;
+      gap: 2px 8px;
+    }
+    .position-tokens {
+      color: ${({ theme }) => theme.color.text03};
+      ${fonts.p3};
     }
   }
   .target {
@@ -103,16 +150,12 @@ export const RewardBreakdownWrapper = styled.div`
     gap: 12px;
     width: 100%;
     min-height: 28px;
-    .target-info {
-      ${mixins.flexbox("column", "flex-start", "flex-start")};
-      gap: 2px;
-      min-width: 0;
-      ${fonts.p2};
-    }
-    .related {
-      ${fonts.p4};
-      color: ${({ theme }) => theme.color.text04};
-    }
+  }
+  .target-info {
+    ${mixins.flexbox("column", "flex-start", "flex-start")};
+    gap: 2px;
+    min-width: 0;
+    overflow-wrap: anywhere;
   }
   .item-limit {
     ${mixins.flexbox("row", "center", "flex-start")};
@@ -120,32 +163,22 @@ export const RewardBreakdownWrapper = styled.div`
     ${fonts.p4};
     color: ${({ theme }) => theme.color.goldenrod};
   }
-  .select-toggle {
-    ${mixins.flexbox("row", "center", "center")};
-    gap: 2px;
-    min-height: 28px;
-    padding: 4px 6px 4px 10px;
-    border: 1px solid ${({ theme }) => theme.color.border02};
-    border-radius: 8px;
-    background: transparent;
-    color: ${({ theme }) => theme.color.text02};
-    ${fonts.p3};
-    cursor: pointer;
-    svg {
-      transition: transform 0.2s ease;
-    }
-    &[aria-expanded="true"] svg {
-      transform: rotate(180deg);
-    }
-    &:hover {
-      background-color: ${({ theme }) => theme.color.hover02};
-    }
-  }
   .claim-button {
-    min-width: 56px;
-    min-height: 28px;
-    ${media.mobile} {
-      min-height: 32px;
+    flex-shrink: 0;
+    min-height: 24px;
+    ${fonts.p3};
+    font-weight: 600;
+    .claim-badge {
+      height: 18px;
+      padding: 1px 8px;
+      font-size: 12px;
+    }
+    &:disabled {
+      opacity: 0.6;
+    }
+    &:focus-visible {
+      outline: 2px solid ${({ theme }) => theme.color.text07};
+      outline-offset: 2px;
     }
   }
   .claim-loading {
