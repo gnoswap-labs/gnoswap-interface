@@ -477,3 +477,20 @@ export const LoadingRewards: Story = {
     portfolioRewards: null,
   },
 };
+
+export const OneRewardSectionReady: Story = {
+  args: {
+    balanceDetailInfo: { ...balanceDetailInfo, claimableRewards: "-", totalClaimedRewards: "-" },
+    portfolioRewards: {
+      claimable: {
+        ...portfolioRewards.claimable,
+        sections: portfolioRewards.claimable.sections.filter(section => section.section === "SWAP_FEES"),
+      },
+      claimed: {
+        ...portfolioRewards.claimed,
+        sections: portfolioRewards.claimed.sections.filter(section => section.section === "SWAP_FEES"),
+      },
+      claimTargets: portfolioRewards.claimTargets.filter(target => target.type === "LP_FEE"),
+    },
+  },
+};

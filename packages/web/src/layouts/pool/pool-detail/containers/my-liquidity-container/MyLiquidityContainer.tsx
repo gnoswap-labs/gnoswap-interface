@@ -12,7 +12,7 @@ import { usePoolDetailRoute } from "@hooks/pool/ui/use-pool-detail-route";
 import { useTokenData } from "@hooks/token/data/use-token-data";
 import { useWallet } from "@hooks/wallet/data/use-wallet";
 import { useGetUsernameByAddress } from "@query/address";
-import { useGetPositionRewards } from "@query/positions";
+import { useGetPositionRewardSections } from "@query/portfolio";
 import { QUERY_KEY } from "@query/query-keys";
 import { DexEvent } from "@repositories/common";
 import { delay } from "@utils/common";
@@ -89,7 +89,7 @@ const MyLiquidityContainer: React.FC<MyLiquidityContainerProps> = ({ isStakable,
     },
   });
 
-  const { data: positionRewards, isInitialLoading: isLoadingPositionRewards } = useGetPositionRewards(
+  const { data: positionRewards, isInitialLoading: isLoadingPositionRewards } = useGetPositionRewardSections(
     { address, poolPath: poolPath || undefined },
     { enabled: !!address && !!poolPath },
   );
@@ -130,6 +130,7 @@ const MyLiquidityContainer: React.FC<MyLiquidityContainerProps> = ({ isStakable,
       [QUERY_KEY.positions, currentChainId, address],
       [QUERY_KEY.positionSummary, currentChainId, address],
       [QUERY_KEY.positionRewards, currentChainId, address],
+      [QUERY_KEY.portfolioRewards, currentChainId, address],
       [QUERY_KEY.poolLiquidityTicks],
     ]);
   }, [invalidateQueryKey, currentChainId, address]);

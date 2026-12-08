@@ -49,7 +49,9 @@ jest.mock("@query/pools", () => ({
   useGetPoolDetailByPath: () => ({ data: undefined }),
   useGetPoolStakingListByPoolPath: () => ({ data: [] }),
 }));
-jest.mock("@query/positions", () => ({ useGetPositionRewards: () => ({ data: undefined }) }));
+jest.mock("@query/portfolio", () => ({
+  useGetPositionRewardSections: () => ({ data: undefined, isInitialLoading: false }),
+}));
 jest.mock("@query/address", () => ({ useGetUsernameByAddress: () => ({ data: "" }) }));
 jest.mock("@containers/header-container/HeaderContainer", () => ({ __esModule: true, default: () => null }));
 jest.mock("@components/common/footer/Footer", () => ({ __esModule: true, default: () => null }));

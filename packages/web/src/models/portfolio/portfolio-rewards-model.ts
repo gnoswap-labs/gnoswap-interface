@@ -66,7 +66,7 @@ export interface PortfolioRewardSectionModel {
 export interface PortfolioRewardBucketModel {
   usdValue: string | null;
   usdCoverage: PortfolioRewardUsdCoverage;
-  /** Always the four sections, in `PORTFOLIO_REWARD_SECTION_TYPES` order. */
+  /** Loaded sections in `PORTFOLIO_REWARD_SECTION_TYPES` order; partial results omit unavailable sections. */
   sections: PortfolioRewardSectionModel[];
 }
 

@@ -7,6 +7,7 @@ import {
   PortfolioRewardBucketModel,
   PortfolioRewardClaimTarget,
   PortfolioRewardSectionModel,
+  PortfolioRewardSectionType,
   PortfolioRewardsModel,
   PortfolioRewardTokenModel,
 } from "@models/portfolio/portfolio-rewards-model";
@@ -16,6 +17,18 @@ import { PortfolioRepository } from "./portfolio-repository";
 const USD_PATTERN = /^\d+(?:\.\d+)?$/;
 const RAW_AMOUNT_PATTERN = /^\d+$/;
 const OPTIONAL_TARGET_FIELDS = ["positionId", "depositId", "projectId", "tokenPath"] as const;
+const REWARD_PATHS: Record<PortfolioRewardSectionType, string> = {
+  SWAP_FEES: "/positions/rewards/fees",
+  POSITION_STAKING_REWARDS: "/positions/rewards/staking",
+  GNS_DELEGATION_REWARDS: "/governance/delegations/rewards",
+  LAUNCHPAD_REWARDS: "/launchpad/rewards",
+};
+const SECTION_TARGET_TYPES: Record<PortfolioRewardSectionType, readonly string[]> = {
+  SWAP_FEES: ["LP_FEE"],
+  POSITION_STAKING_REWARDS: ["LP_STAKING"],
+  GNS_DELEGATION_REWARDS: ["GOV_PROTOCOL", "GOV_EMISSION"],
+  LAUNCHPAD_REWARDS: ["LAUNCH_PROTOCOL", "LAUNCH_EMISSION", "LAUNCH_DEPOSIT"],
+};
 
 type JsonObject = Record<string, unknown>;
 
@@ -72,19 +85,16 @@ function parseSection(value: unknown, targetIds: ReadonlySet<string>, referenced
 function parseBucket(
   value: unknown,
   name: string,
+  expectedSection: PortfolioRewardSectionType,
   targetIds: ReadonlySet<string>,
   referencedTargets?: Set<string>,
 ): PortfolioRewardBucketModel {
   if (!isObject(value) || !Array.isArray(value.sections)) fail(`${name} has no sections`);
   const sections = value.sections.map(section => parseSection(section, targetIds, referencedTargets));
-  return {
-    ...parseUsd(value, name),
-    sections: PORTFOLIO_REWARD_SECTION_TYPES.map(type => {
-      const matches = sections.filter(section => section.section === type);
-      if (matches.length !== 1) fail(`${name} must contain ${type} exactly once`);
-      return matches[0];
-    }),
-  };
+  if (sections.length !== 1 || sections[0].section !== expectedSection) {
+    fail(`${name} must contain exactly the ${expectedSection} section`);
+  }
+  return { ...parseUsd(value, name), sections };
 }
 
 function parseTarget(value: unknown): PortfolioRewardClaimTarget {
@@ -120,18 +130,21 @@ function parseTarget(value: unknown): PortfolioRewardClaimTarget {
   return { ...target, type, ...(tokenAmounts === undefined ? {} : { tokenAmounts }) };
 }
 
-function parsePortfolioRewards(value: unknown): PortfolioRewardsModel {
+function parsePortfolioRewards(value: unknown, section: PortfolioRewardSectionType): PortfolioRewardsModel {
   if (!isObject(value) || !Array.isArray(value.claimTargets)) fail("missing claim targets");
   const claimTargets = value.claimTargets.map(parseTarget);
+  if (claimTargets.some(target => !SECTION_TARGET_TYPES[section].includes(target.type))) {
+    fail(`${section} has a claim target from another section`);
+  }
   const targetIds = new Set(claimTargets.map(target => target.id));
   if (targetIds.size !== claimTargets.length) fail("duplicate claim target IDs");
   const referencedTargets = new Set<string>();
-  const claimable = parseBucket(value.claimable, "claimable", targetIds, referencedTargets);
+  const claimable = parseBucket(value.claimable, "claimable", section, targetIds, referencedTargets);
   if (referencedTargets.size !== targetIds.size) fail("an unreferenced claim target");
   return {
     claimable,
     // Claimed history is read-only; a claim target there would be a contract violation.
-    claimed: parseBucket(value.claimed, "claimed", new Set()),
+    claimed: parseBucket(value.claimed, "claimed", section, new Set()),
     claimTargets,
   };
 }
@@ -143,14 +156,20 @@ export class PortfolioRepositoryImpl implements PortfolioRepository {
     this.networkClient = networkClient;
   }
 
-  getRewardsByAddress = async (address: string): Promise<PortfolioRewardsModel> => {
+  getRewardsBySection = async (
+    address: string,
+    section: PortfolioRewardSectionType,
+    poolPath?: string,
+  ): Promise<PortfolioRewardsModel> => {
     if (!this.networkClient) {
       throw new CommonError("FAILED_INITIALIZE_PROVIDER");
     }
 
+    const isPositionSection = section === "SWAP_FEES" || section === "POSITION_STAKING_REWARDS";
+    const poolQuery = isPositionSection && poolPath ? `&poolPath=${encodeURIComponent(poolPath)}` : "";
     const response = await this.networkClient.get<{ data: unknown }>({
-      url: `/users/${encodeURIComponent(address)}/rewards`,
+      url: `${REWARD_PATHS[section]}?address=${encodeURIComponent(address)}${poolQuery}`,
     });
-    return parsePortfolioRewards(response?.data?.data);
+    return parsePortfolioRewards(response?.data?.data, section);
   };
 }

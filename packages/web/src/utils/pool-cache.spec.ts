@@ -33,6 +33,8 @@ describe("pool mutation refresh", () => {
       [QUERY_KEY.positions, chain, address, "", 1, 10, false],
       [QUERY_KEY.positionSummary, chain, address, pool],
       [QUERY_KEY.positionRewards, chain, address, "position", "12"],
+      [QUERY_KEY.portfolioRewards, chain, address, "SWAP_FEES", "", true],
+      [QUERY_KEY.portfolioRewards, chain, address, "POSITION_STAKING_REWARDS", "", true],
     ];
     const untouchedKeys = [
       [QUERY_KEY.poolLiquidity, other],
@@ -42,6 +44,8 @@ describe("pool mutation refresh", () => {
       [QUERY_KEY.prices, pool, "1D"],
       [QUERY_KEY.positions, chain, "g1other", pool],
       [QUERY_KEY.positionRewards, "other-chain", address, pool],
+      [QUERY_KEY.portfolioRewards, chain, address, "GNS_DELEGATION_REWARDS", "", true],
+      [QUERY_KEY.portfolioRewards, chain, "g1other", "SWAP_FEES", "", true],
     ];
     const calls = new Map<string, jest.Mock>();
     const unsubscribers = [...rpcKeys, ...indexedKeys, ...untouchedKeys].map(key => {

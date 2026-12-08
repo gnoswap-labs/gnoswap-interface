@@ -9,7 +9,7 @@ import { IconTriangleWarningOutlined } from "@components/common/icons/IconTriang
 import LoadingSpinner from "@components/common/loading-spinner/LoadingSpinner";
 import MissingLogo from "@components/common/missing-logo/MissingLogo";
 import type { PortfolioRewardClaimControls } from "@hooks/portfolio/ui/use-portfolio-reward-claim-controls";
-import type { PortfolioRewardsModel } from "@models/portfolio/portfolio-rewards-model";
+import { PORTFOLIO_REWARD_SECTION_TYPES, type PortfolioRewardsModel } from "@models/portfolio/portfolio-rewards-model";
 import { TokenModel } from "@models/token/token-model";
 import { TokenPriceModel } from "@models/token/token-price-model";
 import { useGetStakedPositionsInfinite } from "@query/positions/use-get-staked-positions-infinite";
@@ -99,9 +99,9 @@ const WalletBalanceDetail: React.FC<WalletBalanceDetailProps> = ({
     fetchNextPage,
   ]);
 
-  // Rewards stay unavailable, never empty, while loading, after a failure, or on another network.
-  const rewards = connected && !isSwitchNetwork && !balanceDetailInfo.loadingRewards ? portfolioRewards : null;
-  const canClaimAll = !!rewards && rewards.claimTargets.length > 0;
+  const rewards = connected && !isSwitchNetwork ? portfolioRewards : null;
+  const hasClaimTargets = !!rewards && rewards.claimTargets.length > 0;
+  const canClaimAll = hasClaimTargets && rewards.claimable.sections.length === PORTFOLIO_REWARD_SECTION_TYPES.length;
 
   return (
     <WalletBalanceDetailWrapper>
@@ -205,7 +205,7 @@ const WalletBalanceDetail: React.FC<WalletBalanceDetailProps> = ({
               bucket={rewards.claimable}
               tokens={tokens}
               scrollable
-              claim={canClaimAll ? { targets: rewards.claimTargets, controls: claimControls } : undefined}
+              claim={hasClaimTargets ? { targets: rewards.claimTargets, controls: claimControls } : undefined}
             />
           ) : undefined
         }

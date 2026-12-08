@@ -1,10 +1,10 @@
 import React, { useMemo } from "react";
 
 import LoadMoreButton from "@components/common/load-more-button/LoadMoreButton";
+import { PortfolioRewardsModel } from "@models/portfolio/portfolio-rewards-model";
 import { DisplayPoolPositionModel, PoolPositionModel } from "@models/position/pool-position-model";
 import { TokenPriceModel } from "@models/token/token-price-model";
 import { TokenModel } from "@models/token/token-model";
-import { PositionRewardsResponse } from "@repositories/position/response";
 import { DEVICE_TYPE } from "@styles/media";
 
 import MyDetailedPositionCard from "./my-detailed-position-card/MyDetailedPositionCard";
@@ -43,7 +43,7 @@ interface MyLiquidityProps {
   showClosePositionButton: boolean;
   tokenPrices: Record<string, TokenPriceModel>;
   tokens: TokenModel[];
-  positionRewards: PositionRewardsResponse | null;
+  positionRewards: PortfolioRewardsModel | null;
   isLoadingPositionRewards: boolean;
   showViewMorePositions: boolean;
   handleViewMorePositions: () => void;

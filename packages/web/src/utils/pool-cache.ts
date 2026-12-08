@@ -76,6 +76,8 @@ export function createPoolMutationRefresh(
               queryClient.invalidateQueries([QUERY_KEY.positions, chainId, address]),
               queryClient.invalidateQueries([QUERY_KEY.positionSummary, chainId, address]),
               queryClient.invalidateQueries([QUERY_KEY.positionRewards, chainId, address]),
+              queryClient.invalidateQueries([QUERY_KEY.portfolioRewards, chainId, address, "SWAP_FEES"]),
+              queryClient.invalidateQueries([QUERY_KEY.portfolioRewards, chainId, address, "POSITION_STAKING_REWARDS"]),
             ]
           : []),
       ]);

@@ -5,7 +5,11 @@ import React from "react";
 
 import GnoswapThemeProvider from "@providers/gnoswap-theme-provider/GnoswapThemeProvider";
 import { TokenModel } from "@models/token/token-model";
-import type { PortfolioRewardBucketModel, PortfolioRewardsModel } from "@models/portfolio/portfolio-rewards-model";
+import type {
+  PortfolioRewardBucketModel,
+  PortfolioRewardsModel,
+  PortfolioRewardSectionType,
+} from "@models/portfolio/portfolio-rewards-model";
 import { QUERY_KEY } from "@query/query-keys";
 import { DEVICE_TYPE } from "@styles/media";
 import { GNS_TOKEN, XGNS_TOKEN } from "@common/values/token-constant";
@@ -79,6 +83,25 @@ const rewards: PortfolioRewardsModel = {
   claimable: rewardBucket("7", "COMPLETE", [feeTarget.id]),
   claimTargets: [feeTarget],
 };
+const forSection = (model: PortfolioRewardsModel, type: PortfolioRewardSectionType): PortfolioRewardsModel => {
+  const scope = (bucket: PortfolioRewardBucketModel): PortfolioRewardBucketModel => {
+    const section = bucket.sections.find(section => section.section === type)!;
+    return { usdValue: section.usdValue, usdCoverage: section.usdCoverage, sections: [section] };
+  };
+  return {
+    claimable: scope(model.claimable),
+    claimed: scope(model.claimed),
+    claimTargets: type === "SWAP_FEES" ? model.claimTargets : [],
+  };
+};
+const feeQueryKey = () => [
+  QUERY_KEY.portfolioRewards,
+  wallet.currentChainId,
+  wallet.account.address,
+  "SWAP_FEES",
+  "",
+  wallet.availNetwork,
+];
 const summary = { stakedUsd: "120", unstakedUsd: "30", stakedCount: 1201, unstakedCount: 2 };
 
 jest.mock("@constants/environment.constant", () => ({
@@ -89,7 +112,10 @@ jest.mock("@constants/environment.constant", () => ({
 jest.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 jest.mock("@hooks/common/use-gnoswap-context", () => ({
   useGnoswapContext: () => ({
-    portfolioRepository: { getRewardsByAddress },
+    portfolioRepository: {
+      getRewardsBySection: async (address: string, section: PortfolioRewardSectionType) =>
+        forSection(await getRewardsByAddress(address, section), section),
+    },
     positionRepository: { getPositionSummaryByAddress },
   }),
 }));
@@ -387,14 +413,14 @@ describe("WalletBalanceContainer independent principal and reward requests", () 
     fireEvent.click(await screen.findByRole("button", { name: "Wallet:overral.claimAll.btn" }));
     await screen.findByRole("img", { name: "Wallet:overral.claimAll.limitIcon" });
 
-    const key = [QUERY_KEY.portfolioRewards, wallet.currentChainId, wallet.account.address];
+    const key = feeQueryKey();
     const empty = { ...rewards, claimable: rewardBucket("0", "COMPLETE"), claimTargets: [] };
     act(() => {
-      queryClient.setQueryData(key, empty);
+      queryClient.setQueryData(key, forSection(empty, "SWAP_FEES"));
     });
     await waitFor(() => expect(screen.queryByRole("button", { name: "Wallet:overral.claimAll.btn" })).toBeNull());
     act(() => {
-      queryClient.setQueryData(key, rewards);
+      queryClient.setQueryData(key, forSection(rewards, "SWAP_FEES"));
     });
     expect(await screen.findByRole("button", { name: "Wallet:overral.claimAll.btn" })).toBeEnabled();
     expect(screen.queryByRole("img", { name: "Wallet:overral.claimAll.limitIcon" })).toBeNull();
@@ -409,27 +435,29 @@ describe("WalletBalanceContainer independent principal and reward requests", () 
     await screen.findByRole("img", { name: "Wallet:overral.claimAll.limitIcon" });
 
     const refresh = Promise.withResolvers<PortfolioRewardsModel>();
-    getRewardsByAddress.mockReturnValue(refresh.promise);
-    const key = [QUERY_KEY.portfolioRewards, wallet.currentChainId, wallet.account.address];
+    getRewardsByAddress.mockImplementation((_address, section) =>
+      section === "SWAP_FEES" ? refresh.promise : Promise.resolve(rewards),
+    );
+    const key = feeQueryKey();
     const empty = { ...rewards, claimable: rewardBucket("0", "COMPLETE"), claimTargets: [] };
     act(() => {
       void queryClient.invalidateQueries({ queryKey: key });
-      queryClient.setQueryData(key, empty);
+      queryClient.setQueryData(key, forSection(empty, "SWAP_FEES"));
     });
     await waitFor(() => expect(screen.queryByRole("button", { name: /Wallet:overral.claimAll.btn/ })).toBeNull());
     act(() => {
-      queryClient.setQueryData(key, rewards);
+      queryClient.setQueryData(key, forSection(rewards, "SWAP_FEES"));
     });
     await screen.findByRole("img", { name: "Wallet:overral.claimAll.limitIcon" });
 
     act(() => {
-      queryClient.setQueryData(key, empty);
+      queryClient.setQueryData(key, forSection(empty, "SWAP_FEES"));
     });
     await waitFor(() => expect(screen.queryByRole("button", { name: /Wallet:overral.claimAll.btn/ })).toBeNull());
     await act(async () => refresh.reject(new Error("offline")));
     await waitFor(() => expect(queryClient.getQueryState(key)?.status).toBe("error"));
     act(() => {
-      queryClient.setQueryData(key, rewards);
+      queryClient.setQueryData(key, forSection(rewards, "SWAP_FEES"));
     });
     expect(await screen.findByRole("img", { name: "Wallet:overral.claimAll.limitIcon" })).toBeInTheDocument();
   });
@@ -463,7 +491,7 @@ describe("WalletBalanceContainer independent principal and reward requests", () 
     const { container } = renderBalance();
     const button = await screen.findByRole("button", { name: "Wallet:overral.claimAll.btn" });
     expect(button).toBeEnabled();
-    expect(getRewardsByAddress).toHaveBeenCalledTimes(1);
+    expect(getRewardsByAddress).toHaveBeenCalledTimes(4);
     expect(getPositionSummaryByAddress).toHaveBeenCalledTimes(1);
     expect(detailRow("Wallet:overral.stakedPosi.label").querySelector(".loading")).not.toBeNull();
     expect(container.querySelector(".loading-wrapper")).not.toBeNull();
@@ -489,6 +517,18 @@ describe("WalletBalanceContainer independent principal and reward requests", () 
       resolve(rewards);
     });
     await waitFor(() => expect(container.querySelector(".amount")).toHaveTextContent("$257"));
+  });
+
+  it("keeps the fetched section inspectable without claiming or displaying partial aggregates", async () => {
+    getRewardsByAddress.mockImplementation((_address, section) =>
+      section === "SWAP_FEES" ? Promise.resolve(rewards) : new Promise(() => {}),
+    );
+    getPositionSummaryByAddress.mockResolvedValue(summary);
+    renderBalance();
+
+    const claimable = detailRow("Wallet:overral.claimableReward.label");
+    await waitFor(() => expect(claimable.querySelector(".has-tooltip")).toHaveTextContent("-"));
+    expect(screen.queryByRole("button", { name: "Wallet:overral.claimAll.btn" })).not.toBeInTheDocument();
   });
 
   it("keeps cached balances visible throughout reconnect and background refresh", async () => {

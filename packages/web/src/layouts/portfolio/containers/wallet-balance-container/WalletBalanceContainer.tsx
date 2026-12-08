@@ -101,10 +101,10 @@ const WalletBalanceContainer: React.FC = () => {
   }, [connected, address]);
 
   const claimAllRewards = useCallback(() => {
-    if (!portfolioRewards) return;
+    if (!portfolioRewardsSucceeded || !portfolioRewards) return;
     const { claimable, claimTargets } = portfolioRewards;
     claimAll(claimTargets, claimable.usdCoverage === "COMPLETE" ? claimable.usdValue : null);
-  }, [portfolioRewards, claimAll]);
+  }, [portfolioRewardsSucceeded, portfolioRewards, claimAll]);
 
   const { displayAmount: stakedXgnsAmount, usdValue: stakedGnsBalance } = getXgnsValue(
     rawGrc20Balances,
@@ -165,7 +165,7 @@ const WalletBalanceContainer: React.FC = () => {
 
   // A partial claimable USD already leaves unpriced rewards out; with no valued reward at
   // all the total stays unknown rather than silently dropping them.
-  const claimableUsd = portfolioRewards?.claimable.usdValue ?? null;
+  const claimableUsd = portfolioRewardsSucceeded ? (portfolioRewards?.claimable.usdValue ?? null) : null;
 
   const sumTotalBalance = useMemo(() => {
     if (stakedBalance === undefined || unStakedBalance === undefined || claimableUsd === null) {
@@ -251,7 +251,7 @@ const WalletBalanceContainer: React.FC = () => {
       loadingBalance: isLoadingAvailableBalance,
       loadingPositions: isLoadingPosition || isLoadingGns,
       loadingRewards: isLoadingRewards,
-      totalClaimedRewards: portfolioRewards?.claimed.usdValue ?? "-",
+      totalClaimedRewards: portfolioRewardsSucceeded ? (portfolioRewards?.claimed.usdValue ?? "-") : "-",
     };
   }, [
     connected,
@@ -269,6 +269,7 @@ const WalletBalanceContainer: React.FC = () => {
     hasAvailableBalance,
     isPositionDataAvailable,
     portfolioRewards,
+    portfolioRewardsSucceeded,
   ]);
 
   return (
