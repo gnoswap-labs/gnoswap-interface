@@ -26,6 +26,8 @@ export interface PoolLiquiditySegmentModel {
   displayMaxTick: number;
   liquidity: string;
   graphHeightRatio: string;
+  /** Share of the bin's value in pool token A, independent of display direction. */
+  tokenAValueShare?: number;
   currentTickRelation: PoolLiquidityCurrentTickRelation;
   isDisplayInverted: boolean;
   tokenAAmount?: PoolLiquidityTokenAmountModel;

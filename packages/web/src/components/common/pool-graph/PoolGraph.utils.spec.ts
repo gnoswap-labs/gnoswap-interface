@@ -16,6 +16,7 @@ declare function expect(actual: unknown): {
   toBe(expected: unknown): void;
   toEqual(expected: unknown): void;
   toBeGreaterThan(expected: number): void;
+  toBeCloseTo(expected: number): void;
 };
 
 const makeToken = (symbol: string, decimals: number): TokenModel => ({
@@ -137,6 +138,9 @@ describe("createPoolGraphBins", () => {
     expect(bins.map(bin => bin.reserveTokenMap)).toEqual([9.985490000000001e-11, 100]);
     expect(bins.map(bin => bin.reserveTokenA)).toEqual(["0.000249", "499600184.935518"]);
     expect(bins.map(bin => bin.reserveTokenB)).toEqual(["0.00000000000000025", "0"]);
+    const tokenAValue = 0.000249 * 1.0001 ** 5 * 1e-12;
+    expect(bins[0].tokenAValueShare).toBeCloseTo(tokenAValue / (tokenAValue + 2.5e-16));
+    expect(bins[1].tokenAValueShare).toBe(1);
   });
 
   it("scales mixed-decimal position overlays by displayed token amounts", () => {
@@ -166,6 +170,7 @@ describe("createPoolGraphBins", () => {
     expect(bins.map(bin => bin.positionReserveTokenMap)).toEqual([0, 50]);
     expect(bins.map(bin => bin.positionLiquidityShare)).toEqual(["0%", "50%"]);
     expect(bins[1].reserveTokenAMyAmount).toBe("249800092.467759");
+    expect(bins.map(bin => bin.positionTokenAValueShare)).toEqual([undefined, 1]);
   });
 
   it("clips fixed visual-bin tooltip totals to the actual active tick range", () => {
