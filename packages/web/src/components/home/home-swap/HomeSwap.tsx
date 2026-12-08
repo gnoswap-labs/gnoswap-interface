@@ -13,13 +13,9 @@ import { pulseSkeletonStyle } from "@constants/skeleton.constant";
 import IconWallet from "@components/common/icons/IconWallet";
 
 interface HomeSwapProps {
-  swapTokenInfo: SwapTokenInfo;
+  swapTokenInfo: Pick<SwapTokenInfo, "tokenA" | "tokenB" | "tokenAUSDStr">;
   swapNow: () => void;
   connected: boolean;
-  tokenBTransition?: {
-    isChanging: boolean;
-    prevToken: TokenModel | null;
-  };
   tokenB: TokenModel | null;
 }
 

@@ -7,14 +7,10 @@ import MissingLogo from "../missing-logo/MissingLogo";
 import { useTranslation } from "react-i18next";
 import { formatDisplayTokenName } from "@utils/token-utils";
 export interface SelectTokenIncentivizeProps {
-  keyword: string;
-  defaultTokens: TokenModel[];
   tokens: TokenModel[];
   tokenPrices: { [key in string]: number | null };
-  changeKeyword: (keyword: string) => void;
   changeToken: (token: TokenModel) => void;
   close: () => void;
-  themeKey: "dark" | "light";
 }
 
 const SelectTokenIncentivize: React.FC<SelectTokenIncentivizeProps> = ({ tokens, tokenPrices, changeToken, close }) => {

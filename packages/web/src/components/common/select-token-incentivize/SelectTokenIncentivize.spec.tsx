@@ -7,20 +7,14 @@ import SelectToken, { SelectTokenIncentivizeProps } from "./SelectTokenIncentivi
 describe("SelectToken Component", () => {
   it("SelectToken render", () => {
     const args: SelectTokenIncentivizeProps = {
-      keyword: "",
-      defaultTokens: [],
       tokens: [],
       tokenPrices: {},
-      changeKeyword: () => {
-        return;
-      },
       changeToken: () => {
         return;
       },
       close: () => {
         return;
       },
-      themeKey: "dark",
     };
 
     render(
@@ -47,14 +41,10 @@ describe("SelectToken Component", () => {
     };
 
     const args: SelectTokenIncentivizeProps = {
-      keyword: "",
-      defaultTokens: [],
       tokens: [token],
       tokenPrices: {},
-      changeKeyword: jest.fn(),
       changeToken: jest.fn(),
       close: jest.fn(),
-      themeKey: "dark",
     };
 
     render(
