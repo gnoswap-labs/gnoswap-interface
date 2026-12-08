@@ -36,9 +36,9 @@ export default function Page() {
 
 function PositionPoolPage({ positionId }: { positionId: string }) {
   const isValidId = /^\d+$/.test(positionId);
-  const { data: position, isError } = useGetPositionById(positionId, { enabled: isValidId });
+  const { data: position, isError } = useGetPositionById(positionId, { enabled: isValidId, refetchInterval: 5_000 });
 
-  if (!isValidId || isError) {
+  if (!isValidId || (isError && !position)) {
     return <Custom404 />;
   }
 

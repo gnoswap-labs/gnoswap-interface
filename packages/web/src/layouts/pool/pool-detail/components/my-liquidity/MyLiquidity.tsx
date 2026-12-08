@@ -1,4 +1,5 @@
 import React, { useMemo } from "react";
+import { useTranslation } from "react-i18next";
 
 import LoadMoreButton from "@components/common/load-more-button/LoadMoreButton";
 import { DisplayPoolPositionModel, PoolPositionModel } from "@models/position/pool-position-model";
@@ -47,6 +48,8 @@ interface MyLiquidityProps {
   isLoadingPositionRewards: boolean;
   showViewMorePositions: boolean;
   handleViewMorePositions: () => void;
+  isLoadingMorePositions: boolean;
+  isPositionPageError: boolean;
 }
 
 const MyLiquidity: React.FC<MyLiquidityProps> = ({
@@ -82,7 +85,10 @@ const MyLiquidity: React.FC<MyLiquidityProps> = ({
   closedPosition,
   showViewMorePositions,
   handleViewMorePositions,
+  isLoadingMorePositions,
+  isPositionPageError,
 }) => {
+  const { t } = useTranslation();
   const showedPositions = useMemo(() => {
     if (!isShowClosePosition) {
       return openedPosition;
@@ -181,7 +187,12 @@ const MyLiquidity: React.FC<MyLiquidityProps> = ({
         ))}
       {showViewMorePositions && (
         <div className="view-more-wrap">
-          <LoadMoreButton show={true} onClick={handleViewMorePositions} />
+          <LoadMoreButton
+            show={true}
+            onClick={handleViewMorePositions}
+            disabled={isLoadingMorePositions}
+            label={isPositionPageError ? t("Pool:chart.retry") : undefined}
+          />
         </div>
       )}
     </MyLiquidityWrapper>
