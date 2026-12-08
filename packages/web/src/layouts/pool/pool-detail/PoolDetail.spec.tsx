@@ -23,6 +23,20 @@ jest.mock("@hooks/common/use-custom-router", () => ({
   }),
 }));
 jest.mock("@hooks/pool/data/use-position-data", () => ({ usePositionData: jest.fn() }));
+jest.mock("@hooks/pool/data/use-pool-data", () => ({
+  usePoolData: () => ({ pools: [], isFetchedPools: true }),
+}));
+jest.mock("./containers/my-liquidity-container/use-my-liquidity-pages", () => ({
+  POSITION_PAGE_SIZE: 20,
+  useMyLiquidityPages: ({ targetPosition }: { targetPosition: PoolPositionModel | null }) => ({
+    positions: targetPosition ? [targetPosition] : [],
+    pageNumbers: new Map(),
+    hasMore: false,
+    isFetchingPage: false,
+    isError: false,
+    loadMore: jest.fn(),
+  }),
+}));
 jest.mock("@hooks/pool/data/use-position", () => ({
   usePosition: () => ({ claim: jest.fn(), claimAll: jest.fn() }),
   buildClaimAllInputFromPositions: jest.fn(),
@@ -49,7 +63,10 @@ jest.mock("@query/pools", () => ({
   useGetPoolDetailByPath: () => ({ data: undefined }),
   useGetPoolStakingListByPoolPath: () => ({ data: [] }),
 }));
-jest.mock("@query/positions", () => ({ useGetPositionRewards: () => ({ data: undefined }) }));
+jest.mock("@query/positions", () => ({
+  useGetPositionRewards: () => ({ data: undefined }),
+  useMakePoolPositions: (positions: PoolPositionModel[]) => ({ data: positions }),
+}));
 jest.mock("@query/address", () => ({ useGetUsernameByAddress: () => ({ data: "" }) }));
 jest.mock("@containers/header-container/HeaderContainer", () => ({ __esModule: true, default: () => null }));
 jest.mock("@components/common/footer/Footer", () => ({ __esModule: true, default: () => null }));
@@ -150,7 +167,7 @@ afterEach(() => {
 it("keeps an open target beyond the first page visible and scrollable when there are no closed positions", () => {
   supplyPositions(Array.from({ length: 25 }, (_, index) => position(index + 1)));
   render(
-    <PoolDetailPositionContext.Provider value={{ poolPath: "pool", owner, lpTokenId: "25" }}>
+    <PoolDetailPositionContext.Provider value={position(25)}>
       <PoolDetail />
     </PoolDetailPositionContext.Provider>,
     { wrapper },
@@ -179,7 +196,7 @@ it("preserves the open-only first page and section fallback for a legacy hash ou
 it("keeps the requested closed position visible on a position-ID link", () => {
   supplyPositions([position(1)], [position(25, true)]);
   render(
-    <PoolDetailPositionContext.Provider value={{ poolPath: "pool", owner, lpTokenId: "25" }}>
+    <PoolDetailPositionContext.Provider value={position(25, true)}>
       <PoolDetail />
     </PoolDetailPositionContext.Provider>,
     { wrapper },
