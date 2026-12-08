@@ -3,7 +3,7 @@ import React, { useCallback } from "react";
 import { SocialWalletLoginType } from "./types";
 
 import { useGnoswapContext } from "@hooks/common/use-gnoswap-context";
-import { useAtom } from "jotai";
+import { useAtom, useStore } from "jotai";
 import { CommonState, WalletState } from "@states/index";
 import { SocialWalletClient } from "@common/clients/wallet-client/social/social-wallet-client";
 import {
@@ -38,6 +38,7 @@ export const SocialWalletProvider = ({ children }: { children: React.ReactNode }
   const [error, setError] = React.useState<string | null>(null);
   const [walletClient, setWalletClient] = useAtom(WalletState.client);
   const [, setWalletAccount] = useAtom(WalletState.account);
+  const store = useStore();
 
   const { openModal: openConnectedModal } = useConnectedSocialWalletModal();
   // const { openModal: openConnectErrorModal } = useConnectWalletErrorModal();
@@ -68,15 +69,26 @@ export const SocialWalletProvider = ({ children }: { children: React.ReactNode }
       if (connectingState !== "initial") {
         setConnectingState("loading");
       }
+      const previousClient = store.get(WalletState.client);
+      const previousSessionId = store.get(CommonState.sessionId);
       const socialWallet = await SocialWalletClient.createSocialWalletClient(loginType, email);
-      if (sessionStorage.getItem(GNOSWAP_WALLET_TYPE_KEY) !== "ADENA" && socialWallet !== null) {
+      // A selection or session change makes this asynchronous restore obsolete.
+      if (
+        store.get(WalletState.client) !== previousClient ||
+        store.get(CommonState.sessionId) !== previousSessionId ||
+        sessionStorage.getItem(GNOSWAP_WALLET_TYPE_KEY) !== "SOCIAL_WALLET" ||
+        sessionStorage.getItem(GNOSWAP_SOCIAL_LOGIN_TYPE_KEY) !== loginType
+      ) {
+        return;
+      }
+      if (socialWallet !== null) {
         sessionStorage.setItem(GNOSWAP_WALLET_TYPE_KEY, "SOCIAL_WALLET");
         sessionStorage.setItem(GNOSWAP_SOCIAL_LOGIN_TYPE_KEY, loginType);
         socialWallet.initSocialWallet(loginType, email);
       }
       setWalletClient(socialWallet);
     },
-    [sessionId, connectingState],
+    [sessionId, connectingState, store],
   );
 
   const connect = async (loginType: SocialWalletLoginType, email?: string) => {
