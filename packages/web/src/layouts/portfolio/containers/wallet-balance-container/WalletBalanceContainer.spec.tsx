@@ -369,12 +369,14 @@ describe("WalletBalanceContainer independent principal and reward requests", () 
     await waitFor(() => expect(detailRow("Wallet:overral.stakedPosi.label")).toHaveTextContent("$170"));
   });
 
-  it("keeps principal totals visible when the reward request fails, without showing a fake total", async () => {
-    getRewardsByAddress.mockRejectedValue(new Error("reward offline"));
+  it("shows the principal total when one reward section fails without adding the other sections", async () => {
+    getRewardsByAddress.mockImplementation((_address, section) =>
+      section === "LAUNCHPAD_REWARDS" ? Promise.reject(new Error("reward offline")) : Promise.resolve(rewards),
+    );
     getPositionSummaryByAddress.mockResolvedValue(summary);
     const { container } = renderBalance();
     await waitFor(() => expect(detailRow("Wallet:overral.stakedPosi.label")).toHaveTextContent("$120"));
-    await waitFor(() => expect(container.querySelector(".amount")).toHaveTextContent("-"));
+    await waitFor(() => expect(container.querySelector(".amount")).toHaveTextContent("$250"));
     expect(detailRow("Wallet:overral.claimableReward.label").querySelector(".value")).toHaveTextContent("-");
     expect(screen.queryByRole("button", { name: "Wallet:overral.claimAll.btn" })).not.toBeInTheDocument();
   });
@@ -434,9 +436,12 @@ describe("WalletBalanceContainer independent principal and reward requests", () 
     fireEvent.click(await screen.findByRole("button", { name: "Wallet:overral.claimAll.btn" }));
     await screen.findByRole("img", { name: "Wallet:overral.claimAll.limitIcon" });
 
-    const refresh = Promise.withResolvers<PortfolioRewardsModel>();
+    let rejectRefresh!: (reason: Error) => void;
+    const refresh = new Promise<PortfolioRewardsModel>((_, reject) => {
+      rejectRefresh = reject;
+    });
     getRewardsByAddress.mockImplementation((_address, section) =>
-      section === "SWAP_FEES" ? refresh.promise : Promise.resolve(rewards),
+      section === "SWAP_FEES" ? refresh : Promise.resolve(rewards),
     );
     const key = feeQueryKey();
     const empty = { ...rewards, claimable: rewardBucket("0", "COMPLETE"), claimTargets: [] };
@@ -454,7 +459,7 @@ describe("WalletBalanceContainer independent principal and reward requests", () 
       queryClient.setQueryData(key, forSection(empty, "SWAP_FEES"));
     });
     await waitFor(() => expect(screen.queryByRole("button", { name: /Wallet:overral.claimAll.btn/ })).toBeNull());
-    await act(async () => refresh.reject(new Error("offline")));
+    await act(async () => rejectRefresh(new Error("offline")));
     await waitFor(() => expect(queryClient.getQueryState(key)?.status).toBe("error"));
     act(() => {
       queryClient.setQueryData(key, forSection(rewards, "SWAP_FEES"));
@@ -470,12 +475,12 @@ describe("WalletBalanceContainer independent principal and reward requests", () 
     expect(detailRow("Wallet:overral.claimableReward.label")).toHaveTextContent("$5.5");
   });
 
-  it("leaves the total and claimable USD unknown when no claimable reward has a price", async () => {
+  it("shows the principal total and leaves claimable USD unknown when no claimable reward has a price", async () => {
     getRewardsByAddress.mockResolvedValue({ ...rewards, claimable: rewardBucket(null, "NONE", [feeTarget.id]) });
     getPositionSummaryByAddress.mockResolvedValue(summary);
     const { container, queryClient } = renderBalance();
     await waitFor(() => expect(queryClient.isFetching()).toBe(0));
-    expect(container.querySelector(".amount")).toHaveTextContent("-");
+    expect(container.querySelector(".amount")).toHaveTextContent("$250");
     expect(detailRow("Wallet:overral.claimableReward.label").querySelector(".value")).toHaveTextContent("-");
     expect(detailRow("Wallet:overral.totalClaimed.label")).toHaveTextContent("$3");
     expect(screen.getByRole("button", { name: "Wallet:overral.claimAll.btn" })).toBeEnabled();
@@ -501,7 +506,7 @@ describe("WalletBalanceContainer independent principal and reward requests", () 
     await waitFor(() => expect(container.querySelector(".amount")).toHaveTextContent("$257"));
   });
 
-  it("shows loaded principal while rewards are still pending and leaves the combined total loading", async () => {
+  it("shows the principal total while rewards are pending and adds them once loaded", async () => {
     let resolve!: (value: PortfolioRewardsModel) => void;
     const promise = new Promise<PortfolioRewardsModel>(resolveReward => {
       resolve = resolveReward;
@@ -511,7 +516,8 @@ describe("WalletBalanceContainer independent principal and reward requests", () 
     const { container } = renderBalance();
     await waitFor(() => expect(detailRow("Wallet:overral.stakedPosi.label")).toHaveTextContent("$120"));
     expect(detailRow("Wallet:overral.claimableReward.label").querySelector(".loading")).not.toBeNull();
-    expect(container.querySelector(".loading-wrapper")).not.toBeNull();
+    expect(container.querySelector(".amount")).toHaveTextContent("$250");
+    expect(container.querySelector(".loading-wrapper")).toBeNull();
     expect(screen.queryByRole("button", { name: "Wallet:overral.claimAll.btn" })).not.toBeInTheDocument();
     await act(async () => {
       resolve(rewards);

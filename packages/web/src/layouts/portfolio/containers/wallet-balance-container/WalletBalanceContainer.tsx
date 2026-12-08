@@ -132,10 +132,9 @@ const WalletBalanceContainer: React.FC = () => {
       (!!account?.address && (loadingBalance || isLoadingBalanceData)));
   const loadingTotalBalance =
     isLoadingPosition ||
-    isLoadingRewards ||
     isLoadingGns ||
     isLoadingAvailableBalance ||
-    (loadingConnect === "loading" && (!isPositionDataAvailable || !portfolioRewards));
+    (loadingConnect === "loading" && !isPositionDataAvailable);
 
   const availableBalance = useMemo(() => {
     return Object.entries(balancesPrice).reduce((acc, [key, value]) => {
@@ -163,15 +162,14 @@ const WalletBalanceContainer: React.FC = () => {
       : undefined;
   const unStakedBalance = positionSummary?.unstakedUsd;
 
-  // A partial claimable USD already leaves unpriced rewards out; with no valued reward at
-  // all the total stays unknown rather than silently dropping them.
+  // Show the principal while the claimable USD total is unavailable.
   const claimableUsd = portfolioRewardsSucceeded ? (portfolioRewards?.claimable.usdValue ?? null) : null;
 
   const sumTotalBalance = useMemo(() => {
-    if (stakedBalance === undefined || unStakedBalance === undefined || claimableUsd === null) {
+    if (stakedBalance === undefined || unStakedBalance === undefined) {
       return "-";
     }
-    return formatOtherPrice(BigNumber(availableBalance).plus(unStakedBalance).plus(stakedBalance).plus(claimableUsd), {
+    return formatOtherPrice(BigNumber(availableBalance).plus(unStakedBalance).plus(stakedBalance).plus(claimableUsd ?? 0), {
       isKMB: false,
     });
   }, [availableBalance, unStakedBalance, stakedBalance, claimableUsd]);
