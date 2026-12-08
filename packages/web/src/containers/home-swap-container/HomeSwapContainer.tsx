@@ -1,54 +1,50 @@
 import HomeSwap from "@components/home/home-swap/HomeSwap";
 import { useSlippage } from "@hooks/common/use-slippage";
-import { useTokenData } from "@hooks/token/data/use-token-data";
 import { useWallet } from "@hooks/wallet/data/use-wallet";
 import { TokenModel } from "@models/token/token-model";
 import BigNumber from "bignumber.js";
 import useRouter from "@hooks/common/use-custom-router";
-import React, { useCallback, useMemo, useState, useEffect } from "react";
-import { useAtom } from "jotai";
+import React, { useMemo, useState, useEffect } from "react";
+import { useSetAtom } from "jotai";
 import { SwapState } from "@states/index";
 import { checkGnotPath } from "@utils/common";
-import { GNOT_TOKEN, GNS_TOKEN } from "@common/values/token-constant";
+import { EMPTY_TOKEN_PRICES, GNOT_TOKEN, GNS_TOKEN } from "@common/values/token-constant";
 import { formatPrice } from "@utils/new-number-utils";
 import { useInterval } from "@hooks/common/use-interval";
-import { useGetTradableTokens } from "@query/token";
+import { useGetAllTokenPrices, useGetTradableTokens } from "@query/token";
 import { WRAPPED_GNOT_PATH } from "@constants/environment.constant";
 
 const DEFAULT_TOKEN_A_AMOUNT = "1000";
 const TOKEN_ROTATION_INTERVAL = 2000 as const;
+// Token paths to exclude from circulation (tokenA and Wrapped GNOT)
+const EXCLUDED_TOKEN_PATHS = [GNOT_TOKEN.path, WRAPPED_GNOT_PATH];
 
 const HomeSwapContainer: React.FC = () => {
   const router = useRouter();
-  const { tokenPrices } = useTokenData(true);
+  const { data: tokenPrices = EMPTY_TOKEN_PRICES } = useGetAllTokenPrices();
   // The rotation offers tokens to swap into, so it only cycles through tradable tokens.
   const { data: { tokens = [] } = {} } = useGetTradableTokens(true);
-  const [tokenB, setTokenB] = useState<TokenModel | null>(GNS_TOKEN);
+  const [tokenB, setTokenB] = useState<TokenModel>(GNS_TOKEN);
   // Index of the currently circulating token
-  const [currentTokenIndex, setCurrentTokenIndex] = React.useState(0);
-  // Reset the shared slippage to its default when the home swap mounts.
-  useSlippage();
+  const [currentTokenIndex, setCurrentTokenIndex] = useState(0);
+  const { resetSlippage } = useSlippage({ resetOnMount: false });
   const { connected } = useWallet();
-  const [, setSwapValue] = useAtom(SwapState.swap);
+  const setSwapValue = useSetAtom(SwapState.swap);
 
   const tokenAUSD = useMemo(() => {
-    if (!tokenPrices[checkGnotPath(GNOT_TOKEN.priceID)]) {
+    const gnotPrice = tokenPrices[checkGnotPath(GNOT_TOKEN.priceID)];
+    if (!gnotPrice) {
       return null;
     }
-    const calculateValue = BigNumber(DEFAULT_TOKEN_A_AMOUNT)
-      .multipliedBy(tokenPrices[checkGnotPath(GNOT_TOKEN.priceID)].usd)
-      .toNumber();
+    const calculateValue = BigNumber(DEFAULT_TOKEN_A_AMOUNT).multipliedBy(gnotPrice.usd).toNumber();
     return isNaN(calculateValue) ? null : calculateValue;
   }, [tokenPrices]);
-
-  // Token paths to exclude from circulation (tokenA and Wrapped GNOT)
-  const excludedTokenPaths = [GNOT_TOKEN.path, WRAPPED_GNOT_PATH];
 
   // Token auto-rotation logic
   useInterval(() => {
     if (tokens && tokens.length > 0) {
       // Generate a list of available tokens by filtering out the ones you want to exclude
-      const availableTokens = tokens.filter(token => !excludedTokenPaths.includes(token.path));
+      const availableTokens = tokens.filter(token => !EXCLUDED_TOKEN_PATHS.includes(token.path));
 
       if (availableTokens.length > 0) {
         // Cycle to next token
@@ -59,17 +55,12 @@ const HomeSwapContainer: React.FC = () => {
     }
   }, TOKEN_ROTATION_INTERVAL);
 
-  const swapTokenInfo = {
-    tokenA: GNOT_TOKEN,
-    tokenB,
-    tokenAUSDStr: formatPrice(tokenAUSD, { isKMB: false, approx: true }),
+  const swapNow = () => {
+    router.push(`/swap?from=${GNOT_TOKEN.path}&to=${tokenB.path}`);
   };
 
-  const swapNow = useCallback(() => {
-    router.push(`/swap?from=${GNOT_TOKEN.path}&to=${tokenB?.path}`);
-  }, [router, tokenB]);
-
   useEffect(() => {
+    resetSlippage();
     setSwapValue({
       tokenA: null,
       tokenB: null,
@@ -77,8 +68,16 @@ const HomeSwapContainer: React.FC = () => {
       tokenAAmount: "",
       tokenBAmount: "",
     });
-  }, []);
-  return <HomeSwap swapTokenInfo={swapTokenInfo} swapNow={swapNow} connected={connected} tokenB={tokenB} />;
+  }, [resetSlippage, setSwapValue]);
+  return (
+    <HomeSwap
+      tokenA={GNOT_TOKEN}
+      tokenB={tokenB}
+      tokenAUSDStr={formatPrice(tokenAUSD, { isKMB: false, approx: true })}
+      swapNow={swapNow}
+      connected={connected}
+    />
+  );
 };
 
 export default HomeSwapContainer;
