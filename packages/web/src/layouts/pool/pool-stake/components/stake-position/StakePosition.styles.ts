@@ -17,6 +17,10 @@ export const wrapper = (theme: Theme) => css`
   border: 1px solid ${theme.color.border02};
   box-shadow: ${theme.color.shadow01};
   padding: 23px;
+  .pagination {
+    align-self: center;
+    max-width: 100%;
+  }
   .title-wrapper {
     ${mixins.flexbox("row", "flex-end", "space-between")};
     width: 100%;
@@ -65,7 +69,12 @@ export const inputStyle = (theme: Theme) => css`
     gap: 8px;
   }
   input[type="checkbox"] {
-    display: none;
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
   input[type="checkbox"] + label {
     ${mixins.flexbox("row", "center", "center")};
@@ -81,6 +90,11 @@ export const inputStyle = (theme: Theme) => css`
       background-color: ${theme.color.text04};
       mask-image: url(${iconCheckboxBlank});
     }
+  }
+  input[type="checkbox"]:focus-visible + label {
+    outline: 2px solid ${theme.color.background04};
+    outline-offset: 2px;
+    border-radius: 4px;
   }
   input[type="checkbox"]:checked + label:before {
     background-color: ${theme.color.background04};

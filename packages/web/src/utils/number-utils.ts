@@ -1,6 +1,5 @@
 import BigNumber from "bignumber.js";
 
-import { MathSymbolType } from "@common/values/data-constant";
 import { unitsUpperCase } from "@common/values/global-initial-value";
 
 import { convertToKMB, formatTokenExchangeRate } from "./stake-position-utils";
@@ -17,29 +16,6 @@ export const toNumberFormat = (value: BigNumber | string | number, decimalPlaces
     return bigNumber.decimalPlaces(decimalPlaces, BigNumber.ROUND_FLOOR).toFormat();
   }
   return bigNumber.toFormat();
-};
-
-export const mathSybmolAbsFormat = (
-  value: BigNumber | string | number,
-  decimal?: number,
-  usd = false,
-  percent = false,
-): { status: MathSymbolType; value: string } => {
-  if (!isNumber(value)) {
-    // TODO : Error Check
-    return {
-      status: "NAN",
-      value: "",
-    };
-  }
-
-  const bigNumber = BigNumber(value);
-  const isNegative = bigNumber.isNegative();
-  return {
-    status: isNegative ? "NEGATIVE" : "POSITIVE",
-    value:
-      (isNegative ? "-" : "+") + (usd ? "$" : "") + toNumberFormat(bigNumber.abs(), decimal) + (percent ? "%" : ""),
-  };
 };
 
 /**
@@ -138,18 +114,6 @@ export const toKMBFormat = (
   }
 };
 
-export function toMillionFormat(value: number | string) {
-  const num = BigNumber(value);
-  if (num.isNaN()) {
-    return null;
-  }
-  const MILLION = 1000000;
-  if (num.isLessThan(MILLION)) {
-    return BigNumber(num).toFormat(2);
-  }
-  return `${BigNumber(num).dividedBy(MILLION).toFormat(2)}m`;
-}
-
 export function matchInputNumber(value: string) {
   const regexpOfNum = /^(\d*)[\.]?(\d*)?$/g;
   const regexpOfStartWithZeroes = /^(?!00)/;
@@ -163,22 +127,6 @@ export function floorNumber(val: number, decimal: number = 3): number {
 
   return result;
 }
-
-export const formatUSDWallet = (value: BigNumber | string | number, usd = false): string => {
-  if (!isNumber(value)) {
-    // TODO : Error Check
-    return usd ? "$0" : "0";
-  }
-
-  const bigNumber = BigNumber(value);
-  if (bigNumber.isLessThan(0.01) && bigNumber.isGreaterThan(0)) {
-    return (usd ? "<$" : "") + "0.01";
-  }
-  if (bigNumber.isInteger()) {
-    return (usd ? "$" : "") + bigNumber.decimalPlaces(0).toString();
-  }
-  return (usd ? "$" : "") + bigNumber.decimalPlaces(2).toFormat(2);
-};
 
 export function removeTrailingZeros(value: string) {
   if (BigNumber(value).isZero()) {

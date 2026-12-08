@@ -1,6 +1,7 @@
 import { QueryClient } from "@tanstack/react-query";
 
 import { EventStatus } from "@common/modules/event-store/types";
+import { PositionModel } from "@models/position/position-model";
 import { QUERY_KEY } from "@query/query-keys";
 import { encryptId } from "@utils/common";
 
@@ -71,6 +72,10 @@ export function createPoolMutationRefresh(
       await Promise.all([
         invalidatePoolQueries(queryClient, paths, { phase: "indexed", priceChanged }),
         queryClient.invalidateQueries([QUERY_KEY.pools]),
+        queryClient.invalidateQueries({
+          predicate: query => query.queryKey[0] === QUERY_KEY.positionDetail &&
+            paths.includes((query.state.data as PositionModel | undefined)?.poolPath ?? ""),
+        }),
         ...(chainId && address
           ? [
               queryClient.invalidateQueries([QUERY_KEY.positions, chainId, address]),

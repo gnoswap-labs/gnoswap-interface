@@ -19,7 +19,6 @@ interface Props {
 
 export interface DisplayGasFee {
   amount: string;
-  amountRaw: string;
   usdValue: string;
   gasToken: TokenModel;
 }
@@ -51,7 +50,6 @@ const TransactionApprovalModalContainer = ({ onApprove, onReject, document }: Pr
 
     return {
       amount: String(displayTokenAmount ?? 0),
-      amountRaw: totalAmountRaw,
       usdValue,
       gasToken: GasToken,
     };

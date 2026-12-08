@@ -4,9 +4,7 @@ import useCustomRouter from "@hooks/common/use-custom-router";
 import { PositionModel } from "@models/position/position-model";
 import { isValidAddress } from "@utils/validation-utils";
 
-export const PoolDetailPositionContext = createContext<Pick<PositionModel, "poolPath" | "owner" | "lpTokenId"> | null>(
-  null,
-);
+export const PoolDetailPositionContext = createContext<PositionModel | null>(null);
 
 export function usePoolDetailRoute() {
   const position = useContext(PoolDetailPositionContext);

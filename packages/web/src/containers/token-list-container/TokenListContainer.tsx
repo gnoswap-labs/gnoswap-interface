@@ -26,7 +26,6 @@ interface NegativeStatusType {
   realValue: number;
 }
 export interface MostLiquidPool {
-  poolId: string;
   tokenPair: TokenPairInfo;
   feeRate: string;
 }
@@ -113,7 +112,6 @@ export const createDummyTokenList = (): Token[] => [
     liquidity: "$1,421,241,255",
     volume24h: "$311,421,241",
     mostLiquidPool: {
-      poolId: Math.floor(Math.random() * 50 + 1).toString(),
       tokenPair: {
         tokenA: {
           path: Math.floor(Math.random() * 50 + 1).toString(),
@@ -269,7 +267,6 @@ const TokenListContainer: React.FC = () => {
         },
         mostLiquidPool: selectedPriceData.mostLiquidityPool
           ? {
-              poolId: Math.floor(Math.random() * 50 + 1).toString(),
               tokenPair: {
                 tokenA: {
                   path: !tempTokenA ? "" : tempTokenA?.[0]?.path,

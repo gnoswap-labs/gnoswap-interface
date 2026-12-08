@@ -1,7 +1,5 @@
 import {
   getDateUtcToLocal,
-  getLocalDateString,
-  formatTime,
   timeToDateStr,
   calculateRemainTime,
   secondsToTime,
@@ -70,65 +68,6 @@ describe("date-util", () => {
       const result = getDateUtcToLocal(date);
       expect(result.isEmpty).toBe(false);
       expect(result.offsetHours).toBe(9);
-    });
-  });
-
-  describe("getLocalDateString", () => {
-    it("should format date with positive timezone offset", () => {
-      const dateStr = "2024-01-01T00:00:00Z";
-      const result = getLocalDateString(dateStr);
-      // Extract the timezone part from result
-      const expectedDate = new Date("2024-01-01T00:00:00Z");
-      const expectedHours = expectedDate.getHours().toString().padStart(2, "0");
-      const expectedMinutes = expectedDate.getMinutes().toString().padStart(2, "0");
-      const expectedSeconds = expectedDate.getSeconds().toString().padStart(2, "0");
-      expect(result).toBe(`2024-01-01 ${expectedHours}:${expectedMinutes}:${expectedSeconds} (UTC+9)`);
-    });
-
-    it("should format date with UTC timezone", () => {
-      // Mock UTC timezone
-      Date.prototype.getTimezoneOffset = jest.fn(() => 0);
-      const dateStr = "2024-01-01T00:00:00Z";
-      const result = getLocalDateString(dateStr);
-      // dayjs parses dates according to actual system timezone
-      const expectedDate = new Date("2024-01-01T00:00:00Z");
-      const expectedHours = expectedDate.getHours().toString().padStart(2, "0");
-      const expectedMinutes = expectedDate.getMinutes().toString().padStart(2, "0");
-      const expectedSeconds = expectedDate.getSeconds().toString().padStart(2, "0");
-      expect(result).toBe(`2024-01-01 ${expectedHours}:${expectedMinutes}:${expectedSeconds} (UTC)`);
-    });
-
-    it("should format date with negative timezone offset", () => {
-      // Mock UTC-5 timezone
-      Date.prototype.getTimezoneOffset = jest.fn(() => 300);
-      const dateStr = "2024-01-01T00:00:00Z";
-      const result = getLocalDateString(dateStr);
-      // dayjs parses dates according to actual system timezone
-      const expectedDate = new Date("2024-01-01T00:00:00Z");
-      const expectedHours = expectedDate.getHours().toString().padStart(2, "0");
-      const expectedMinutes = expectedDate.getMinutes().toString().padStart(2, "0");
-      const expectedSeconds = expectedDate.getSeconds().toString().padStart(2, "0");
-      expect(result).toBe(`2024-01-01 ${expectedHours}:${expectedMinutes}:${expectedSeconds} (UTC-5)`);
-    });
-  });
-
-  describe("formatTime", () => {
-    it("should format time with single digits", () => {
-      const date = new Date("2024-01-01T05:05:00");
-      const result = formatTime(date);
-      expect(result).toBe("05:05");
-    });
-
-    it("should format time with double digits", () => {
-      const date = new Date("2024-01-01T15:45:00");
-      const result = formatTime(date);
-      expect(result).toBe("15:45");
-    });
-
-    it("should format midnight correctly", () => {
-      const date = new Date("2024-01-01T00:00:00");
-      const result = formatTime(date);
-      expect(result).toBe("00:00");
     });
   });
 

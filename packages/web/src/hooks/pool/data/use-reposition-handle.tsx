@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import BigNumber from "bignumber.js";
-import { useAtom, useStore } from "jotai";
+import { useStore } from "jotai";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { WalletResponse } from "@common/clients/wallet-client/protocols";
@@ -22,7 +22,7 @@ import { useMessage } from "@hooks/common/use-message";
 import { useReferral } from "@hooks/common/use-referral";
 import { useSlippage } from "@hooks/common/use-slippage";
 import { useTransactionEventStore } from "@hooks/common/use-transaction-event-store";
-import { usePositionData } from "@hooks/pool/data/use-position-data";
+import { useManagedPosition } from "@hooks/pool/data/use-managed-position";
 import { useSelectPool } from "@hooks/pool/data/use-select-pool";
 import { useGnotToGnot } from "@hooks/token/data/use-gnot-wugnot";
 import { useTokenAmountInput } from "@hooks/token/data/use-token-amount-input";
@@ -35,7 +35,6 @@ import { DexEvent, DexEventType } from "@repositories/common";
 import { RemoveLiquidityRequest, RepositionLiquidityRequest } from "@repositories/position/request";
 import { RepositionLiquidityFailedResponse, RepositionLiquiditySuccessResponse } from "@repositories/position/response";
 import { SwapRouteRequest } from "@repositories/swap-router/request/swap-route-request";
-import { IncreaseState } from "@states/index";
 import { checkGnotPath } from "@utils/common";
 import { subscriptFormat } from "@utils/number-utils";
 import { createPoolMutationRefresh } from "@utils/pool-cache";
@@ -74,7 +73,6 @@ export const useRepositionHandle = () => {
   const { beginBroadcast } = useBroadcastHandler();
   const { enqueueEvent } = useTransactionEventStore();
 
-  const [defaultPosition] = useAtom(IncreaseState.selectedPosition);
   const { getMessage } = useMessage();
 
   const { address } = useAddress();
@@ -82,21 +80,18 @@ export const useRepositionHandle = () => {
   const { swapRouterRepository, positionRepository } = useGnoswapContext();
   const { getGnotPath } = useGnotToGnot();
   const { slippage, changeSlippage } = useSlippage({ resetOnMount: false });
-  const { connected, account, walletClient, currentChainId, availNetwork } = useWallet();
+  const { connected, account, walletClient, currentChainId, availNetwork, loadingConnect } = useWallet();
   const store = useStore();
-  const [initialized, setInitialized] = useState(false);
+  const [initializedPosition, setInitializedPosition] = useState<string | null>(null);
+  const positionKey = JSON.stringify([account?.address, poolPath, positionId]);
   const {
-    positions,
-    loading: isLoadingPosition,
-  } = usePositionData({
-    poolPath,
-  });
+    selectedPosition,
+    status: positionStatus,
+    refetch: refetchPosition,
+  } = useManagedPosition(positionId, poolPath, account?.address, router.isReady !== false);
+  const isLoadingPosition = positionStatus === "loading" ||
+    (positionStatus === "ready" && initializedPosition !== positionKey);
   const queryClient = useQueryClient();
-
-  const selectedPosition = useMemo(
-    () => positions.find(item => item.id.toString() === positionId) || defaultPosition,
-    [defaultPosition, positionId, positions],
-  );
 
   const calculatedLiquidity = useMemo(() => {
     if (!selectedPosition?.liquidity) return BigNumber(0);
@@ -186,16 +181,16 @@ export const useRepositionHandle = () => {
   }, [defaultPositionMaxPrice, defaultPositionMinPrice, selectPool]);
 
   useEffect(() => {
-    if (initialized || selectPool.isLoading || !selectPool.poolPath) {
+    if (!selectedPosition || initializedPosition === positionKey || selectPool.isLoading || !selectPool.poolPath) {
       return;
     }
     if (!defaultPositionMinPrice || !defaultPositionMaxPrice) {
       return;
     }
-    setInitialized(true);
+    setInitializedPosition(positionKey);
     selectPool.setMinPosition(defaultPositionMinPrice);
     selectPool.setMaxPosition(defaultPositionMaxPrice);
-  }, [defaultPositionMaxPrice, defaultPositionMinPrice, initialized, selectPool]);
+  }, [defaultPositionMaxPrice, defaultPositionMinPrice, initializedPosition, positionKey, selectedPosition, selectPool]);
 
   const formatPriceDisplay = useCallback(
     (price: number | string | BigNumber | null) => {
@@ -330,7 +325,7 @@ export const useRepositionHandle = () => {
   });
 
   const buttonType: REPOSITION_BUTTON_TYPE = useMemo(() => {
-    if (!initialEstimatedRepositionAmounts) {
+    if (isLoadingPosition || !initialEstimatedRepositionAmounts) {
       return "NON_SELECTED_RANGE";
     }
     if (isErrorLiquidity) {
@@ -340,7 +335,7 @@ export const useRepositionHandle = () => {
       return "LOADING";
     }
     return "REPOSITION";
-  }, [initialEstimatedRepositionAmounts, isErrorLiquidity, isEstimatedRemainSwapLoading]);
+  }, [initialEstimatedRepositionAmounts, isErrorLiquidity, isEstimatedRemainSwapLoading, isLoadingPosition]);
 
   const estimatedRepositionAmounts = useMemo(() => {
     if (
@@ -749,10 +744,10 @@ export const useRepositionHandle = () => {
   );
 
   useEffect(() => {
-    if (!account && poolPath) {
+    if (["done", "error", "failure"].includes(loadingConnect) && !account && poolPath) {
       router.push(`/earn/pool/${poolPath}`);
     }
-  }, [account, poolPath, router]);
+  }, [account, poolPath, loadingConnect, router]);
 
   useEffect(() => {
     if (selectPool.isChangeMinMax) {
@@ -789,6 +784,8 @@ export const useRepositionHandle = () => {
     resetRange,
     selectedPosition,
     isLoadingPosition,
+    positionStatus,
+    refetchPosition,
     isErrorLiquidity,
   };
 };

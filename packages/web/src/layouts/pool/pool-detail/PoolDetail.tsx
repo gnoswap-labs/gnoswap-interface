@@ -58,8 +58,10 @@ const PoolDetail: React.FC = () => {
   const { isFetchedPosition, loading, positions } = usePositionData({
     address: urlAddress || connectAddress,
     poolPath,
+    page: 1,
+    limit: 1,
     withClosed: false,
-    fetchAll: true,
+    staked: true,
     queryOption: {
       enabled: !!poolPath,
     },
@@ -99,7 +101,7 @@ const PoolDetail: React.FC = () => {
       return;
     }
 
-    // Position-ID links wait for their exhaustive list; legacy hashes keep the section fallback.
+    // Position-ID links scroll to their separately fetched position.
     if (isPositionLink) return;
 
     const positionElement = hash ? document.getElementById(hash) : null;

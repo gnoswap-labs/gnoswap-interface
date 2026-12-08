@@ -16,14 +16,12 @@ import {
   DEFAULT_CHAIN_FALLBACK_RPC_URL,
   DEFAULT_CHAIN_ID,
   DEFAULT_CHAIN_RPC_URL,
-  WRAPPED_GNOT_PATH,
 } from "@constants/environment.constant";
 import { ContractMessage, Document } from "src/types/transaction-messages.types";
 
 import { GasToken } from "@common/values/token-constant";
 import { Any, MsgAddPackage, MsgCall, MsgEndpoint, MsgRun, MsgSend } from "@gnolang/gno-js-client";
 import { Tx, TxFee } from "@gnolang/tm2-js-client";
-import { TransactionService } from "@services/transaction";
 import { createDocument } from "./messages.utils";
 import { isNativeTokenPath, makeRawTokenAmount } from "./token-utils";
 
@@ -49,15 +47,6 @@ const MINIMUM_GAS_PRICE = 0.001 as const;
  * if congestion outpaces it.
  */
 const GAS_PRICE_BUFFER_MULTIPLIER = 1.2 as const;
-
-export interface RawMemPackage {
-  name: string;
-  path: string;
-  files: {
-    name: string;
-    body: string;
-  }[];
-}
 
 /**
  * Creates event handlers for the Transaction Approval Modal
@@ -296,34 +285,6 @@ const generateSendTransactionParams = (params: SendTransactionRequestParam): Sen
   };
 };
 
-/**
- * Checks if the given token path corresponds to the wrapped GNOT token path
- *
- * @param path - The token path to check
- * @returns True if the path matches wrapped GNOT path, false otherwise
- */
-export const isWrappedGnotPath = (path: string) => path === WRAPPED_GNOT_PATH;
-
-/**
- * Determines the appropriate send amount when trading with wrapped GNOT
-
- * @param {string} tokenAWrappedPath - The wrapped path of token A
- * @param {string} tokenBWrappedPath - The wrapped path of token B
- * @param {string} tokenAAmountRaw - The raw amount of token A
- * @param {string} tokenBAmountRaw - The raw amount of token B
- * @returns {string|null} The raw token amount to send if one of the tokens is wrapped GNOT, null otherwise
- */
-export const getSendAmount = (
-  tokenAWrappedPath: string,
-  tokenBWrappedPath: string,
-  tokenAAmountRaw: string,
-  tokenBAmountRaw: string,
-) => {
-  if (isWrappedGnotPath(tokenAWrappedPath)) return tokenAAmountRaw;
-  if (isWrappedGnotPath(tokenBWrappedPath)) return tokenBAmountRaw;
-  return null;
-};
-
 export const getWrappedGNOTDepositAmount = (
   tokenAPath: string,
   tokenBPath: string,
@@ -334,41 +295,6 @@ export const getWrappedGNOTDepositAmount = (
   if (isNativeTokenPath(tokenBPath)) return tokenBAmount;
   return "0";
 };
-
-export function makeGasInfoBy(
-  gasUsed: number | null | undefined,
-  gasPrice: number | null | undefined,
-): { gasWanted: number; gasFee: number } {
-  const gasFeeBN = BigNumber(gasUsed || 1000).multipliedBy(gasPrice || MINIMUM_GAS_PRICE);
-
-  return {
-    gasWanted: Number(DEFAULT_GAS_WANTED),
-    gasFee: Number(gasFeeBN.toFixed(0, BigNumber.ROUND_UP)),
-  };
-}
-
-export async function makeEstimateGasTransaction(
-  document: Document | null | undefined,
-  transactionService: TransactionService | null,
-  gasUsed: number,
-  gasPrice: number | null,
-): Promise<Tx | null> {
-  if (!document) return null;
-
-  const { gasFee, gasWanted } = makeGasInfoBy(gasUsed, gasPrice);
-  if (!transactionService || !gasFee || !gasWanted) return null;
-
-  const modifedDocument = withGasFee(document, gasWanted, gasFee);
-
-  const { signed } = await transactionService.createTransaction(modifedDocument).catch(() => {
-    return { signed: null };
-  });
-  if (!signed) {
-    return documentToDefaultTx(modifedDocument);
-  }
-
-  return signed;
-}
 
 export function withGasFee(document: Document, gasWanted: number, gasFee: number): Document {
   return {

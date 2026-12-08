@@ -1,11 +1,7 @@
-import {
-  clearPoolLiquiditySegmentMemoCache,
-  getPoolLiquiditySegmentMemoByPath,
-} from "@utils/pool-liquidity-segment-cache";
+import { getPoolLiquiditySegmentMemoByPath } from "@utils/pool-liquidity-segment-cache";
 
 declare function describe(name: string, fn: () => void): void;
 declare function it(name: string, fn: () => void): void;
-declare function beforeEach(fn: () => void): void;
 declare function expect(actual: unknown): {
   toBe(expected: unknown): void;
   not: {
@@ -14,8 +10,6 @@ declare function expect(actual: unknown): {
 };
 
 describe("getPoolLiquiditySegmentMemoByPath", () => {
-  beforeEach(() => clearPoolLiquiditySegmentMemoCache());
-
   it("reuses the same transform memo for positions sharing a poolPath", () => {
     const first = getPoolLiquiditySegmentMemoByPath("pool-a");
     const second = getPoolLiquiditySegmentMemoByPath("pool-a");

@@ -76,14 +76,6 @@ export function numberToFormat(
   return BigNumber(num).toFormat(decimal || 0);
 }
 
-export function numberToInteger(num: string | number): string {
-  if (!isNumber(Number(num))) {
-    return "0";
-  }
-
-  return BigNumber(num).integerValue(BigNumber.ROUND_DOWN).toFormat(0);
-}
-
 export function numberToRate(
   num: string | number | null | undefined,
   {
@@ -161,11 +153,6 @@ export function formatApr(
   }
 
   return `${numBN.toFormat(decimals)}%`;
-}
-
-export function numberToString(num: string | number, decimals?: number) {
-  const decimal = Number.isInteger(Number(num)) ? 0 : decimals;
-  return BigNumber(num).toFixed(decimal || 0);
 }
 
 export function displayTickNumber(range: number[], tick: number) {

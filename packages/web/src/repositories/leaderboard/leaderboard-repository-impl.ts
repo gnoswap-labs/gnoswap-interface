@@ -49,7 +49,7 @@ export class LeaderboardRepositoryImpl implements LeaderboardRepository {
 
     const queries = [
       request.roundId !== undefined ? `roundId=${request.roundId}` : "",
-      request.keyword !== undefined ? `keyword=${request.keyword}` : "",
+      request.keyword !== undefined ? `keyword=${encodeURIComponent(request.keyword)}` : "",
       request.limit !== undefined ? `limit=${request.limit}` : "",
       request.page !== undefined ? `page=${request.page}` : "",
     ];

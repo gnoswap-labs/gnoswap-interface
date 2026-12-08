@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 
 import { ERROR_VALUE } from "@common/errors/adena";
 import { useBroadcastHandler } from "@hooks/common/use-broadcast-handler";
@@ -6,13 +6,15 @@ import useRouter from "@hooks/common/use-custom-router";
 import { useInvalidateQueries } from "@hooks/common/use-invalidate-queries";
 import { useMessage } from "@hooks/common/use-message";
 import { useWindowSize } from "@hooks/common/use-window-size";
+import { usePoolData } from "@hooks/pool/data/use-pool-data";
 import { buildClaimAllInputFromPositions, usePosition } from "@hooks/pool/data/use-position";
 import { usePositionData } from "@hooks/pool/data/use-position-data";
-import { usePoolDetailRoute } from "@hooks/pool/ui/use-pool-detail-route";
+import { PoolDetailPositionContext, usePoolDetailRoute } from "@hooks/pool/ui/use-pool-detail-route";
 import { useTokenData } from "@hooks/token/data/use-token-data";
 import { useWallet } from "@hooks/wallet/data/use-wallet";
 import { useGetUsernameByAddress } from "@query/address";
 import { useGetPositionRewardSections } from "@query/portfolio";
+import { useMakePoolPositions } from "@query/positions";
 import { QUERY_KEY } from "@query/query-keys";
 import { DexEvent } from "@repositories/common";
 import { delay } from "@utils/common";
@@ -24,8 +26,8 @@ import { DisplayPoolPositionModel, PoolPositionModel } from "@models/position/po
 import { PositionConverter } from "@services/converters/position";
 import MyLiquidity from "../../components/my-liquidity/MyLiquidity";
 import { DEVICE_TYPE } from "@styles/media";
+import { POSITION_PAGE_SIZE, useMyLiquidityPages } from "./use-my-liquidity-pages";
 
-const DEFAULT_POSITION_LIMIT = 20;
 
 interface MyLiquidityContainerProps {
   addressContext: {
@@ -45,30 +47,30 @@ const MyLiquidityContainer: React.FC<MyLiquidityContainerProps> = ({ isStakable,
 
   const router = useRouter();
   const { poolPath, targetPositionId, isPositionLink } = usePoolDetailRoute();
+  const targetPosition = useContext(PoolDetailPositionContext);
   const scrolledPositionRef = useRef("");
   const divRef = useRef<HTMLDivElement | null>(null);
   const { breakpoint } = useWindowSize();
   const { connected: connectedWallet, isSwitchNetwork, account, currentChainId } = useWallet();
   const [currentIndex, setCurrentIndex] = useState(1);
-  const [positionLimit, setPositionLimit] = useState(DEFAULT_POSITION_LIMIT);
+  const { pools, isFetchedPools } = usePoolData();
   const normalizedAddress = useMemo(() => (address || "").toLowerCase(), [address]);
   const [isShowClosePosition, setIsShowClosedPosition] = useState(isPositionLink);
   const [hasLoadedPositionOnce, setHasLoadedPositionOnce] = useState(false);
 
   const positionScopeIdPrefix = useMemo(() => {
-    return ["my-liquidity", address || "", poolPath || "", positionLimit].join("-");
-  }, [address, poolPath, positionLimit]);
+    return ["my-liquidity", currentChainId || "", address || "", poolPath || ""].join("-");
+  }, [currentChainId, address, poolPath]);
 
   useEffect(() => {
-    setPositionLimit(DEFAULT_POSITION_LIMIT);
     setHasLoadedPositionOnce(false);
-  }, [address, poolPath]);
+  }, [currentChainId, address, poolPath]);
 
   const openPositionData = usePositionData({
     address,
     poolPath,
     page: 1,
-    limit: positionLimit,
+    limit: POSITION_PAGE_SIZE,
     withClosed: false,
     scopeId: `${positionScopeIdPrefix}-open`,
     queryOption: {
@@ -80,9 +82,8 @@ const MyLiquidityContainer: React.FC<MyLiquidityContainerProps> = ({ isStakable,
     address,
     poolPath,
     page: 1,
-    limit: positionLimit,
+    limit: POSITION_PAGE_SIZE,
     withClosed: true,
-    fetchAll: isPositionLink,
     scopeId: `${positionScopeIdPrefix}-all`,
     queryOption: {
       enabled: !!poolPath,
@@ -94,18 +95,45 @@ const MyLiquidityContainer: React.FC<MyLiquidityContainerProps> = ({ isStakable,
     { enabled: !!address && !!poolPath },
   );
 
-  const activePositionData = isPositionLink || isShowClosePosition ? allPositionData : openPositionData;
+  const activePositionData = isShowClosePosition ? allPositionData : openPositionData;
   const { positions, loading: isLoadingPosition, refetch: refetchPositions, totalPositionCount } = activePositionData;
+  const pageData = useMyLiquidityPages({
+    address,
+    poolPath,
+    withClosed: isShowClosePosition,
+    totalCount: totalPositionCount,
+    firstPageFetched: activePositionData.isFetchedPosition,
+    targetPosition,
+  });
+  const { data: additionalPositions } = useMakePoolPositions(
+    pageData.positions,
+    pools,
+    true,
+    isFetchedPools,
+    `${positionScopeIdPrefix}-${isShowClosePosition}`,
+  );
+
+  const positionPageNumbers = useMemo(() => {
+    const result = new Map(pageData.pageNumbers);
+    positions.forEach(position => result.set(position.lpTokenId, 1));
+    if (targetPosition) result.set(targetPosition.lpTokenId, 1);
+    return result;
+  }, [pageData.pageNumbers, positions, targetPosition]);
 
   const loadedPositions = useMemo<PoolPositionModel[]>(() => {
-    if (!address || !poolPath) {
-      return [];
-    }
-
-    return positions.filter(
-      position => position.poolPath === poolPath && position.owner.toLowerCase() === normalizedAddress,
-    );
-  }, [address, poolPath, positions, normalizedAddress]);
+    if (!address || !poolPath) return [];
+    const seen = new Set<string>();
+    return [...positions, ...additionalPositions].filter(position => {
+      if (
+        position.poolPath !== poolPath ||
+        position.owner.toLowerCase() !== normalizedAddress ||
+        (!isShowClosePosition && position.closed) ||
+        seen.has(position.lpTokenId)
+      ) return false;
+      seen.add(position.lpTokenId);
+      return true;
+    });
+  }, [address, poolPath, positions, additionalPositions, normalizedAddress, isShowClosePosition]);
 
   useEffect(() => {
     scrolledPositionRef.current = "";
@@ -209,9 +237,12 @@ const MyLiquidityContainer: React.FC<MyLiquidityContainerProps> = ({ isStakable,
     return (
       accountPositions
         .filter(item => !item.closed)
-        .sort((a, b) => Number(b.positionUsdValue) - Number(a.positionUsdValue)) ?? []
+        .sort((a, b) =>
+          (positionPageNumbers.get(a.lpTokenId) ?? 1) - (positionPageNumbers.get(b.lpTokenId) ?? 1) ||
+          Number(b.positionUsdValue) - Number(a.positionUsdValue),
+        ) ?? []
     );
-  }, [address, accountPositions]);
+  }, [address, accountPositions, positionPageNumbers]);
 
   const claimReward = useCallback(
     async (position: PoolPositionModel) => {
@@ -345,10 +376,11 @@ const MyLiquidityContainer: React.FC<MyLiquidityContainerProps> = ({ isStakable,
       accountPositions
         .filter(item => item.closed)
         .sort((a, b) => {
-          return Number(a.id ?? 0) - Number(b.id ?? 0);
+          return (positionPageNumbers.get(a.lpTokenId) ?? 1) - (positionPageNumbers.get(b.lpTokenId) ?? 1) ||
+            Number(a.id ?? 0) - Number(b.id ?? 0);
         }) ?? []
     );
-  }, [accountPositions]);
+  }, [accountPositions, positionPageNumbers]);
 
   const haveNotClosedPosition = useMemo(() => openedPosition.length > 0, [openedPosition.length]);
 
@@ -362,17 +394,18 @@ const MyLiquidityContainer: React.FC<MyLiquidityContainerProps> = ({ isStakable,
     return haveNotClosedPosition;
   }, [connectedWallet, haveNotClosedPosition, isSwitchNetwork]);
 
-  const showViewMorePositions = useMemo(() => {
-    return accountPositions.length > 0 && accountPositions.length < totalPositionCount;
-  }, [accountPositions.length, totalPositionCount]);
+  const firstPageError = activePositionData.isError;
+  const isPositionPageError = firstPageError || pageData.isError;
+  const showViewMorePositions = !!address && (isPositionPageError || pageData.hasMore || pageData.isFetchingPage);
+  const isLoadingMorePositions = pageData.isFetchingPage || (firstPageError && activePositionData.isFetchingPosition);
 
   const handleViewMorePositions = useCallback(() => {
-    if (accountPositions.length >= totalPositionCount) {
+    if (firstPageError) {
+      void activePositionData.refetch();
       return;
     }
-
-    setPositionLimit(Math.max(totalPositionCount, DEFAULT_POSITION_LIMIT));
-  }, [accountPositions.length, totalPositionCount]);
+    pageData.loadMore();
+  }, [activePositionData, firstPageError, pageData]);
 
   return (
     <MyLiquidity
@@ -402,11 +435,16 @@ const MyLiquidityContainer: React.FC<MyLiquidityContainerProps> = ({ isStakable,
       handleSetIsClosePosition={handleSetIsClosePosition}
       isHiddenAddPosition={!!((address && account?.address && address !== account?.address) || !account?.address)}
       showClosePositionButton={showClosePositionButton}
+      showClosedFilterRetry={!!address && !isShowClosePosition && allPositionData.isError}
+      isRetryingClosedFilter={allPositionData.isFetchingPosition}
+      handleRetryClosedFilter={allPositionData.refetch}
       tokenPrices={tokenPrices}
       tokens={tokens}
       positionRewards={positionRewards ?? null}
       isLoadingPositionRewards={isLoadingPositionRewards}
       showViewMorePositions={showViewMorePositions}
+      isLoadingMorePositions={isLoadingMorePositions}
+      isPositionPageError={isPositionPageError}
       handleViewMorePositions={handleViewMorePositions}
     />
   );
