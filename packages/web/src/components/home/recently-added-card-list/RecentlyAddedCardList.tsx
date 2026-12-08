@@ -13,7 +13,6 @@ import { useTranslation } from "next-i18next";
 interface RecentlyAddedCardListProps {
   list: Array<CardListKeyStats>;
   device: DEVICE_TYPE;
-  onClickItem: (path: string) => void;
   loading: boolean;
 }
 

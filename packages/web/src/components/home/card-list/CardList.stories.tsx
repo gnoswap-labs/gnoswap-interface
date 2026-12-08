@@ -23,7 +23,7 @@ export const Default: Story = {
     <div css={wrapper}>
       <TrendingCardList list={[]} device={DEVICE_TYPE.WEB} onClickItem={fn()} loading={false} />
       <HighestAprsCardList list={[]} device={DEVICE_TYPE.WEB} onClickItem={fn()} loading={false} />
-      <RecentlyAddedCardList list={[]} device={DEVICE_TYPE.WEB} onClickItem={fn()} loading={false} />
+      <RecentlyAddedCardList list={[]} device={DEVICE_TYPE.WEB} loading={false} />
     </div>
   ),
 };

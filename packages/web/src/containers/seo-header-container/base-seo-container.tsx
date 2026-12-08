@@ -1,5 +1,3 @@
-import React from "react";
-
 import { SEOInfo, TranslationKey, TranslationWithValues } from "@constants/common.constant";
 import { nullish } from "@utils/nullish-utils";
 
