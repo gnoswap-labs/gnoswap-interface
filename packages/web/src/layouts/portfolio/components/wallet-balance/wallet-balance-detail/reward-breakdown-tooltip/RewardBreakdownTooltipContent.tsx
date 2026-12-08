@@ -5,7 +5,6 @@ import { useTranslation } from "react-i18next";
 
 import { InlineActionBadge } from "@components/common/button/InlineActionBadge";
 import { IconTriangleWarningOutlined } from "@components/common/icons/IconTriangleWarningOutlined";
-import LoadingSpinner from "@components/common/loading-spinner/LoadingSpinner";
 import MissingLogo from "@components/common/missing-logo/MissingLogo";
 import { LoadButton } from "@components/wallet/asset-button/AssetButton.styles";
 import type { PortfolioRewardClaimControls } from "@hooks/portfolio/ui/use-portfolio-reward-claim-controls";
@@ -115,11 +114,9 @@ const RewardBreakdownTooltipContent: React.FC<RewardBreakdownTooltipContentProps
       type="button"
       className="claim-button"
       disabled={claimControls.isClaiming}
+      aria-busy={claimControls.claimingKey === action.key || undefined}
       onClick={() => claimControls.claim(action.key, action.targets, action.usdValue)}
     >
-      {claimControls.claimingKey === action.key && (
-        <LoadingSpinner className="claim-loading" size="SMALL" />
-      )}
       <InlineActionBadge className="claim-badge">{t("Wallet:overral.rewardBreakdown.claim")}</InlineActionBadge>
       <VisuallyHidden> {subject}</VisuallyHidden>
     </LoadButton>

@@ -178,16 +178,6 @@ export const RewardBreakdownWrapper = styled.div`
       outline-offset: 2px;
     }
   }
-  .claim-loading {
-    width: 14px;
-    height: 14px;
-    background: conic-gradient(from 0deg at 50% 50.63%, #ffffff 0deg, #233dbd 360deg);
-    &::before {
-      width: 10px;
-      height: 10px;
-      background-color: ${({ theme }) => theme.color.background17};
-    }
-  }
   .divider {
     width: 100%;
     border-top: 1px solid ${({ theme }) => theme.color.border01};

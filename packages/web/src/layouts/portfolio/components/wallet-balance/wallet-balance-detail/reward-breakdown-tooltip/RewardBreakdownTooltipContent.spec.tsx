@@ -363,12 +363,16 @@ describe("RewardBreakdownTooltipContent", () => {
     expect(screen.getAllByRole("button")).toHaveLength(4);
   });
 
-  it("waits for the claim in progress and shows which claim is running", () => {
+  it("keeps claim labels visible and disables duplicate claims while the selected action is busy", () => {
     renderClaiming(controls({ isClaiming: true, claimingKey: staking17.id }));
 
-    screen.getAllByRole("button").forEach(button => expect(button).toBeDisabled());
-    expect(document.querySelectorAll(".claim-loading")).toHaveLength(1);
-    expect(sectionNamed("positionStaking").querySelector(".claim-loading")).not.toBeNull();
+    const buttons = screen.getAllByRole("button");
+    buttons.forEach(button => {
+      expect(button).toBeDisabled();
+      expect(within(button).getByText("Wallet:overral.rewardBreakdown.claim")).toBeVisible();
+    });
+    const busyButtons = screen.getAllByRole("button", { busy: true });
+    expect(busyButtons).toEqual([within(sectionNamed("positionStaking")).getByRole("button")]);
   });
 
   it("flags an individual claim that exceeds the limit on its own", () => {
