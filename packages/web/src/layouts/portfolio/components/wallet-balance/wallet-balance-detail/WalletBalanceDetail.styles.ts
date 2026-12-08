@@ -26,11 +26,34 @@ export const WalletBalanceDetailWrapper = styled.div`
   .claim-limit-icon {
     display: inline-flex;
   }
-  .claimable-rewards {
-    .value {
-      max-width: 180px;
-      @media (max-width: 968px) {
-        max-width: max-content;
+  .claimable-rewards .wallet-detail-left-side {
+    height: auto;
+    min-width: 0;
+    min-height: 116px;
+
+    ${media.tablet} {
+      min-height: 118px;
+    }
+    @media (max-width: 968px) {
+      min-height: 0;
+      flex-wrap: wrap;
+    }
+
+    .value-wrapper {
+      flex-wrap: wrap;
+      max-width: 100%;
+      gap: 8px 12px;
+
+      .base-tooltip-wrapper {
+        min-width: 0;
+        max-width: 100%;
+      }
+      .value {
+        display: block;
+        overflow-wrap: anywhere;
+      }
+      .button-wrapper {
+        margin-left: auto;
       }
     }
   }

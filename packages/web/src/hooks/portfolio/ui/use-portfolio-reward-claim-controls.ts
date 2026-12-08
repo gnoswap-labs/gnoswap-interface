@@ -21,7 +21,7 @@ export interface PortfolioRewardClaimControls {
   limitExceeded: boolean;
   /** Section or individual claims that exceeded a transaction limit on their own. */
   limitedKeys: ReadonlySet<string>;
-  /** Increases when Claim All first exceeds the limit in a fallback episode. */
+  /** Increases when Claim All first exceeds the limit or a user clicks the warning again. */
   limitNotice: number;
   claimAll: (targets: PortfolioRewardClaimTarget[], usdValue: string | null) => void;
   claim: (key: string, targets: PortfolioRewardClaimTarget[], usdValue: string | null) => void;
@@ -29,7 +29,7 @@ export interface PortfolioRewardClaimControls {
 
 interface ClaimLimitState {
   scope: string;
-  exceeded: boolean;
+  limitedAllSelection: string | null;
   keys: ReadonlySet<string>;
   notice: number;
 }
@@ -48,7 +48,7 @@ export const usePortfolioRewardClaimControls = (
 ): PortfolioRewardClaimControls => {
   const { claim: executeClaim, isClaiming } = executor;
   const [claimingKey, setClaimingKey] = useState<string | typeof CLAIM_ALL_KEY | null>(null);
-  const [limits, setLimits] = useState<ClaimLimitState>({ scope, exceeded: false, keys: NO_KEYS, notice: 0 });
+  const [limits, setLimits] = useState<ClaimLimitState>({ scope, limitedAllSelection: null, keys: NO_KEYS, notice: 0 });
   const scopeRef = useRef(scope);
   const generation = useRef(0);
   const inFlight = useRef(false);
@@ -60,18 +60,23 @@ export const usePortfolioRewardClaimControls = (
 
     generation.current += 1;
     setLimits(current =>
-      current.scope === scope && !current.exceeded && current.keys.size === 0
+      current.scope === scope && current.limitedAllSelection === null && current.keys.size === 0
         ? current
-        : { scope, exceeded: false, keys: NO_KEYS, notice: current.notice },
+        : { scope, limitedAllSelection: null, keys: NO_KEYS, notice: current.notice },
     );
   }, [scope, confirmedEmpty]);
 
   const run = useCallback(
     (key: string | typeof CLAIM_ALL_KEY, targets: PortfolioRewardClaimTarget[], usdValue: string | null) => {
       if (inFlight.current || targets.length === 0) return;
+      const claimScope = scopeRef.current;
+      const selection = key === CLAIM_ALL_KEY ? targets.map(target => target.id).sort().join("\0") : null;
+      if (selection !== null && limits.scope === claimScope && selection === limits.limitedAllSelection) {
+        setLimits(current => ({ ...current, notice: current.notice + 1 }));
+        return;
+      }
       inFlight.current = true;
       setClaimingKey(key);
-      const claimScope = scopeRef.current;
       const claimGeneration = generation.current;
       executeClaim(targets, { usdValue })
         .then(({ status }) => {
@@ -81,13 +86,11 @@ export const usePortfolioRewardClaimControls = (
             const state =
               current.scope === claimScope
                 ? current
-                : { ...current, scope: claimScope, exceeded: false, keys: NO_KEYS };
+                : { ...current, scope: claimScope, limitedAllSelection: null, keys: NO_KEYS };
             if (key === CLAIM_ALL_KEY) {
               return status === "limit"
-                ? state.exceeded
-                  ? state
-                  : { ...state, exceeded: true, notice: state.notice + 1 }
-                : { ...state, exceeded: false, keys: NO_KEYS };
+                ? { ...state, limitedAllSelection: selection, notice: state.notice + 1 }
+                : { ...state, limitedAllSelection: null, keys: NO_KEYS };
             }
             if (status === "limit") return { ...state, keys: new Set(state.keys).add(key) };
             if (!state.keys.has(key)) return state;
@@ -104,7 +107,7 @@ export const usePortfolioRewardClaimControls = (
           setClaimingKey(null);
         });
     },
-    [executeClaim],
+    [executeClaim, limits.scope, limits.limitedAllSelection],
   );
 
   const claimAll = useCallback(
@@ -117,7 +120,7 @@ export const usePortfolioRewardClaimControls = (
     isClaiming: isClaiming || claimingKey !== null,
     isClaimingAll: claimingKey === CLAIM_ALL_KEY,
     claimingKey: typeof claimingKey === "string" ? claimingKey : null,
-    limitExceeded: isCurrentScope && limits.exceeded,
+    limitExceeded: isCurrentScope && limits.limitedAllSelection !== null,
     limitedKeys: isCurrentScope ? limits.keys : NO_KEYS,
     limitNotice: limits.notice,
     claimAll,

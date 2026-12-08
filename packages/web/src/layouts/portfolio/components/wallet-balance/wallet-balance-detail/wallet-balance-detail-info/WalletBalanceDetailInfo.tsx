@@ -1,10 +1,9 @@
 import BigNumber from "bignumber.js";
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useMemo, useRef, useState } from "react";
 
 import IconInfo from "@components/common/icons/IconInfo";
 import Tooltip from "@components/common/tooltip/Tooltip";
 import { pulseSkeletonStyle } from "@constants/skeleton.constant";
-import { useWindowSize } from "@hooks/common/use-window-size";
 import { DEVICE_TYPE } from "@styles/media";
 
 import {
@@ -53,25 +52,11 @@ const WalletBalanceDetailInfo: React.FC<WalletBalanceDetailInfoProps> = ({
   className,
   breakpoint,
 }) => {
-  const divRef = useRef<HTMLDivElement | null>(null);
-  const valueRef = useRef<HTMLDivElement | null>(null);
-  const [fontSize, setFontSize] = useState(24);
-  const { width } = useWindowSize();
   const hovered = useRef(false);
   const focused = useRef(false);
   // Only an already shown tooltip may rely on safePolygon after leaving its amount.
   const [openTooltipScope, setOpenTooltipScope] = useState<string | null>(null);
   const valueTooltipOpen = openTooltipScope === (valueTooltipScope ?? "") && valueTooltipReady;
-
-  useEffect(() => {
-    const divElement = divRef.current;
-    const valueElement = valueRef.current;
-    const size = width > 1180 ? 28 : 24;
-    if (divElement && valueElement) {
-      setFontSize(Math.min(((valueElement.offsetWidth - 70) * size) / divElement.offsetWidth, size));
-    }
-  }, [valueRef, divRef, width]);
-  const isClaim = className === "claimable-rewards" && width > 968;
 
   const displayValue = useMemo(() => {
     if (value === "-") return "-";
@@ -91,7 +76,7 @@ const WalletBalanceDetailInfo: React.FC<WalletBalanceDetailInfoProps> = ({
           <span className="title">{title}</span>
           {tooltip !== undefined && <WalletBalanceDetailInfoTooltip tooltip={tooltip} />}
         </div>
-        <div className="value-wrapper" ref={valueRef}>
+        <div className="value-wrapper">
           {loading ? (
             <div className="value loading">
               <span css={pulseSkeletonStyle({ h: 20, w: "120px" })} />
@@ -126,18 +111,12 @@ const WalletBalanceDetailInfo: React.FC<WalletBalanceDetailInfoProps> = ({
                   focused.current = false;
                   onValueTooltipInteractionChange?.(hovered.current);
                 }}
-                style={isClaim ? { fontSize: `${fontSize}px` } : {}}
               >
                 {displayValue}
               </span>
             </Tooltip>
           )}
           {breakpoint !== DEVICE_TYPE.MOBILE && button && <div className="button-wrapper">{button}</div>}
-          {isClaim && (
-            <span className="value hidden-value" ref={divRef}>
-              {displayValue}
-            </span>
-          )}
         </div>
       </div>
       {breakpoint === DEVICE_TYPE.MOBILE && button && (

@@ -449,6 +449,13 @@ export const ClaimLimit: Story = {
   render: args => <ClaimLimitPreview {...args} />,
 };
 
+export const LargeClaimableBalance: Story = {
+  args: {
+    balanceDetailInfo: { ...balanceDetailInfo, claimableRewards: "2259279.14" },
+    claimControls: { ...idleClaimControls, limitExceeded: true },
+  },
+};
+
 export const NoRewards: Story = {
   args: {
     balanceDetailInfo: { ...balanceDetailInfo, claimableRewards: "0", totalClaimedRewards: "0" },

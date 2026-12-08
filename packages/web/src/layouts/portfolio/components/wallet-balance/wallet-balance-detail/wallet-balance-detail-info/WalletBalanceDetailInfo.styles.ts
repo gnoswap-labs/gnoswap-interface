@@ -113,13 +113,6 @@ export const WalletBalanceDetailInfoWrapper = styled.div`
           }
         }
       }
-      .hidden-value {
-        opacity: 0;
-        visibility: hidden;
-        position: absolute;
-        z-index: 0;
-        max-width: max-content;
-      }
       .button-wrapper {
         margin-left: 16px;
         flex-shrink: 0;

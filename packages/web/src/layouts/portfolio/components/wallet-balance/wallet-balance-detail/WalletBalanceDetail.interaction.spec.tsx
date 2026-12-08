@@ -578,7 +578,7 @@ describe("claimable rewards breakdown", () => {
     expect(within(tooltip).getByRole("region", { name: "Wallet:overral.totalClaimed.label" })).toHaveFocus();
   });
 
-  it("opens on the first overall limit, supports keyboard claims and reopens without repeating auto-open", async () => {
+  it("reopens the known limit without resimulating, supports keyboard claims, and rechecks a changed selection", async () => {
     const execute = jest
       .fn()
       .mockResolvedValueOnce({ status: "limit" })
@@ -630,9 +630,16 @@ describe("claimable rewards breakdown", () => {
     );
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: "Wallet:overral.claimAll.btn" }));
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("Wallet:overral.claimAll.limit");
+    expect(execute).toHaveBeenCalledWith([fee, emission], { usdValue: "667" });
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("tooltip")).toBeNull());
+    await user.click(screen.getByRole("button", {
+      name: "Wallet:overral.claimAll.limitIcon Wallet:overral.claimAll.btn",
+    }));
     const tooltip = await screen.findByRole("tooltip");
     expect(tooltip).toHaveTextContent("Wallet:overral.claimAll.limit");
-    expect(execute).toHaveBeenCalledWith([fee, emission], { usdValue: "667" });
+    expect(execute).toHaveBeenCalledTimes(1);
 
     const amount = screen.getByText("$667", { selector: ".value.has-tooltip" });
     act(() => amount.focus());
@@ -655,18 +662,16 @@ describe("claimable rewards breakdown", () => {
       name: "Wallet:overral.claimAll.limitIcon Wallet:overral.claimAll.btn",
     }));
     await waitFor(() => expect(execute).toHaveBeenCalledTimes(3));
+    const reopened = await screen.findByRole("tooltip");
+    expect(reopened).toHaveTextContent("Wallet:overral.claimAll.limit");
     await waitFor(() =>
       expect(screen.getByRole("button", { name: /Wallet:overral.claimAll.btn/ })).toBeEnabled(),
     );
-    expect(screen.queryByRole("tooltip")).toBeNull();
 
-    await user.hover(screen.getByText("$660", { selector: ".value.has-tooltip" }));
-    const reopened = await screen.findByRole("tooltip");
     expect(within(reopened).getByRole("button", {
       name: "Wallet:overral.rewardBreakdown.claim Wallet:overral.rewardBreakdown.section.gnsDelegation",
     })).toBeEnabled();
-
-    await user.unhover(screen.getByText("$660", { selector: ".value.has-tooltip" }));
+    await user.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("tooltip")).toBeNull());
     act(() => screen.getByText("$20", { selector: ".value.has-tooltip" }).focus());
     const history = await screen.findByRole("tooltip");

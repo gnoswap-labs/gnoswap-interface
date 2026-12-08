@@ -2,6 +2,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 
 import type { PortfolioRewardClaimTarget } from "@models/portfolio/portfolio-rewards-model";
 
+import { createDeferred } from "../../../test-utils/deferred";
 import { usePortfolioRewardClaimControls } from "./use-portfolio-reward-claim-controls";
 
 const emission: PortfolioRewardClaimTarget = { id: "GOV_EMISSION", type: "GOV_EMISSION" };
@@ -37,16 +38,16 @@ describe("usePortfolioRewardClaimControls", () => {
     expect(claim).toHaveBeenCalledWith([emission, fee], { usdValue: "10" });
     expect(result.current).toMatchObject({ limitExceeded: true, limitNotice: 1 });
 
-    act(() => result.current.claimAll([emission, fee], "10"));
+    act(() => result.current.claimAll([emission], "10"));
     await waitFor(() => expect(result.current.isClaiming).toBe(false));
     expect(result.current).toMatchObject({ limitExceeded: true, limitNotice: 1 });
 
-    act(() => result.current.claimAll([emission, fee], null));
+    act(() => result.current.claimAll([fee], null));
     await waitFor(() => expect(result.current.isClaiming).toBe(false));
     expect(result.current).toMatchObject({ limitExceeded: false, limitNotice: 1 });
   });
 
-  it("retains fallback after a section succeeds and opens it only once per episode", async () => {
+  it("reopens a known limited selection without rerunning it and rechecks a changed selection", async () => {
     const claim = jest
       .fn()
       .mockResolvedValueOnce({ status: "limit" })
@@ -74,26 +75,31 @@ describe("usePortfolioRewardClaimControls", () => {
 
     act(() => result.current.claimAll([emission], null));
     await finish();
-    expect(result.current).toMatchObject({ limitExceeded: true, limitNotice: 1 });
+    expect(result.current).toMatchObject({ limitExceeded: true, limitNotice: 2 });
     act(() => result.current.claimAll([emission], null));
     await finish();
-    expect(result.current).toMatchObject({ limitExceeded: false, limitNotice: 1 });
+    expect(result.current).toMatchObject({ limitExceeded: true, limitNotice: 3 });
+    expect(claim).toHaveBeenCalledTimes(5);
+    act(() => result.current.claimAll([fee], null));
+    await finish();
+    expect(result.current).toMatchObject({ limitExceeded: false, limitNotice: 3 });
     expect(result.current.limitedKeys.size).toBe(0);
     act(() => result.current.claimAll([emission], null));
     await finish();
-    expect(result.current).toMatchObject({ limitExceeded: true, limitNotice: 2 });
+    expect(result.current).toMatchObject({ limitExceeded: true, limitNotice: 4 });
   });
 
   it("runs one claim at a time and recovers after a rejected claim", async () => {
-    const pending = Promise.withResolvers<{ status: "success" }>();
-    const claim = jest.fn().mockReturnValueOnce(pending.promise).mockResolvedValueOnce({ status: "success" });
+    const pending = createDeferred<void>();
+    const rejection = pending.promise.then(() => { throw new Error("rejected in wallet"); });
+    const claim = jest.fn().mockReturnValueOnce(rejection).mockResolvedValueOnce({ status: "success" });
     const { result } = renderControls(claim);
 
     act(() => result.current.claim(fee.id, [fee], null));
     act(() => result.current.claimAll([emission], null));
     expect(claim).toHaveBeenCalledTimes(1);
 
-    await act(async () => pending.reject(new Error("rejected in wallet")));
+    await act(async () => pending.resolve());
     expect(result.current).toMatchObject({ isClaiming: false, limitExceeded: false, limitNotice: 0 });
     expect(result.current.limitedKeys.size).toBe(0);
 
@@ -102,7 +108,7 @@ describe("usePortfolioRewardClaimControls", () => {
   });
 
   it("resets only for confirmed empty rewards and ignores an older in-flight result", async () => {
-    const pending = Promise.withResolvers<{ status: "limit" }>();
+    const pending = createDeferred<{ status: "limit" }>();
     const claim = jest.fn().mockResolvedValueOnce({ status: "limit" }).mockReturnValueOnce(pending.promise);
     const { result, rerender } = renderHook(
       ({ confirmedEmpty }) =>
@@ -115,7 +121,7 @@ describe("usePortfolioRewardClaimControls", () => {
     rerender({ confirmedEmpty: false });
     expect(result.current.limitExceeded).toBe(true);
 
-    act(() => result.current.claimAll([emission, fee], null));
+    act(() => result.current.claimAll([emission], null));
     rerender({ confirmedEmpty: true });
     expect(result.current.limitExceeded).toBe(false);
     await act(async () => pending.resolve({ status: "limit" }));
@@ -123,13 +129,13 @@ describe("usePortfolioRewardClaimControls", () => {
   });
 
   it("does not restore a wallet's old limits or a pending result after switching away and back", async () => {
-    const pending = Promise.withResolvers<{ status: "limit" }>();
+    const pending = createDeferred<{ status: "limit" }>();
     const claim = jest.fn().mockResolvedValueOnce({ status: "limit" }).mockReturnValueOnce(pending.promise);
     const { result, rerender } = renderControls(claim);
 
     act(() => result.current.claimAll([emission], null));
     await waitFor(() => expect(result.current.isClaiming).toBe(false));
-    act(() => result.current.claimAll([emission], null));
+    act(() => result.current.claimAll([fee], null));
     rerender({ scope: "chain:g1b" });
     rerender({ scope: "chain:g1a" });
     await act(async () => pending.resolve({ status: "limit" }));
@@ -137,7 +143,7 @@ describe("usePortfolioRewardClaimControls", () => {
   });
 
   it("never carries a limit into another wallet or chain", async () => {
-    const pending = Promise.withResolvers<{ status: "limit" }>();
+    const pending = createDeferred<{ status: "limit" }>();
     const claim = jest.fn().mockResolvedValueOnce({ status: "limit" }).mockReturnValueOnce(pending.promise);
     const { result, rerender } = renderControls(claim);
 
