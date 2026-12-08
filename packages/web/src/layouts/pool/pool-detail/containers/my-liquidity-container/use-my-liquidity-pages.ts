@@ -56,8 +56,17 @@ export function useMyLiquidityPages({
       const pageNumber = index + 2;
       return {
         queryKey: [
-          QUERY_KEY.positions, currentChainId, address, poolPath || "", pageNumber, POSITION_PAGE_SIZE,
-          withClosed, undefined, undefined, undefined, undefined,
+          QUERY_KEY.positions,
+          currentChainId,
+          address,
+          poolPath || "",
+          pageNumber,
+          POSITION_PAGE_SIZE,
+          withClosed,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
         ],
         queryFn: (): Promise<GetPositionsByAddressResult> => positionRepository.getPositionsByAddress(address, {
           poolPath: poolPath ? encodeURIComponent(poolPath) : undefined,
