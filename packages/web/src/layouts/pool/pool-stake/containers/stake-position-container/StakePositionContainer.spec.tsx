@@ -60,7 +60,10 @@ jest.mock("@hooks/wallet/data/use-wallet", () => ({
   }),
 }));
 jest.mock("@hooks/common/use-gnoswap-context", () => ({
-  useGnoswapContext: () => ({ positionRepository: { getAllPositionsByAddress: mockGetAll } }),
+  useGnoswapContext: () => ({ positionRepository: {
+    getAllPositionsByAddress: mockGetAll,
+    getPositionById: async (id: string) => mockPositions.find(position => position.lpTokenId === id),
+  } }),
 }));
 jest.mock("@hooks/pool/data/use-pool-data", () => ({
   usePoolData: () => ({ pools: mockPools, isFetchedPools: true }),
@@ -140,8 +143,7 @@ beforeEach(() => {
 });
 
 const page = () => <StakePositionContainer onOpenVideoGuide={jest.fn()} />;
-
-it("requests one filtered server page, preserving mixed-pool selection across pages", () => {
+it("requests one filtered server page, preserving mixed-pool selection across pages", async () => {
   render(page());
   expect(mockPositionOptions).toHaveBeenLastCalledWith(expect.objectContaining({
     address: "wallet", page: 1, limit: 20, withClosed: false, withAvailableStake: true, staked: false,
@@ -154,10 +156,24 @@ it("requests one filtered server page, preserving mixed-pool selection across pa
   expect(mockPositionOptions).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2, limit: 20 }));
   fireEvent.click(screen.getByLabelText("position 22"));
   fireEvent.click(screen.getByText("Stake"));
-  expect(mockOpenModal).toHaveBeenLastCalledWith(["1", "22"]);
+  await waitFor(() => expect(mockOpenModal).toHaveBeenLastCalledWith(["1", "22"]));
   fireEvent.click(screen.getByText("Page 1"));
   expect(screen.getByLabelText("position 1")).toBeChecked();
   expect(screen.getByTestId("selected")).toHaveTextContent("1,22");
+});
+
+it("removes only the now-staked off-page item before opening confirmation", async () => {
+  render(page());
+  fireEvent.click(screen.getByLabelText("position 1"));
+  fireEvent.click(screen.getByText("Page 2"));
+  fireEvent.click(screen.getByLabelText("position 22"));
+  mockPositions[0].staked = true;
+  fireEvent.click(screen.getByText("Stake"));
+  expect(await screen.findByRole("alert")).toBeVisible();
+  expect(mockOpenModal).not.toHaveBeenCalled();
+  expect(screen.getByTestId("selected").textContent).toBe("22");
+  fireEvent.click(screen.getByText("Stake"));
+  expect(mockOpenModal).toHaveBeenCalledWith(["22"]);
 });
 
 it("fetches all pages only for global Select All and permits clearing them", async () => {
@@ -172,7 +188,7 @@ it("fetches all pages only for global Select All and permits clearing them", asy
   fireEvent.click(screen.getByText("Page 3"));
   expect(screen.getByLabelText("position 45")).toBeChecked();
   fireEvent.click(screen.getByText("Stake"));
-  expect(mockOpenModal.mock.lastCall?.[0]).toHaveLength(45);
+  await waitFor(() => expect(mockOpenModal.mock.lastCall?.[0]).toHaveLength(45));
   fireEvent.click(screen.getByLabelText("All"));
   expect(screen.getByTestId("selected")).toBeEmptyDOMElement();
 });
@@ -199,7 +215,7 @@ it("scopes the page and global selection to the requested pool", async () => {
   await waitFor(() => expect(screen.getByLabelText("All")).toBeChecked());
   expect(mockGetAll).toHaveBeenCalledWith("wallet", expect.objectContaining({ poolPath: "pool" }));
   fireEvent.click(screen.getByText("Stake"));
-  expect(mockOpenModal.mock.lastCall?.[0]).toHaveLength(23);
+  await waitFor(() => expect(mockOpenModal.mock.lastCall?.[0]).toHaveLength(23));
 });
 
 it("selects an off-page position link without fetching every page and does not reselect after unchecking", () => {
@@ -312,7 +328,7 @@ it("does not select positions awaiting confirmed removal when selecting all", as
   fireEvent.click(screen.getByLabelText("All"));
   await waitFor(() => expect(mockRefetch).toHaveBeenCalled());
   fireEvent.click(screen.getByText("Stake"));
-  expect(mockOpenModal.mock.lastCall?.[0]).toHaveLength(44);
+  await waitFor(() => expect(mockOpenModal.mock.lastCall?.[0]).toHaveLength(44));
   expect(mockOpenModal.mock.lastCall?.[0]).not.toContain("22");
 });
 

@@ -1,4 +1,4 @@
-import axios from "axios";
+import { checkStakeSelection } from "../check-stake-selection";
 import { useEffect, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 
@@ -122,26 +122,12 @@ const StakePositionModalContainer = ({ positions, refetchPositions, onDeselect }
     }
     submitting.current = true;
     try {
-      const latest = await Promise.allSettled(positions.map(position => positionRepository.getPositionById(position.lpTokenId)));
+      const { invalid, unavailable } = await checkStakeSelection(positions, address, id => positionRepository.getPositionById(id));
       if (!scopeMatches()) {
         submitting.current = false;
         return;
       }
-      const invalid = new Set(removedIds());
-      let unavailable = false;
-      latest.forEach((result, index) => {
-        const selected = positions[index];
-        if (result.status === "rejected") {
-          if (axios.isAxiosError(result.reason) && result.reason.response?.status === 404) invalid.add(selected.lpTokenId);
-          else unavailable = true;
-          return;
-        }
-        const position = result.value;
-        if (!position || position.lpTokenId !== selected.lpTokenId || position.poolPath !== selected.poolPath ||
-          position.owner.toLowerCase() !== address.toLowerCase() || position.closed || position.staked) {
-          invalid.add(selected.lpTokenId);
-        }
-      });
+      removedIds().forEach(id => invalid.add(id));
       if (invalid.size) {
         rejectInvalid([...invalid]);
         return;

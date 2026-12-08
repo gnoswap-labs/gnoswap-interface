@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 
-import { GNOT_TOKEN } from "@common/values/token-constant";
 import { VideoGuideType } from "@constants/video-guide.constant";
 import useCustomRouter from "@hooks/common/use-custom-router";
 import { useGnoswapContext } from "@hooks/common/use-gnoswap-context";
@@ -9,11 +8,11 @@ import { usePoolData } from "@hooks/pool/data/use-pool-data";
 import { usePositionData } from "@hooks/pool/data/use-position-data";
 import { useStakePositionModal } from "@hooks/pool/ui/use-stake-position-modal";
 import { useWallet } from "@hooks/wallet/data/use-wallet";
-import { PositionMapper } from "@models/position/mapper/position-mapper";
+import { makeDisplayPoolPosition } from "@query/positions/use-make-pool-positions";
 import { PoolPositionModel } from "@models/position/pool-position-model";
 import { useGetPositionById, useMakePoolPositions } from "@query/positions";
 import { PositionConverter } from "@services/converters/position";
-import { isGNOTPath } from "@utils/common";
+import { checkStakeSelection } from "../check-stake-selection";
 import {
   confirmedPositionRemovalsKey,
   ConfirmedPositionRemoval,
@@ -197,15 +196,12 @@ const ScopedStakePositionContainer: React.FC<StakePositionContainerProps> = ({ o
       const poolByPath = new Map(pools.map(pool => [pool.poolPath, pool]));
       const mapped = eligible.positions.map(position => {
         const pool = poolByPath.get(position.poolPath);
+        // Unlike a display page, Select All must not silently skip an unmappable row.
         if (!pool || position.closed || position.staked || position.owner.toLowerCase() !== address.toLowerCase() ||
           (poolPath && position.poolPath !== poolPath)) {
           throw new Error("Invalid position in select-all response");
         }
-        return PositionMapper.makePoolPosition(position, {
-          ...pool,
-          tokenA: isGNOTPath(pool.tokenA.path) ? GNOT_TOKEN : pool.tokenA,
-          tokenB: isGNOTPath(pool.tokenB.path) ? GNOT_TOKEN : pool.tokenB,
-        });
+        return makeDisplayPoolPosition(position, pool);
       });
       if (mapped.length !== eligible.totalCount) throw new Error("Incomplete position list response");
       if (mounted.current) {
@@ -222,13 +218,36 @@ const ScopedStakePositionContainer: React.FC<StakePositionContainerProps> = ({ o
     }
   }, [address, currentChainId, poolPath, pools, positionRepository, queryClient, refetchPositions]);
 
-  const submitPosition = useCallback(() => {
+  const submitPosition = useCallback(async () => {
     if (!connected) {
       connectAccount();
-    } else if (selectedPositions.length && !selectingAll) {
-      openModal();
+      return;
     }
-  }, [connected, connectAccount, openModal, selectedPositions.length, selectingAll]);
+    if (!address || !selectedPositions.length || selectingAllRef.current) return;
+    const visible = new Set(pagePositions.map(position => position.lpTokenId));
+    const offPage = selectedPositions.filter(position => !visible.has(position.lpTokenId));
+    if (offPage.length) {
+      selectingAllRef.current = true;
+      setSelectingAll(true);
+      setSelectionError(false);
+      try {
+        const { invalid, unavailable } = await checkStakeSelection(offPage, address, id => positionRepository.getPositionById(id));
+        if (!mounted.current) return;
+        if (invalid.size) {
+          setSelectedPositions(previous => previous.filter(position => !invalid.has(position.lpTokenId)));
+          void refetchPositions();
+        }
+        if (invalid.size || unavailable) {
+          setSelectionError(true);
+          return;
+        }
+      } finally {
+        selectingAllRef.current = false;
+        if (mounted.current) setSelectingAll(false);
+      }
+    }
+    openModal();
+  }, [address, connected, connectAccount, openModal, pagePositions, positionRepository, refetchPositions, selectedPositions]);
 
   return (
     <StakePosition
