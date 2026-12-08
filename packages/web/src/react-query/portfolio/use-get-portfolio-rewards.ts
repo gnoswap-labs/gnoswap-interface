@@ -52,7 +52,12 @@ const combineBucket = (sections: PortfolioRewardSectionModel[], incomplete: bool
   let unknown = false;
   for (const section of sections) {
     // An empty section has a complete zero, but is not a priced contribution.
-    if (section.tokens.length === 0 && section.usdCoverage === "COMPLETE" && section.usdValue === "0") continue;
+    if (
+      section.tokens.length === 0 &&
+      section.usdCoverage === "COMPLETE" &&
+      section.usdValue !== null &&
+      (section.usdValue === "0" || new BigNumber(section.usdValue).isZero())
+    ) continue;
     if (section.usdValue !== null) {
       value = value.plus(section.usdValue);
       known = true;

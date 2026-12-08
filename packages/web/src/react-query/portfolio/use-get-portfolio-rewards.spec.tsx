@@ -8,6 +8,7 @@ import {
   PortfolioRewardUsdCoverage,
 } from "@models/portfolio/portfolio-rewards-model";
 
+import { createDeferred } from "../../test-utils/deferred";
 import { QUERY_KEY } from "../query-keys";
 import { useGetPortfolioRewards, useGetPositionRewardSections } from "./use-get-portfolio-rewards";
 
@@ -65,8 +66,8 @@ describe("independent reward sections", () => {
   afterEach(() => jest.restoreAllMocks());
 
   it("returns loaded sections incrementally while other sections load or fail", async () => {
-    const staking = Promise.withResolvers<PortfolioRewardsModel>();
-    const launchpad = Promise.withResolvers<PortfolioRewardsModel>();
+    const staking = createDeferred<PortfolioRewardsModel>();
+    const launchpad = createDeferred<PortfolioRewardsModel>();
     getRewardsBySection.mockImplementation((_address: string, section: PortfolioRewardSectionType) => {
       if (section === "SWAP_FEES") return Promise.resolve(rewards(section, "3"));
       if (section === "GNS_DELEGATION_REWARDS") return Promise.reject(new Error("governance unavailable"));
@@ -114,9 +115,9 @@ describe("independent reward sections", () => {
     expect(result.current.isSuccess).toBe(true);
   });
 
-  it("does not let empty complete sections turn wholly unpriced rewards into a partial zero", async () => {
+  it.each(["0", "0.00"])("does not count an empty complete section with USD %s as priced", async emptyUsd => {
     getRewardsBySection.mockImplementation((_address: string, section: PortfolioRewardSectionType) => Promise.resolve(
-      section === "SWAP_FEES" ? rewards(section, null, "NONE") : rewards(section, "0", "COMPLETE", true),
+      section === "SWAP_FEES" ? rewards(section, null, "NONE") : rewards(section, emptyUsd, "COMPLETE", true),
     ));
     const { wrapper } = setup();
     const { result } = renderHook(() => useGetPortfolioRewards({ refetchInterval: false }), { wrapper });
@@ -137,15 +138,15 @@ describe("independent reward sections", () => {
     await waitFor(() => expect(result.current.complete).toBe(true));
     expect(result.current.data?.claimTargets).toHaveLength(1);
 
-    const pending = Promise.withResolvers<PortfolioRewardsModel>();
-    getRewardsBySection.mockReturnValue(pending.promise);
+    const pending = createDeferred<void>();
+    getRewardsBySection.mockReturnValue(pending.promise.then(() => { throw new Error("refresh failed"); }));
     let refresh!: Promise<unknown>;
     act(() => { refresh = result.current.sections.SWAP_FEES.refetch(); });
     await waitFor(() => expect(result.current.isFetching).toBe(true));
     expect(result.current.complete).toBe(true);
     expect(result.current.data?.claimTargets).toHaveLength(1);
     await act(async () => {
-      pending.reject(new Error("refresh failed"));
+      pending.resolve();
       await refresh;
     });
     await waitFor(() => expect(result.current.isError).toBe(true));
@@ -162,7 +163,7 @@ describe("independent reward sections", () => {
     const { wrapper } = setup();
     const { result, rerender } = renderHook(() => useGetPortfolioRewards({ refetchInterval: false }), { wrapper });
     await waitFor(() => expect(result.current.complete).toBe(true));
-    getRewardsBySection.mockReturnValue(Promise.withResolvers<PortfolioRewardsModel>().promise);
+    getRewardsBySection.mockReturnValue(createDeferred<PortfolioRewardsModel>().promise);
     if (change === "address") wallet.account = { address: "g1other" };
     if (change === "chain") wallet.currentChainId = "chain-2";
     if (change === "network") wallet.availNetwork = false;
@@ -216,7 +217,7 @@ describe("independent reward sections", () => {
       { wrapper, initialProps: { poolPath: "pool-a" } },
     );
     await waitFor(() => expect(result.current.complete).toBe(true));
-    getRewardsBySection.mockReturnValue(Promise.withResolvers<PortfolioRewardsModel>().promise);
+    getRewardsBySection.mockReturnValue(createDeferred<PortfolioRewardsModel>().promise);
     rerender({ poolPath: "pool-b" });
     expect(result.current.data).toBeUndefined();
     expect(result.current.isInitialLoading).toBe(true);

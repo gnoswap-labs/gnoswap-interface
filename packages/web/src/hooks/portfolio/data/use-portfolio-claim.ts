@@ -80,9 +80,9 @@ export function usePortfolioClaim() {
     const messageData = { tokenAAmount: options?.usdValue == null ? "—" : `$${options.usdValue}` };
     const event = DexEvent.CLAIM_FEE;
     const pendingMessage = getMessage(event, "pending", messageData);
+    let pendingModal: ReturnType<typeof feedback.broadcastLoading> | undefined;
     const closePendingModal = () => {
-      const modal = store.get(CommonState.transactionModalData);
-      if (modal?.status === "loading" && modal.description === (pendingMessage.description || "")) closeModal();
+      if (pendingModal && store.get(CommonState.transactionModalData) === pendingModal) closeModal();
     };
     let stopTracking: (() => void) | undefined;
     let trackingStarted = false;
@@ -131,7 +131,7 @@ export function usePortfolioClaim() {
           if (preflight.claim.gasWanted === prepared.gasWanted && preflight.claim.gasFee === prepared.gasFee) break;
         }
       } else {
-        feedback.broadcastLoading(pendingMessage);
+        pendingModal = feedback.broadcastLoading(pendingMessage);
         await walletClient.addEstablishedSite("Gnoswap");
       }
 
@@ -213,7 +213,7 @@ export function usePortfolioClaim() {
         },
       };
       keys.forEach(key => pendingClaims.current.set(key, pending));
-      if (isCurrentWallet(store, account, walletClient)) feedback.broadcastLoading(pendingMessage);
+      if (isCurrentWallet(store, account, walletClient)) pendingModal = feedback.broadcastLoading(pendingMessage);
       else closePendingModal();
       const refresh = async () => {
         await Promise.all([

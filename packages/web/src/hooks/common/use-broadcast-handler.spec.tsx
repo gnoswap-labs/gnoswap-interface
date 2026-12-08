@@ -112,9 +112,13 @@ it("preserves loading text and the successful transaction link and close callbac
   const submission = result.current.beginBroadcast();
   const callback = jest.fn();
 
-  act(() => submission.broadcastLoading({ description: "Swapping <b>1 GNOT</b>" }));
+  let loadingModal: ReturnType<typeof submission.broadcastLoading> | undefined;
+  act(() => {
+    loadingModal = submission.broadcastLoading({ description: "Swapping <b>1 GNOT</b>" });
+  });
   expect(screen.getByText("1 GNOT")).toBeInTheDocument();
   expect(store.get(CommonState.openedTransactionModal)).toBe(true);
+  expect(store.get(CommonState.transactionModalData)).toBe(loadingModal);
 
   act(() => submission.broadcastSuccess({ title: "Swap", description: "Swapped", txHash: "abc123" }, callback));
   expect(store.get(CommonState.transactionModalData)).toEqual({

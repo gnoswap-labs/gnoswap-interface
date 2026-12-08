@@ -10,6 +10,7 @@ import { DexEvent } from "@repositories/common";
 import { PortfolioClaimError, preparePortfolioClaim } from "@services/portfolio-claim/portfolio-claim";
 import { CommonState, WalletState } from "@states/index";
 import { showTransactionApprovalModal } from "@utils/transaction-utils";
+import { createDeferred } from "../../../test-utils/deferred";
 import { usePortfolioClaim } from "./use-portfolio-claim";
 
 type ClaimPromise = ReturnType<ReturnType<typeof usePortfolioClaim>["claim"]>;
@@ -113,6 +114,12 @@ function setup(walletType: "ADENA" | "SOCIAL_WALLET" = "ADENA") {
     sign: jest.fn(),
   };
   const store = createStore();
+  mockFeedback.broadcastLoading.mockImplementation((content?: { description?: string }) => {
+    const modal = { status: "loading" as const, description: content?.description || "" };
+    store.set(CommonState.transactionModalData, modal);
+    return modal;
+  });
+  mockCloseModal.mockImplementation(() => store.set(CommonState.transactionModalData, null));
   store.set(WalletState.account, {
     ...account,
     balances: [],
@@ -168,7 +175,7 @@ it.each(["rpc", "insufficient"] as const)("reports a %s preflight failure withou
 });
 
 it("does not ask for approval if the connected account changes during preflight", async () => {
-  const deferred = Promise.withResolvers<typeof prepared>();
+  const deferred = createDeferred<typeof prepared>();
   jest.mocked(preparePortfolioClaim).mockReturnValue(deferred.promise);
   const { result, wallet, store } = setup();
   let pending!: ClaimPromise;
@@ -263,7 +270,7 @@ it("keeps polling the submitted chain if the user changes networks before confir
 
 it("tracks the original store when the wallet answers after a network round trip", async () => {
   const { result, wallet, store, unmount } = setup();
-  const response = Promise.withResolvers<{ code: number; status: string; data: { hash: string } }>();
+  const response = createDeferred<{ code: number; status: string; data: { hash: string } }>();
   wallet.sendTransaction.mockReturnValue(response.promise);
   const setIntervalSpy = jest.spyOn(window, "setInterval");
   const replacementStore = { ...mockEventStore, addEvent: jest.fn(), updatePendingEvents: jest.fn() };
@@ -295,7 +302,6 @@ it("does not show the old transaction result on another chain", async () => {
   act(() => { claim = result.current.claim([target]); });
   await waitFor(() => expect(mockEventStore.addEvent).toHaveBeenCalledTimes(1));
   act(() => {
-    store.set(CommonState.transactionModalData, { status: "loading", description: "" });
     store.set(WalletState.account, current => current ? { ...current, chainId: "another-chain" } : current);
   });
   const [, onUpdate, onEmit] = mockEventStore.addEvent.mock.calls[0];
@@ -308,6 +314,26 @@ it("does not show the old transaction result on another chain", async () => {
   expect(mockCloseModal).toHaveBeenCalled();
   expect(mockFeedback.broadcastSuccess).not.toHaveBeenCalled();
   expect(mockFeedback.broadcastError).not.toHaveBeenCalled();
+});
+
+it("does not close an unrelated loading modal with the same description after a claim timeout", async () => {
+  jest.useFakeTimers();
+  const { result, store } = setup();
+  let claim!: ClaimPromise;
+  act(() => { claim = result.current.claim([target]); });
+  const outcome = claim.catch(error => error);
+  await waitFor(() => expect(mockEventStore.addEvent).toHaveBeenCalledTimes(1));
+  const claimModal = store.get(CommonState.transactionModalData);
+  expect(claimModal?.status).toBe("loading");
+  if (claimModal?.status !== "loading") throw new Error("Expected a pending claim modal");
+  const replacement = { ...claimModal };
+  await act(async () => {
+    store.set(CommonState.transactionModalData, replacement);
+    await jest.advanceTimersByTimeAsync(60_000);
+    expect(await outcome).toMatchObject({ name: "ClaimConfirmationPending" });
+  });
+  expect(store.get(CommonState.transactionModalData)).toBe(replacement);
+  expect(mockCloseModal).not.toHaveBeenCalled();
 });
 
 it("continues tracking a detached receipt after the UI timeout and waits for indexing before emitting", async () => {
@@ -421,13 +447,12 @@ it("continues tracking when a detached poll rejects", async () => {
 
 it("releases the UI on an unknown receipt, prevents overlapping claims, and refreshes a late success", async () => {
   jest.useFakeTimers();
-  const { result, wallet, invalidate, store } = setup();
+  const { result, wallet, invalidate } = setup();
   let claim!: ClaimPromise;
   act(() => { claim = result.current.claim([target]); });
   const outcome = claim.catch(error => error);
   await waitFor(() => expect(mockEventStore.addEvent).toHaveBeenCalledTimes(1));
   act(() => {
-    store.set(CommonState.transactionModalData, { status: "loading", description: "" });
     jest.advanceTimersByTime(60_000);
   });
   await act(async () => {
