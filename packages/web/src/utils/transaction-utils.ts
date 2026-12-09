@@ -289,11 +289,7 @@ export const sendGuardedTransaction = async (
 export const generateSendTransactionParams = (params: SendTransactionParams): SendTransactionRequestParam => {
   const { gasFee, gasWanted = DEFAULT_GAS_WANTED, memo, ...rest } = params;
   const gasFeeRaw = makeRawTokenAmount(GasToken, gasFee);
-  if (
-    gasFeeRaw === null ||
-    BigNumber(gasFeeRaw).isNegative() ||
-    (typeof gasFee === "number" && (!Number.isFinite(gasFee) || BigNumber(gasFeeRaw).gt(Number.MAX_SAFE_INTEGER)))
-  ) {
+  if (gasFeeRaw === null || (typeof gasFee === "number" && BigNumber(gasFeeRaw).gt(Number.MAX_SAFE_INTEGER))) {
     throw new RangeError("gas fee cannot be represented exactly");
   }
 

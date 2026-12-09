@@ -234,6 +234,10 @@ describe("exact transaction fee boundaries", () => {
     })).toEqual({ messages: [], gasFee: "9007199254740993", gasWanted: "9007199254740995" });
   });
 
+  it.each(["-0.000001", -1, "Infinity", Infinity, NaN])("rejects an invalid fee %s", gasFee => {
+    expect(() => generateSendTransactionParams({ messages: [], gasFee })).toThrow(RangeError);
+  });
+
   it("refuses numeric values already outside the exact range", () => {
     expect(() => generateSendTransactionParams({ messages: [], gasFee: 9007199254.740993 })).toThrow();
     expect(() => withGasFee(makeDocument([]), Number.MAX_SAFE_INTEGER + 1, 1)).toThrow();
