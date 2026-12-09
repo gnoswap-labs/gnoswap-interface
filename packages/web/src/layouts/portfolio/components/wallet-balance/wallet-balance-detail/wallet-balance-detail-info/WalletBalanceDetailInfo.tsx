@@ -1,10 +1,10 @@
 import BigNumber from "bignumber.js";
-import React, { useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 
 import IconInfo from "@components/common/icons/IconInfo";
 import Tooltip from "@components/common/tooltip/Tooltip";
 import { pulseSkeletonStyle } from "@constants/skeleton.constant";
-import { DEVICE_TYPE } from "@styles/media";
+import type { DEVICE_TYPE } from "@styles/media";
 
 import {
   WalletBalanceDetailInfoTooltipContent,
@@ -50,7 +50,6 @@ const WalletBalanceDetailInfo: React.FC<WalletBalanceDetailInfoProps> = ({
   button,
   loading,
   className,
-  breakpoint,
 }) => {
   const hovered = useRef(false);
   const focused = useRef(false);
@@ -68,6 +67,30 @@ const WalletBalanceDetailInfo: React.FC<WalletBalanceDetailInfoProps> = ({
     }
     return formatOtherPrice(value, { isKMB: false });
   }, [value]);
+  const compactValue = useMemo(() => value ? formatOtherPrice(value, { isKMB: true }) : displayValue, [value, displayValue]);
+  const canCompact = !loading && displayValue !== compactValue;
+  const amountSlot = useRef<HTMLDivElement>(null);
+  const fullAmount = useRef<HTMLSpanElement>(null);
+  const [needsCompact, setNeedsCompact] = useState(false);
+  useEffect(() => {
+    const slot = amountSlot.current;
+    const measure = fullAmount.current;
+    if (!slot || !measure || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => {
+      setNeedsCompact(measure.getBoundingClientRect().width > slot.getBoundingClientRect().width);
+    });
+    observer.observe(slot);
+    observer.observe(measure);
+    return () => observer.disconnect();
+  }, [canCompact]);
+
+  const compact = canCompact && needsCompact;
+  const amountTooltip = compact ? (
+    <>
+      <WalletBalanceDetailInfoTooltipContent>{displayValue}</WalletBalanceDetailInfoTooltipContent>
+      {valueTooltip}
+    </>
+  ) : valueTooltip;
 
   return (
     <WalletBalanceDetailInfoWrapper className={className}>
@@ -82,48 +105,48 @@ const WalletBalanceDetailInfo: React.FC<WalletBalanceDetailInfoProps> = ({
               <span css={pulseSkeletonStyle({ h: 20, w: "120px" })} />
             </div>
           ) : (
-            <Tooltip
-              placement="top"
-              forcedClose={!valueTooltip || !valueTooltipReady || (valueTooltipActive === false && !valueTooltipOpen)}
-              onChangeOpen={open => setOpenTooltipScope(open ? valueTooltipScope ?? "" : null)}
-              FloatingContent={valueTooltip}
-              scroll={!interactiveValueTooltip}
-              interactive={interactiveValueTooltip}
-              focusableContent={focusableValueTooltip}
-              openRequest={valueTooltipOpenRequest}
-            >
-              <span
-                className={`value ${valueTooltip ? "has-tooltip" : ""}`}
-                tabIndex={interactiveValueTooltip && valueTooltip ? 0 : undefined}
-                onMouseEnter={() => {
-                  hovered.current = true;
-                  onValueTooltipInteractionChange?.(true);
-                }}
-                onMouseLeave={() => {
-                  hovered.current = false;
-                  onValueTooltipInteractionChange?.(focused.current);
-                }}
-                onFocus={() => {
-                  focused.current = true;
-                  onValueTooltipInteractionChange?.(true);
-                }}
-                onBlur={() => {
-                  focused.current = false;
-                  onValueTooltipInteractionChange?.(hovered.current);
-                }}
+            <div className="amount-slot" ref={amountSlot}>
+              {canCompact && (
+                <span className="value-measure" ref={fullAmount} data-value={displayValue} aria-hidden />
+              )}
+              <Tooltip
+                placement="top"
+                forcedClose={!amountTooltip || !valueTooltipReady || (valueTooltipActive === false && !valueTooltipOpen)}
+                onChangeOpen={open => setOpenTooltipScope(open ? valueTooltipScope ?? "" : null)}
+                FloatingContent={amountTooltip}
+                scroll={!interactiveValueTooltip}
+                interactive={interactiveValueTooltip || compact}
+                focusableContent={focusableValueTooltip}
+                openRequest={valueTooltipOpenRequest}
               >
-                {displayValue}
-              </span>
-            </Tooltip>
+                <span
+                  className={`value ${amountTooltip ? "has-tooltip" : ""}`}
+                  tabIndex={amountTooltip && (interactiveValueTooltip || compact) ? 0 : undefined}
+                  onMouseEnter={() => {
+                    hovered.current = true;
+                    onValueTooltipInteractionChange?.(true);
+                  }}
+                  onMouseLeave={() => {
+                    hovered.current = false;
+                    onValueTooltipInteractionChange?.(focused.current);
+                  }}
+                  onFocus={() => {
+                    focused.current = true;
+                    onValueTooltipInteractionChange?.(true);
+                  }}
+                  onBlur={() => {
+                    focused.current = false;
+                    onValueTooltipInteractionChange?.(hovered.current);
+                  }}
+                >
+                  {compact ? compactValue : displayValue}
+                </span>
+              </Tooltip>
+            </div>
           )}
-          {breakpoint !== DEVICE_TYPE.MOBILE && button && <div className="button-wrapper">{button}</div>}
+          {button && <div className="button-wrapper">{button}</div>}
         </div>
       </div>
-      {breakpoint === DEVICE_TYPE.MOBILE && button && (
-        <div className="wallet-detail-right-side">
-          <div className="button-wrapper">{button}</div>
-        </div>
-      )}
     </WalletBalanceDetailInfoWrapper>
   );
 };
