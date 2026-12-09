@@ -153,7 +153,9 @@ const AssetSendModal: React.FC<Props> = ({
     return pathBalance === undefined ? (displayBalanceStringMap[withdrawInfo.priceID] ?? null) : pathBalance;
   }, [account?.address, connected, displayBalanceStringMap, isSwitchNetwork, withdrawInfo]);
 
-  const hasTokenBalance = currentAvailableBalance != null && BigNumber(currentAvailableBalance).isGreaterThan(0);
+  const availableBalance = currentAvailableBalance === null ? null : BigNumber(currentAvailableBalance);
+  const hasTokenBalance = availableBalance !== null && availableBalance.isGreaterThan(0);
+  const hasDisplayableBalance = availableBalance !== null && (hasTokenBalance || availableBalance.isZero());
 
   const { getMaxAmount, loading: loadingMaxAmount, pendingBalance } = useMaxNativeAmount({
     token: withdrawInfo ?? null,
@@ -297,7 +299,7 @@ const AssetSendModal: React.FC<Props> = ({
                   <div className="balance-wrapper">
                     {connected && <IconWallet />}
                     <span className="balance-text">{` ${
-                      hasTokenBalance
+                      hasDisplayableBalance
                         ? formatPrice(currentAvailableBalance, {
                             isKMB: false,
                             usd: false,

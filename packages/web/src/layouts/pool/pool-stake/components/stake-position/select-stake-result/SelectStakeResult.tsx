@@ -1,3 +1,4 @@
+import BigNumber from "bignumber.js";
 import React, { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -65,10 +66,10 @@ const SelectStakeResult: React.FC<SelectStakeResultProps> = ({ positions, isHidd
   const totalLiquidityUSD = useMemo(() => {
     if (positions.length === 0) return "-";
 
-    const total = positions.reduce<number | null>((acc, position) => {
-      const value = Number(position.positionUsdValue ?? 0);
-      if (!value) return acc;
-      return (acc ?? 0) + value;
+    const total = positions.reduce<BigNumber | null>((acc, position) => {
+      const value = BigNumber(position.positionUsdValue || 0);
+      if (value.isNaN() || value.isZero()) return acc;
+      return acc === null ? value : acc.plus(value);
     }, null);
 
     return formatOtherPrice(total, { isKMB: false });
