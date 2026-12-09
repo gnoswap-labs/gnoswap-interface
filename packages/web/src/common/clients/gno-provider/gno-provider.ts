@@ -87,14 +87,12 @@ export class GnoProvider extends GnoJSONRPCProvider {
 
   /** Returns a bank balance without the SDK's conversion through a JS number. */
   public async getBalanceRaw(address: string, denomination: string, height = 0): Promise<string> {
-    const response = adaptAbciQueryResponse(
-      await this.client.abciQuery({
-        path: `bank/balances/${address}`,
-        data: new Uint8Array(),
-        height,
-        prove: false,
-      }),
-    );
+    const response = await this.abciQuery({
+      path: `bank/balances/${address}`,
+      data: new Uint8Array(),
+      height,
+      prove: false,
+    });
     const data = response.response.ResponseBase.Data;
     if (!data) return "0";
 
