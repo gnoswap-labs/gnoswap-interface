@@ -276,12 +276,12 @@ export const useRepositionHandle = () => {
     }
     const ordered = checkGnotPath(selectPool.compareToken.path) === checkGnotPath(tokenA.path);
 
-    const lowerPrice = ordered
-      ? selectPool.minPrice
-      : tickToPrice(-priceToNearTick(selectPool.maxPrice, selectPool.tickSpacing));
-    const upperPrice = ordered
-      ? selectPool.maxPrice
-      : tickToPrice(-priceToNearTick(selectPool.minPrice, selectPool.tickSpacing));
+    const minTick = priceToNearTick(selectPool.minPrice, selectPool.tickSpacing);
+    const maxTick = priceToNearTick(selectPool.maxPrice, selectPool.tickSpacing);
+    if (!Number.isInteger(minTick) || !Number.isInteger(maxTick)) return null;
+
+    const lowerPrice = ordered ? selectPool.minPrice : tickToPrice(-maxTick);
+    const upperPrice = ordered ? selectPool.maxPrice : tickToPrice(-minTick);
     const repositionAmountsByNewPriceRange = getRepositionAmountsByPriceRange(
       selectPool.currentPrice,
       sqrtPriceX96,
@@ -662,6 +662,7 @@ export const useRepositionHandle = () => {
       const ordered = checkGnotPath(selectPool.compareToken?.path ?? tokenA.path) === checkGnotPath(tokenA.path);
       let minTick = priceToNearTick(selectPool.minPrice, selectPool.tickSpacing);
       let maxTick = priceToNearTick(selectPool.maxPrice, selectPool.tickSpacing);
+      if (!Number.isInteger(minTick) || !Number.isInteger(maxTick)) return null;
       if (!ordered) [minTick, maxTick] = [-maxTick, -minTick];
 
 

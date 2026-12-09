@@ -220,6 +220,22 @@ describe("pool confirmation wallet identity", () => {
     expect(addLiquidity).toHaveBeenCalledTimes(1);
   });
 
+  it.each([
+    { minPrice: NaN, maxPrice: 2, tickSpacing: 60 },
+    { minPrice: 1, maxPrice: 2, tickSpacing: 0 },
+  ])("does not submit a position with an invalid price range or tick spacing: %j", async range => {
+    const { store, wrapper } = openConfirmation({
+      ...props,
+      selectPool: { ...props.selectPool, ...range, selectedFullRange: false },
+    });
+    render(store.get(CommonState.modalContent), { wrapper });
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
+    });
+    expect(addLiquidity).not.toHaveBeenCalled();
+  });
+
   it("submits the exact large deposit amount without converting it to a number", async () => {
     const amount = "9007199254.740993";
     balances = { [GNOT_TOKEN.priceID]: "9007199255", [GNS_TOKEN.priceID]: "10" };

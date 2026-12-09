@@ -126,6 +126,10 @@ describe("fixed point transaction price math", () => {
     expect(priceToNearTick(tickToPrice(60), 60)).toBe(60);
   });
 
+  it.each([0, -1, NaN, Infinity])("rejects an invalid lower price %s rather than pricing at tick zero", price => {
+    expect(() => getDepositAmountsByAmountA(1, tickToSqrtPriceX96(0), price, 2, 1n)).toThrow(RangeError);
+  });
+
   it("uses the on-chain sqrt ratio, including exact boundaries, for liquidity amounts", () => {
     const lower = tickToPrice(-100);
     const upper = tickToPrice(100);

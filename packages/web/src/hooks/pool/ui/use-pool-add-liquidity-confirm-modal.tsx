@@ -345,6 +345,7 @@ export const usePoolAddLiquidityConfirmModal = ({
     }
 
     const { minTick, maxTick } = toPositionTicks(selectPool, tokenA, tokenB);
+    if (!Number.isInteger(minTick) || !Number.isInteger(maxTick)) return;
     const messageData = {
       tokenASymbol: tokenA.displaySymbol,
       tokenBSymbol: tokenB.displaySymbol,

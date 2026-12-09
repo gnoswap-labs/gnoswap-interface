@@ -334,6 +334,7 @@ export const useSelectPool = ({
     const reversed = !isCreate && !isOrderedPrice;
     const minTick = priceToTick(minPrice);
     const maxTick = priceToTick(maxPrice);
+    if (!Number.isInteger(minTick) || !Number.isInteger(maxTick)) return null;
     const canonicalMinTick = reversed ? -maxTick : minTick;
     const canonicalMaxTick = reversed ? -minTick : maxTick;
     const base = comparisonSqrtPriceX96 < tickToSqrtPriceX96(canonicalMaxTick);
@@ -548,6 +549,10 @@ export const useSelectPool = ({
       }
       const minNearTick = priceToNearTick(minPosition, tickSpacing);
       const maxNearTick = priceToNearTick(maxPosition, tickSpacing);
+      if (!Number.isInteger(minNearTick) || !Number.isInteger(maxNearTick)) {
+        setInteractionType("FINISH");
+        return;
+      }
       setMinPosition(tickToPrice(minNearTick));
       setMaxPosition(tickToPrice(maxNearTick));
       setInteractionType("FINISH");

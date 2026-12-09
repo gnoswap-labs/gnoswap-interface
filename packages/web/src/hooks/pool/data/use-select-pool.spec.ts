@@ -109,6 +109,16 @@ describe("useSelectPool cache freshness", () => {
     expect(current.result.current.selectedFullRange).toBe(true);
   });
 
+  it("does not quote deposit availability for an invalid boundary price", () => {
+    const { result } = mountPool();
+    act(() => {
+      result.current.setMinPosition(NaN);
+      result.current.setMaxPosition(2);
+    });
+    expect(result.current.depositAvailability).toBeNull();
+    expect(result.current.depositRatio).toBeNull();
+  });
+
   it.each([
     ["below lower", 60, -1n, { base: true, quote: false }],
     ["at lower", 60, 0n, { base: true, quote: false }],
