@@ -304,7 +304,11 @@ export async function makeTransactionMessagesWithApproves(
         ),
       ).then(allowancesInfos => {
         return allowancesInfos.filter(
-          info => info !== null && (info.allowance === null || info.allowance <= allowanceLimit),
+          info =>
+            info !== null &&
+            (info.allowance === null ||
+              info.allowance <= allowanceLimit ||
+              BigNumber(info.allowance.toString()).isLessThan(info.amount.toString())),
         ) as TokenApproveMessageInfo[];
       });
 

@@ -95,6 +95,41 @@ describe("pool.message.ts", () => {
     ]);
   });
 
+  it.each([
+    [1000000000000000001n, true],
+    [1000000000000000002n, false],
+  ])("checks whether allowance %s covers the exact mint spend", async (allowance, shouldApprove) => {
+    const amount = "1000000000000000002";
+    const messages = await makePositionMintMessageWithApproves(
+      {
+        tokenA: createTokenModel("tokenA_path", "GRC20", { decimals: 0 }),
+        tokenB: createTokenModel("tokenB_path"),
+        feeTier: "FEE_3000",
+        tokenAAmount: amount,
+        tokenBAmount: "0",
+        minTick: -60,
+        maxTick: 60,
+        slippage: 0,
+        caller: "caller",
+        referrerAddress: null,
+      },
+      async () => allowance,
+    );
+    const mint = messages.filter(isTransactionCallMessage).at(-1);
+    expect(mint?.func).toBe("Mint");
+    expect(mint?.args?.slice(5, 9)).toEqual([amount, "0", amount, "0"]);
+    expect(messages.slice(0, -1)).toEqual(
+      shouldApprove
+        ? [
+            makeExpectedApproveRunMessage({
+              caller: "caller",
+              approves: [{ tokenPath: "tokenA_path", spenderAddress: "pool_address", amount }],
+            }),
+          ]
+        : [],
+    );
+  });
+
   it("uses a MsgCall to approve wUGNOT after the pool-add page displays it as GNOT", async () => {
     const wrappedGnot = createTokenModel("wugnot", "GRC20", {
       wrappedPath: "",

@@ -327,12 +327,19 @@ export const useSelectPool = ({
   }, [isCreate, startTick, isReverse, price, sqrtPriceX96, isOrderedPrice]);
 
   const depositAvailability = useMemo(() => {
-    if (!orientedSqrtPriceX96 || minPrice === null || maxPrice === null) return null;
-    return {
-      base: orientedSqrtPriceX96 < tickToSqrtPriceX96(priceToTick(maxPrice)),
-      quote: orientedSqrtPriceX96 > tickToSqrtPriceX96(priceToTick(minPrice)),
-    };
-  }, [orientedSqrtPriceX96, minPrice, maxPrice]);
+    const comparisonSqrtPriceX96 = isCreate ? orientedSqrtPriceX96 : sqrtPriceX96;
+    if (!comparisonSqrtPriceX96 || minPrice === null || maxPrice === null) return null;
+
+    // Inverting a pool's Q96 price truncates at boundaries, so compare in canonical order.
+    const reversed = !isCreate && !isOrderedPrice;
+    const minTick = priceToTick(minPrice);
+    const maxTick = priceToTick(maxPrice);
+    const canonicalMinTick = reversed ? -maxTick : minTick;
+    const canonicalMaxTick = reversed ? -minTick : maxTick;
+    const base = comparisonSqrtPriceX96 < tickToSqrtPriceX96(canonicalMaxTick);
+    const quote = comparisonSqrtPriceX96 > tickToSqrtPriceX96(canonicalMinTick);
+    return reversed ? { base: quote, quote: base } : { base, quote };
+  }, [isCreate, isOrderedPrice, orientedSqrtPriceX96, sqrtPriceX96, minPrice, maxPrice]);
 
   const depositRatio = useMemo(() => {
     if (!poolStateReady || !tokenA || !tokenB || minPrice === null || maxPrice === null || !compareToken) {

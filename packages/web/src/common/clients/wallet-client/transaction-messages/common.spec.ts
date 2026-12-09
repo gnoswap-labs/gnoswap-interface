@@ -95,7 +95,7 @@ describe("makeTransactionMessagesWithApproves", () => {
   });
 
   it("resets existing allowances even when a new approve message is skipped", async () => {
-    const fetchAllowance = jest.fn(async () => 2n);
+    const fetchAllowance = jest.fn(async () => 100n);
 
     const messages = await makeTransactionMessagesWithApproves(
       [transactionMessage],
@@ -124,7 +124,7 @@ describe("makeTransactionMessagesWithApproves", () => {
     ];
     const fetchAllowance = jest.fn(async (...args: [string, string, string]) => {
       const spender = args[2];
-      return spender === skippedTargetAddress ? 2n : 0n;
+      return spender === skippedTargetAddress ? 200n : 0n;
     });
 
     const messages = await makeTransactionMessagesWithApproves(

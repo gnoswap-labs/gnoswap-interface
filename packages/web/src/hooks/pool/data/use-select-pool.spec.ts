@@ -6,7 +6,10 @@ import { createElement, ReactNode } from "react";
 import { initialDetailPool } from "@models/pool/pool-detail-model";
 import { TokenModel } from "@models/token/token-model";
 import { QUERY_KEY } from "@query/query-keys";
+import { createDeferred } from "@test/deferred";
 import { encryptId } from "@utils/common";
+import { tickToSqrtPriceX96 } from "@utils/math.utils";
+import { tickToPrice } from "@utils/swap-utils";
 import { useSelectPool } from "./use-select-pool";
 
 const mockPoolRepository = {
@@ -92,18 +95,96 @@ describe("useSelectPool cache freshness", () => {
   it("uses the same bounded quote range after leaving a full-range position as on direct entry", () => {
     const full = { tickLower: -887220, tickUpper: 887220 };
     const bounded = { tickLower: 0, tickUpper: 120 };
-    const select = (options: typeof bounded) => useSelectPool({ tokenA, tokenB, feeTier: "FEE_3000", options });
-    const current = renderHook(select, { wrapper, initialProps: full });
+    const useSelect = (options: typeof bounded) => useSelectPool({ tokenA, tokenB, feeTier: "FEE_3000", options });
+    const current = renderHook(useSelect, { wrapper, initialProps: full });
     expect(current.result.current.selectedFullRange).toBe(true);
 
     current.rerender(bounded);
-    const direct = renderHook(select, { wrapper, initialProps: bounded });
+    const direct = renderHook(useSelect, { wrapper, initialProps: bounded });
     expect(current.result.current.selectedFullRange).toBe(false);
     expect(current.result.current.minPrice).toBe(direct.result.current.minPrice);
     expect(current.result.current.maxPrice).toBe(direct.result.current.maxPrice);
 
     current.rerender(full);
     expect(current.result.current.selectedFullRange).toBe(true);
+  });
+
+  it.each([
+    ["below lower", 60, -1n, { base: true, quote: false }],
+    ["at lower", 60, 0n, { base: true, quote: false }],
+    ["above lower", 60, 1n, { base: true, quote: true }],
+    ["inside", 90, 0n, { base: true, quote: true }],
+    ["below upper", 120, -1n, { base: true, quote: true }],
+    ["at upper", 120, 0n, { base: false, quote: true }],
+    ["above upper", 120, 1n, { base: false, quote: true }],
+  ])("handles %s the canonical [60, 120] range when reversed", (_, tick, offset, expected) => {
+    client.setQueryData(poolKey, { ...previousPool, price: tickToPrice(tick), currentTick: tick });
+    client.setQueryData(sqrtPriceKey, tickToSqrtPriceX96(tick) + offset);
+    const options = { tickLower: 60, tickUpper: 120 };
+    const { result } = renderHook(() => useSelectPool({ tokenA, tokenB, feeTier: "FEE_3000", options }), { wrapper });
+
+    expect(result.current.depositAvailability).toEqual(expected);
+    if (!expected.base || !expected.quote) {
+      expect(result.current.depositRatio).toBe(expected.base ? 100 : 0);
+    }
+
+    const { minPosition, maxPosition } = result.current;
+    act(() => {
+      result.current.setCompareToken(tokenB);
+      result.current.setMinPosition(1 / maxPosition!);
+      result.current.setMaxPosition(1 / minPosition!);
+    });
+    expect(result.current.depositAvailability).toEqual({ base: expected.quote, quote: expected.base });
+    if (!expected.base || !expected.quote) {
+      expect(result.current.depositRatio).toBe(expected.quote ? 100 : 0);
+    }
+  });
+
+  it.each([
+    [-887220, { base: true, quote: false }],
+    [60, { base: true, quote: true }],
+    [887220, { base: false, quote: true }],
+  ])("preserves full-range availability at canonical tick %i in both orientations", (tick, expected) => {
+    client.setQueryData(poolKey, { ...previousPool, price: tickToPrice(tick), currentTick: tick });
+    client.setQueryData(sqrtPriceKey, tickToSqrtPriceX96(tick));
+    const { result } = mountPool();
+    act(() => result.current.selectFullRange());
+    expect(result.current.selectedFullRange).toBe(true);
+    expect(result.current.depositAvailability).toEqual(expected);
+
+    act(() => result.current.setCompareToken(tokenB));
+    expect(result.current.selectedFullRange).toBe(true);
+    expect(result.current.depositAvailability).toEqual({ base: expected.quote, quote: expected.base });
+  });
+
+  it.each([60, null])("preserves creation availability with startTick %s when reversed", startTick => {
+    const options = { tickLower: 60, tickUpper: 120 };
+    const { result } = renderHook(
+      () =>
+        useSelectPool({
+          tokenA,
+          tokenB,
+          feeTier: "FEE_3000",
+          isCreate: true,
+          startPrice: tickToPrice(60),
+          startTick,
+          options,
+        }),
+      { wrapper },
+    );
+    expect(result.current.depositAvailability).toEqual({ base: true, quote: false });
+    expect(result.current.depositRatio).toBe(100);
+
+    const { minPosition, maxPosition } = result.current;
+    act(() => {
+      result.current.setCompareToken(tokenB);
+      result.current.setMinPosition(1 / maxPosition!);
+      result.current.setMaxPosition(1 / minPosition!);
+    });
+    expect(result.current.depositAvailability).toEqual({ base: false, quote: true });
+    expect(result.current.depositRatio).toBe(0);
+    act(() => result.current.selectFullRange());
+    expect(result.current.depositAvailability).toEqual({ base: true, quote: true });
   });
 
   it("reuses a fresh pool without unnecessary DB or RPC requests", async () => {
@@ -193,7 +274,7 @@ describe("useSelectPool cache freshness", () => {
   it.each([false, true])(
     "keeps usable quotes visible only for non-invalidated background fetches (invalidated=%s)",
     async invalidated => {
-      const pending = Promise.withResolvers<bigint>();
+      const pending = createDeferred<bigint>();
       const { result } = renderHook(
         () => ({
           pool: useSelectPool({ tokenA, tokenB, feeTier: "FEE_3000" }),
