@@ -25,6 +25,7 @@ import {
 import { sendGuardedTransaction } from "@utils/transaction-utils";
 import {
   AllowedExternalRewardTokensResponse,
+  PoolDetailRequestOptions,
   PoolPage,
   PoolPageParams,
   PoolPageResponse,
