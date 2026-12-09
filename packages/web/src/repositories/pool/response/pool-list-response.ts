@@ -3,10 +3,9 @@ import { RewardTokenModel } from "@models/position/reward-model";
 import { TokenModel } from "@models/token/token-model";
 
 export interface PoolPageResponse {
-  data: {
-    items: PoolResponse[];
-    totalCount: number;
-  };
+  message: string;
+  data: PoolResponse[];
+  totalCount: number;
 }
 
 export interface PoolResponse {
@@ -58,7 +57,7 @@ export interface PoolResponse {
 
   feeApr: string;
 
-  stakingApr: string;
+  stakingApr?: string;
 
   // TODO Remove later
 

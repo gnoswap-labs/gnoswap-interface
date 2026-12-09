@@ -223,14 +223,16 @@ export class PoolRepositoryImpl implements PoolRepository {
 
     const query = new URLSearchParams();
     Object.entries(params).forEach(([key, value]) => {
-      if (value !== undefined) query.set(key, String(value));
+      if (value !== undefined) query.set(key === "incentivized" ? "incentiveFilter" : key, String(value));
     });
-    const response = await this.networkClient.get<PoolPageResponse>({ url: `../v2/pools?${query}` });
-    const data = response?.data?.data;
-    if (!data || !Array.isArray(data.items) || typeof data.totalCount !== "number") {
+    query.set("sortBy", params.sortBy ?? "tvl");
+    query.set("sortDir", params.sortDir ?? "desc");
+    const response = await this.networkClient.get<PoolPageResponse>({ url: `/pools?${query}` });
+    const data = response?.data;
+    if (!data || !Array.isArray(data.data) || typeof data.totalCount !== "number") {
       throw new Error("Invalid pool page response");
     }
-    return { items: data.items.map(PoolMapper.fromResponse), totalCount: data.totalCount };
+    return { items: data.data.map(PoolMapper.fromResponse), totalCount: data.totalCount };
   };
 
   getPoolDetailByPoolPath = async (poolPath: string, options?: PoolDetailRequestOptions): Promise<PoolDetailModel> => {

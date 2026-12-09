@@ -6,6 +6,7 @@ import { initialPool, PoolModel } from "@models/pool/pool-model";
 
 import { PoolRepositoryImpl } from "./pool-repository-impl";
 import { PoolRepositoryMock } from "./pool-repository-mock";
+import { PoolPageResponse } from "./response";
 
 const pool = (index: number): PoolModel => ({
   ...initialPool,
@@ -23,7 +24,7 @@ const pool = (index: number): PoolModel => ({
 describe("pool page repository", () => {
   it("forwards every filter, including false and encoded paths, and maps the response", async () => {
     const item = { ...pool(101), id: undefined, totalApr: "12.5", stakingApr: "6.5", hasStakedPosition: true };
-    const get = jest.fn().mockResolvedValue({ data: { data: { items: [item], totalCount: 101 } } });
+    const get = jest.fn().mockResolvedValue({ data: { message: "success", data: [item], totalCount: 101 } });
     const repository = new PoolRepositoryImpl({ get } as unknown as NetworkClient, null, null);
     const params = {
       page: 2,
@@ -41,16 +42,19 @@ describe("pool page repository", () => {
     const result = await repository.getPoolPage(params);
 
     const url = new URL(get.mock.calls[0][0].url, "https://example.test/v1/");
-    expect(url.pathname).toBe("/v2/pools");
+    expect(url.pathname).toBe("/pools");
     expect(Object.fromEntries(url.searchParams)).toEqual(
-      Object.fromEntries(Object.entries(params).map(([key, value]) => [key, String(value)])),
+      Object.fromEntries(
+        Object.entries(params).map(([key, value]) => [key === "incentivized" ? "incentiveFilter" : key, String(value)]),
+      ),
     );
     expect(result.totalCount).toBe(101);
     expect(result.items[0]).toEqual(expect.objectContaining({ id: "pool-101", apr: "12.5", stakingApr: "6.5", hasStakedPosition: true }));
   });
 
-  it("requests v2 pagination and keeps pool detail on v1 through the real transport", async () => {
+  it("reads v1 page metadata through the real transport without changing legacy array responses", async () => {
     const urls: string[] = [];
+    const item = { ...pool(101), id: undefined, totalApr: "12.5", stakingApr: undefined, hasStakedPosition: true };
     const server = createServer((request, response) => {
       response.setHeader("Access-Control-Allow-Origin", "*");
       response.setHeader("Access-Control-Allow-Headers", "content-type");
@@ -60,19 +64,45 @@ describe("pool page repository", () => {
         return;
       }
       urls.push(request.url!);
+      const url = new URL(request.url!, "http://localhost");
+      const filter = url.searchParams.get("incentiveFilter");
       response.writeHead(200, { "Content-Type": "application/json" });
-      response.end(JSON.stringify({ data: request.url!.startsWith("/v2/") ? { items: [], totalCount: 0 } : pool(1) }));
+      response.end(JSON.stringify(
+        url.pathname === "/v1/pools"
+          ? { message: "success", data: filter === "false" ? [] : [item], totalCount: filter === "false" ? 33 : 101 }
+          : { message: "success", data: pool(1) },
+      ));
     });
     await new Promise<void>((resolve, reject) => {
       server.once("error", reject).listen(0, "127.0.0.1", resolve);
     });
     const address = server.address() as AddressInfo;
-    const repository = new PoolRepositoryImpl(new AxiosClient(`http://127.0.0.1:${address.port}/v1`), null, null);
+    const client = new AxiosClient(`http://127.0.0.1:${address.port}/v1`);
+    const repository = new PoolRepositoryImpl(client, null, null);
 
     try {
-      await repository.getPoolPage({ page: 2, limit: 20 });
+      const page = await repository.getPoolPage({ page: 2, limit: 20, incentivized: true });
+      expect(page.totalCount).toBe(101);
+      expect(page.items[0]).toEqual(expect.objectContaining({
+        id: "pool-101",
+        apr: "12.5",
+        stakingApr: "12.5",
+        hasStakedPosition: true,
+      }));
+      await expect(repository.getPoolPage({ page: 99, limit: 20, incentivized: false })).resolves.toEqual({
+        items: [],
+        totalCount: 33,
+      });
+      const legacyResponse = await client.get<PoolPageResponse>({ url: "/pools" });
+      expect(legacyResponse.data.data).toEqual([expect.objectContaining({ poolPath: "pool-101" })]);
+      expect(legacyResponse.data.totalCount).toBe(101);
       await repository.getPoolDetailByPoolPath("pool-1");
-      expect(urls).toEqual(["/v2/pools?page=2&limit=20", "/v1/pools/pool-1"]);
+      expect(urls).toEqual([
+        "/v1/pools?page=2&limit=20&incentiveFilter=true&sortBy=tvl&sortDir=desc",
+        "/v1/pools?page=99&limit=20&incentiveFilter=false&sortBy=tvl&sortDir=desc",
+        "/v1/pools",
+        "/v1/pools/pool-1",
+      ]);
     } finally {
       server.closeAllConnections();
       await new Promise<void>((resolve, reject) => {
@@ -83,9 +113,22 @@ describe("pool page repository", () => {
 
   it("rejects unavailable or malformed page data instead of reporting an empty result", async () => {
     await expect(new PoolRepositoryImpl(null, null, null).getPoolPage({ page: 1, limit: 20 })).rejects.toThrow();
-    const get = jest.fn().mockResolvedValue({ data: { data: { items: [] } } });
+    for (const data of [{ data: [] }, { data: { items: [] }, totalCount: 0 }, { data: [], totalCount: "0" }]) {
+      const get = jest.fn().mockResolvedValue({ data });
+      const repository = new PoolRepositoryImpl({ get } as unknown as NetworkClient, null, null);
+      await expect(repository.getPoolPage({ page: 1, limit: 20 })).rejects.toThrow("Invalid pool page response");
+    }
+  });
+
+  it("retains the page contract's default TVL ordering while honoring a requested direction", async () => {
+    const get = jest.fn().mockResolvedValue({ data: { message: "success", data: [], totalCount: 0 } });
     const repository = new PoolRepositoryImpl({ get } as unknown as NetworkClient, null, null);
-    await expect(repository.getPoolPage({ page: 1, limit: 20 })).rejects.toThrow("Invalid pool page response");
+    await expect(repository.getPoolPage({ page: 1, limit: 20, sortDir: "asc" })).resolves.toEqual({
+      items: [],
+      totalCount: 0,
+    });
+    const url = new URL(get.mock.calls[0][0].url, "https://example.test/v1/");
+    expect(Object.fromEntries(url.searchParams)).toEqual({ page: "1", limit: "20", sortBy: "tvl", sortDir: "asc" });
   });
 
   it("filters the whole fixture before paging, including reverse token pairs and exclusive TVL", async () => {
