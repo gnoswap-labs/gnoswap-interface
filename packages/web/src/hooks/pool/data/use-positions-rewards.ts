@@ -19,6 +19,12 @@ export interface PositionsRewardsProps {
   positions: PoolPositionModel[];
 }
 
+const getValidTokenPrice = (value: string | number | null | undefined): BigNumber | null => {
+  if (value == null || value === "") return null;
+  const price = BigNumber(value);
+  return price.isFinite() && !price.isLessThan(0) ? price : null;
+};
+
 export const usePositionsRewards = ({ positions }: PositionsRewardsProps) => {
   const { tokens, tokenPrices } = useTokenData(true);
   const { getGnotPath } = useGnotToGnot();
@@ -40,8 +46,12 @@ export const usePositionsRewards = ({ positions }: PositionsRewardsProps) => {
     const tokenAPriceId = checkGnotPath(tokenA.priceID);
     const tokenBPriceId = checkGnotPath(tokenB.priceID);
 
-    const tokenAPrice = tokenPrices[tokenAPriceId]?.usd ?? null;
-    const tokenBPrice = tokenPrices[tokenBPriceId]?.usd ?? null;
+    const tokenAPrice = getValidTokenPrice(tokenPrices[tokenAPriceId]?.usd);
+    const tokenBPrice = getValidTokenPrice(tokenPrices[tokenBPriceId]?.usd);
+    const pooledTokenAUsd =
+      pooledTokenAAmount !== null && tokenAPrice !== null ? pooledTokenAAmount.multipliedBy(tokenAPrice) : null;
+    const pooledTokenBUsd =
+      pooledTokenBAmount !== null && tokenBPrice !== null ? pooledTokenBAmount.multipliedBy(tokenBPrice) : null;
 
     return [
       {
@@ -50,14 +60,8 @@ export const usePositionsRewards = ({ positions }: PositionsRewardsProps) => {
           decimals: tokenA.decimals,
           isKMB: false,
         }),
-        amountUSD:
-          pooledTokenAAmount !== null && tokenAPrice !== null
-            ? formatOtherPrice(pooledTokenAAmount.multipliedBy(tokenAPrice), {
-                isKMB: false,
-              })
-            : "-",
-        rawAmountUsd:
-          pooledTokenAAmount !== null && tokenAPrice != null ? pooledTokenAAmount.multipliedBy(tokenAPrice).toFixed() : null,
+        amountUSD: formatOtherPrice(pooledTokenAUsd, { isKMB: false }),
+        rawAmountUsd: pooledTokenAUsd?.toFixed() ?? null,
       },
       {
         token: tokenB,
@@ -65,14 +69,8 @@ export const usePositionsRewards = ({ positions }: PositionsRewardsProps) => {
           decimals: tokenB.decimals,
           isKMB: false,
         }),
-        amountUSD:
-          pooledTokenBAmount !== null && tokenBPrice !== null
-            ? formatOtherPrice(pooledTokenBAmount.multipliedBy(tokenBPrice), {
-                isKMB: false,
-              })
-            : "-",
-        rawAmountUsd:
-          pooledTokenBAmount !== null && tokenBPrice != null ? pooledTokenBAmount.multipliedBy(tokenBPrice).toFixed() : null,
+        amountUSD: formatOtherPrice(pooledTokenBUsd, { isKMB: false }),
+        rawAmountUsd: pooledTokenBUsd?.toFixed() ?? null,
       },
     ];
   }, [positions, tokenPrices]);
@@ -96,10 +94,10 @@ export const usePositionsRewards = ({ positions }: PositionsRewardsProps) => {
     const rewards = rewardTokenList.reduce<RewardAccum[]>((rewardList, rewardTokenPath) => {
       const rewardToken = tokens.find(item => item.path === rewardTokenPath);
       const tokenPriceId = checkGnotPath(rewardToken?.priceID || "");
-      const tokenPrice = tokenPrices[tokenPriceId]?.usd ?? "0";
+      const tokenPrice = getValidTokenPrice(tokenPrices[tokenPriceId]?.usd);
       const rewardAccum = {
-        fee: { amount: BigNumber(0), usd: BigNumber(0) },
-        rewards: { amount: BigNumber(0), usd: BigNumber(0) },
+        fee: { amount: BigNumber(0), usd: null as BigNumber | null },
+        rewards: { amount: BigNumber(0), usd: null as BigNumber | null },
       };
       positions.forEach(position => {
         position.rewards.forEach(rewardInfo => {
@@ -108,7 +106,10 @@ export const usePositionsRewards = ({ positions }: PositionsRewardsProps) => {
           const amount = BigNumber(rewardInfo.claimableAmount || "0");
           const usd = BigNumber(rewardInfo.claimableUsd || "0");
           group.amount = group.amount.plus(amount);
-          group.usd = group.usd.plus(usd.isZero() ? amount.multipliedBy(tokenPrice) : usd);
+          const amountUsd = usd.isFinite() && !usd.isZero() ? usd : (tokenPrice?.multipliedBy(amount) ?? null);
+          if (amountUsd !== null) {
+            group.usd = (group.usd ?? BigNumber(0)).plus(amountUsd);
+          }
         });
       });
 
@@ -117,10 +118,10 @@ export const usePositionsRewards = ({ positions }: PositionsRewardsProps) => {
           token: { ...rewardToken!, ...getGnotPath(rewardToken) },
           type: "SWAP_FEE",
           amount: rewardAccum.fee.amount.toFixed(),
-          amountUSD: rewardAccum.fee.usd.isZero()
+          amountUSD: !rewardAccum.fee.usd || rewardAccum.fee.usd.isZero()
             ? "-"
             : formatOtherPrice(rewardAccum.fee.usd, { isKMB: false }),
-          rawAmountUsd: rewardAccum.fee.usd.isZero() ? null : rewardAccum.fee.usd.toFixed(),
+          rawAmountUsd: rewardAccum.fee.usd?.toFixed() ?? null,
         });
       }
       if (!rewardAccum.rewards.amount.isZero()) {
@@ -128,10 +129,10 @@ export const usePositionsRewards = ({ positions }: PositionsRewardsProps) => {
           token: { ...rewardToken!, ...getGnotPath(rewardToken) },
           type: "STAKING_REWARDS",
           amount: rewardAccum.rewards.amount.toFixed(),
-          amountUSD: rewardAccum.rewards.usd.isZero()
+          amountUSD: !rewardAccum.rewards.usd || rewardAccum.rewards.usd.isZero()
             ? "-"
             : formatOtherPrice(rewardAccum.rewards.usd, { isKMB: false }),
-          rawAmountUsd: rewardAccum.rewards.usd.isZero() ? null : rewardAccum.rewards.usd.toFixed(),
+          rawAmountUsd: rewardAccum.rewards.usd?.toFixed() ?? null,
         });
       }
 

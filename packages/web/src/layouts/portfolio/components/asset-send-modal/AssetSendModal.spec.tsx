@@ -81,7 +81,7 @@ describe("AssetSendModal", () => {
     changeToken = jest.fn(),
   }: {
     amount: string;
-    balance?: string;
+    balance?: string | null;
     handleSubmit?: jest.Mock;
     withdrawInfo?: TokenModel;
     changeToken?: jest.Mock;
@@ -199,6 +199,28 @@ describe("AssetSendModal", () => {
     });
     rerender();
 
+    expect(screen.queryByRole("button", { name: "common:max" })).not.toBeInTheDocument();
+    const button = screen.getByRole("button", { name: "Wallet:assets.col.assetSend" });
+    expect(button).toBeDisabled();
+    fireEvent.click(button);
+    expect(handleSubmit).not.toHaveBeenCalled();
+  });
+
+  it.each(["0", "0.000"])("shows a known zero balance (%s) without a MAX button", balance => {
+    const { handleSubmit } = renderModal({ amount: "2", balance });
+
+    expect(screen.getByText("0", { selector: ".balance-text" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "common:max" })).not.toBeInTheDocument();
+    const button = screen.getByRole("button", { name: "common:btn.insuffiBal" });
+    expect(button).toBeDisabled();
+    fireEvent.click(button);
+    expect(handleSubmit).not.toHaveBeenCalled();
+  });
+
+  it("keeps an unavailable balance hidden without a MAX button", () => {
+    const { handleSubmit } = renderModal({ amount: "2", balance: null });
+
+    expect(screen.getByText("-", { selector: ".balance-text" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "common:max" })).not.toBeInTheDocument();
     const button = screen.getByRole("button", { name: "Wallet:assets.col.assetSend" });
     expect(button).toBeDisabled();

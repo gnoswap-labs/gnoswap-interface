@@ -1,3 +1,4 @@
+import BigNumber from "bignumber.js";
 import React, { useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -27,7 +28,11 @@ const StakePositionModal: React.FC<Props> = ({ positions, close, onSubmit }) => 
   const { breakpoint } = useWindowSize();
 
   const totalLiquidityUSD = useMemo(() => {
-    const totalLiquidity = positions.reduce((accum, position) => accum + Number(position.positionUsdValue), 0);
+    const totalLiquidity = positions.reduce(
+      (accum, position) =>
+        accum.plus(position.positionUsdValue === undefined ? NaN : position.positionUsdValue?.trim() || 0),
+      BigNumber(0),
+    );
     return formatOtherPrice(totalLiquidity);
   }, [positions]);
 

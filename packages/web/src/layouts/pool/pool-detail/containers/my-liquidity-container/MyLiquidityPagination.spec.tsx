@@ -30,6 +30,7 @@ let blockedPage: Promise<void> | null = null;
 const wallet = { connected: true, account: { address: "caller" }, currentChainId: "chain", isSwitchNetwork: false };
 const claimAll = jest.fn();
 const claim = jest.fn();
+const mockGetMessage = jest.fn();
 let repository: PositionRepositoryImpl;
 let client: QueryClient;
 
@@ -76,7 +77,7 @@ jest.mock("@hooks/common/use-window-size", () => ({ useWindowSize: () => ({ brea
 jest.mock("@hooks/common/use-broadcast-handler", () => ({
   useBroadcastHandler: () => ({ beginBroadcast: () => ({ broadcastLoading: jest.fn(), broadcastSuccess: jest.fn(), broadcastError: jest.fn(), broadcastRejected: jest.fn() }) }),
 }));
-jest.mock("@hooks/common/use-message", () => ({ useMessage: () => ({ getMessage: jest.fn() }) }));
+jest.mock("@hooks/common/use-message", () => ({ useMessage: () => ({ getMessage: mockGetMessage }) }));
 jest.mock("@hooks/common/use-transaction-event-store", () => ({ useTransactionEventStore: () => ({ enqueueEvent: jest.fn() }) }));
 jest.mock("@hooks/token/data/use-token-data", () => ({ useTokenData: () => ({ tokens: [], tokenPrices: {}, updateBalances: jest.fn() }) }));
 jest.mock("@query/address", () => ({ useGetUsernameByAddress: () => ({ data: "" }) }));
@@ -169,6 +170,37 @@ it.each(["web", "mobile"])("appends 20 positions per click on %s, including a fi
   expect(requests().filter(request => request.searchParams.get("page") === "2")).toHaveLength(1);
   expect(requests().filter(request => request.searchParams.get("page") === "3")).toHaveLength(1);
   expect(requests().every(request => request.searchParams.get("limit") === "20")).toBe(true);
+});
+
+it("keeps claim message totals exact for both a position and all loaded positions", async () => {
+  const first = makePosition(1);
+  const reward = first.rewards![0];
+  positions = [
+    {
+      ...first,
+      rewards: [{ ...reward, claimableUsd: "0.7" }, { ...reward, claimableUsd: "0.1" }],
+    },
+  ];
+  render(view(), { wrapper: Providers });
+  await waitFor(() => expect(cards()).toHaveLength(1));
+
+  fireEvent.click(screen.getByRole("button", { name: "Claim 1" }));
+  fireEvent.click(screen.getByRole("button", { name: "Claim all" }));
+
+  expect(mockGetMessage).toHaveBeenCalledTimes(2);
+  expect(mockGetMessage).toHaveBeenNthCalledWith(1, expect.anything(), "pending", { tokenAAmount: "$0.8" });
+  expect(mockGetMessage).toHaveBeenNthCalledWith(2, expect.anything(), "pending", { tokenAAmount: "$0.8" });
+});
+
+it("sorts adjacent large position USD values without losing precision", async () => {
+  positions = [
+    { ...makePosition(1), usdValue: "9007199254740992" },
+    { ...makePosition(2), usdValue: "9007199254740993" },
+  ];
+  render(view(), { wrapper: Providers });
+  await waitFor(() => expect(cards()).toHaveLength(2));
+
+  expect(cards().map(card => card.id)).toEqual(["2", "1"]);
 });
 
 it("keeps earlier rows and retries the failed page without advancing", async () => {
