@@ -1,14 +1,18 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { type PropsWithChildren } from "react";
 
 import { initialPool } from "@models/pool/pool-model";
 import GnoswapThemeProvider from "@providers/gnoswap-theme-provider/GnoswapThemeProvider";
+import { QUERY_KEY } from "@query/query-keys";
 import UnstakePositionContainer from "./UnstakePositionContainer";
 
 const getPositions = jest.fn();
 const getPoolDetail = jest.fn();
 const openModal = jest.fn();
+let mockAddress = "caller";
+let mockPoolPath = "pool";
+let mockPositionId: string | null = "42";
 
 jest.mock("@hooks/common/use-gnoswap-context", () => ({
   useGnoswapContext: () => ({
@@ -17,11 +21,11 @@ jest.mock("@hooks/common/use-gnoswap-context", () => ({
   }),
 }));
 jest.mock("@hooks/wallet/data/use-wallet", () => ({
-  useWallet: () => ({ connected: true, account: { address: "caller" }, currentChainId: "test" }),
+  useWallet: () => ({ connected: true, account: { address: mockAddress }, currentChainId: "test" }),
 }));
 jest.mock("@hooks/common/use-custom-router", () => ({
   __esModule: true,
-  default: () => ({ getPoolPath: () => "pool", getPositionId: () => "42" }),
+  default: () => ({ getPoolPath: () => mockPoolPath, getPositionId: () => mockPositionId }),
 }));
 jest.mock("@hooks/pool/ui/use-unstake-position-modal", () => ({
   useUnstakePositionModal: () => ({ openModal }),
@@ -29,7 +33,7 @@ jest.mock("@hooks/pool/ui/use-unstake-position-modal", () => ({
 jest.mock("react-i18next", () => jest.requireActual("@test/tx-flow").i18n());
 jest.mock("../../components/unstake-liquidity/select-liquidity/select-liquidity-item/SelectLiquidityItem", () => ({
   __esModule: true,
-  default: () => <li>position 42</li>,
+  default: ({ position }: { position: { id: number } }) => <li>position {position.id}</li>,
 }));
 jest.mock("../../components/unstake-liquidity/select-unstake-result/SelectUnstakeResult", () => ({
   __esModule: true,
@@ -49,11 +53,14 @@ function mount() {
       <GnoswapThemeProvider>{children}</GnoswapThemeProvider>
     </QueryClientProvider>
   );
-  return render(<UnstakePositionContainer />, { wrapper: Wrapper });
+  return { ...render(<UnstakePositionContainer />, { wrapper: Wrapper }), client };
 }
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockAddress = "caller";
+  mockPoolPath = "pool";
+  mockPositionId = "42";
   getPositions.mockResolvedValue({ positions: [position], totalCount: 1 });
   getPoolDetail.mockResolvedValue(pool);
 });
@@ -108,4 +115,59 @@ it("shows empty only after a successful empty response and disables unstaking", 
   expect(screen.getByRole("button", { name: "UnstakePosition:btn.selectPosi" })).toBeDisabled();
   expect(getPoolDetail).not.toHaveBeenCalled();
   await waitFor(() => expect(openModal).not.toHaveBeenCalled());
+});
+
+it("keeps a loaded row visible with a non-blocking retry after a background detail failure", async () => {
+  const { client } = mount();
+  expect(await screen.findByText("position 42")).toBeVisible();
+  getPoolDetail.mockRejectedValueOnce(new Error("refresh failed"));
+  await act(async () => { await client.refetchQueries({ queryKey: [QUERY_KEY.poolDetail, "pool"], exact: true }); });
+  expect(await screen.findByRole("alert")).toHaveTextContent("Error:issues");
+  expect(screen.getByText("position 42")).toBeVisible();
+  expect(screen.getByRole("button", { name: "UnstakePosition:btn.selectPosi" })).toBeDisabled();
+  expect(openModal).not.toHaveBeenCalled();
+
+  fireEvent.click(screen.getByRole("button", { name: "Modal:connectWallet.tryAgain" }));
+  await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
+  fireEvent.click(screen.getByRole("button", { name: "UnstakePosition:title" }));
+  expect(openModal).toHaveBeenCalledTimes(1);
+});
+
+it("clears the selection when account and pool change, and disables select-all while loading", async () => {
+  mockPositionId = null;
+  const { rerender } = mount();
+  expect(await screen.findByText("position 42")).toBeVisible();
+  fireEvent.click(screen.getByRole("checkbox", { hidden: true }));
+  expect(screen.getByRole("button", { name: "UnstakePosition:title" })).toBeEnabled();
+
+  const next = Promise.withResolvers<{ positions: typeof position[]; totalCount: number }>();
+  getPositions.mockReturnValueOnce(next.promise);
+  mockAddress = "other";
+  mockPoolPath = "other-pool";
+  rerender(<UnstakePositionContainer />);
+  expect(screen.queryByText("position 42")).not.toBeInTheDocument();
+  expect(screen.getByRole("checkbox", { hidden: true })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "UnstakePosition:btn.selectPosi" })).toBeDisabled();
+
+  getPoolDetail.mockResolvedValue({ ...pool, poolPath: "other-pool" });
+  await act(async () => { next.resolve({ positions: [{ ...position, poolPath: "other-pool" }], totalCount: 1 }); });
+  expect(await screen.findByText("position 42")).toBeVisible();
+  expect(screen.getByRole("checkbox", { hidden: true })).not.toBeChecked();
+  expect(screen.getByRole("button", { name: "UnstakePosition:btn.selectPosi" })).toBeDisabled();
+  expect(openModal).not.toHaveBeenCalled();
+});
+
+it("does not allow a partial selection after a selected position disappears on refresh", async () => {
+  mockPositionId = null;
+  getPositions.mockResolvedValue({ positions: [position, { ...position, id: 43, lpTokenId: "43" }], totalCount: 2 });
+  const { client } = mount();
+  expect(await screen.findByText("position 43")).toBeVisible();
+  fireEvent.click(screen.getByRole("checkbox", { hidden: true }));
+  expect(screen.getByRole("button", { name: "UnstakePosition:title" })).toBeEnabled();
+
+  getPositions.mockResolvedValue({ positions: [position], totalCount: 1 });
+  await act(async () => { await client.refetchQueries({ queryKey: [QUERY_KEY.positions] }); });
+  await waitFor(() => expect(screen.queryByText("position 43")).not.toBeInTheDocument());
+  expect(screen.getByRole("button", { name: "UnstakePosition:btn.selectPosi" })).toBeDisabled();
+  expect(openModal).not.toHaveBeenCalled();
 });

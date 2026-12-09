@@ -7,6 +7,7 @@ import { PoolDetailModel } from "@models/pool/pool-detail-model";
 
 import { useForceRefetchQuery } from "@hooks/common/useForceRefetchQuery";
 import { QUERY_KEY } from "../query-keys";
+import { poolDetailRequestOptions } from "./pool-detail-request";
 
 const REFETCH_INTERVAL = 5_000;
 
@@ -39,11 +40,11 @@ export const useGetPoolDetailByPath = (
 
   return useQuery<PoolDetailModel, Error>({
     queryKey: [QUERY_KEY.poolDetail, path],
-    queryFn: async () => {
+    queryFn: async ({ signal }) => {
       if (!path) {
         throw new PoolError("NOT_FOUND_POOL");
       }
-      const data = await poolRepository.getPoolDetailByPoolPath(path);
+      const data = await poolRepository.getPoolDetailByPoolPath(path, poolDetailRequestOptions(signal));
       return data;
     },
     onError: (err: Error) => {

@@ -19,8 +19,8 @@ jest.mock("@query/pools", () => ({
   useGetRPCPoolsBy: () => ({ data: [], isLoading: false, refetch: mockRefetchRPCPools }),
 }));
 
-it("loads all pages for the selected token pair without requesting the full pool list", async () => {
-  const pools = Array.from({ length: 121 }, (_, index) => ({ ...initialPool, poolPath: `pool-${index}` }));
+it("loads all fee tiers for the selected token pair without requesting the full pool list", async () => {
+  const pools = [100, 500, 3000, 10000].map(fee => ({ ...initialPool, poolPath: `token-a:token-b:${fee}` }));
   mockGetPoolPage.mockImplementation(async ({ page, limit }: { page: number; limit: number }) => ({
     items: pools.slice((page - 1) * limit, page * limit),
     totalCount: pools.length,
@@ -36,10 +36,10 @@ it("loads all pages for the selected token pair without requesting the full pool
 
   await waitFor(() => expect(result.current.isFetchedPools).toBe(true));
   expect(result.current.pools.map(pool => pool.poolPath)).toEqual(pools.map(pool => pool.poolPath));
-  expect(mockGetPoolPage).toHaveBeenCalledTimes(7);
-  expect(mockGetPoolPage).toHaveBeenNthCalledWith(7, expect.objectContaining({
-    page: 7, limit: 20, tokenPath: "token-a", tokenPathB: "token-b",
-  }));
+  expect(mockGetPoolPage).toHaveBeenCalledTimes(1);
+  expect(mockGetPoolPage).toHaveBeenCalledWith({
+    page: 1, limit: 20, tokenPath: "token-a", tokenPathB: "token-b",
+  });
   expect(mockGetPools).not.toHaveBeenCalled();
   unmount();
   client.clear();

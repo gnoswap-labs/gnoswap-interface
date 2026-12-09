@@ -1,12 +1,8 @@
-import axios from "axios";
-import { useQueries } from "@tanstack/react-query";
 import { useAtom } from "jotai";
 import React, { useMemo } from "react";
 
 import useRouter from "@hooks/common/use-custom-router";
-import { useGnoswapContext } from "@hooks/common/use-gnoswap-context";
 import { useGnotToGnot } from "@hooks/token/data/use-gnot-wugnot";
-import { QUERY_KEY } from "@query/query-keys";
 import { useGetPoolPage } from "@query/pools/use-get-pool-page";
 import { SwapState } from "@states/index";
 import { formatOtherPrice } from "@utils/new-number-utils";
@@ -16,7 +12,6 @@ import SwapLiquidity, { dummyLiquidityList } from "../../components/swap-liquidi
 
 const SwapLiquidityContainer: React.FC = () => {
   const [swapValue] = useAtom(SwapState.swap);
-  const { poolRepository } = useGnoswapContext();
   const { wugnotPath, gnot, getGnotPath } = useGnotToGnot();
   const { tokenA, tokenB } = swapValue;
   const tokenPaths = useMemo(() => {
@@ -26,32 +21,11 @@ const SwapLiquidityContainer: React.FC = () => {
     if (tokenAPath === tokenBPath) return null;
     return [tokenAPath, tokenBPath].sort(sortTokenPaths);
   }, [tokenA, tokenB, wugnotPath]);
-  const { data: poolPage, isLoading: isLoadingPage, isError: isPageError } = useGetPoolPage(
+  const { data: poolPage, isLoading, isError: isPageError } = useGetPoolPage(
     { page: 1, limit: dummyLiquidityList.length, tokenPath: tokenPaths?.[0], tokenPathB: tokenPaths?.[1] },
     { enabled: !!tokenPaths },
   );
-  // If the pair has more rows than the supported tiers, resolve those tiers by
-  // path instead of assuming that the first page includes every one of them.
-  const useDetails = !!tokenPaths && (poolPage?.totalCount ?? 0) > dummyLiquidityList.length;
-  const poolQueries = useQueries({
-    queries: useDetails
-      ? dummyLiquidityList.map(item => {
-          const path = `${tokenPaths[0]}:${tokenPaths[1]}:${Number(item.feeTier) * 10000}`;
-          return {
-            queryKey: [QUERY_KEY.poolDetail, path],
-            queryFn: () => poolRepository.getPoolDetailByPoolPath(path),
-            retry: false,
-            refetchInterval: 5_000,
-          };
-        })
-      : [],
-  });
-  const isLoading = isLoadingPage || poolQueries.some(query => query.isLoading);
-  const hasPoolLookupError =
-    (isPageError && !poolPage) ||
-    poolQueries.some(
-      query => query.isError && !query.data && (!axios.isAxiosError(query.error) || query.error.response?.status !== 404),
-    );
+  const hasPoolLookupError = isPageError && !poolPage;
   const router = useRouter();
 
   const createPool = () => {
@@ -94,9 +68,7 @@ const SwapLiquidityContainer: React.FC = () => {
   let hasLiquidity = false;
   const liquidityList = dummyLiquidityList.map(item => {
     const fee = Number(item.feeTier) * 10000;
-    const pool = useDetails
-      ? poolQueries.find(query => Number(query.data?.fee) === fee)?.data
-      : poolPage?.items.find(candidate => Number(candidate.fee) === fee);
+    const pool = poolPage?.items.find(candidate => Number(candidate.fee) === fee);
     if (!pool) return item;
     hasLiquidity = true;
     return {

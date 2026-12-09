@@ -1,12 +1,15 @@
-import { useQueries } from "@tanstack/react-query";
+import { type Query, type UseQueryOptions, useQueries, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useMemo, useRef } from "react";
+import axios from "axios";
 
 import { GNOT_TOKEN } from "@common/values/token-constant";
 import { useGnoswapContext } from "@hooks/common/use-gnoswap-context";
 import { PoolModel } from "@models/pool/pool-model";
 import { PositionModel } from "@models/position/position-model";
+import { PoolPositionModel } from "@models/position/pool-position-model";
 import { PositionMapper } from "@models/position/mapper/position-mapper";
 import { isGNOTPath } from "@utils/common";
+import { poolDetailRequestOptions } from "@query/pools/pool-detail-request";
 import { QUERY_KEY } from "../query-keys";
 
 export const makeDisplayPoolPosition = (position: PositionModel, pool: PoolModel) =>
@@ -17,10 +20,11 @@ export const makeDisplayPoolPosition = (position: PositionModel, pool: PoolModel
   });
 
 const MAX_CONCURRENT_POOL_DETAILS = 8;
-const POOL_DETAIL_TIMEOUT = 15_000;
-const REFETCH_INTERVAL = 5_000;
+const REFETCH_INTERVAL = 60_000;
 let activePoolDetails = 0;
 const waitingPoolDetails: Array<() => void> = [];
+
+const isMissingPool = (error: unknown) => axios.isAxiosError(error) && error.response?.status === 404;
 
 const fetchPoolDetail = async (
   fetch: () => Promise<PoolModel>,
@@ -60,23 +64,39 @@ const fetchPoolDetail = async (
 
 export const useMakePoolPositions = (positions: PositionModel[] | undefined, isPositionDataAvailable: boolean) => {
   const { poolRepository } = useGnoswapContext();
-  const poolPaths = useMemo(
+  const queryClient = useQueryClient();
+  const nextPoolPaths = useMemo(
     () => (isPositionDataAvailable ? [...new Set(positions?.map(position => position.poolPath) ?? [])] : []),
     [isPositionDataAvailable, positions],
   );
-  const queries = useQueries({
-    queries: poolPaths.map(path => ({
-      queryKey: [QUERY_KEY.poolDetail, path],
-      queryFn: ({ signal }: { signal?: AbortSignal }) =>
-        fetchPoolDetail(
-          () => poolRepository.getPoolDetailByPoolPath(path, { signal, timeout: POOL_DETAIL_TIMEOUT }),
-          signal,
-        ),
-      retry: false,
-      refetchOnMount: true,
-      refetchOnReconnect: true,
-      refetchInterval: REFETCH_INTERVAL,
-    })),
+  const poolPathsRef = useRef<string[]>([]);
+  if (
+    poolPathsRef.current.length !== nextPoolPaths.length ||
+    nextPoolPaths.some((path, index) => path !== poolPathsRef.current[index])
+  ) {
+    poolPathsRef.current = nextPoolPaths;
+  }
+  const poolPaths = poolPathsRef.current;
+  const queries = useQueries<UseQueryOptions<PoolModel, Error>[]>({
+    queries: poolPaths.map(path => {
+      const queryKey = [QUERY_KEY.poolDetail, path];
+      const state = queryClient.getQueryState(queryKey);
+      return {
+        queryKey,
+        enabled: state?.data !== undefined || !isMissingPool(state?.error),
+        queryFn: ({ signal }: { signal?: AbortSignal }) =>
+          fetchPoolDetail(
+            () => poolRepository.getPoolDetailByPoolPath(path, poolDetailRequestOptions(signal)),
+            signal,
+          ),
+        retry: false,
+        refetchOnMount: (query: Query<PoolModel, Error>) => !isMissingPool(query.state.error),
+        refetchOnReconnect: (query: Query<PoolModel, Error>) => !isMissingPool(query.state.error),
+        refetchOnWindowFocus: (query: Query<PoolModel, Error>) => !isMissingPool(query.state.error),
+        refetchInterval: (_data: PoolModel | undefined, query: Query<PoolModel, Error>) =>
+          isMissingPool(query.state.error) ? false : REFETCH_INTERVAL,
+      };
+    }),
   });
   const poolDataRef = useRef<Array<PoolModel | undefined>>([]);
   if (
@@ -86,23 +106,33 @@ export const useMakePoolPositions = (positions: PositionModel[] | undefined, isP
     poolDataRef.current = queries.map(query => query.data);
   }
   const pools = poolDataRef.current;
-  const isFetched = isPositionDataAvailable && pools.every(pool => pool !== undefined);
-  const isError = queries.some(query => query.isError);
+  const isFetched = isPositionDataAvailable && queries.every(query => query.data !== undefined || isMissingPool(query.error));
+  const isError = queries.some(query => query.isError && (query.data !== undefined || !isMissingPool(query.error)));
   const isLoading = queries.some(query => query.isLoading);
 
   const data = useMemo(() => {
     if (!isFetched) return [];
 
-    const poolsByPath = new Map(pools.map(pool => [pool!.poolPath, pool!]));
-    return (positions ?? []).map(position => {
-      const pool = poolsByPath.get(position.poolPath)!;
-      return makeDisplayPoolPosition(position, pool);
-    });
+    const poolsByPath = new Map<string, PoolModel>();
+    for (const pool of pools) {
+      if (pool) poolsByPath.set(pool.poolPath, pool);
+    }
+    const joined: PoolPositionModel[] = [];
+    for (const position of positions ?? []) {
+      const pool = poolsByPath.get(position.poolPath);
+      if (pool) joined.push(makeDisplayPoolPosition(position, pool));
+    }
+    return joined;
   }, [isFetched, positions, pools]);
 
   const refetch = useCallback(async () => {
-    await Promise.all(queries.map(query => query.refetch()));
-  }, [queries]);
+    await Promise.all(poolPaths.map(path => {
+      const queryKey = [QUERY_KEY.poolDetail, path];
+      const state = queryClient.getQueryState<PoolModel, Error>(queryKey);
+      if (state?.data === undefined && isMissingPool(state?.error)) return;
+      return queryClient.refetchQueries({ queryKey, exact: true });
+    }));
+  }, [poolPaths, queryClient]);
 
   return { data, isFetched, isLoading, isError, refetch };
 };

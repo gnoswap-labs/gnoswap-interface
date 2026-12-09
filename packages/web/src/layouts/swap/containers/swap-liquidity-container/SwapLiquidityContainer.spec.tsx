@@ -72,29 +72,6 @@ describe("SwapLiquidityContainer", () => {
     expect(mockGetPool).not.toHaveBeenCalled();
   });
 
-  it("resolves known fee tiers by path when the pair overflows one page", async () => {
-    mockGetPoolPage.mockResolvedValueOnce({
-      items: ["2000", "4000", "6000", "8000"].map(fee => ({
-        id: `gno.land/r/demo/a:gno.land/r/demo/z:${fee}`,
-        fee,
-        tvl: "10",
-        volume24h: 20,
-        apr: "5",
-      })),
-      totalCount: 5,
-    });
-    const client = new QueryClient({
-      defaultOptions: { queries: { retry: false } },
-      logger: { log: jest.fn(), warn: jest.fn(), error: jest.fn() },
-    });
-    render(<QueryClientProvider client={client}><SwapLiquidityContainer /></QueryClientProvider>);
-
-    const poolPath = "gno.land/r/demo/a:gno.land/r/demo/z:3000";
-    expect(await screen.findByText(poolPath)).toBeInTheDocument();
-    expect(mockGetPool).toHaveBeenCalledTimes(4);
-    expect(mockGetPool).toHaveBeenCalledWith(poolPath);
-  });
-
   it("does not show nonexistent liquidity when a pool lookup fails", async () => {
     mockGetPoolPage.mockRejectedValueOnce(new Error("network unavailable"));
     const client = new QueryClient({

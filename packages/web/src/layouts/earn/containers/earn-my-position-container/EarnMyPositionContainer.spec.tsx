@@ -66,6 +66,20 @@ it("offers a retry when position or pool detail data is unavailable", () => {
   expect(mockRefetch).toHaveBeenCalledTimes(1);
 });
 
+it("keeps cached positions visible and offers retry after a background failure", () => {
+  mockUsePositionData.mockImplementation(options => (options?.includePoolDetails === false
+    ? countResult
+    : {
+      isError: true, hasPositionData: true, isPositionDataAvailable: true, isFetchedPosition: true,
+      isFetchingWithoutData: false, loading: false, positions: [position], totalPositionCount: 1, refetch: mockRefetch,
+    }) as never);
+  render(<EarnMyPositionContainer onOpenVideoGuide={jest.fn()} />);
+  expect(screen.getByTestId("positions")).toHaveTextContent("pool-101");
+  expect(screen.getByRole("alert")).toHaveTextContent("Error:issues");
+  fireEvent.click(screen.getByRole("button", { name: "Pool:chart.retry" }));
+  expect(mockRefetch).toHaveBeenCalledTimes(1);
+});
+
 it("waits for the highest APR before rendering the empty position state", () => {
   mockUsePositionData.mockImplementation(options => (options?.includePoolDetails === false
     ? { isFetchedPosition: true, totalPositionCount: 0 }

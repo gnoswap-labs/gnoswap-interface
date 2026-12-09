@@ -68,6 +68,117 @@ it("does not expose an incomplete result when a detail fails, and can retry it",
   expect(result.current.data.map(position => position.poolPath)).toEqual(["pool-101", "other"]);
 });
 
+it("omits only missing pools and does not poll their permanent 404s", async () => {
+  jest.useFakeTimers();
+  mockGetPoolDetail.mockImplementation(async (path: string) => {
+    if (path === "missing") {
+      throw Object.assign(new Error("not found"), { isAxiosError: true, response: { status: 404 } });
+    }
+    return makePool(path);
+  });
+  const { result, unmount } = renderHook(
+    () => useMakePoolPositions([makePosition(1, "missing"), makePosition(2, "healthy")], true),
+    { wrapper: Providers },
+  );
+
+  try {
+    await waitFor(() => expect(result.current.isFetched).toBe(true));
+    expect(result.current.isError).toBe(false);
+    expect(result.current.data.map(position => position.poolPath)).toEqual(["healthy"]);
+    await act(async () => { await jest.advanceTimersByTimeAsync(121_000); });
+    expect(mockGetPoolDetail.mock.calls.filter(([path]) => path === "missing")).toHaveLength(1);
+  } finally {
+    unmount();
+    jest.useRealTimers();
+  }
+});
+
+it("keeps cached rows on a background failure and retries without changing refetch identity", async () => {
+  const initial = [makePosition(1, "pool")];
+  const { result, rerender } = renderHook(
+    ({ positions }) => useMakePoolPositions(positions, true),
+    { wrapper: Providers, initialProps: { positions: initial } },
+  );
+  const refetch = result.current.refetch;
+  await waitFor(() => expect(result.current.isFetched).toBe(true));
+  rerender({ positions: [...initial] });
+  expect(result.current.refetch).toBe(refetch);
+
+  mockGetPoolDetail.mockRejectedValueOnce(new Error("background failure"));
+  await act(async () => { await client.refetchQueries({ queryKey: [QUERY_KEY.poolDetail, "pool"], exact: true }); });
+  await waitFor(() => expect(result.current.isError).toBe(true));
+  expect(result.current.isFetched).toBe(true);
+  expect(result.current.data.map(position => position.poolPath)).toEqual(["pool"]);
+
+  await act(async () => { await result.current.refetch(); });
+  await waitFor(() => expect(result.current.isError).toBe(false));
+  expect(result.current.data.map(position => position.poolPath)).toEqual(["pool"]);
+});
+
+it("retries transient failures without re-requesting an already missing pool", async () => {
+  mockGetPoolDetail.mockImplementation(async (path: string) => {
+    if (path === "missing") {
+      throw Object.assign(new Error("not found"), { isAxiosError: true, response: { status: 404 } });
+    }
+    if (path === "temporary") throw new Error("unavailable");
+    return makePool(path);
+  });
+  const positions = [makePosition(1, "missing"), makePosition(2, "temporary"), makePosition(3, "healthy")];
+  const { result } = renderHook(() => useMakePoolPositions(positions, true), { wrapper: Providers });
+  await waitFor(() => expect(result.current.isError).toBe(true));
+  expect(result.current.isFetched).toBe(false);
+  expect(result.current.data).toEqual([]);
+
+  mockGetPoolDetail.mockImplementation(async (path: string) => makePool(path));
+  await act(async () => { await result.current.refetch(); });
+  await waitFor(() => expect(result.current.isFetched).toBe(true));
+  expect(result.current.data.map(position => position.poolPath)).toEqual(["temporary", "healthy"]);
+  expect(mockGetPoolDetail.mock.calls.filter(([path]) => path === "missing")).toHaveLength(1);
+});
+
+it("retries a transient error when the same pool is requested again", async () => {
+  mockGetPoolDetail.mockRejectedValueOnce(new Error("temporary failure"));
+  const positions = [makePosition(1, "pool")];
+  const first = renderHook(() => useMakePoolPositions(positions, true), { wrapper: Providers });
+  await waitFor(() => expect(first.result.current.isError).toBe(true));
+  first.unmount();
+
+  const second = renderHook(() => useMakePoolPositions(positions, true), { wrapper: Providers });
+  await waitFor(() => expect(second.result.current.isFetched).toBe(true));
+  expect(second.result.current.data.map(position => position.poolPath)).toEqual(["pool"]);
+  expect(mockGetPoolDetail).toHaveBeenCalledTimes(2);
+});
+
+it("does not retry a missing pool when the same selection is mounted again", async () => {
+  mockGetPoolDetail.mockRejectedValue(
+    Object.assign(new Error("not found"), { isAxiosError: true, response: { status: 404 } }),
+  );
+  const positions = [makePosition(1, "missing")];
+  const first = renderHook(() => useMakePoolPositions(positions, true), { wrapper: Providers });
+  await waitFor(() => expect(first.result.current.isFetched).toBe(true));
+  first.unmount();
+
+  const second = renderHook(() => useMakePoolPositions(positions, true), { wrapper: Providers });
+  expect(second.result.current.isFetched).toBe(true);
+  expect(second.result.current.isError).toBe(false);
+  expect(mockGetPoolDetail).toHaveBeenCalledTimes(1);
+});
+
+it("does not reuse joined rows when the requested pool scope changes", async () => {
+  const deferred = Promise.withResolvers<PoolModel>();
+  mockGetPoolDetail.mockImplementation((path: string) => path === "new" ? deferred.promise : Promise.resolve(makePool(path)));
+  const { result, rerender } = renderHook(
+    ({ positions }) => useMakePoolPositions(positions, true),
+    { wrapper: Providers, initialProps: { positions: [makePosition(1, "old")] } },
+  );
+  await waitFor(() => expect(result.current.data.map(position => position.poolPath)).toEqual(["old"]));
+  rerender({ positions: [makePosition(2, "new")] });
+  expect(result.current.data).toEqual([]);
+  expect(result.current.isFetched).toBe(false);
+  await act(async () => { deferred.resolve(makePool("new")); });
+  await waitFor(() => expect(result.current.data.map(position => position.poolPath)).toEqual(["new"]));
+});
+
 it("bounds concurrent detail requests for a large mixed-pool selection", async () => {
   const pending: Array<() => void> = [];
   let active = 0;

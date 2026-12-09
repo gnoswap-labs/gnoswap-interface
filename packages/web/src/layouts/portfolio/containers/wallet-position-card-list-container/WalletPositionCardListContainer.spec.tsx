@@ -128,4 +128,18 @@ describe("WalletPositionCardListContainer", () => {
     fireEvent.click(screen.getByRole("button", { name: "Pool:chart.retry" }));
     expect(refetch).toHaveBeenCalledTimes(1);
   });
+
+  it("keeps cached rows and offers a retry after a background refresh fails", () => {
+    const refetch = jest.fn();
+    mockUsePositionData.mockReturnValue({
+      isError: true, isPositionDataAvailable: true, loading: false,
+      positions: [{ id: 101, poolPath: "pool-101", closed: false, positionUsdValue: "1" }],
+      totalPositionCount: 1, refetch,
+    });
+    render(<GnoswapThemeProvider><WalletPositionCardListContainer isClosed={false} /></GnoswapThemeProvider>);
+    expect(screen.getByTestId("my-position-card-list")).toHaveTextContent("pool-101");
+    expect(screen.getByRole("alert")).toHaveTextContent("Error:issues");
+    fireEvent.click(screen.getByRole("button", { name: "Pool:chart.retry" }));
+    expect(refetch).toHaveBeenCalledTimes(1);
+  });
 });

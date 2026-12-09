@@ -15,6 +15,7 @@ interface SelectLiquidityProps {
   onCheckedAll: (checked: boolean) => void;
   checkedAll: boolean;
   isLoading: boolean;
+  isSelectionDisabled?: boolean;
 }
 
 const SelectLiquidity: React.FC<SelectLiquidityProps> = ({
@@ -24,6 +25,7 @@ const SelectLiquidity: React.FC<SelectLiquidityProps> = ({
   onCheckedAll,
   checkedAll,
   isLoading,
+  isSelectionDisabled,
 }) => {
   const { t } = useTranslation();
 
@@ -34,6 +36,7 @@ const SelectLiquidity: React.FC<SelectLiquidityProps> = ({
           id="checkbox-all"
           type="checkbox"
           checked={checkedAll}
+          disabled={isLoading || isSelectionDisabled || stakedPositions.length === 0}
           onChange={e => onCheckedAll(e.target.checked)}
           autoComplete={"off"}
           spellCheck={"false"}
@@ -58,6 +61,7 @@ const SelectLiquidity: React.FC<SelectLiquidityProps> = ({
               position={position}
               checkedList={checkedList}
               onCheckedItem={onCheckedItem}
+              disabled={isSelectionDisabled}
               key={index}
             />
           ))}

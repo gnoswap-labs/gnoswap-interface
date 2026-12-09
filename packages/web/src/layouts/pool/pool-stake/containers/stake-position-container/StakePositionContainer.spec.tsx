@@ -385,6 +385,70 @@ it("excludes removals confirmed while Select All waits for pool details", async 
   expect(selected).not.toContain("22");
 });
 
+it("retains a removal cleared while the Select All request is pending", async () => {
+  mockPositions = makePositions(21);
+  const snapshot = mockPositions;
+  const { promise, resolve } = Promise.withResolvers<{ positions: TestPosition[]; totalCount: number }>();
+  mockGetAll.mockReturnValueOnce(promise);
+  render(page());
+  fireEvent.click(screen.getByLabelText("All"));
+  act(() => {
+    mockQueryClient.setQueryData(confirmedPositionRemovalsKey("chain", "wallet"), [
+      { txHash: "tx", lpTokenId: "21", poolPath: "pool", liquidity: "1", indexedAt: null },
+    ]);
+    mockQueryClient.setQueryData(confirmedPositionRemovalsKey("chain", "wallet"), []);
+  });
+  await act(async () => { resolve({ positions: snapshot, totalCount: 21 }); await promise; });
+  await waitFor(() => expect(mockRefetch).toHaveBeenCalled());
+  expect(screen.getByTestId("selected").textContent!.split(",")).toHaveLength(20);
+  expect(screen.getByTestId("selected").textContent!.split(",")).not.toContain("21");
+});
+
+it("retains removal evidence after reconciliation clears the marker while pool details are pending", async () => {
+  mockPositions = makePositions(21);
+  mockPositions[20].poolPath = "other";
+  mockPositions[20].pool = mockPools[1];
+  const { promise, resolve } = Promise.withResolvers<typeof mockPools[number]>();
+  mockGetPool.mockImplementation(async (path: string) => path === "other" ? promise : mockPools[0]);
+  const { rerender } = render(page());
+  fireEvent.click(screen.getByLabelText("All"));
+  await waitFor(() => expect(mockGetPool).toHaveBeenCalledWith("other", expect.anything()));
+  act(() => {
+    mockQueryClient.setQueryData(confirmedPositionRemovalsKey("chain", "wallet"), [
+      { txHash: "tx", lpTokenId: "21", poolPath: "other", liquidity: "1", indexedAt: null },
+    ]);
+    mockQueryClient.setQueryData(confirmedPositionRemovalsKey("chain", "wallet"), []);
+    mockPositions = mockPositions.slice(0, 20);
+    mockVersion++;
+    rerender(page());
+  });
+  await act(async () => { resolve(mockPools[1]); await promise; });
+  await waitFor(() => expect(mockRefetch).toHaveBeenCalled());
+  expect(screen.getByTestId("selected").textContent!.split(",")).toHaveLength(20);
+  expect(screen.getByTestId("selected").textContent!.split(",")).not.toContain("21");
+});
+
+it("does not carry pending removal evidence into a new network scope", async () => {
+  mockPositions = makePositions(21);
+  const { promise, resolve } = Promise.withResolvers<typeof mockPools[number]>();
+  mockGetPool.mockImplementation(async (path: string) => path === "other" ? promise : mockPools[0]);
+  const { rerender } = render(page());
+  fireEvent.click(screen.getByLabelText("All"));
+  await waitFor(() => expect(mockGetPool).toHaveBeenCalledWith("other", expect.anything()));
+  act(() => {
+    mockQueryClient.setQueryData(confirmedPositionRemovalsKey("chain", "wallet"), [
+      { txHash: "tx", lpTokenId: "21", poolPath: "pool", liquidity: "1", indexedAt: null },
+    ]);
+    mockQueryClient.setQueryData(confirmedPositionRemovalsKey("chain", "wallet"), []);
+  });
+  mockChain = "another-chain";
+  rerender(page());
+  fireEvent.click(screen.getByLabelText("All"));
+  await act(async () => { resolve(mockPools[1]); await promise; });
+  await waitFor(() => expect(screen.getByTestId("selected").textContent!.split(",")).toHaveLength(21));
+  expect(screen.getByTestId("selected").textContent!.split(",")).toContain("21");
+});
+
 it("does not preselect a position link awaiting confirmed removal", async () => {
   mockId = "22";
   mockLinked = mockPositions[21];
@@ -401,6 +465,24 @@ it("loads only the pools in the complete selection and retains server ordering",
   await waitFor(() => expect(screen.getByLabelText("All")).toBeChecked());
   expect(mockGetPool.mock.calls.map(([path]) => path).sort()).toEqual(["other", "pool"]);
   expect(screen.getByTestId("selected")).toHaveTextContent("21,22,23,24,1,2,3");
+});
+
+it("keeps the manual selection when a pool detail is missing from Select All", async () => {
+  const error = jest.spyOn(console, "error").mockImplementation(() => {});
+  mockPositions = makePositions(21);
+  mockGetPool.mockImplementation(async (path: string) => {
+    if (path === "other") {
+      throw Object.assign(new Error("not found"), { isAxiosError: true, response: { status: 404 } });
+    }
+    return mockPools[0];
+  });
+  render(page());
+  fireEvent.click(screen.getByLabelText("position 1"));
+  fireEvent.click(screen.getByLabelText("All"));
+  expect(await screen.findByRole("alert")).toBeVisible();
+  expect(screen.getByTestId("selected")).toHaveTextContent("1");
+  expect(screen.getByTestId("selected").textContent!.split(",")).toHaveLength(1);
+  error.mockRestore();
 });
 
 it("keeps the manual selection and retries an off-page pool detail failure", async () => {

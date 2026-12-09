@@ -20,6 +20,7 @@ import { TOKEN_PRICE_GRADE_TYPE } from "@models/token/token-price-grade";
 import { TokenPriceModel } from "@models/token/token-price-model";
 import { useGetAvgBlockTime } from "@query/address";
 import { useGetPoolPage } from "@query/pools/use-get-pool-page";
+import { poolDetailRequestOptions } from "@query/pools/pool-detail-request";
 import { QUERY_KEY } from "@query/query-keys";
 import { useGetAllTokenPrices, useGetTokens } from "@query/token";
 import { ThemeState, TokenState } from "@states/index";
@@ -60,7 +61,8 @@ const HeaderContainer: React.FC = () => {
   const recentPoolQueries = useQueries({
     queries: recentPoolPaths.map(path => ({
       queryKey: [QUERY_KEY.poolFromDb, path],
-      queryFn: () => poolRepository.getPoolDetailByPoolPath(path),
+      queryFn: ({ signal }: { signal?: AbortSignal }) =>
+        poolRepository.getPoolDetailByPoolPath(path, poolDetailRequestOptions(signal)),
       enabled: searchMenuToggle && !searchTerm,
       staleTime: 5_000,
       refetchInterval: 5_000,

@@ -1,5 +1,5 @@
 import { useWallet } from "@hooks/wallet/data/use-wallet";
-import { useCallback, useMemo } from "react";
+import { useCallback, useMemo, useRef } from "react";
 import { useGetPositionsByAddress, useMakePoolPositions } from "@query/positions";
 import { UseQueryOptions } from "@tanstack/react-query";
 import { GetPositionsByAddressResult } from "@repositories/position/response";
@@ -25,18 +25,19 @@ export interface UsePositionDataOption {
 }
 
 export const usePositionData = (options?: UsePositionDataOption) => {
-  const { account, connected: walletConnected } = useWallet();
+  const { account, connected: walletConnected, currentChainId } = useWallet();
 
   const fetchedAddress = useMemo(() => {
     return options?.address || account?.address;
   }, [account?.address, options?.address]);
 
   const {
-    data,
+    data: queryData,
     refetch: refetchPositions,
     isError: isPositionError,
     isFetched: isFetchedPosition,
     isFetching: isFetchingPosition,
+    isPreviousData,
     isLoading: isLoadingPosition,
   } = useGetPositionsByAddress({
     address: fetchedAddress as string,
@@ -50,6 +51,11 @@ export const usePositionData = (options?: UsePositionDataOption) => {
     fetchAll: options?.fetchAll,
     queryScope: options?.queryScope,
   }, options?.queryOption);
+
+  const scope = JSON.stringify([currentChainId, fetchedAddress, options?.poolPath || ""]);
+  const dataScope = useRef<string>();
+  if (!isPreviousData && queryData !== undefined) dataScope.current = scope;
+  const data = isPreviousData && dataScope.current !== scope ? undefined : queryData;
 
   const { totalCount: totalPositionCount = 0, positions: rawPositions = [] } = data ?? {};
   // Never treat a completed failed request as an empty result.
@@ -114,7 +120,7 @@ export const usePositionData = (options?: UsePositionDataOption) => {
     refetchPools,
     checkStakedPool,
     getPositions,
-    isFetchedPosition: isFetchedPosition && hasPositionData && isFetchedPoolPositions,
+    isFetchedPosition: isFetchedPosition && !isPreviousData && hasPositionData && isFetchedPoolPositions,
     isPositionDataAvailable: isPositionDataAvailable && isFetchedPoolPositions,
     loading,
     isLoadingPool,

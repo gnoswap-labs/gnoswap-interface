@@ -50,6 +50,7 @@ const ScopedStakePositionContainer: React.FC<StakePositionContainerProps> = ({ o
   const [selectionError, setSelectionError] = useState<"select-all" | "validation" | null>(null);
   const [pendingAll, setPendingAll] = useState<{ positions: PositionModel[]; totalCount: number } | null>(null);
   const selectingAllRef = useRef(false);
+  const removalEvidence = useRef<{ removals: ConfirmedPositionRemoval[]; unsubscribe: () => void } | null>(null);
   const mounted = useRef(true);
   const entry = useRef<{ positionId: string | null; handled: boolean }>({ positionId: null, handled: false });
 
@@ -57,6 +58,8 @@ const ScopedStakePositionContainer: React.FC<StakePositionContainerProps> = ({ o
     mounted.current = true;
     return () => {
       mounted.current = false;
+      removalEvidence.current?.unsubscribe();
+      removalEvidence.current = null;
     };
   }, []);
 
@@ -123,25 +126,30 @@ const ScopedStakePositionContainer: React.FC<StakePositionContainerProps> = ({ o
   useEffect(() => {
     if (!pendingAll) return;
     if (allPools.isFetched) {
-      const removals = address ? queryClient.getQueryData<ConfirmedPositionRemoval[]>(
-        confirmedPositionRemovalsKey(currentChainId, address),
-      ) ?? [] : [];
+      const removals = removalEvidence.current?.removals ?? [];
       const eligible = projectConfirmedPositionRemovals(
         { ...pendingAll, completePositions: pendingAll.positions },
         removals,
         false,
       ) ?? pendingAll;
       const eligibleIds = new Set(eligible.positions.map(position => position.lpTokenId));
-      setSelectedPositions(PositionConverter.convertPositions(
-        allPools.data.filter(position => eligibleIds.has(position.lpTokenId)),
-      ));
-      setKnownTotal(eligible.totalCount);
+      const available = allPools.data.filter(position => eligibleIds.has(position.lpTokenId));
+      if (available.length === eligible.positions.length) {
+        setSelectedPositions(PositionConverter.convertPositions(available));
+        setKnownTotal(eligible.totalCount);
+        void refetchPositions();
+      } else {
+        setSelectionError("select-all");
+      }
       setPendingAll(null);
+      removalEvidence.current?.unsubscribe();
+      removalEvidence.current = null;
       selectingAllRef.current = false;
       setSelectingAll(false);
-      void refetchPositions();
     } else if (allPools.isError) {
       setPendingAll(null);
+      removalEvidence.current?.unsubscribe();
+      removalEvidence.current = null;
       selectingAllRef.current = false;
       setSelectingAll(false);
       setSelectionError("select-all");
@@ -203,6 +211,22 @@ const ScopedStakePositionContainer: React.FC<StakePositionContainerProps> = ({ o
     selectingAllRef.current = true;
     setSelectingAll(true);
     setSelectionError(null);
+    const removalKey = confirmedPositionRemovalsKey(currentChainId, address);
+    const evidence: ConfirmedPositionRemoval[] = [];
+    const collectRemovals = () => {
+      for (const removal of queryClient.getQueryData<ConfirmedPositionRemoval[]>(removalKey) ?? []) {
+        if (!evidence.some(item => item.txHash === removal.txHash &&
+          item.lpTokenId === removal.lpTokenId && item.poolPath === removal.poolPath)) {
+          evidence.push(removal);
+        }
+      }
+    };
+    const unsubscribe = queryClient.getQueryCache().subscribe(event => {
+      if (event.query.queryKey.length === removalKey.length &&
+        event.query.queryKey.every((value: unknown, index: number) => value === removalKey[index])) collectRemovals();
+    });
+    removalEvidence.current = { removals: evidence, unsubscribe };
+    collectRemovals();
     try {
       const result = await positionRepository.getAllPositionsByAddress(address, {
         poolPath: poolPath ? encodeURIComponent(poolPath) : undefined,
@@ -210,9 +234,7 @@ const ScopedStakePositionContainer: React.FC<StakePositionContainerProps> = ({ o
         withAvailableStake: true,
         staked: false,
       });
-      const removals = queryClient.getQueryData<ConfirmedPositionRemoval[]>(
-        confirmedPositionRemovalsKey(currentChainId, address),
-      ) ?? [];
+      const removals = evidence;
       const eligible = projectConfirmedPositionRemovals(
         { ...result, completePositions: result.positions },
         removals,
@@ -228,6 +250,8 @@ const ScopedStakePositionContainer: React.FC<StakePositionContainerProps> = ({ o
       if (mounted.current) setPendingAll({ positions: eligible.positions, totalCount: eligible.totalCount });
     } catch (error) {
       console.error("Failed to select positions:", error);
+      unsubscribe();
+      if (removalEvidence.current?.unsubscribe === unsubscribe) removalEvidence.current = null;
       selectingAllRef.current = false;
       if (mounted.current) {
         setSelectingAll(false);

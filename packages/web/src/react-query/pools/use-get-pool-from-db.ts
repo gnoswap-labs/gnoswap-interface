@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useGnoswapContext } from "@hooks/common/use-gnoswap-context";
 import { QUERY_KEY } from "@query/query-keys";
 import { PoolDetailModel } from "@models/pool/pool-detail-model";
+import { poolDetailRequestOptions } from "./pool-detail-request";
 
 interface UseGetPoolFromDbOptions {
   enabled?: boolean;
@@ -13,9 +14,9 @@ export const useGetPoolFromDb = (encryptedPoolPath: string | null, options?: Use
 
   return useQuery({
     queryKey: [QUERY_KEY.poolFromDb, encryptedPoolPath],
-    queryFn: async (): Promise<PoolDetailModel | null> => {
+    queryFn: async ({ signal }): Promise<PoolDetailModel | null> => {
       if (!encryptedPoolPath) return null;
-      return await poolRepository.getPoolDetailByPoolPath(encryptedPoolPath);
+      return await poolRepository.getPoolDetailByPoolPath(encryptedPoolPath, poolDetailRequestOptions(signal));
     },
     enabled: !!encryptedPoolPath && (options?.enabled ?? true),
     staleTime: 5_000,

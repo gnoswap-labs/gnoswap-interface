@@ -370,7 +370,7 @@ const EarnMyPositionContainer: React.FC<EarnMyPositionContainerProps> = ({
         movePage={movePage}
         limit={limit}
       />
-      {((isError && !isFetchedPosition && positions.length === 0) || isHighestAprError) && (
+      {(isError || isHighestAprError) && (
         <div role="alert">
           {t("Error:issues")}{" "}
           <button

@@ -113,7 +113,7 @@ it("searches all pools in a bounded request and refreshes recent pools independe
   await waitFor(() => expect(screen.getByTestId("pools")).toHaveTextContent("pool-101"));
   await waitFor(() => expect(screen.getByTestId("recents")).toHaveTextContent("$7.77K"));
   expect(screen.getByTestId("recents")).toHaveTextContent("token-only");
-  expect(mockGetPoolDetail).toHaveBeenCalledWith("pool-1");
+  expect(mockGetPoolDetail).toHaveBeenCalledWith("pool-1", { signal: expect.any(AbortSignal), timeout: 15_000 });
 
   fireEvent.change(screen.getByLabelText("search"), { target: { value: "  needle  " } });
   await waitFor(() => expect(screen.getByTestId("pools")).toHaveTextContent("pool-1"));

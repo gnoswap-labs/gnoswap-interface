@@ -241,50 +241,55 @@ const WalletPositionCardListContainer: React.FC<WalletPositionCardListContainerP
     setPage(1);
   }, [isClosed]);
 
-  if (connected && isError && !isPositionDataAvailable) {
-    return (
-      <div role="alert">
-        {t("Error:issues")}{" "}
-        <button type="button" onClick={() => { void refetch(); }}>
-          {t("Pool:chart.retry")}
-        </button>
-      </div>
-    );
-  }
+  const errorNotice = connected && isError && (
+    <div role="alert">
+      {t("Error:issues")}{" "}
+      <button type="button" onClick={() => { void refetch(); }}>
+        {t("Pool:chart.retry")}
+      </button>
+    </div>
+  );
+  if (connected && isError && !isPositionDataAvailable) return errorNotice;
 
   if (connected && isPositionDataAvailable && !isLoadingPosition && totalPositionCount === 0) {
     return (
-      <div css={emptyPositions} role="status">
-        <span aria-hidden="true">
-          <IconInbox />
-        </span>
-        <span>{t("common:noDataFound")}</span>
-      </div>
+      <>
+        {errorNotice}
+        <div css={emptyPositions} role="status">
+          <span aria-hidden="true">
+            <IconInbox />
+          </span>
+          <span>{t("common:noDataFound")}</span>
+        </div>
+      </>
     );
   }
 
   return (
-    <MyPositionCardList
-      address={account?.address}
-      positions={mappedData}
-      loadMore={!isViewMorePositions}
-      isFetched={isPositionDataAvailable}
-      isLoading={isLoadingPosition}
-      movePoolDetail={movePoolDetail}
-      currentIndex={currentIndex}
-      maxDisplayCount={maxDisplayCount}
-      mobile={mobile}
-      width={width}
-      showPositionIndicator={showPositionIndicator}
-      showLoadMore={showLoadMore}
-      themeKey={themeKey}
-      divRef={divRef}
-      onScroll={handleScroll}
-      onClickLoadMore={handleClickLoadMore}
-      currentPage={page}
-      totalPage={totalPage}
-      movePage={movePage}
-    />
+    <>
+      {errorNotice}
+      <MyPositionCardList
+        address={account?.address}
+        positions={mappedData}
+        loadMore={!isViewMorePositions}
+        isFetched={isPositionDataAvailable}
+        isLoading={isLoadingPosition}
+        movePoolDetail={movePoolDetail}
+        currentIndex={currentIndex}
+        maxDisplayCount={maxDisplayCount}
+        mobile={mobile}
+        width={width}
+        showPositionIndicator={showPositionIndicator}
+        showLoadMore={showLoadMore}
+        themeKey={themeKey}
+        divRef={divRef}
+        onScroll={handleScroll}
+        onClickLoadMore={handleClickLoadMore}
+        currentPage={page}
+        totalPage={totalPage}
+        movePage={movePage}
+      />
+    </>
   );
 };
 

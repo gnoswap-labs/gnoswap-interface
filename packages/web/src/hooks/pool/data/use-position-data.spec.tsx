@@ -88,6 +88,48 @@ describe("usePositionData", () => {
     expect(mockUseMakePoolPositions).toHaveBeenCalledWith([], false);
   });
 
+  it("retains same-scope previous rows for display without marking the current page fetched", () => {
+    mockUseGetPositionsByAddress.mockReturnValue({
+      data: { positions: previousPositions, totalCount: 43 },
+      isFetched: true, isPreviousData: false, isFetching: false, isLoading: false, isError: false, refetch: jest.fn(),
+    });
+    const { result, rerender } = renderHook(() => usePositionData({ poolPath: "pool" }));
+    mockUseGetPositionsByAddress.mockReturnValue({
+      data: { positions: previousPositions, totalCount: 43 },
+      isFetched: true, isPreviousData: true, isFetching: true, isLoading: false, isError: false, refetch: jest.fn(),
+    });
+    rerender();
+    expect(result.current.isPositionDataAvailable).toBe(true);
+    expect(result.current.isFetchedPosition).toBe(false);
+    expect(result.current.positions).toEqual(previousPositions);
+  });
+
+  it.each(["account", "pool", "chain"])("does not expose previous rows across a %s change", changed => {
+    mockUseWallet.mockReturnValue({ account: { address: "first" }, connected: true, currentChainId: "chain-1" });
+    mockUseGetPositionsByAddress.mockReturnValue({
+      data: { positions: previousPositions, totalCount: 43 },
+      isFetched: true, isPreviousData: false, isFetching: false, isLoading: false, isError: false, refetch: jest.fn(),
+    });
+    const { result, rerender } = renderHook(({ poolPath }) => usePositionData({ poolPath }), {
+      initialProps: { poolPath: "pool-1" },
+    });
+    expect(result.current.positions).toEqual(previousPositions);
+    mockUseGetPositionsByAddress.mockReturnValue({
+      data: { positions: previousPositions, totalCount: 43 },
+      isFetched: true, isPreviousData: true, isFetching: true, isLoading: false, isError: false, refetch: jest.fn(),
+    });
+    mockUseWallet.mockReturnValue({
+      account: { address: changed === "account" ? "second" : "first" },
+      connected: true,
+      currentChainId: changed === "chain" ? "chain-2" : "chain-1",
+    });
+    rerender({ poolPath: changed === "pool" ? "pool-2" : "pool-1" });
+    expect(result.current.positions).toEqual([]);
+    expect(result.current.isPositionDataAvailable).toBe(false);
+    expect(result.current.isFetchedPosition).toBe(false);
+    expect(result.current.isFetchingWithoutData).toBe(true);
+  });
+
   it.each([false, true])("forwards staked=%s and the caller's query options to the position query", staked => {
     const queryOption = { enabled: false, refetchInterval: false as const };
     renderHook(() => usePositionData({ poolPath: "pool", staked, queryOption }));

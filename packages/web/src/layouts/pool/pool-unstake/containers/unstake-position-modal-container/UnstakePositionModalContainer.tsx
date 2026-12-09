@@ -1,4 +1,5 @@
 import { useClearModal } from "@hooks/common/use-clear-modal";
+import { useMemo } from "react";
 import useRouter from "@hooks/common/use-custom-router";
 import { useGnoswapContext } from "@hooks/common/use-gnoswap-context";
 import { useInvalidateQueries } from "@hooks/common/use-invalidate-queries";
@@ -20,25 +21,42 @@ import UnstakePositionModal from "../../components/unstake-position-modal/Unstak
 interface UnstakePositionModalContainerProps {
   positions: PoolPositionModel[];
   refetchPositions: () => Promise<void>;
+  openedAddress: string | undefined;
+  openedChainId: string;
+  openedPoolPath: string | null;
+  openedPositionId: string | null;
+  isSelectionEligible: (ids: number[]) => boolean;
 }
+
+const EMPTY_POSITIONS: PoolPositionModel[] = [];
 
 const UnstakePositionModalContainer = ({
   positions,
   refetchPositions,
+  openedAddress,
+  openedChainId,
+  openedPoolPath,
+  openedPositionId,
+  isSelectionEligible,
 }: UnstakePositionModalContainerProps) => {
-  const { account, currentChainId } = useWallet();
+  const { account, connected, currentChainId } = useWallet();
   const { positionRepository } = useGnoswapContext();
   const { invalidateQueryKey } = useInvalidateQueries();
 
   const router = useRouter();
   const clearModal = useClearModal();
+  const scopeMatches = connected && !!openedAddress && account?.address === openedAddress &&
+    currentChainId === openedChainId && router.getPoolPath() === openedPoolPath &&
+    router.getPositionId() === openedPositionId;
+  const selectedIds = useMemo(() => positions.map(position => position.id), [positions]);
+  const visiblePositions = scopeMatches ? positions : EMPTY_POSITIONS;
   const { enqueueEvent } = useTransactionEventStore();
 
   // Refetch functions
   const { updateBalances } = useTokenData(true);
   const { refetch: refetchPoolDetails } = useRefetchGetPoolDetailByPath(positions?.[0]?.poolPath);
 
-  const { pooledTokenInfos } = usePositionsRewards({ positions });
+  const { pooledTokenInfos } = usePositionsRewards({ positions: visiblePositions });
 
   const closeAfterSuccess = () => {
     clearModal();
@@ -52,7 +70,9 @@ const UnstakePositionModalContainer = ({
 
   const unstakeOnSubmit = async (): Promise<void> => {
     const address = account?.address;
-    if (!address) {
+    if (!address || !scopeMatches) return;
+    if (!isSelectionEligible(selectedIds)) {
+      clearModal();
       return;
     }
 
@@ -103,7 +123,14 @@ const UnstakePositionModalContainer = ({
     }
   };
 
-  return <UnstakePositionModal positions={positions} close={clearModal} onSubmit={unstakeOnSubmit} />;
+  return (
+    <UnstakePositionModal
+      positions={visiblePositions}
+      close={clearModal}
+      onSubmit={unstakeOnSubmit}
+      disabled={!scopeMatches || !isSelectionEligible(selectedIds)}
+    />
+  );
 };
 
 export default UnstakePositionModalContainer;
