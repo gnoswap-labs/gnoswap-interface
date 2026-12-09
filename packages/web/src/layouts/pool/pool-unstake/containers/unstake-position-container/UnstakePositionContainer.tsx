@@ -60,6 +60,7 @@ const UnstakeLiquiditySelection: React.FC<UnstakeLiquiditySelectionProps> = ({ p
   const { openModal } = useUnstakePositionModal({
     positions: stakedPositions,
     selectedIds: checkedList,
+    canSelect,
     isSelectionEligible,
     refetchPositions: async () => {
       await refetchPositions();

@@ -48,7 +48,11 @@ const ScopedStakePositionContainer: React.FC<StakePositionContainerProps> = ({ o
   const [selectedPositions, setSelectedPositions] = useState<PoolPositionModel[]>([]);
   const [selectingAll, setSelectingAll] = useState(false);
   const [selectionError, setSelectionError] = useState<"select-all" | "validation" | null>(null);
-  const [pendingAll, setPendingAll] = useState<{ positions: PositionModel[]; totalCount: number } | null>(null);
+  const [pendingAll, setPendingAll] = useState<{
+    positions: PositionModel[];
+    totalCount: number;
+    retryMissing: boolean;
+  } | null>(null);
   const selectingAllRef = useRef(false);
   const removalEvidence = useRef<{ removals: ConfirmedPositionRemoval[]; unsubscribe: () => void } | null>(null);
   const mounted = useRef(true);
@@ -121,7 +125,7 @@ const ScopedStakePositionContainer: React.FC<StakePositionContainerProps> = ({ o
   const linkedRawPositions = useMemo(() => linkedQuery.data ? [linkedQuery.data] : [], [linkedQuery.data]);
   const linkedPools = useMakePoolPositions(linkedRawPositions, !!linkedQuery.data && !linkedQuery.isFetching);
   const { data: linkedPositions } = linkedPools;
-  const allPools = useMakePoolPositions(pendingAll?.positions, !!pendingAll);
+  const allPools = useMakePoolPositions(pendingAll?.positions, !!pendingAll, pendingAll?.retryMissing);
 
   useEffect(() => {
     if (!pendingAll) return;
@@ -201,7 +205,7 @@ const ScopedStakePositionContainer: React.FC<StakePositionContainerProps> = ({ o
     });
   }, [pagePositions]);
 
-  const onCheckedAll = useCallback(async (checked: boolean) => {
+  const onCheckedAll = useCallback(async (checked: boolean, retryMissing = false) => {
     if (!checked) {
       setSelectionError(null);
       setSelectedPositions([]);
@@ -247,7 +251,7 @@ const ScopedStakePositionContainer: React.FC<StakePositionContainerProps> = ({ o
       )) {
         throw new Error("Invalid position in select-all response");
       }
-      if (mounted.current) setPendingAll({ positions: eligible.positions, totalCount: eligible.totalCount });
+      if (mounted.current) setPendingAll({ positions: eligible.positions, totalCount: eligible.totalCount, retryMissing });
     } catch (error) {
       console.error("Failed to select positions:", error);
       unsubscribe();
@@ -296,7 +300,7 @@ const ScopedStakePositionContainer: React.FC<StakePositionContainerProps> = ({ o
     if (isError) void refetchPositions();
     if (linkedQuery.isError) void linkedQuery.refetch();
     if (linkedPools.isError) void linkedPools.refetch();
-    if (selectionError === "select-all") void onCheckedAll(true);
+    if (selectionError === "select-all") void onCheckedAll(true, true);
     if (selectionError === "validation") {
       setSelectionError(null);
       void submitPosition();

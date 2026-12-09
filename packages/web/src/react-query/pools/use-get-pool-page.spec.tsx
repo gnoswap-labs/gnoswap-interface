@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { renderHook, waitFor } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import React from "react";
 
 import { initialPool } from "@models/pool/pool-model";
@@ -35,4 +35,28 @@ it("separates address-specific pages and refetches them when the pools prefix is
   await client.invalidateQueries({ queryKey: [QUERY_KEY.pools] });
   await waitFor(() => expect(mockGetPoolPage).toHaveBeenCalledTimes(3));
   expect(mockGetPoolPage).toHaveBeenLastCalledWith(expect.objectContaining({ address: "second" }));
+});
+
+it("refreshes an active pool page once per minute", async () => {
+  jest.useFakeTimers();
+  mockGetPoolPage.mockReset();
+  mockGetPoolPage.mockResolvedValue({ items: [], totalCount: 0 });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, cacheTime: 0 } } });
+  const wrapper = ({ children }: React.PropsWithChildren) => (
+    <QueryClientProvider client={client}>{children}</QueryClientProvider>
+  );
+  const { result, unmount } = renderHook(() => useGetPoolPage({ page: 1, limit: 20 }), { wrapper });
+
+  try {
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(mockGetPoolPage).toHaveBeenCalledTimes(1);
+    await act(async () => { await jest.advanceTimersByTimeAsync(59_000); });
+    expect(mockGetPoolPage).toHaveBeenCalledTimes(1);
+    await act(async () => { await jest.advanceTimersByTimeAsync(1_000); });
+    expect(mockGetPoolPage).toHaveBeenCalledTimes(2);
+  } finally {
+    unmount();
+    client.clear();
+    jest.useRealTimers();
+  }
 });

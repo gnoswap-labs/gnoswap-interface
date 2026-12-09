@@ -485,6 +485,40 @@ it("keeps the manual selection when a pool detail is missing from Select All", a
   error.mockRestore();
 });
 
+it("retries a transient missing off-page pool before applying Select All", async () => {
+  const error = jest.spyOn(console, "error").mockImplementation(() => {});
+  mockPositions = makePositions(21).map((position, index) => ({
+    ...position,
+    poolPath: index < 20 ? "pool" : "other",
+    pool: mockPools[index < 20 ? 0 : 1],
+  }));
+  mockGetPool.mockImplementation(async (path: string) => {
+    if (path === "other") {
+      throw Object.assign(new Error("not found"), { isAxiosError: true, response: { status: 404 } });
+    }
+    return mockPools[0];
+  });
+  render(page());
+  fireEvent.click(screen.getByLabelText("position 1"));
+  fireEvent.click(screen.getByLabelText("All"));
+  expect(await screen.findByRole("alert")).toBeVisible();
+  expect(screen.getByTestId("selected")).toHaveTextContent("1");
+  expect(mockGetPool.mock.calls.filter(([path]) => path === "other")).toHaveLength(1);
+
+  const { promise, resolve } = Promise.withResolvers<typeof mockPools[number]>();
+  mockGetPool.mockImplementation(async (path: string) => path === "other" ? promise : mockPools[0]);
+  fireEvent.click(screen.getByText("Retry"));
+  await waitFor(() => expect(mockGetPool.mock.calls.filter(([path]) => path === "other")).toHaveLength(2));
+  expect(screen.getByLabelText("All")).toBeDisabled();
+  expect(screen.getByTestId("selected")).toHaveTextContent("1");
+  expect(screen.getByTestId("selected").textContent!.split(",")).toHaveLength(1);
+  await act(async () => { resolve(mockPools[1]); await promise; });
+  await waitFor(() => expect(screen.getByLabelText("All")).toBeChecked());
+  expect(screen.getByTestId("selected").textContent!.split(",")).toHaveLength(21);
+  expect(mockGetPool.mock.calls.filter(([path]) => path === "other")).toHaveLength(2);
+  error.mockRestore();
+});
+
 it("keeps the manual selection and retries an off-page pool detail failure", async () => {
   const error = jest.spyOn(console, "error").mockImplementation(() => {});
   mockGetPool.mockImplementation(async (path: string) => {

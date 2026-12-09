@@ -5,7 +5,7 @@ import { PoolPage, PoolPageParams } from "@repositories/pool/pool-repository";
 
 import { QUERY_KEY } from "../query-keys";
 
-const REFETCH_INTERVAL = 5_000;
+const REFETCH_INTERVAL = 60_000;
 
 export const useGetPoolPage = (params: PoolPageParams, options?: UseQueryOptions<PoolPage, Error>) => {
   const { poolRepository } = useGnoswapContext();

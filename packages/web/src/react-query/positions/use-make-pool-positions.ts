@@ -62,7 +62,11 @@ const fetchPoolDetail = async (
   }
 };
 
-export const useMakePoolPositions = (positions: PositionModel[] | undefined, isPositionDataAvailable: boolean) => {
+export const useMakePoolPositions = (
+  positions: PositionModel[] | undefined,
+  isPositionDataAvailable: boolean,
+  retryMissing = false,
+) => {
   const { poolRepository } = useGnoswapContext();
   const queryClient = useQueryClient();
   const nextPoolPaths = useMemo(
@@ -83,7 +87,7 @@ export const useMakePoolPositions = (positions: PositionModel[] | undefined, isP
       const state = queryClient.getQueryState(queryKey);
       return {
         queryKey,
-        enabled: state?.data !== undefined || !isMissingPool(state?.error),
+        enabled: retryMissing || state?.data !== undefined || !isMissingPool(state?.error),
         queryFn: ({ signal }: { signal?: AbortSignal }) =>
           fetchPoolDetail(
             () => poolRepository.getPoolDetailByPoolPath(path, poolDetailRequestOptions(signal)),
@@ -106,7 +110,9 @@ export const useMakePoolPositions = (positions: PositionModel[] | undefined, isP
     poolDataRef.current = queries.map(query => query.data);
   }
   const pools = poolDataRef.current;
-  const isFetched = isPositionDataAvailable && queries.every(query => query.data !== undefined || isMissingPool(query.error));
+  const isFetched = isPositionDataAvailable && queries.every(query =>
+    query.data !== undefined || (isMissingPool(query.error) && (!retryMissing || !query.isFetching)),
+  );
   const isError = queries.some(query => query.isError && (query.data !== undefined || !isMissingPool(query.error)));
   const isLoading = queries.some(query => query.isLoading);
 

@@ -1,4 +1,5 @@
 import { useClearModal } from "@hooks/common/use-clear-modal";
+import { type PrimitiveAtom, useAtomValue } from "jotai";
 import { useMemo } from "react";
 import useRouter from "@hooks/common/use-custom-router";
 import { useGnoswapContext } from "@hooks/common/use-gnoswap-context";
@@ -25,6 +26,7 @@ interface UnstakePositionModalContainerProps {
   openedChainId: string;
   openedPoolPath: string | null;
   openedPositionId: string | null;
+  eligibilityAtom: PrimitiveAtom<boolean>;
   isSelectionEligible: (ids: number[]) => boolean;
 }
 
@@ -37,8 +39,10 @@ const UnstakePositionModalContainer = ({
   openedChainId,
   openedPoolPath,
   openedPositionId,
+  eligibilityAtom,
   isSelectionEligible,
 }: UnstakePositionModalContainerProps) => {
+  const selectionEligible = useAtomValue(eligibilityAtom);
   const { account, connected, currentChainId } = useWallet();
   const { positionRepository } = useGnoswapContext();
   const { invalidateQueryKey } = useInvalidateQueries();
@@ -128,7 +132,7 @@ const UnstakePositionModalContainer = ({
       positions={visiblePositions}
       close={clearModal}
       onSubmit={unstakeOnSubmit}
-      disabled={!scopeMatches || !isSelectionEligible(selectedIds)}
+      disabled={!scopeMatches || !selectionEligible || !isSelectionEligible(selectedIds)}
     />
   );
 };
