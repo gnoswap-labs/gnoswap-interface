@@ -382,11 +382,11 @@ export class PoolRepositoryImpl implements PoolRepository {
 
     const messages = [...createPoolMessages, ...mintMessages];
 
-    const gasWanted = gasUsed || DEFAULT_GAS_WANTED.toString();
+    const gasWanted = gasUsed || DEFAULT_GAS_WANTED;
 
     return sendGuardedTransaction(this.walletClient, {
       messages,
-      gasFee: gasFee || DEFAULT_GAS_FEE.toString(),
+      gasFee: gasFee || DEFAULT_GAS_FEE,
       gasWanted,
     });
   };
@@ -408,11 +408,11 @@ export class PoolRepositoryImpl implements PoolRepository {
 
     const messages = await this.makeAddLiquidityMessages(requests);
 
-    const gasWanted = gasUsed || DEFAULT_GAS_WANTED.toString();
+    const gasWanted = gasUsed || DEFAULT_GAS_WANTED;
 
     return sendGuardedTransaction(this.walletClient, {
       messages,
-      gasFee: gasFee || DEFAULT_GAS_FEE.toString(),
+      gasFee: gasFee || DEFAULT_GAS_FEE,
       gasWanted,
     });
   };
@@ -440,11 +440,11 @@ export class PoolRepositoryImpl implements PoolRepository {
       (tokenKey, owner, spender) => getGRC20Allowance(this.rpcProvider!, tokenKey, owner, spender),
     );
 
-    const gasWanted = gasUsed || DEFAULT_GAS_WANTED.toString();
+    const gasWanted = gasUsed || DEFAULT_GAS_WANTED;
 
     return sendGuardedTransaction(this.walletClient, {
       messages,
-      gasFee: gasFee || DEFAULT_GAS_FEE.toString(),
+      gasFee: gasFee || DEFAULT_GAS_FEE,
       gasWanted,
     });
   };
@@ -472,11 +472,11 @@ export class PoolRepositoryImpl implements PoolRepository {
       (tokenKey, owner, spender) => getGRC20Allowance(this.rpcProvider!, tokenKey, owner, spender),
     );
 
-    const gasWanted = gasUsed || DEFAULT_GAS_WANTED.toString();
+    const gasWanted = gasUsed || DEFAULT_GAS_WANTED;
 
     return sendGuardedTransaction(this.walletClient, {
       messages,
-      gasFee: gasFee || DEFAULT_GAS_FEE.toString(),
+      gasFee: gasFee || DEFAULT_GAS_FEE,
       gasWanted,
     });
   };
@@ -501,11 +501,11 @@ export class PoolRepositoryImpl implements PoolRepository {
       (tokenKey, owner, spender) => getGRC20Allowance(this.rpcProvider!, tokenKey, owner, spender),
     );
 
-    const gasWanted = gasUsed || DEFAULT_GAS_WANTED.toString();
+    const gasWanted = gasUsed || DEFAULT_GAS_WANTED;
 
     return sendGuardedTransaction(this.walletClient, {
       messages,
-      gasFee: gasFee || DEFAULT_GAS_FEE.toString(),
+      gasFee: gasFee || DEFAULT_GAS_FEE,
       gasWanted,
     });
   };
