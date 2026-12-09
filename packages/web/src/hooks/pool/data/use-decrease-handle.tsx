@@ -68,13 +68,14 @@ export const useDecreaseHandle = () => {
     refetchInterval: 5_000,
   });
   const sqrtPriceX96 = sqrtPriceQuery.data;
-  const positionStatus: ManagedPositionStatus = managedPositionStatus !== "ready"
-    ? managedPositionStatus
-    : sqrtPriceQuery.isError || (sqrtPriceQuery.isSuccess && (!sqrtPriceX96 || sqrtPriceX96 <= 0n))
-      ? "error"
-      : !sqrtPriceX96
-        ? "loading"
-        : "ready";
+  const positionStatus: ManagedPositionStatus =
+    managedPositionStatus !== "ready"
+      ? managedPositionStatus
+      : sqrtPriceX96 != null && sqrtPriceX96 > 0n
+        ? "ready"
+        : sqrtPriceQuery.isError || sqrtPriceQuery.isSuccess
+          ? "error"
+          : "loading";
   const loading = positionStatus === "loading";
   const refetchPositions = async () => {
     await Promise.all([refetchManagedPosition(), sqrtPriceQuery.refetch()]);

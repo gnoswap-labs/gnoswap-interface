@@ -113,6 +113,22 @@ describe("decrease position balance units", () => {
     });
   });
 
+  it("keeps the last valid quote visible after a background price refresh fails", () => {
+    const { result, rerender } = renderDecrease(position);
+    const quote = result.current.pooledTokenInfos;
+    expect(quote).toEqual(expect.objectContaining({ poolAmountA: expect.stringMatching(/^[1-9]/) }));
+
+    (useGetPoolSqrtPriceX96 as jest.Mock).mockReturnValue({
+      data: 2n ** 96n,
+      isSuccess: false,
+      isError: true,
+    });
+    rerender();
+
+    expect(result.current.positionStatus).toBe("ready");
+    expect(result.current.pooledTokenInfos).toEqual(quote);
+  });
+
   it("reports an unavailable quote and retries both position and pool price", async () => {
     const refetchPrice = jest.fn().mockResolvedValue(undefined);
     (useGetPoolSqrtPriceX96 as jest.Mock).mockReturnValue({
