@@ -1,3 +1,6 @@
+import { createServer } from "http";
+import { AddressInfo } from "net";
+import { AxiosClient } from "@common/clients/network-client/axios-client";
 import { NetworkClient } from "@common/clients/network-client";
 import { initialPool, PoolModel } from "@models/pool/pool-model";
 
@@ -37,13 +40,45 @@ describe("pool page repository", () => {
 
     const result = await repository.getPoolPage(params);
 
-    const url = new URL(get.mock.calls[0][0].url, "https://example.test");
-    expect(url.pathname).toBe("/pools/page");
+    const url = new URL(get.mock.calls[0][0].url, "https://example.test/v1/");
+    expect(url.pathname).toBe("/v2/pools");
     expect(Object.fromEntries(url.searchParams)).toEqual(
       Object.fromEntries(Object.entries(params).map(([key, value]) => [key, String(value)])),
     );
     expect(result.totalCount).toBe(101);
     expect(result.items[0]).toEqual(expect.objectContaining({ id: "pool-101", apr: "12.5", stakingApr: "6.5", hasStakedPosition: true }));
+  });
+
+  it("requests v2 pagination and keeps pool detail on v1 through the real transport", async () => {
+    const urls: string[] = [];
+    const server = createServer((request, response) => {
+      response.setHeader("Access-Control-Allow-Origin", "*");
+      response.setHeader("Access-Control-Allow-Headers", "content-type");
+      response.setHeader("Access-Control-Allow-Methods", "GET, OPTIONS");
+      if (request.method === "OPTIONS") {
+        response.writeHead(204).end();
+        return;
+      }
+      urls.push(request.url!);
+      response.writeHead(200, { "Content-Type": "application/json" });
+      response.end(JSON.stringify({ data: request.url!.startsWith("/v2/") ? { items: [], totalCount: 0 } : pool(1) }));
+    });
+    await new Promise<void>((resolve, reject) => {
+      server.once("error", reject).listen(0, "127.0.0.1", resolve);
+    });
+    const address = server.address() as AddressInfo;
+    const repository = new PoolRepositoryImpl(new AxiosClient(`http://127.0.0.1:${address.port}/v1`), null, null);
+
+    try {
+      await repository.getPoolPage({ page: 2, limit: 20 });
+      await repository.getPoolDetailByPoolPath("pool-1");
+      expect(urls).toEqual(["/v2/pools?page=2&limit=20", "/v1/pools/pool-1"]);
+    } finally {
+      server.closeAllConnections();
+      await new Promise<void>((resolve, reject) => {
+        server.close(error => error ? reject(error) : resolve());
+      });
+    }
   });
 
   it("rejects unavailable or malformed page data instead of reporting an empty result", async () => {

@@ -224,7 +224,7 @@ export class PoolRepositoryImpl implements PoolRepository {
     Object.entries(params).forEach(([key, value]) => {
       if (value !== undefined) query.set(key, String(value));
     });
-    const response = await this.networkClient.get<PoolPageResponse>({ url: `/pools/page?${query}` });
+    const response = await this.networkClient.get<PoolPageResponse>({ url: `../v2/pools?${query}` });
     const data = response?.data?.data;
     if (!data || !Array.isArray(data.items) || typeof data.totalCount !== "number") {
       throw new Error("Invalid pool page response");
