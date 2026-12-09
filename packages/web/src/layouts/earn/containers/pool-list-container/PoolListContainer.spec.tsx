@@ -1,11 +1,11 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Provider } from "jotai";
 import React from "react";
 
 import { initialPool, PoolModel } from "@models/pool/pool-model";
 import { QUERY_KEY } from "@query/query-keys";
-import { PoolPageParams } from "@repositories/pool/pool-repository";
+import { PoolPage, PoolPageParams } from "@repositories/pool/pool-repository";
 import { PoolRepositoryMock } from "@repositories/pool/pool-repository-mock";
 
 import PoolListContainer from "./PoolListContainer";
@@ -33,6 +33,8 @@ jest.mock("../../components/pool-list/PoolList", () => {
   default: (props: {
     pools: { poolId: string }[];
     isFetched: boolean;
+    isError: boolean;
+    onRetry: () => void;
     currentPage: number;
     totalPage: number;
     keyword: string;
@@ -44,7 +46,9 @@ jest.mock("../../components/pool-list/PoolList", () => {
     <div>
       <input aria-label="search pools" value={props.keyword} onChange={props.search} />
       <div data-testid="page">{props.currentPage}/{props.totalPage}</div>
-      <div data-testid="results">{props.isFetched ? props.pools.map(pool => pool.poolId).join(",") : "loading"}</div>
+      <div data-testid="results">{props.isError ? "error" : props.isFetched ? props.pools.map(pool => pool.poolId).join(",") : "loading"}</div>
+      {props.isError && <button onClick={props.onRetry}>retry</button>}
+      <button onClick={() => props.movePage(1)}>page one</button>
       <button onClick={() => props.movePage(6)}>page six</button>
       <button onClick={() => props.changePoolType(POOL_TYPE.INCENTIVIZED)}>incentivized</button>
       <button onClick={() => props.changePoolType(POOL_TYPE.NONE_INCENTIVIZED)}>non-incentivized</button>
@@ -150,4 +154,51 @@ it("clamps a page when a refresh reduces the filtered total", async () => {
   await client.invalidateQueries({ queryKey: [QUERY_KEY.pools] });
   await waitFor(() => expect(screen.getByTestId("page")).toHaveTextContent("3/3"));
   await waitFor(() => expect(mockGetPoolPage).toHaveBeenLastCalledWith(expect.objectContaining({ page: 3, limit: 20 })));
+});
+
+it("keeps navigation and the requested page through failure and retry without showing stale rows", async () => {
+  const firstAttempt = Promise.withResolvers<PoolPage>();
+  const retryAttempt = Promise.withResolvers<PoolPage>();
+  let pageSixCalls = 0;
+  mockGetPoolPage.mockImplementation((params: PoolPageParams) => {
+    if (params.page === 6) return ++pageSixCalls === 1 ? firstAttempt.promise : retryAttempt.promise;
+    return new PoolRepositoryMock(pools).getPoolPage(params);
+  });
+
+  renderContainer();
+  await waitFor(() => expect(screen.getByTestId("page")).toHaveTextContent("1/6"));
+  expect(screen.getByTestId("results")).not.toHaveTextContent("loading");
+  fireEvent.click(screen.getByText("page six"));
+  expect(screen.getByTestId("page")).toHaveTextContent("6/6");
+  expect(screen.getByTestId("results")).toHaveTextContent("loading");
+
+  await act(async () => firstAttempt.reject(new Error("unavailable")));
+  await waitFor(() => expect(screen.getByTestId("results")).toHaveTextContent("error"));
+  expect(screen.getByTestId("page")).toHaveTextContent("6/6");
+  fireEvent.click(screen.getByText("retry"));
+  await waitFor(() => expect(pageSixCalls).toBe(2));
+  expect(screen.getByTestId("page")).toHaveTextContent("6/6");
+  expect(screen.getByTestId("results")).toHaveTextContent("loading");
+
+  await act(async () => retryAttempt.resolve({ items: [pools[0]], totalCount: 101 }));
+  await waitFor(() => expect(screen.getByTestId("results")).toHaveTextContent("pool-1"));
+  expect(screen.getByTestId("page")).toHaveTextContent("6/6");
+  fireEvent.click(screen.getByText("page one"));
+  await waitFor(() => expect(screen.getByTestId("page")).toHaveTextContent("1/6"));
+});
+
+it("does not retain a previous filter's total or rows while a new filter loads", async () => {
+  const filteredPage = Promise.withResolvers<PoolPage>();
+  mockGetPoolPage.mockImplementation((params: PoolPageParams) =>
+    params.incentivized ? filteredPage.promise : new PoolRepositoryMock(pools).getPoolPage(params),
+  );
+
+  renderContainer();
+  await waitFor(() => expect(screen.getByTestId("page")).toHaveTextContent("1/6"));
+  fireEvent.click(screen.getByText("incentivized"));
+  expect(screen.getByTestId("page")).toHaveTextContent("1/0");
+  expect(screen.getByTestId("results")).toHaveTextContent("loading");
+  await act(async () => filteredPage.resolve({ items: [pools[1]], totalCount: 1 }));
+  await waitFor(() => expect(screen.getByTestId("page")).toHaveTextContent("1/1"));
+  expect(screen.getByTestId("results")).toHaveTextContent("pool-2");
 });

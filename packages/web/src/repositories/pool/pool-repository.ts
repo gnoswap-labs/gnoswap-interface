@@ -32,6 +32,11 @@ export interface PoolPage {
   totalCount: number;
 }
 
+export interface PoolDetailRequestOptions {
+  signal?: AbortSignal;
+  timeout?: number;
+}
+
 export interface PoolRepository {
   getPoolPage: (params: PoolPageParams) => Promise<PoolPage>;
 
@@ -47,7 +52,7 @@ export interface PoolRepository {
 
   getLatestBlockHeight: () => Promise<string>;
 
-  getPoolDetailByPoolPath: (poolPath: string) => Promise<PoolDetailModel>;
+  getPoolDetailByPoolPath: (poolPath: string, options?: PoolDetailRequestOptions) => Promise<PoolDetailModel>;
 
   getLiquidityTicksOfPoolByPath: (poolPath: string) => Promise<PoolLiquidityTickModel[]>;
 

@@ -17,6 +17,7 @@ export const makeDisplayPoolPosition = (position: PositionModel, pool: PoolModel
   });
 
 const MAX_CONCURRENT_POOL_DETAILS = 8;
+const POOL_DETAIL_TIMEOUT = 15_000;
 const REFETCH_INTERVAL = 5_000;
 let activePoolDetails = 0;
 const waitingPoolDetails: Array<() => void> = [];
@@ -67,7 +68,10 @@ export const useMakePoolPositions = (positions: PositionModel[] | undefined, isP
     queries: poolPaths.map(path => ({
       queryKey: [QUERY_KEY.poolDetail, path],
       queryFn: ({ signal }: { signal?: AbortSignal }) =>
-        fetchPoolDetail(() => poolRepository.getPoolDetailByPoolPath(path), signal),
+        fetchPoolDetail(
+          () => poolRepository.getPoolDetailByPoolPath(path, { signal, timeout: POOL_DETAIL_TIMEOUT }),
+          signal,
+        ),
       retry: false,
       refetchOnMount: true,
       refetchOnReconnect: true,

@@ -1,9 +1,13 @@
+import { createServer } from "http";
+import type { AddressInfo } from "net";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { type PropsWithChildren } from "react";
 
+import { AxiosClient } from "@common/clients/network-client/axios-client";
 import { initialPool, PoolModel } from "@models/pool/pool-model";
 import { PositionModel } from "@models/position/position-model";
+import { PoolRepositoryImpl } from "@repositories/pool/pool-repository-impl";
 import { QUERY_KEY } from "@query/query-keys";
 import { useMakePoolPositions } from "./use-make-pool-positions";
 
@@ -108,4 +112,107 @@ it("cancels queued detail lookups when their positions leave the view", async ()
   rerender({ currentPositions: [] });
   await act(async () => { pending.splice(0).forEach(resolve => resolve()); });
   expect(mockGetPoolDetail).toHaveBeenCalledTimes(8);
+});
+
+it("aborts abandoned requests without reusing their permits before the transports settle", async () => {
+  const requests: Array<{ path: string; signal?: AbortSignal; timeout?: number; settle: () => void }> = [];
+  let active = 0;
+  let maxActive = 0;
+  mockGetPoolDetail.mockImplementation((path: string, options?: { signal?: AbortSignal; timeout?: number }) => {
+    active++;
+    maxActive = Math.max(maxActive, active);
+    const { promise, resolve, reject } = Promise.withResolvers<PoolModel>();
+    requests.push({
+      path,
+      ...options,
+      settle: () => options?.signal?.aborted ? reject(new Error("aborted")) : resolve(makePool(path)),
+    });
+    return promise.finally(() => { active--; });
+  });
+  const oldPositions = Array.from({ length: 12 }, (_, index) => makePosition(index, `old-${index}`));
+  const nextPositions = Array.from({ length: 9 }, (_, index) => makePosition(index, `next-${index}`));
+  const { rerender, result, unmount } = renderHook(
+    ({ currentPositions }) => useMakePoolPositions(currentPositions, true),
+    { wrapper: Providers, initialProps: { currentPositions: oldPositions } },
+  );
+
+  try {
+    await waitFor(() => expect(requests).toHaveLength(8));
+    expect(requests.every(({ timeout }) => timeout !== undefined && Number.isFinite(timeout) && timeout > 0)).toBe(true);
+    rerender({ currentPositions: nextPositions });
+    await waitFor(() => expect(requests.every(({ signal }) => signal?.aborted)).toBe(true));
+    expect(requests).toHaveLength(8);
+
+    await act(async () => { requests[0].settle(); });
+    await waitFor(() => expect(requests).toHaveLength(9));
+    expect(requests[8].path).toBe("next-0");
+    await act(async () => { requests.slice(1, 8).forEach(request => request.settle()); });
+    await waitFor(() => expect(requests).toHaveLength(16));
+    await act(async () => { requests[8].settle(); });
+    await waitFor(() => expect(requests).toHaveLength(17));
+    await act(async () => { requests.slice(9).forEach(request => request.settle()); });
+    await waitFor(() => expect(result.current.isFetched).toBe(true));
+    expect(result.current.data.map(position => position.pool.poolPath)).toEqual(
+      nextPositions.map(position => position.poolPath),
+    );
+    expect(requests.filter(({ path }) => path.startsWith("old-"))).toHaveLength(8);
+    expect(maxActive).toBeLessThanOrEqual(8);
+  } finally {
+    unmount();
+    await act(async () => { requests.forEach(request => request.settle()); });
+  }
+});
+
+it("aborts real HTTP requests on navigation and times out stalled detail transports", async () => {
+  const started: string[] = [];
+  const closed: string[] = [];
+  const server = createServer((request, response) => {
+    response.setHeader("Access-Control-Allow-Origin", "*");
+    response.setHeader("Access-Control-Allow-Headers", "content-type");
+    response.setHeader("Access-Control-Allow-Methods", "GET, OPTIONS");
+    if (request.method === "OPTIONS") {
+      response.writeHead(204).end();
+      return;
+    }
+    const path = decodeURIComponent(request.url!.slice("/pools/".length));
+    started.push(path);
+    if (path.startsWith("old-") || path === "timeout") {
+      response.on("close", () => { closed.push(path); });
+      return;
+    }
+    response.writeHead(200, { "Content-Type": "application/json" });
+    response.end(JSON.stringify({ data: makePool(path) }));
+  });
+  const listening = Promise.withResolvers<void>();
+  server.once("error", listening.reject).listen(0, "127.0.0.1", listening.resolve);
+  await listening.promise;
+  const address = server.address() as AddressInfo;
+  const repository = new PoolRepositoryImpl(new AxiosClient(`http://127.0.0.1:${address.port}`), null, null);
+  mockGetPoolDetail.mockImplementation(repository.getPoolDetailByPoolPath);
+  let unmount: (() => void) | undefined;
+
+  try {
+    const positions = Array.from({ length: 12 }, (_, index) => makePosition(index, `old-${index}`));
+    const hook = renderHook(
+      ({ currentPositions }) => useMakePoolPositions(currentPositions, true),
+      { wrapper: Providers, initialProps: { currentPositions: positions } },
+    );
+    unmount = hook.unmount;
+    await waitFor(() => expect(started).toHaveLength(8));
+    hook.rerender({ currentPositions: [makePosition(20, "next")] });
+    await waitFor(() => expect(closed.filter(path => path.startsWith("old-"))).toHaveLength(8));
+    await waitFor(() => expect(hook.result.current.data.map(position => position.pool.poolPath)).toEqual(["next"]));
+    expect(started.filter(path => path.startsWith("old-"))).toHaveLength(8);
+
+    await expect(repository.getPoolDetailByPoolPath("timeout", { timeout: 250 })).rejects.toMatchObject({
+      code: "ECONNABORTED",
+    });
+    await waitFor(() => expect(closed).toContain("timeout"));
+  } finally {
+    unmount?.();
+    server.closeAllConnections();
+    const closing = Promise.withResolvers<void>();
+    server.close(error => error ? closing.reject(error) : closing.resolve());
+    await closing.promise;
+  }
 });

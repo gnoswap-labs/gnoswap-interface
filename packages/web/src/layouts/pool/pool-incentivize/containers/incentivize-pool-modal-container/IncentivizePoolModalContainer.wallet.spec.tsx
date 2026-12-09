@@ -26,6 +26,7 @@ const wallet = {
 let balances: Record<string, string | null> = {};
 const createExternalIncentive = jest.fn();
 const refetch = jest.fn();
+let routePoolPath: string | null = null;
 
 jest.mock("@hooks/wallet/data/use-wallet", () => ({ useWallet: () => wallet }));
 jest.mock("@hooks/common/use-address", () => ({ useAddress: () => ({ address: wallet.account.address }) }));
@@ -43,7 +44,7 @@ jest.mock("@hooks/common/use-gnoswap-context", () => ({
 jest.mock("@hooks/common/use-transaction-event-store", () => jest.requireActual("@test/tx-flow").eventStore);
 jest.mock("@hooks/common/use-custom-router", () => ({
   __esModule: true,
-  default: () => ({ pathname: "/earn/incentivize", push }),
+  default: () => ({ pathname: "/earn/incentivize", push, getPoolPath: () => routePoolPath }),
 }));
 jest.mock("@hooks/pool/data/use-position-data", () => ({ usePositionData: () => ({ refetch }) }));
 jest.mock("@hooks/common/use-invalidate-queries", () => ({ useInvalidateQueries: () => ({ invalidateQueryKey: refetch }) }));
@@ -95,6 +96,26 @@ describe("incentive confirmation wallet balance", () => {
     fireEvent.click(screen.getByRole("button", { name: "Confirm incentive" }));
     expect(screen.getByRole("button", { name: "Confirm incentive" })).toBeDisabled();
     expect(createExternalIncentive).not.toHaveBeenCalled();
+  });
+
+  it("blocks an open confirmation if the selected pool or route changes", () => {
+    wallet.account = { address: "g1first", chainId: "chain-a" };
+    balances = { [GNS_TOKEN.priceID]: "5" };
+    routePoolPath = null;
+    createExternalIncentive.mockReset();
+    const store = incentiveStore();
+    const view = () => <Provider store={store}><IncentivizePoolModalContainer /></Provider>;
+    const rendered = render(view());
+    expect(screen.getByRole("button", { name: "Confirm incentive" })).toBeEnabled();
+    act(() => store.set(EarnState.pool, { poolPath: "other" } as PoolModel));
+    expect(screen.getByRole("button", { name: "Confirm incentive" })).toBeDisabled();
+    act(() => store.set(EarnState.pool, { poolPath: "pool" } as PoolModel));
+    routePoolPath = "other";
+    rendered.rerender(view());
+    expect(screen.getByRole("button", { name: "Confirm incentive" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Confirm incentive" }));
+    expect(createExternalIncentive).not.toHaveBeenCalled();
+    routePoolPath = null;
   });
 });
 

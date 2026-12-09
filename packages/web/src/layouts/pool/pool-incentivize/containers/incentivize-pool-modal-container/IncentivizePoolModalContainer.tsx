@@ -50,6 +50,8 @@ const IncentivizePoolModalContainer: React.FC<IncentivizePoolModalContainerProps
   const { walletClient, account, isSwitchNetwork } = useWallet();
   const initialWallet = useRef({ address: account?.address, chainId: account?.chainId });
   const store = useStore();
+  const initialPoolPath = useRef(pool?.poolPath);
+  const initialRoutePoolPath = useRef(router.getPoolPath());
   const { address } = useAddress();
 
   // refetch functions
@@ -64,6 +66,10 @@ const IncentivizePoolModalContainer: React.FC<IncentivizePoolModalContainerProps
 
   const canSubmit = useMemo(() => {
     if (
+      !pool ||
+      pool.poolPath !== initialPoolPath.current ||
+      router.getPoolPath() !== initialRoutePoolPath.current ||
+      (poolPath && pool.poolPath !== poolPath) ||
       !account?.address ||
       isSwitchNetwork ||
       account.address !== initialWallet.current.address ||
@@ -88,7 +94,7 @@ const IncentivizePoolModalContainer: React.FC<IncentivizePoolModalContainerProps
     }
     const requiredReward = token.path === GNS_TOKEN_PATH ? amount.plus(deposit) : amount;
     return requiredReward.isLessThanOrEqualTo(rewardBalance) && BigNumber(deposit).isLessThanOrEqualTo(gnsBalance);
-  }, [account, dataModal, displayBalanceStringMap, incentiveCreationDepositGnsAmount, isSwitchNetwork]);
+  }, [account, dataModal, displayBalanceStringMap, incentiveCreationDepositGnsAmount, isSwitchNetwork, pool, poolPath, router]);
 
   const onCloseConfirmTransactionModal = () => {
     clearModal();
@@ -110,6 +116,8 @@ const IncentivizePoolModalContainer: React.FC<IncentivizePoolModalContainerProps
     if (
       !canSubmit ||
       !pool ||
+      store.get(EarnState.pool)?.poolPath !== initialPoolPath.current ||
+      router.getPoolPath() !== initialRoutePoolPath.current ||
       !dataModal?.token ||
       !address ||
       !isFetchedTokens ||

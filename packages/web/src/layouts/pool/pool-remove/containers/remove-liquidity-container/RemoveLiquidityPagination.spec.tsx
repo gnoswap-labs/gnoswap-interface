@@ -147,7 +147,7 @@ it("loads a position in a pool beyond the first 100 without requesting the pool 
 
   await screen.findByText("common:select_all (0/1)");
   expect(checkbox(101)).not.toBeDisabled();
-  expect(getPoolDetailByPoolPath).toHaveBeenCalledWith("pool-101");
+  expect(getPoolDetailByPoolPath).toHaveBeenCalledWith("pool-101", expect.anything());
   expect(getPools).not.toHaveBeenCalled();
 });
 

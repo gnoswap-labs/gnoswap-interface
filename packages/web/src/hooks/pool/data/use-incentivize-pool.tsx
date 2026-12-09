@@ -5,11 +5,23 @@ import { PoolMapper } from "@models/pool/mapper/pool-mapper";
 import { PoolModel } from "@models/pool/pool-model";
 import { useGetPoolPage } from "@query/pools/use-get-pool-page";
 import { PoolPageParams } from "@repositories/pool/pool-repository";
+import { useRetainedPoolTotal } from "./use-retained-pool-total";
 
 const EMPTY_POOLS: PoolModel[] = [];
 
 export const useIncentivizePool = (params: Omit<PoolPageParams, "incentivized">) => {
-  const { data: page, isLoading, isFetched, isError, refetch } = useGetPoolPage({ ...params, incentivized: true });
+  const { data: page, isLoading, isFetched, isSuccess, isError, refetch } = useGetPoolPage({ ...params, incentivized: true });
+  const filterKey = JSON.stringify([
+    params.limit,
+    params.search,
+    params.sortBy,
+    params.sortDir,
+    params.tokenPath,
+    params.tokenPathB,
+    params.minTvl,
+    params.address,
+  ]);
+  const totalCount = useRetainedPoolTotal(filterKey, page?.totalCount);
   const data = page?.items ?? EMPTY_POOLS;
   const { getGnotPath } = useGnotToGnot();
 
@@ -42,9 +54,10 @@ export const useIncentivizePool = (params: Omit<PoolPageParams, "incentivized">)
 
   return {
     data: incentivizePools,
-    totalCount: page?.totalCount ?? 0,
+    totalCount,
     isLoading,
     isFetched,
+    isSuccess,
     isError: isError && !page,
     refetch,
   };

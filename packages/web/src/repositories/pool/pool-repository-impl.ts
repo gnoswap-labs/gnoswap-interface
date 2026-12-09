@@ -232,13 +232,14 @@ export class PoolRepositoryImpl implements PoolRepository {
     return { items: data.items.map(PoolMapper.fromResponse), totalCount: data.totalCount };
   };
 
-  getPoolDetailByPoolPath = async (poolPath: string): Promise<PoolDetailModel> => {
+  getPoolDetailByPoolPath = async (poolPath: string, options?: PoolDetailRequestOptions): Promise<PoolDetailModel> => {
     if (!this.networkClient) {
       throw new CommonError("FAILED_INITIALIZE_PROVIDER");
     }
     const pool = await this.networkClient
       .get<{ data: PoolResponse }>({
         url: "/pools/" + encodeURIComponent(poolPath),
+        ...options,
       })
       .then(response => PoolMapper.detailFromResponse(response.data.data));
     return pool;

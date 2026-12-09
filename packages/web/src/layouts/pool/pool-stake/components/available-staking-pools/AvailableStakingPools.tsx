@@ -202,7 +202,14 @@ const AvailableStakingPools: React.FC<AvailableStakingPoolsProps> = ({
             ))}
         </div>
         {totalPage > 1 && onPageChange && (
-          <Pagination totalPage={totalPage} currentPage={page} onPageChange={onPageChange} compact />
+          <Pagination
+            totalPage={totalPage}
+            currentPage={page}
+            onPageChange={onPageChange}
+            disabled={isLoading}
+            retainFocusWhenDisabled
+            compact
+          />
         )}
       </div>
     </section>

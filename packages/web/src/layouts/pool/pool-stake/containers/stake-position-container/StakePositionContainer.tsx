@@ -123,8 +123,19 @@ const ScopedStakePositionContainer: React.FC<StakePositionContainerProps> = ({ o
   useEffect(() => {
     if (!pendingAll) return;
     if (allPools.isFetched) {
-      setSelectedPositions(PositionConverter.convertPositions(allPools.data));
-      setKnownTotal(pendingAll.totalCount);
+      const removals = address ? queryClient.getQueryData<ConfirmedPositionRemoval[]>(
+        confirmedPositionRemovalsKey(currentChainId, address),
+      ) ?? [] : [];
+      const eligible = projectConfirmedPositionRemovals(
+        { ...pendingAll, completePositions: pendingAll.positions },
+        removals,
+        false,
+      ) ?? pendingAll;
+      const eligibleIds = new Set(eligible.positions.map(position => position.lpTokenId));
+      setSelectedPositions(PositionConverter.convertPositions(
+        allPools.data.filter(position => eligibleIds.has(position.lpTokenId)),
+      ));
+      setKnownTotal(eligible.totalCount);
       setPendingAll(null);
       selectingAllRef.current = false;
       setSelectingAll(false);
@@ -135,7 +146,7 @@ const ScopedStakePositionContainer: React.FC<StakePositionContainerProps> = ({ o
       setSelectingAll(false);
       setSelectionError("select-all");
     }
-  }, [allPools.data, allPools.isError, allPools.isFetched, pendingAll, refetchPositions]);
+  }, [address, allPools.data, allPools.isError, allPools.isFetched, currentChainId, pendingAll, queryClient, refetchPositions]);
 
   useEffect(() => {
     if (entry.current.positionId !== positionId) entry.current = { positionId, handled: false };

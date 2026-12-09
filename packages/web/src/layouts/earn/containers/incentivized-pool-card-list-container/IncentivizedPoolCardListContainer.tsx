@@ -33,6 +33,7 @@ const IncentivizedPoolCardListContainer: React.FC = () => {
     data: incentivizePools,
     totalCount,
     isFetched: isFetchedIncentivizedPools,
+    isSuccess: isIncentivizedPoolSuccess,
     isLoading: isLoadingIncentivizedPool,
     isError: isIncentivizedPoolError,
     refetch: refetchIncentivizedPools,
@@ -65,8 +66,8 @@ const IncentivizedPoolCardListContainer: React.FC = () => {
 
   useEffect(() => {
     const lastPage = Math.max(1, Math.ceil(totalCount / 8));
-    if (isFetchedIncentivizedPools && !isIncentivizedPoolError && page > lastPage) changePage(lastPage);
-  }, [changePage, isFetchedIncentivizedPools, isIncentivizedPoolError, page, totalCount]);
+    if (isIncentivizedPoolSuccess && page > lastPage) changePage(lastPage);
+  }, [changePage, isIncentivizedPoolSuccess, page, totalCount]);
 
   const routeItem = (id: string) => {
     router.movePageWithPoolPath("POOL", id);

@@ -20,7 +20,7 @@ const pool: PoolModel = {
 };
 
 const queryResult = (data: PoolPage | undefined, isError = false) =>
-  ({ data, isError, isFetched: true, isLoading: false, refetch: jest.fn() }) as unknown as UseQueryResult<PoolPage, Error>;
+  ({ data, isError, isSuccess: !!data && !isError, isFetched: true, isLoading: false, refetch: jest.fn() }) as unknown as UseQueryResult<PoolPage, Error>;
 
 describe("useIncentivizePool", () => {
   it("preserves the account's staked indicator on the requested result page", () => {
@@ -41,6 +41,41 @@ describe("useIncentivizePool", () => {
     jest.mocked(useGetPoolPage).mockReturnValue(queryResult({ items: [pool], totalCount: 1 }, true));
     rerender();
     expect(result.current.isError).toBe(false);
+    expect(result.current.totalCount).toBe(1);
     expect(result.current.data[0].poolId).toBe("pool-path");
+  });
+
+  it("retains only the last successful total for the same filters, not the previous page's rows", () => {
+    const firstPage = { items: [pool], totalCount: 17 };
+    jest.mocked(useGetPoolPage).mockReturnValue(queryResult(firstPage));
+    const { result, rerender } = renderHook(
+      ({ page, sortBy, address }) => useIncentivizePool({ page, limit: 8, sortBy, address }),
+      { initialProps: { page: 1, sortBy: "tvl" as "tvl" | "stakingApr", address: "account-a" } },
+    );
+
+    jest.mocked(useGetPoolPage).mockReturnValue(queryResult(undefined, true));
+    rerender({ page: 2, sortBy: "tvl", address: "account-a" });
+    expect(result.current.totalCount).toBe(17);
+    expect(result.current.data).toEqual([]);
+    expect(result.current.isSuccess).toBe(false);
+
+    jest.mocked(useGetPoolPage).mockReturnValue({
+      ...queryResult(undefined),
+      isLoading: true,
+      isSuccess: false,
+    } as UseQueryResult<PoolPage, Error>);
+    rerender({ page: 2, sortBy: "tvl", address: "account-a" });
+    expect(result.current.totalCount).toBe(17);
+    expect(result.current.data).toEqual([]);
+
+    rerender({ page: 1, sortBy: "stakingApr", address: "account-a" });
+    expect(result.current.totalCount).toBe(0);
+    rerender({ page: 1, sortBy: "tvl", address: "account-b" });
+    expect(result.current.totalCount).toBe(0);
+
+    jest.mocked(useGetPoolPage).mockReturnValue(queryResult({ items: [], totalCount: 3 }));
+    rerender({ page: 2, sortBy: "tvl", address: "account-a" });
+    expect(result.current.totalCount).toBe(3);
+    expect(result.current.isSuccess).toBe(true);
   });
 });

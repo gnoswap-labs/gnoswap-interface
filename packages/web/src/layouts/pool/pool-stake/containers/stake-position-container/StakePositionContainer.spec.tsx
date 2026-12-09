@@ -367,6 +367,24 @@ it("does not select positions awaiting confirmed removal when selecting all", as
   expect(mockOpenModal.mock.lastCall?.[0]).not.toContain("22");
 });
 
+it("excludes removals confirmed while Select All waits for pool details", async () => {
+  const { promise, resolve } = Promise.withResolvers<typeof mockPools[number]>();
+  mockGetPool.mockImplementation(async (path: string) => path === "other" ? promise : mockPools[0]);
+  render(page());
+  fireEvent.click(screen.getByLabelText("All"));
+  await waitFor(() => expect(mockGetPool).toHaveBeenCalledWith("other", expect.anything()));
+  act(() => {
+    mockQueryClient.setQueryData(confirmedPositionRemovalsKey("chain", "wallet"), [
+      { txHash: "tx", lpTokenId: "22", poolPath: "other", liquidity: "1", indexedAt: null },
+    ]);
+  });
+  await act(async () => { resolve(mockPools[1]); await promise; });
+  await waitFor(() => expect(mockRefetch).toHaveBeenCalled());
+  const selected = screen.getByTestId("selected").textContent!.split(",");
+  expect(selected).toHaveLength(44);
+  expect(selected).not.toContain("22");
+});
+
 it("does not preselect a position link awaiting confirmed removal", async () => {
   mockId = "22";
   mockLinked = mockPositions[21];
@@ -423,7 +441,7 @@ it("discards Select All while its off-page pool details are loading on another n
   mockGetPool.mockImplementation(async (path: string) => path === "other" ? promise : mockPools[0]);
   const { rerender } = render(page());
   fireEvent.click(screen.getByLabelText("All"));
-  await waitFor(() => expect(mockGetPool).toHaveBeenCalledWith("other"));
+  await waitFor(() => expect(mockGetPool).toHaveBeenCalledWith("other", expect.anything()));
   mockChain = "another-chain";
   rerender(page());
   await act(async () => { resolve(mockPools[1]); await promise; });

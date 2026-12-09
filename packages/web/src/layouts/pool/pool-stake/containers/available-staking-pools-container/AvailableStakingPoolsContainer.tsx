@@ -19,7 +19,7 @@ const AvailableStakingPoolsContainer: React.FC = () => {
   const router = useCustomRouter();
   const [page, setPage] = useState(1);
   const [sort, setSort] = useState<SortState>(DEFAULT_SORT);
-  const { data: incentivizePools, totalCount, isLoading, isFetched, isError, refetch } = useIncentivizePool({
+  const { data: incentivizePools, totalCount, isLoading, isSuccess, isError, refetch } = useIncentivizePool({
     page,
     limit: 10,
     sortBy: sort.key === "poolName" ? "pairName" : sort.key,
@@ -28,8 +28,8 @@ const AvailableStakingPoolsContainer: React.FC = () => {
 
   useEffect(() => {
     const lastPage = Math.max(1, Math.ceil(totalCount / 10));
-    if (isFetched && !isError && page > lastPage) setPage(lastPage);
-  }, [isError, isFetched, page, totalCount]);
+    if (isSuccess && page > lastPage) setPage(lastPage);
+  }, [isSuccess, page, totalCount]);
 
   const onChangeSort = useCallback((key: AvailableStakingPoolsSortKey) => {
     setPage(1);

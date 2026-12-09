@@ -5,6 +5,7 @@ import { EARN_POOL_LIST_SIZE } from "@constants/table.constant";
 import useClickOutside from "@hooks/common/use-click-outside";
 import useCustomRouter from "@hooks/common/use-custom-router";
 import useDebounce from "@hooks/common/use-debounce";
+import { useRetainedPoolTotal } from "@hooks/pool/data/use-retained-pool-total";
 import { useGnotToGnot } from "@hooks/token/data/use-gnot-wugnot";
 import { PoolMapper } from "@models/pool/mapper/pool-mapper";
 import { TOKEN_PRICE_GRADE_TYPE } from "@models/token/token-price-grade";
@@ -51,7 +52,7 @@ const PoolListContainer: React.FC = () => {
   const debouncedSearch = useDebounce(searchTerm, 300);
   const searchPending = searchTerm !== debouncedSearch;
 
-  const { data, isFetched, isError } = useGetPoolPage(
+  const { data, isFetched, isSuccess, isError, refetch } = useGetPoolPage(
     {
       page,
       limit: EARN_POOL_LIST_SIZE,
@@ -62,7 +63,9 @@ const PoolListContainer: React.FC = () => {
     },
     { enabled: !searchPending },
   );
-  const totalPage = data ? Math.ceil(data.totalCount / EARN_POOL_LIST_SIZE) : 0;
+  const filterKey = JSON.stringify([searchTerm, poolType, sortOption.key, sortOption.direction]);
+  const totalCount = useRetainedPoolTotal(filterKey, !searchPending ? data?.totalCount : undefined);
+  const totalPage = Math.ceil(totalCount / EARN_POOL_LIST_SIZE);
   const maxPage = Math.max(1, totalPage);
 
   useEffect(() => {
@@ -72,10 +75,10 @@ const PoolListContainer: React.FC = () => {
   }, [isClickOutside, keyword]);
 
   useEffect(() => {
-    if (!searchPending && data && page > maxPage) {
+    if (!searchPending && isSuccess && data && page > maxPage) {
       setPage(maxPage);
     }
-  }, [data, maxPage, page, searchPending]);
+  }, [data, isSuccess, maxPage, page, searchPending]);
 
   const pools = useMemo(() => {
     return (data?.items ?? []).map(pool => {
@@ -157,7 +160,8 @@ const PoolListContainer: React.FC = () => {
     <PoolList
       pools={pools}
       isFetched={!searchPending && isFetched && data !== undefined && page <= maxPage}
-      isError={isError && !searchPending}
+      isError={isError && !searchPending && !data}
+      onRetry={() => void refetch()}
       poolType={poolType}
       changePoolType={changePoolType}
       search={handleSearch}

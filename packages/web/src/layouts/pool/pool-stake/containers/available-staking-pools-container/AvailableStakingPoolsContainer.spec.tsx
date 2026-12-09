@@ -41,6 +41,8 @@ const mockPools: IncentivizePoolCardInfo[] = Array.from({ length: 11 }, (_, inde
 
 let mockVisibleCount = 11;
 let mockPageError = false;
+let mockPagePending = false;
+let mockUnavailableTotal: number | undefined;
 const mockRetry = jest.fn();
 
 jest.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
@@ -52,8 +54,16 @@ jest.mock("@hooks/common/use-prefetch-navigation", () => ({ usePrefetchNavigatio
 jest.mock("@hooks/token/data/use-gnot-wugnot", () => ({ useGnotToGnot: () => ({ getGnotPath: (value: unknown) => value }) }));
 jest.mock("@hooks/pool/data/use-incentivize-pool", () => ({
   useIncentivizePool: ({ page, limit, sortBy, sortDir }: { page: number; limit: number; sortBy: string; sortDir: string }) => {
-    if (mockPageError) {
-      return { data: [], totalCount: 0, isLoading: false, isFetched: true, isError: true, refetch: mockRetry };
+    if (mockPageError || mockPagePending) {
+      return {
+        data: [],
+        totalCount: mockUnavailableTotal ?? mockVisibleCount,
+        isLoading: mockPagePending,
+        isFetched: true,
+        isSuccess: false,
+        isError: mockPageError,
+        refetch: mockRetry,
+      };
     }
     const sorted = mockPools.slice(0, mockVisibleCount).sort((a, b) => {
       if (sortBy === "pairName") {
@@ -69,6 +79,7 @@ jest.mock("@hooks/pool/data/use-incentivize-pool", () => ({
       totalCount: sorted.length,
       isLoading: false,
       isFetched: true,
+      isSuccess: true,
       isError: false,
       refetch: mockRetry,
     };
@@ -79,6 +90,8 @@ describe("AvailableStakingPoolsContainer", () => {
   beforeEach(() => {
     mockVisibleCount = mockPools.length;
     mockPageError = false;
+    mockPagePending = false;
+    mockUnavailableTotal = undefined;
     mockRetry.mockClear();
   });
 
@@ -122,7 +135,52 @@ describe("AvailableStakingPoolsContainer", () => {
     expect(mockRetry).toHaveBeenCalledTimes(1);
 
     mockPageError = false;
+    mockPagePending = true;
     rerender(<GnoswapThemeProvider><AvailableStakingPoolsContainer /></GnoswapThemeProvider>);
+    expect(screen.getByRole("button", { name: "2" })).toHaveClass("selected");
+    expect(screen.queryByText("TOKEN11/GNS")).not.toBeInTheDocument();
+
+    mockPagePending = false;
+    rerender(<GnoswapThemeProvider><AvailableStakingPoolsContainer /></GnoswapThemeProvider>);
+    expect(screen.getByText("TOKEN11/GNS")).toBeInTheDocument();
+  });
+
+  it("does not clamp a retry when no successful total is available", () => {
+    const { rerender } = render(<GnoswapThemeProvider><AvailableStakingPoolsContainer /></GnoswapThemeProvider>);
+    fireEvent.click(screen.getByRole("button", { name: "2" }));
+    mockPageError = true;
+    mockUnavailableTotal = 0;
+    rerender(<GnoswapThemeProvider><AvailableStakingPoolsContainer /></GnoswapThemeProvider>);
+
+    mockPageError = false;
+    mockPagePending = true;
+    rerender(<GnoswapThemeProvider><AvailableStakingPoolsContainer /></GnoswapThemeProvider>);
+    mockPagePending = false;
+    mockUnavailableTotal = undefined;
+    rerender(<GnoswapThemeProvider><AvailableStakingPoolsContainer /></GnoswapThemeProvider>);
+
+    expect(screen.getByRole("button", { name: "2" })).toHaveClass("selected");
+    expect(screen.getByText("TOKEN11/GNS")).toBeInTheDocument();
+  });
+
+  it("keeps keyboard focus on the page control and prevents navigation while loading", () => {
+    const { rerender } = render(<GnoswapThemeProvider><AvailableStakingPoolsContainer /></GnoswapThemeProvider>);
+    const pageTwo = screen.getByRole("button", { name: "2" });
+    pageTwo.focus();
+    mockPagePending = true;
+    fireEvent.click(pageTwo);
+
+    expect(pageTwo).toHaveFocus();
+    expect(pageTwo).toHaveAttribute("aria-disabled", "true");
+    expect(pageTwo).toHaveClass("selected");
+    expect(screen.queryByText("TOKEN1/GNS")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "1" }));
+    expect(pageTwo).toHaveClass("selected");
+
+    mockPagePending = false;
+    rerender(<GnoswapThemeProvider><AvailableStakingPoolsContainer /></GnoswapThemeProvider>);
+    expect(pageTwo).toHaveFocus();
+    expect(pageTwo).not.toHaveAttribute("aria-disabled");
     expect(screen.getByText("TOKEN11/GNS")).toBeInTheDocument();
   });
 });
