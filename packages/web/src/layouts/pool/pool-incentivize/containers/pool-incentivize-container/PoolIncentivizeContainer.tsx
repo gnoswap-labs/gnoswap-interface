@@ -7,6 +7,7 @@ import { DEFAULT_INCENTIVE_CREATION_DEPOSIT_GNS_AMOUNT } from "@common/values";
 import { GNS_TOKEN } from "@common/values/token-constant";
 import { GNS_TOKEN_PATH } from "@constants/environment.constant";
 import useDebounce from "@hooks/common/use-debounce";
+import { useRetainedPoolTotal } from "@hooks/pool/data/use-retained-pool-total";
 import { useGnotToGnot } from "@hooks/token/data/use-gnot-wugnot";
 import { useTokenAmountInput } from "@hooks/token/data/use-token-amount-input";
 import { useTokenData } from "@hooks/token/data/use-token-data";
@@ -57,6 +58,7 @@ const PoolIncentivizeContainer: React.FC = () => {
     { page: poolPage, limit: POOL_PAGE_SIZE, search: debouncedPoolSearch || undefined },
     { enabled: isPoolSelectorOpen && poolSearch === debouncedPoolSearch },
   );
+  const totalCount = useRetainedPoolTotal(poolSearch, poolSearch === debouncedPoolSearch ? poolPageData?.totalCount : undefined);
   const pools = poolSearch === debouncedPoolSearch ? poolPageData?.items ?? [] : [];
   useEffect(() => {
     if (!poolPageData || poolSearch !== debouncedPoolSearch) return;
@@ -212,7 +214,7 @@ const PoolIncentivizeContainer: React.FC = () => {
       poolPagination={{
         page: poolPage,
         pageSize: POOL_PAGE_SIZE,
-        totalCount: poolSearch === debouncedPoolSearch ? poolPageData?.totalCount ?? 0 : 0,
+        totalCount,
         search: poolSearch,
         isLoading: isLoadingPoolPage || poolSearch !== debouncedPoolSearch,
         isError: isPoolPageError && !poolPageData,

@@ -6,6 +6,7 @@ import { PoolPositionModel } from "@models/position/pool-position-model";
 import { PositionConverter } from "@services/converters/position";
 
 import { useUnstakePositionModal } from "@hooks/pool/ui/use-unstake-position-modal";
+import ManagedPositionError from "@layouts/pool/common/managed-position-error/ManagedPositionError";
 import UnstakeLiquidity from "../../components/unstake-liquidity/UnstakeLiquidity";
 
 const UnstakeLiquidityContainer: React.FC = () => {
@@ -15,6 +16,8 @@ const UnstakeLiquidityContainer: React.FC = () => {
   const {
     positions: allPosition,
     loading: isPositionsLoading,
+    isError,
+    isFetchedPosition,
     refetch: refetchPositions,
   } = usePositionData({
     poolPath,
@@ -70,8 +73,14 @@ const UnstakeLiquidityContainer: React.FC = () => {
   }, [checkedAll, stakedPositions]);
 
   const handleConfirmUnstake = useCallback(() => {
-    openModal();
-  }, [openModal]);
+    if (!isError && isFetchedPosition && !isPositionsLoading && stakedPositions.some(position => checkedList.includes(position.id))) {
+      openModal();
+    }
+  }, [openModal, isError, isFetchedPosition, isPositionsLoading, stakedPositions, checkedList]);
+
+  if (isError) {
+    return <ManagedPositionError status="error" retry={async () => { await refetchPositions(); }} />;
+  }
 
   return (
     <UnstakeLiquidity
@@ -81,7 +90,7 @@ const UnstakeLiquidityContainer: React.FC = () => {
       onCheckedAll={onCheckedAll}
       checkedAll={checkedAll}
       handleConfirmUnstake={handleConfirmUnstake}
-      isLoading={isPositionsLoading}
+      isLoading={isPositionsLoading || !isFetchedPosition}
     />
   );
 };

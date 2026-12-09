@@ -156,7 +156,7 @@ it("waits for the URL position before opening unstake confirmation", () => {
   expect(button).toBeDisabled();
   expect(button).toHaveAccessibleName("UnstakePosition:btn.selectPosi");
 
-  getPositionData.mockReturnValue({ loading: false, positions: [{ ...position, id: 7 }] });
+  getPositionData.mockReturnValue({ loading: false, isFetchedPosition: true, positions: [{ ...position, id: 7 }] });
   rerender(page());
   expect(button).toBeDisabled();
   fireEvent.click(button);
@@ -167,7 +167,7 @@ it("waits for the URL position before opening unstake confirmation", () => {
   expect(button).toBeDisabled();
   expect(button).toHaveAccessibleName("UnstakePosition:btn.selectPosi");
 
-  getPositionData.mockReturnValue({ loading: false, positions: [position] });
+  getPositionData.mockReturnValue({ loading: false, isFetchedPosition: true, positions: [position] });
   rerender(page());
   expect(button).toBeEnabled();
   expect(button).toHaveAccessibleName("UnstakePosition:title");

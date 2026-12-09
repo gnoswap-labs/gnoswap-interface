@@ -66,6 +66,8 @@ interface SearchMenuModalProps {
   tokens: Token[];
   isFetched: boolean;
   isPoolFetched?: boolean;
+  isPoolError?: boolean;
+  onRetryPools?: () => void;
   placeholder?: string;
   breakpoint: DEVICE_TYPE;
   mostLiquidity: Token[];
@@ -86,6 +88,8 @@ const SearchMenuModal: React.FC<SearchMenuModalProps> = ({
   keyword,
   isFetched,
   isPoolFetched = true,
+  isPoolError = false,
+  onRetryPools,
   placeholder = "Search",
   breakpoint,
   mostLiquidity,
@@ -93,7 +97,7 @@ const SearchMenuModal: React.FC<SearchMenuModalProps> = ({
   recents,
   tokens,
 }) => {
-  const { t } = useTranslation();
+  const { t } = useTranslation(["Modal", "Swap"]);
   const hasKeyword = keyword.trim().length > 0;
 
   const { getGnoscanUrl, getRealmUrl, getTokenUrl } = useGnoscanUrl();
@@ -202,7 +206,7 @@ const SearchMenuModal: React.FC<SearchMenuModalProps> = ({
           </SearchContainer>
           <ModalContainer ref={containerRef}>
             <ul>
-              {popularTokens.length === 0 && mostLiquidity.length === 0 && isFetched && isPoolFetched &&
+              {popularTokens.length === 0 && mostLiquidity.length === 0 && isFetched && isPoolFetched && !isPoolError &&
                 (hasKeyword || recents.length === 0) && (
                   <div className="no-data-found">{t("common:noDataFound")}</div>
                 )}
@@ -336,6 +340,12 @@ const SearchMenuModal: React.FC<SearchMenuModalProps> = ({
                     </li>
                   ))}
                 </>
+              )}
+              {isPoolError && (
+                <div className="pool-error" role="alert">
+                  <div>{!hasKeyword ? t("Modal:search.mostLiquiPools") : t("Modal:search.pools")}</div>
+                  <button type="button" onClick={onRetryPools}>{t("Swap:dca.poolCheckFailed")}</button>
+                </div>
               )}
               {mostLiquidity.length > 0 && (
                 <>

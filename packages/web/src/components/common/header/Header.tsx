@@ -54,6 +54,8 @@ interface HeaderProps {
   tokens: Token[];
   isFetched: boolean;
   isPoolFetched?: boolean;
+  isPoolError?: boolean;
+  onRetryPools?: () => void;
   error: Error | null;
   search: (e: React.ChangeEvent<HTMLInputElement>) => void;
   keyword: string;
@@ -92,6 +94,8 @@ const Header: React.FC<HeaderProps> = ({
   tokens,
   isFetched,
   isPoolFetched,
+  isPoolError,
+  onRetryPools,
   search,
   keyword,
   breakpoint,
@@ -298,6 +302,8 @@ const Header: React.FC<HeaderProps> = ({
             tokens={tokens}
             isFetched={isFetched}
             isPoolFetched={isPoolFetched}
+            isPoolError={isPoolError}
+            onRetryPools={onRetryPools}
             breakpoint={breakpoint}
             mostLiquidity={mostLiquidity}
             popularTokens={popularTokens}

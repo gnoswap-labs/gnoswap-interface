@@ -25,6 +25,8 @@ jest.mock("@components/common/header/Header", () => ({
     mostLiquidity: { path: string }[];
     recents: { path: string; price: string }[];
     isPoolFetched: boolean;
+    isPoolError: boolean;
+    onRetryPools: () => void;
   }) => (
     <div>
       <button onClick={props.onSearchMenuToggle}>open search</button>
@@ -32,6 +34,7 @@ jest.mock("@components/common/header/Header", () => ({
       <div data-testid="pools">{props.mostLiquidity.map(pool => pool.path).join(",")}</div>
       <div data-testid="recents">{props.recents.map(item => `${item.path}:${item.price}`).join(",")}</div>
       <div data-testid="pool-loading">{String(props.isPoolFetched)}</div>
+      {props.isPoolError && <button onClick={props.onRetryPools}>retry pools</button>}
     </div>
   ),
 }));
@@ -116,4 +119,38 @@ it("searches all pools in a bounded request and refreshes recent pools independe
   await waitFor(() => expect(screen.getByTestId("pools")).toHaveTextContent("pool-1"));
   expect(mockGetPoolPage).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1, limit: 3, search: "needle" }));
   expect(screen.getByTestId("recents")).toHaveTextContent("token-only");
+});
+
+it("retries the current failed search and discards the previous error when the search changes", async () => {
+  mockGetPoolPage.mockReset();
+  mockGetPoolPage.mockImplementation((params: PoolPageParams) =>
+    params.search === "needle"
+      ? Promise.reject(new Error("pool search failed"))
+      : new PoolRepositoryMock(pools).getPoolPage(params),
+  );
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, cacheTime: 0 } } });
+  render(
+    <Provider store={createStore()}>
+      <QueryClientProvider client={client}>
+        <HeaderContainer />
+      </QueryClientProvider>
+    </Provider>,
+  );
+
+  fireEvent.click(screen.getByText("open search"));
+  fireEvent.change(screen.getByLabelText("search"), { target: { value: "needle" } });
+  await screen.findByRole("button", { name: "retry pools" });
+  expect(screen.getByTestId("pool-loading")).toHaveTextContent("false");
+
+  mockGetPoolPage.mockImplementation((params: PoolPageParams) => new PoolRepositoryMock(pools).getPoolPage(params));
+  fireEvent.click(screen.getByRole("button", { name: "retry pools" }));
+  await waitFor(() => expect(screen.getByTestId("pools")).toHaveTextContent("pool-1"));
+  expect(mockGetPoolPage).toHaveBeenLastCalledWith(expect.objectContaining({ search: "needle" }));
+  expect(screen.queryByRole("button", { name: "retry pools" })).not.toBeInTheDocument();
+
+  mockGetPoolPage.mockRejectedValueOnce(new Error("pool search failed"));
+  fireEvent.change(screen.getByLabelText("search"), { target: { value: "other" } });
+  await screen.findByRole("button", { name: "retry pools" });
+  fireEvent.change(screen.getByLabelText("search"), { target: { value: "needle" } });
+  expect(screen.queryByRole("button", { name: "retry pools" })).not.toBeInTheDocument();
 });

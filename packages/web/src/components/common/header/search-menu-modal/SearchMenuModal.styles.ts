@@ -102,6 +102,22 @@ export const ModalContainer = styled.div`
       ${mixins.flexbox("row", "center", "center")};
       padding: 16px 24px 16px 24px;
     }
+    .pool-error {
+      ${mixins.flexbox("row", "center", "space-between")};
+      gap: 8px;
+      padding: 16px 24px;
+      ${fonts.body12}
+      color: ${({ theme }) => theme.color.text04};
+      ${media.mobile} {
+        padding: 12px;
+        ${fonts.p4}
+      }
+      button {
+        color: inherit;
+        cursor: pointer;
+        text-decoration: underline;
+      }
+    }
   }
   li {
     ${mixins.flexbox("row", "center", "flex-start")};

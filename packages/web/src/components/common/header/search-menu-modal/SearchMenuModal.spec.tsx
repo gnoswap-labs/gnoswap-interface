@@ -143,4 +143,29 @@ describe("SearchMenuModal Component", () => {
     expect(screen.getByText("Modal:search.recentSearch")).toBeInTheDocument();
     expect(screen.queryByText("common:noDataFound")).not.toBeInTheDocument();
   });
+
+  it.each([DEVICE_TYPE.WEB, DEVICE_TYPE.MOBILE])("shows pool retry without hiding tokens on %s", breakpoint => {
+    const retry = jest.fn();
+    const { rerender } = render(
+      <JotaiProvider>
+        <GnoswapThemeProvider>
+          <SearchMenuModal {...mockProps} keyword="bubble" breakpoint={breakpoint} isPoolFetched={false} isPoolError onRetryPools={retry} />
+        </GnoswapThemeProvider>
+      </JotaiProvider>,
+    );
+    expect(screen.getAllByText("BUBBLE")[0]).toBeInTheDocument();
+    expect(screen.queryByText("common:noDataFound")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Swap:dca.poolCheckFailed" }));
+    expect(retry).toHaveBeenCalledTimes(1);
+
+    rerender(
+      <JotaiProvider>
+        <GnoswapThemeProvider>
+          <SearchMenuModal {...mockProps} keyword="bubble" breakpoint={breakpoint} popularTokens={[]} isPoolFetched={false} isPoolError onRetryPools={retry} />
+        </GnoswapThemeProvider>
+      </JotaiProvider>,
+    );
+    expect(screen.queryByText("common:noDataFound")).not.toBeInTheDocument();
+    expect(screen.getByRole("alert")).toBeInTheDocument();
+  });
 });
