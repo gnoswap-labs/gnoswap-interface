@@ -40,11 +40,3 @@ export function swapDirectionToGuaranteedType(swapDirection: SwapDirectionType) 
   }
   return "Swap:swapInfo.maxSent";
 }
-
-export function getMinReceivedBy(swapSummaryInfo: SwapSummaryInfo) {
-  const { swapDirection, guaranteedAmount } = swapSummaryInfo;
-  if (swapDirection === "EXACT_OUT") {
-    return "-";
-  }
-  return `${guaranteedAmount.amount} ${guaranteedAmount.currency}`;
-}
