@@ -85,12 +85,9 @@ const WalletBalanceDetailInfo: React.FC<WalletBalanceDetailInfoProps> = ({
   }, [canCompact]);
 
   const compact = canCompact && needsCompact;
-  const amountTooltip = compact ? (
-    <>
-      <WalletBalanceDetailInfoTooltipContent>{displayValue}</WalletBalanceDetailInfoTooltipContent>
-      {valueTooltip}
-    </>
-  ) : valueTooltip;
+  const amountTooltip = valueTooltip ?? (compact ? (
+    <WalletBalanceDetailInfoTooltipContent>{displayValue}</WalletBalanceDetailInfoTooltipContent>
+  ) : undefined);
 
   return (
     <WalletBalanceDetailInfoWrapper className={className}>
