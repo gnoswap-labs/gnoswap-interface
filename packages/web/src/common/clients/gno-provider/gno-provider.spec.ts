@@ -74,6 +74,23 @@ describe("GnoProvider exact RPC values", () => {
     expect(abciQuery).toHaveBeenCalledWith(expect.objectContaining({ path: "bank/balances/g1user" }));
   });
 
+  it("returns a string zero when a successful bank response has no data", async () => {
+    const { provider } = await providerFor(response());
+    await expect(provider.getBalanceRaw("g1user", "ugnot")).resolves.toBe("0");
+  });
+
+  it.each(["", "\"42ugnot\""])("propagates an ABCI error even when bank data is %p", async data => {
+    const reply = response(data);
+    const { provider } = await providerFor({
+      ...reply,
+      responseBase: {
+        ...reply.responseBase,
+        error: { "@type": "/abci.StringError", value: "bank query failed" },
+      },
+    });
+    await expect(provider.getBalanceRaw("g1user", "ugnot")).rejects.toThrow("bank query failed");
+  });
+
   it("preserves protobuf gas and large storage deposits in simulation", async () => {
     const coin = new TextEncoder().encode("9007199254740993ugnot");
     const event = new Uint8Array([0x12, coin.length, ...coin]);
