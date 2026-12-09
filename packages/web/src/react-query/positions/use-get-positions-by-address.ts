@@ -110,8 +110,10 @@ export const useGetPositionsByAddress = (
 
         // Filtered absence alone cannot distinguish a removal from a stake.
         // Bound only these optional lookups, and keep any evidence that arrives in time.
-        const { promise: deadline, resolve } = Promise.withResolvers<undefined>();
-        const stopWaiting = () => resolve(undefined);
+        let stopWaiting!: () => void;
+        const deadline = new Promise<undefined>(resolve => {
+          stopWaiting = () => resolve(undefined);
+        });
         const timer = setTimeout(stopWaiting, REMOVAL_EVIDENCE_TIMEOUT);
         signal?.addEventListener("abort", stopWaiting, { once: true });
         if (signal?.aborted) stopWaiting();

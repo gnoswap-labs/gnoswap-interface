@@ -33,6 +33,8 @@ export interface SelectTokenProps {
   isSwitchNetwork: boolean;
   showUnverified: boolean;
   toggleShowUnverified: () => void;
+  /** True while the token list is still loading, so an empty list is not mistaken for "no tokens". */
+  isLoading?: boolean;
 }
 
 const SelectToken: React.FC<SelectTokenProps> = ({
@@ -48,6 +50,7 @@ const SelectToken: React.FC<SelectTokenProps> = ({
   recents = [],
   isSwitchNetwork,
   showUnverified,
+  isLoading = false,
   toggleShowUnverified,
 }) => {
   const { t } = useTranslation();
@@ -229,7 +232,9 @@ const SelectToken: React.FC<SelectTokenProps> = ({
               </div>
             );
           })}
-        {tokens.length === 0 && <div className="no-data-found">{t("common:selectPairBtn.modal.noData")}</div>}
+        {tokens.length === 0 && !isLoading && (
+          <div className="no-data-found">{t("common:selectPairBtn.modal.noData")}</div>
+        )}
       </div>
     </SelectTokenWrapper>
   );

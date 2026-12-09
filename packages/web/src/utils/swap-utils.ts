@@ -115,11 +115,6 @@ export function rawBySqrtX96(value: number | bigint | string) {
   return BigNumber(value.toString()).dividedBy(Q96.toString()).pow(2).toNumber();
 }
 
-export function priceX96ToNearTick(priceX96: number | bigint, tickSpacing: number) {
-  const price = rawBySqrtX96(priceX96);
-  return priceToNearTick(price, tickSpacing);
-}
-
 export function tickToPrice(tick: number) {
   const sqrtPriceX96 = tickToSqrtPriceX96(tick);
   return rawBySqrtX96(sqrtPriceX96);
@@ -175,11 +170,6 @@ export function feeBoostRateByPrices(minPrice: number | null, maxPrice: number |
   }
 
   return BigNumber(feeBoost).toFixed(2);
-}
-
-export function sqrtPriceX96ToTick(priceX96: number | bigint) {
-  const price = rawBySqrtX96(priceX96.toString());
-  return priceToTick(price);
 }
 
 /**
@@ -313,39 +303,6 @@ export function formatRouterFeeStr(swapSummaryInfo: RouterFeeSummary | null): st
   if (feeUSD.isZero()) return "$0";
 
   return feeUSD.isLessThan(MIN_DISPLAYED_FEE_USD) ? "<$0.01" : `$${toNumberFormat(feeUSD, 2)}`;
-}
-
-export type BroadcastMessageData = {
-  tokenASymbol: string;
-  tokenBSymbol: string;
-  tokenAAmount: string;
-  tokenBAmount: string;
-};
-
-export type SwapResponse = string[];
-
-/**
- * Determines the correct token symbols and amounts based on swap direction.
- *
- * @param broadcastMessage - The original broadcast message containing token symbols
- * @param isExactIn - Whether the swap is exact input (true) or exact output (false)
- * @param response - Array containing the swap response amounts [amount0, amount1]
- * @returns Object with swapped token symbols and amounts based on swap direction
- */
-export function getSwappedTokenData(
-  broadcastMessage: BroadcastMessageData,
-  isExactIn: boolean,
-  response: SwapResponse,
-) {
-  const { tokenASymbol: originalTokenASymbol, tokenBSymbol: originalTokenBSymbol } = broadcastMessage;
-  const [amount0 = "0", amount1 = "0"] = response || [];
-
-  return {
-    token0Symbol: isExactIn ? originalTokenASymbol : originalTokenBSymbol,
-    token1Symbol: isExactIn ? originalTokenBSymbol : originalTokenASymbol,
-    token0Amount: isExactIn ? amount0 : amount1,
-    token1Amount: isExactIn ? amount1 : amount0,
-  };
 }
 
 /**

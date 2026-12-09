@@ -9,6 +9,13 @@ import { PositionMapper } from "@models/position/mapper/position-mapper";
 import { isGNOTPath } from "@utils/common";
 import { QUERY_KEY } from "../query-keys";
 
+export const makeDisplayPoolPosition = (position: PositionModel, pool: PoolModel) =>
+  PositionMapper.makePoolPosition(position, {
+    ...pool,
+    tokenA: isGNOTPath(pool.tokenA.path) ? GNOT_TOKEN : pool.tokenA,
+    tokenB: isGNOTPath(pool.tokenB.path) ? GNOT_TOKEN : pool.tokenB,
+  });
+
 const MAX_CONCURRENT_POOL_DETAILS = 8;
 const REFETCH_INTERVAL = 5_000;
 let activePoolDetails = 0;
@@ -21,23 +28,23 @@ const fetchPoolDetail = async (
   if (activePoolDetails < MAX_CONCURRENT_POOL_DETAILS) {
     activePoolDetails++;
   } else {
-    const { promise, resolve, reject } = Promise.withResolvers<void>();
-    const start = () => {
-      signal?.removeEventListener("abort", cancel);
-      resolve();
-    };
-    const cancel = () => {
-      const index = waitingPoolDetails.indexOf(start);
-      if (index !== -1) waitingPoolDetails.splice(index, 1);
-      reject(new Error("Pool detail request cancelled"));
-    };
-    if (signal?.aborted) {
-      cancel();
-    } else {
-      waitingPoolDetails.push(start);
-      signal?.addEventListener("abort", cancel, { once: true });
-    }
-    await promise;
+    await new Promise<void>((resolve, reject) => {
+      const start = () => {
+        signal?.removeEventListener("abort", cancel);
+        resolve();
+      };
+      const cancel = () => {
+        const index = waitingPoolDetails.indexOf(start);
+        if (index !== -1) waitingPoolDetails.splice(index, 1);
+        reject(new Error("Pool detail request cancelled"));
+      };
+      if (signal?.aborted) {
+        cancel();
+      } else {
+        waitingPoolDetails.push(start);
+        signal?.addEventListener("abort", cancel, { once: true });
+      }
+    });
   }
 
   try {
@@ -85,9 +92,7 @@ export const useMakePoolPositions = (positions: PositionModel[] | undefined, isP
     const poolsByPath = new Map(pools.map(pool => [pool!.poolPath, pool!]));
     return (positions ?? []).map(position => {
       const pool = poolsByPath.get(position.poolPath)!;
-      const tokenA = isGNOTPath(pool.tokenA.path) ? GNOT_TOKEN : pool.tokenA;
-      const tokenB = isGNOTPath(pool.tokenB.path) ? GNOT_TOKEN : pool.tokenB;
-      return PositionMapper.makePoolPosition(position, { ...pool, tokenA, tokenB });
+      return makeDisplayPoolPosition(position, pool);
     });
   }, [isFetched, positions, pools]);
 

@@ -1,13 +1,12 @@
 import BigNumber from "bignumber.js";
-import { useAtom } from "jotai";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { PriceRangeMeta, RANGE_STATUS_OPTION, SwapFeeTierInfoMap } from "@constants/option.constant";
 import { MAX_PRICE, MIN_PRICE } from "@constants/swap.constant";
 import { TransactionMessage } from "@common/clients/wallet-client/protocols";
 import useCustomRouter from "@hooks/common/use-custom-router";
 import { useGnoswapContext } from "@hooks/common/use-gnoswap-context";
-import { usePositionData } from "@hooks/pool/data/use-position-data";
+import { useManagedPosition } from "@hooks/pool/data/use-managed-position";
 import { useSlippage } from "@hooks/common/use-slippage";
 import { useSelectPool } from "@hooks/pool/data/use-select-pool";
 import { useGnotToGnot } from "@hooks/token/data/use-gnot-wugnot";
@@ -15,7 +14,6 @@ import { useTokenData } from "@hooks/token/data/use-token-data";
 import { useTokenAmountInput } from "@hooks/token/data/use-token-amount-input";
 import { useWallet } from "@hooks/wallet/data/use-wallet";
 import { TokenModel } from "@models/token/token-model";
-import { IncreaseState } from "@states/index";
 import { makeDisplayPrice } from "@utils/pool-utils";
 import type { ReadyPoolState } from "@utils/pool-state-utils";
 import {
@@ -47,7 +45,6 @@ const INCREASE_DEADLINE_SEC = 60 * 5;
 export const useIncreaseHandle = () => {
   const router = useCustomRouter();
   const { positionRepository } = useGnoswapContext();
-  const [selectedPosition, setSelectedPosition] = useAtom(IncreaseState.selectedPosition);
   const poolPath = router.getPoolPath();
   const positionId = router.getPositionId();
   const { getGnotPath } = useGnotToGnot();
@@ -56,24 +53,13 @@ export const useIncreaseHandle = () => {
     type: "Custom",
   });
 
-  const { positions } = usePositionData({
-    poolPath,
-  });
-
-  useEffect(() => {
-    if (!selectedPosition && positions.length > 0 && positionId) {
-      const position = positions.find(position => position.lpTokenId.toString() === positionId);
-
-      if (!position) {
-        router.movePageWithPoolPath("POOL", poolPath || "");
-        return;
-      }
-
-      setSelectedPosition(position);
-    }
-  }, [selectedPosition, positions, positionId, poolPath]);
-
   const { connected, account, loadingConnect } = useWallet();
+  const { selectedPosition, status: positionStatus, refetch: refetchPosition } = useManagedPosition(
+    positionId,
+    poolPath,
+    account?.address,
+    router.isReady !== false,
+  );
   const { tokens, isFetched: isFetchedTokens } = useTokenData(true);
   const minPriceStr = useMemo(() => {
     if (!selectedPosition) return "-";
@@ -221,6 +207,16 @@ export const useIncreaseHandle = () => {
   const { amount: amountA, changeAmount: setAmountA } = tokenAAmountInput;
   const { amount: amountB, changeAmount: setAmountB } = tokenBAmountInput;
 
+  const positionKey = JSON.stringify([account?.address, poolPath, positionId]);
+  const previousPositionKey = useRef(positionKey);
+  useEffect(() => {
+    if (previousPositionKey.current === positionKey) return;
+    previousPositionKey.current = positionKey;
+    setAmountA("0");
+    setAmountB("0");
+    setEditedSide("A");
+  }, [positionKey, setAmountA, setAmountB]);
+
   const minPrice = useMemo(() => {
     if (selectPool.selectedFullRange || !selectPool.minPrice) {
       return MIN_PRICE;
@@ -321,7 +317,7 @@ export const useIncreaseHandle = () => {
         const rawAmountB = deposited === "B" ? rawAmount : pairAmounts.amountB.toString();
 
         return positionRepository.makeIncreaseLiquidityMessages({
-          lpTokenId: selectedPosition.id.toString(),
+          lpTokenId: selectedPosition.lpTokenId,
           tokenA: withTokenRouteMetadata(tokenA, tokens),
           tokenB: withTokenRouteMetadata(tokenB, tokens),
           tokenAAmount: Number(makeDisplayTokenAmount(tokenA, rawAmountA) || 0),
@@ -405,6 +401,8 @@ export const useIncreaseHandle = () => {
 
   return {
     loading,
+    positionStatus,
+    refetchPosition,
     tokenA,
     tokenB,
     fee: SwapFeeTierInfoMap[feeTier || "NONE"].fee,

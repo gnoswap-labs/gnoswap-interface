@@ -30,16 +30,3 @@ export const getTierDuration = (
     }
   }
 };
-
-export const getTierValue = (tier: TierType) => {
-  switch (tier) {
-    case "TIER_30":
-      return 1;
-    case "TIER_90":
-      return 3;
-    case "TIER_180":
-      return 6;
-    default:
-      return 0;
-  }
-};

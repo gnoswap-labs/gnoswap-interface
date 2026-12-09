@@ -8,6 +8,10 @@ module.exports = {
   parser: "@typescript-eslint/parser",
   extends: ["next", "prettier", "plugin:storybook/recommended"],
   rules: {
+    "no-restricted-properties": [
+      "error",
+      { object: "Promise", property: "withResolvers", message: "Use new Promise(...) in browser runtime code." },
+    ],
     "linebreak-style": ["error", "unix"],
     quotes: ["error", "double"],
     semi: ["error", "always"],

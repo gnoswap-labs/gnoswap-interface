@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import BigNumber from "bignumber.js";
 import { useAtom, useStore } from "jotai";
+import { useRef } from "react";
 
 import { toTxOutcome, type TxOutcome } from "@utils/tx-outcome";
 import { toReceivedToken } from "@utils/common";
@@ -17,6 +18,8 @@ import { DexEvent } from "@repositories/common";
 import { CommonState } from "@states/index";
 import { createPoolMutationRefresh } from "@utils/pool-cache";
 import { makeDisplayTokenAmount } from "@utils/token-utils";
+import { getAmountsForLiquidity } from "@utils/liquidity-utils";
+import { tickToSqrtPriceX96 } from "@utils/math.utils";
 
 import { useTokenData } from "@hooks/token/data/use-token-data";
 import { DecreaseLiquidityRequest } from "@repositories/position/request";
@@ -60,7 +63,7 @@ export const useDecreasePositionModal = ({
   const address = account?.address;
   const clearModal = useClearModal();
 
-  const { positionRepository } = useGnoswapContext();
+  const { positionRepository, poolRepository } = useGnoswapContext();
   const queryClient = useQueryClient();
 
   const onSuccessClose = () => {
@@ -79,13 +82,29 @@ export const useDecreasePositionModal = ({
   const [, setOpenedModal] = useAtom(CommonState.openedModal);
   const [, setModalContent] = useAtom(CommonState.modalContent);
 
-  const decreaseLiquidity = async (): Promise<void> => {
+  const confirmationInFlightRef = useRef(false);
+
+  const decreaseLiquidity = async (isActive: () => boolean): Promise<void> => {
     const { showResult, showPending } = beginFeedback();
     if (!address || !tokenA || !tokenB || !availNetwork || !isCurrentWallet(store, account, walletClient)) {
       return;
     }
 
     const deadline = (Math.floor(Date.now() / 1000) + 60 * 5).toString();
+
+    // The slippage minimums need the exact amounts the contract pays out, so read the on-chain price now.
+    const sqrtPriceX96 = pooledTokenInfos ? await poolRepository.getPoolSqrtPriceX96(poolPath).catch(() => null) : null;
+    if (!isActive() || !isCurrentWallet(store, account, walletClient)) return;
+    if (!pooledTokenInfos || !sqrtPriceX96) {
+      showResult({ kind: "error" });
+      return;
+    }
+    const expectedAmounts = getAmountsForLiquidity(
+      sqrtPriceX96,
+      tickToSqrtPriceX96(pooledTokenInfos.tickLower),
+      tickToSqrtPriceX96(pooledTokenInfos.tickUpper),
+      BigInt(calculatedLiquidity),
+    );
 
     const poolAmountA = BigNumber(pooledTokenInfos?.poolAmountA ?? 0).toNumber();
     const poolAmountB = BigNumber(pooledTokenInfos?.poolAmountB ?? 0).toNumber();
@@ -110,8 +129,8 @@ export const useDecreasePositionModal = ({
       calculatedLiquidity,
       tokenA,
       tokenB,
-      tokenAAmount: poolAmountA,
-      tokenBAmount: poolAmountB,
+      tokenAAmountRaw: expectedAmounts.amount0.toString(),
+      tokenBAmountRaw: expectedAmounts.amount1.toString(),
       slippage,
       caller: address,
       deadline,
@@ -154,6 +173,14 @@ export const useDecreasePositionModal = ({
     }
   };
 
+  const confirmDecreaseLiquidity = async (isActive: () => boolean): Promise<void> => {
+    if (confirmationInFlightRef.current || !isActive()) return;
+    confirmationInFlightRef.current = true;
+    return decreaseLiquidity(isActive).finally(() => {
+      confirmationInFlightRef.current = false;
+    });
+  };
+
   const openModal = () => {
     if (!tokenA || !tokenB || !swapFeeTier) {
       return;
@@ -163,8 +190,8 @@ export const useDecreasePositionModal = ({
       tokenB,
       feeRate: SwapFeeTierInfoMap[swapFeeTier].rateStr,
     };
-    setOpenedModal(true);
-    setModalContent(
+    const isActive = (): boolean => store.get(CommonState.openedModal) && store.get(CommonState.modalContent) === modal;
+    const modal = (
       <DecreasePositionModalContainer
         amountInfo={amountInfo}
         minPriceStr={minPriceStr}
@@ -172,9 +199,11 @@ export const useDecreasePositionModal = ({
         rangeStatus={rangeStatus}
         calculateLiquidity={calculatedLiquidity}
         pooledTokenInfos={pooledTokenInfos}
-        confirm={decreaseLiquidity}
-      />,
+        confirm={() => confirmDecreaseLiquidity(isActive)}
+      />
     );
+    setOpenedModal(true);
+    setModalContent(modal);
   };
 
   return {

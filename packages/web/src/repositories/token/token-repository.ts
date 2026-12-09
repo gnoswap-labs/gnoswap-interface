@@ -1,5 +1,6 @@
 import { TokenPriceModel } from "@models/token/token-price-model";
 import { TokenSearchLogModel } from "@models/token/token-search-log-model";
+import { GetTokensRequestParameters } from "./request";
 import {
   IChainResponse,
   ITokenDetailResponse,
@@ -16,7 +17,7 @@ import {
 import { TokenExchangeRateGraphResponse } from "./response/token-exchange-rate-response";
 
 export interface TokenRepository {
-  getTokens: (showUnverified: boolean) => Promise<TokenListResponse>;
+  getTokens: (showUnverified: boolean, params?: GetTokensRequestParameters) => Promise<TokenListResponse>;
 
   getTokenByPath: (path: string) => Promise<ITokenResponse>;
 

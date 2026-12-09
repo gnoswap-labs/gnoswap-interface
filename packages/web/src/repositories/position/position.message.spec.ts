@@ -485,7 +485,7 @@ describe("position.message.ts", () => {
   });
 
   describe("makeDecreaseLiquidityMessagesWithApproves", () => {
-    it("creates DecreaseLiquidity tx without token approve messages", async () => {
+    it("creates DecreaseLiquidity tx with raw minimum amounts and no token approve messages", async () => {
       const caller = "caller";
       const lpTokenId = "lp1";
       const deadline = "deadline";
@@ -500,9 +500,9 @@ describe("position.message.ts", () => {
           calculatedLiquidity: "1234",
           tokenA,
           tokenB,
-          tokenAAmount: 1000,
-          tokenBAmount: 2000,
-          slippage: 0,
+          tokenAAmountRaw: "14591",
+          tokenBAmountRaw: "2000000",
+          slippage: 1,
           caller,
           deadline,
         },
@@ -519,7 +519,7 @@ describe("position.message.ts", () => {
           send: "",
           pkg_path: "position_path",
           func: "DecreaseLiquidity",
-          args: ["lp1", "1234", "1000", "2000", deadline],
+          args: ["lp1", "1234", "14445", "1980000", deadline],
           gasFee: undefined,
         },
       ]);

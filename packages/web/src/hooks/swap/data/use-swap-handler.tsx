@@ -133,9 +133,10 @@ function compareAmountFn(amountA: string | number | bigint, amountB: string | nu
 interface UseSwapHandlerOptions {
   /** The Swap page resets slippage once on entry instead, so switching its tabs keeps the selection. */
   resetSlippageOnMount?: boolean;
+  selectionTokens?: TokenModel[];
 }
 
-export const useSwapHandler = ({ resetSlippageOnMount = true }: UseSwapHandlerOptions = {}) => {
+export const useSwapHandler = ({ resetSlippageOnMount = true, selectionTokens }: UseSwapHandlerOptions = {}) => {
   const router = useRouter();
   const queryClient = useQueryClient();
   const [, setOpenedModal] = useAtom(CommonState.openedModal);
@@ -172,7 +173,7 @@ export const useSwapHandler = ({ resetSlippageOnMount = true }: UseSwapHandlerOp
   const [isLoading, setIsLoading] = useState(false);
   const { connected: connectedWallet, isSwitchNetwork, switchNetwork } = useWallet();
   const {
-    tokens,
+    tokens: walletTokens,
     tokenPrices,
     displayBalanceStringMap,
     updateBalances,
@@ -182,6 +183,7 @@ export const useSwapHandler = ({ resetSlippageOnMount = true }: UseSwapHandlerOp
     refetchGrc20Balances,
     refetchSwapExtensionBalances,
   } = useTokenData(true);
+  const tokens = selectionTokens ?? walletTokens;
   const { slippage, changeSlippage } = useSlippage({ resetOnMount: resetSlippageOnMount });
   const { openModal } = useConnectWalletModal();
   const { data: swapFee } = useGetSwapFee();
@@ -741,14 +743,14 @@ export const useSwapHandler = ({ resetSlippageOnMount = true }: UseSwapHandlerOp
   }, [queryClient, refetchSwapExtensionBalances, resetSwapAmount, updateBalances]);
 
   useEffect(() => {
-    if (!tokens.length) {
+    if (!walletTokens.length) {
       return;
     }
     const interval = setInterval(() => {
       updateBalances();
     }, 10000);
     return () => clearInterval(interval);
-  }, [tokens.length, updateBalances]);
+  }, [walletTokens.length, updateBalances]);
 
   const changeTokenAAmount = useCallback(
     (changed: string, none?: boolean) => {

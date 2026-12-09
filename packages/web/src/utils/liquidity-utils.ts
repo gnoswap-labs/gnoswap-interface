@@ -32,39 +32,6 @@ export function getLiquidityForAmount1(sqrtRatioAX96: bigint, sqrtRatioBX96: big
   return (amount1 * Q96) / (currentSqrtRatioBX96 - currentSqrtRatioAX96);
 }
 
-export function getLiquidityForAmounts(
-  sqrtRatioX96: bigint,
-  sqrtRatioAX96: bigint,
-  sqrtRatioBX96: bigint,
-  amount0: bigint,
-  amount1: bigint,
-): bigint {
-  let liquidity = 0n;
-  let currentSqrtRatioAX96 = sqrtRatioAX96;
-  let currentSqrtRatioBX96 = sqrtRatioBX96;
-  if (sqrtRatioAX96 > sqrtRatioBX96) {
-    currentSqrtRatioAX96 = sqrtRatioBX96;
-    currentSqrtRatioBX96 = sqrtRatioAX96;
-  }
-
-  if (sqrtRatioX96 <= currentSqrtRatioAX96) {
-    liquidity = getLiquidityForAmount0(currentSqrtRatioAX96, currentSqrtRatioBX96, amount0);
-  } else if (sqrtRatioX96 < currentSqrtRatioBX96) {
-    const liquidity0 = getLiquidityForAmount0(sqrtRatioX96, currentSqrtRatioBX96, amount0);
-    const liquidity1 = getLiquidityForAmount1(currentSqrtRatioAX96, sqrtRatioX96, amount1);
-
-    if (liquidity0 < liquidity1) {
-      liquidity = liquidity0;
-    } else {
-      liquidity = liquidity1;
-    }
-  } else {
-    liquidity = getLiquidityForAmount1(currentSqrtRatioAX96, currentSqrtRatioBX96, amount1);
-  }
-
-  return liquidity;
-}
-
 export function getAmount0ForLiquidity(sqrtRatioAX96: bigint, sqrtRatioBX96: bigint, liquidity: bigint): bigint {
   if (sqrtRatioAX96 === 0n || sqrtRatioBX96 === 0n) {
     return 0n;

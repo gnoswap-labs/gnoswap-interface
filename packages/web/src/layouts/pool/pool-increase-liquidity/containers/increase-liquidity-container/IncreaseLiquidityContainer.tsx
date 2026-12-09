@@ -6,6 +6,7 @@ import IncreaseLiquidity from "../../components/increase-liquidity/IncreaseLiqui
 import IncreaseLiquidityLoading from "../../components/increase-liquidity/IncreaseLiquidityLoading";
 import { useIncreaseHandle } from "@hooks/pool/data/use-increase-handle";
 import { useIncreasePositionModal } from "@hooks/pool/ui/use-increase-position-modal";
+import ManagedPositionError from "@layouts/pool/common/managed-position-error/ManagedPositionError";
 
 const IncreaseLiquidityContainer: React.FC = () => {
   const {
@@ -30,6 +31,8 @@ const IncreaseLiquidityContainer: React.FC = () => {
     isDepositTokenA,
     isDepositTokenB,
     loading,
+    positionStatus,
+    refetchPosition,
     makeMaxAmountMessages,
     maxAmountDependsOn,
   } = useIncreaseHandle();
@@ -49,6 +52,10 @@ const IncreaseLiquidityContainer: React.FC = () => {
     isDepositTokenA,
     isDepositTokenB,
   });
+
+  if (positionStatus !== "loading" && positionStatus !== "ready") {
+    return <ManagedPositionError status={positionStatus} retry={refetchPosition} />;
+  }
 
   if (!tokenA || !tokenB || loading) return <IncreaseLiquidityLoading />;
 

@@ -3,18 +3,12 @@ import { useAtom } from "jotai";
 import { useCallback, useEffect, useMemo } from "react";
 
 import { EMPTY_TOKEN_PRICES, GNOT_TOKEN, XGNS_TOKEN } from "@common/values/token-constant";
-import { MATH_NEGATIVE_TYPE } from "@constants/option.constant";
 import { useWallet } from "@hooks/wallet/data/use-wallet";
-import { CardListTokenInfo, UpDownType } from "@models/common/card-list-item-info";
 import { isNativeTokenByType, TokenModel } from "@models/token/token-model";
 import { useGetAllTokenPrices, useGetGrc20Balances, useGetSwapExtensionBalances, useGetTokens } from "@query/token";
 import { TokenState } from "@states/index";
 import { getOriginToken, swapExtensions } from "@resources/swap-extension";
-import { checkPositivePrice } from "@utils/common";
-import { toUnitFormat } from "@utils/number-utils";
 import { makeDisplayTokenAmount, makeDisplayTokenAmountString } from "@utils/token-utils";
-
-import { useGnotToGnot } from "./use-gnot-wugnot";
 
 export const useTokenData = (showUnverified = true) => {
   const {
@@ -53,7 +47,6 @@ export const useTokenData = (showUnverified = true) => {
   });
   const loadingBalance = hasWallet && (isLoadingGrc20Balances || !!isInitialLoadingGnotBalance);
   const [isChangeBalancesToken, setIsChangeBalancesToken] = useAtom(TokenState.isChangeBalancesToken);
-  const { getGnotPath } = useGnotToGnot();
 
   const gnotToken = useMemo((): TokenModel => {
     const token = tokens.find(token => token.path === "ugnot");
@@ -144,94 +137,6 @@ export const useTokenData = (showUnverified = true) => {
     return balanceMap;
   }, [gnotBalance, grc20BalancesData, hasWallet, swapExtensionBalances, swapExtensionTokens, tokens]);
 
-  const trendingTokens: CardListTokenInfo[] = useMemo(() => {
-    const sortedTokens = tokens
-      .sort((t1: { path: string }, t2: { path: string }) => {
-        if (tokenPrices[t1.path] && tokenPrices[t2.path]) {
-          return BigNumber(tokenPrices[t2.path].volume).toNumber() - BigNumber(tokenPrices[t1.path].volume).toNumber();
-        }
-        if (tokenPrices[t2.path]) {
-          return 1;
-        }
-        if (tokenPrices[t1.path]) {
-          return -1;
-        }
-        return 0;
-      })
-      .filter((_: unknown, index: number) => index < 3);
-    return sortedTokens.map(token => {
-      const tokenPrice = tokenPrices[token.priceID];
-      if (
-        !tokenPrice ||
-        BigNumber(tokenPrice.pricesBefore.latestPrice).isNaN() ||
-        BigNumber(tokenPrice.pricesBefore.priceToday).isNaN()
-      ) {
-        return {
-          token: {
-            ...token,
-            symbol: getGnotPath(token).symbol,
-            displaySymbol: getGnotPath(token).displaySymbol,
-            name: getGnotPath(token).name,
-            logoURI: getGnotPath(token).logoURI,
-          },
-          upDown: "none",
-          content: "-",
-        };
-      }
-      const data1D = checkPositivePrice(tokenPrice.pricesBefore.latestPrice, tokenPrice.pricesBefore.priceToday);
-
-      return {
-        token: {
-          ...token,
-          symbol: getGnotPath(token).symbol,
-          displaySymbol: getGnotPath(token).displaySymbol,
-          name: getGnotPath(token).name,
-          logoURI: getGnotPath(token).logoURI,
-        },
-        upDown: data1D.status === MATH_NEGATIVE_TYPE.POSITIVE ? "up" : "down",
-        content: data1D.percentDisplay.replace(/[+-]/g, ""),
-      };
-    });
-  }, [tokens, tokenPrices]);
-
-  const recentlyAddedTokens: CardListTokenInfo[] = useMemo(() => {
-    const sortedTokens = tokens
-      .sort((t1, t2) => {
-        const createTimeOfToken1 = new Date(t1.createdAt).getTime();
-        const createTimeOfToken2 = new Date(t2.createdAt).getTime();
-        return createTimeOfToken2 + createTimeOfToken1;
-      })
-      .filter((_: TokenModel) => !!_.logoURI);
-    return sortedTokens
-      .map(token =>
-        tokenPrices[token.path]
-          ? {
-              token: {
-                ...token,
-                symbol: getGnotPath(token).symbol,
-                displaySymbol: getGnotPath(token).displaySymbol,
-                name: getGnotPath(token).name,
-                logoURI: getGnotPath(token).logoURI,
-              },
-              upDown: "none" as UpDownType,
-              content: `${toUnitFormat(tokenPrices[token.path].usd, true, false)}`,
-            }
-          : {
-              token: {
-                ...token,
-                symbol: getGnotPath(token).symbol,
-                displaySymbol: getGnotPath(token).displaySymbol,
-                name: getGnotPath(token).name,
-                logoURI: getGnotPath(token).logoURI,
-              },
-              upDown: "none" as UpDownType,
-              content: "-",
-            },
-      )
-      .filter((_: CardListTokenInfo) => _.content !== "-")
-      .slice(0, 3);
-  }, [tokenPrices, tokens]);
-
   const getTokenSymbol = useCallback(
     (tokenPath: string): string | null => {
       if (tokenPath === XGNS_TOKEN.path) {
@@ -301,11 +206,9 @@ export const useTokenData = (showUnverified = true) => {
     walletBalances,
     rawGrc20Balances: hasWallet ? (grc20BalancesData?.data ?? undefined) : undefined,
     isLoadingGrc20Balances: hasWallet && isLoadingGrc20Balances,
-    trendingTokens,
     hasBalanceData: hasWallet && gnotBalance != null && grc20BalancesData?.data != null,
     isLoadingBalanceData: isLoadingGrc20Balances || loading,
     hasTokenPriceData: tokenPricesData !== undefined,
-    recentlyAddedTokens,
     getTokenSymbol,
     getTokenUSDPrice,
     getTokenPriceRate,

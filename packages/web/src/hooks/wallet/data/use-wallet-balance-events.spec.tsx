@@ -8,6 +8,8 @@ import { SUPPORT_CHAIN_IDS } from "@constants/environment.constant";
 import { AccountModel } from "@models/account/account-model";
 import { QUERY_KEY } from "@query/query-keys";
 import { WalletState } from "@states/index";
+import { createDeferred } from "@test/deferred";
+import { useAdenaAccountResync } from "./use-adena-account-resync";
 import { useWallet } from "./use-wallet";
 
 const getBalanceByKey = jest.fn();
@@ -88,6 +90,61 @@ describe("native balance wallet events", () => {
     await waitFor(() => expect(result.current.gnotBalance).toBe(21));
   });
 
+  it.each(["account", "network"] as const)(
+    "clears the current wallet on a fast %s mismatch while the other lookup is pending",
+    async changed => {
+      const chain = SUPPORT_CHAIN_IDS[0] || "dev.gnoswap";
+      const network = createDeferred<string | null>();
+      const accountLookup = createDeferred<{ status: "success"; data: { address: string; chainId: string } }>();
+      const clientMock = {
+        ...walletClient,
+        getNetworkChainId: jest.fn(),
+        getAccount: jest.fn(),
+      };
+      const otherAccount = { status: "success" as const, data: { address: "g1second", chainId: chain } };
+      if (changed === "account") {
+        clientMock.getNetworkChainId.mockReturnValue(network.promise);
+        clientMock.getAccount.mockResolvedValue(otherAccount);
+      } else {
+        clientMock.getNetworkChainId.mockResolvedValue("other-chain");
+        clientMock.getAccount.mockReturnValue(accountLookup.promise);
+      }
+      mockCreateAdenaClient.mockReturnValue(clientMock);
+
+      const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      const tokenKey = [QUERY_KEY.tokenBalancesByAddress, "g1first", chain];
+      queryClient.setQueryData(tokenKey, 40);
+      const store = createStore();
+      store.set(WalletState.account, { address: "g1first", chainId: chain } as AccountModel);
+      store.set(WalletState.client, clientMock);
+      store.set(WalletState.loadingConnect, "done");
+      const wrapper = ({ children }: { children: React.ReactNode }) => (
+        <Provider store={store}><QueryClientProvider client={queryClient}>{children}</QueryClientProvider></Provider>
+      );
+      const { result } = renderHook(() => {
+        const wallet = useWallet();
+        useAdenaAccountResync(wallet.walletClient, wallet.account, wallet.resyncAdenaAccount);
+        return wallet;
+      }, { wrapper });
+
+      expect(result.current.account?.address).toBe("g1first");
+      await act(async () => { window.dispatchEvent(new Event("focus")); });
+      expect(clientMock.getNetworkChainId).toHaveBeenCalledTimes(1);
+      expect(clientMock.getAccount).toHaveBeenCalledTimes(1);
+      expect(result.current.account).toBeNull();
+      expect(queryClient.getQueryData(tokenKey)).toBeUndefined();
+      expect(mockCreateAdenaClient).toHaveBeenCalledTimes(1);
+
+      await act(async () => {
+        if (changed === "account") network.resolve("other-chain");
+        else accountLookup.resolve(otherAccount);
+      });
+      expect(result.current.account).toBeNull();
+      expect(mockCreateAdenaClient).toHaveBeenCalledTimes(1);
+      queryClient.clear();
+    },
+  );
+
   it("does not expose cached Dev balances while Adena waits for a network switch or the next balance", async () => {
     const chainId = SUPPORT_CHAIN_IDS[0];
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -102,7 +159,7 @@ describe("native balance wallet events", () => {
     const { result } = renderHook(() => useWallet(), { wrapper });
     expect(result.current.gnotBalance).toBe(10);
 
-    const approval = Promise.withResolvers<{ code: number }>();
+    const approval = createDeferred<{ code: number }>();
     walletClient.switchNetwork.mockReturnValue(approval.promise);
     walletClient.getAccount.mockResolvedValue({ code: 0, status: "success", data: { address, chainId } });
     let switching!: Promise<void>;
@@ -112,7 +169,7 @@ describe("native balance wallet events", () => {
     expect(result.current.isSwitchNetwork).toBe(true);
     expect(result.current.gnotBalance).toBeUndefined();
 
-    const balance = Promise.withResolvers<number>();
+    const balance = createDeferred<number>();
     getBalanceByKey.mockReturnValue(balance.promise);
     await act(async () => {
       approval.resolve({ code: 0 });

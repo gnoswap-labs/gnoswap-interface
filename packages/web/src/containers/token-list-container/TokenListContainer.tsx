@@ -1,3 +1,4 @@
+import { EMPTY_TOKEN_PRICES } from "@common/values/token-constant";
 import TokenList from "@components/home/token-list/TokenList";
 import { MATH_NEGATIVE_TYPE, SwapFeeTierInfoMap, SwapFeeTierType } from "@constants/option.constant";
 import { MAIN_TOKEN_LIST_SIZE } from "@constants/table.constant";
@@ -5,13 +6,12 @@ import useClickOutside from "@hooks/common/use-click-outside";
 import { useLoading } from "@hooks/common/use-loading";
 import { useWindowSize } from "@hooks/common/use-window-size";
 import { useGnotToGnot } from "@hooks/token/data/use-gnot-wugnot";
-import { useTokenData } from "@hooks/token/data/use-token-data";
 import { type TokenInfo } from "@models/token/token-info";
 import { isNativeToken, TokenModel } from "@models/token/token-model";
 import { type TokenPairInfo } from "@models/token/token-pair-info";
 import { TOKEN_PRICE_GRADE_TYPE } from "@models/token/token-price-grade";
 import { TokenPriceModel } from "@models/token/token-price-model";
-import { useGetTokens } from "@query/token";
+import { useGetAllTokenPrices, useGetTradableTokens } from "@query/token";
 import { TokenState } from "@states/index";
 import { useAtom } from "jotai";
 import { checkPositivePrice } from "@utils/common";
@@ -26,7 +26,6 @@ interface NegativeStatusType {
   realValue: number;
 }
 export interface MostLiquidPool {
-  poolId: string;
   tokenPair: TokenPairInfo;
   feeRate: string;
 }
@@ -113,7 +112,6 @@ export const createDummyTokenList = (): Token[] => [
     liquidity: "$1,421,241,255",
     volume24h: "$311,421,241",
     mostLiquidPool: {
-      poolId: Math.floor(Math.random() * 50 + 1).toString(),
       tokenPair: {
         tokenA: {
           path: Math.floor(Math.random() * 50 + 1).toString(),
@@ -170,8 +168,10 @@ const TokenListContainer: React.FC = () => {
     setIsInside(true);
   };
 
-  const { error, tokenPrices } = useTokenData(showUnverifiedTokens);
-  const { data: { tokens = [] } = {} } = useGetTokens(showUnverifiedTokens);
+  const { data: tokenPricesData } = useGetAllTokenPrices();
+  const tokenPrices = tokenPricesData ?? EMPTY_TOKEN_PRICES;
+  // Only tradable tokens are listed. The full token list stays untouched for the other consumers.
+  const { data: { tokens = [] } = {}, error, isFetched: isFetchedTokens } = useGetTradableTokens(showUnverifiedTokens);
 
   const changeTokenType = useCallback((newType: string) => {
     switch (newType) {
@@ -267,7 +267,6 @@ const TokenListContainer: React.FC = () => {
         },
         mostLiquidPool: selectedPriceData.mostLiquidityPool
           ? {
-              poolId: Math.floor(Math.random() * 50 + 1).toString(),
               tokenPair: {
                 tokenA: {
                   path: !tempTokenA ? "" : tempTokenA?.[0]?.path,
@@ -445,7 +444,7 @@ const TokenListContainer: React.FC = () => {
   return (
     <TokenList
       tokens={sortedData}
-      isFetched={!isLoadingTokens}
+      isFetched={isFetchedTokens && !isLoadingTokens}
       error={error}
       tokenType={tokenType}
       sortOption={sortOption}

@@ -15,12 +15,10 @@ jest.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }));
 
-jest.mock("@hooks/token/data/use-token-data", () => ({
-  useTokenData: jest.fn(),
-}));
-
 jest.mock("@query/token", () => ({
+  useGetAllTokenPrices: jest.fn(),
   useGetTokens: jest.fn(),
+  useGetTradableTokens: jest.fn(),
 }));
 
 jest.mock("@hooks/token/data/use-gnot-wugnot", () => ({
@@ -60,9 +58,7 @@ jest.mock("@components/home/token-info/TokenInfo", () => ({
 }));
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
-const { useTokenData } = require("@hooks/token/data/use-token-data");
-// eslint-disable-next-line @typescript-eslint/no-require-imports
-const { useGetTokens } = require("@query/token");
+const { useGetAllTokenPrices, useGetTokens, useGetTradableTokens } = require("@query/token");
 
 const makeToken = (overrides: Partial<TokenModel>): TokenModel => ({
   path: "gno.land/r/demo/token",
@@ -94,6 +90,15 @@ const unverifiedToken = makeToken({
   isVerified: false,
 });
 
+const nonTradableToken = makeToken({
+  path: "gno.land/r/demo/nontradable",
+  name: "NonTradableToken",
+  symbol: "NTD",
+  priceID: "gno.land/r/demo/nontradable",
+  isVerified: true,
+  tradable: false,
+});
+
 const renderContainer = (store = createStore()) =>
   render(
     <JotaiProvider store={store}>
@@ -103,18 +108,22 @@ const renderContainer = (store = createStore()) =>
     </JotaiProvider>,
   );
 
-describe("TokenListContainer unverified token filtering", () => {
+describe("TokenListContainer token filtering", () => {
   beforeEach(() => {
     localStorage.clear();
-    useTokenData.mockImplementation((showUnverified: boolean) => ({
-      tokens: showUnverified ? [verifiedToken, unverifiedToken] : [verifiedToken],
-      tokenPrices: {},
-      error: null,
-    }));
+    useGetAllTokenPrices.mockReturnValue({ data: {} });
+    // The API list without a filter keeps every token, including the ones that cannot be traded.
     useGetTokens.mockImplementation((showUnverified: boolean) => ({
+      data: {
+        tokens: showUnverified ? [verifiedToken, unverifiedToken, nonTradableToken] : [verifiedToken, nonTradableToken],
+      },
+    }));
+    useGetTradableTokens.mockImplementation((showUnverified: boolean) => ({
       data: {
         tokens: showUnverified ? [verifiedToken, unverifiedToken] : [verifiedToken],
       },
+      error: null,
+      isFetched: true,
     }));
   });
 
@@ -130,7 +139,7 @@ describe("TokenListContainer unverified token filtering", () => {
 
     const toggle = getToggle();
     expect(toggle).not.toBeChecked();
-    expect(useTokenData).toHaveBeenLastCalledWith(false);
+    expect(useGetTradableTokens).toHaveBeenLastCalledWith(false);
   });
 
   it("hides unverified tokens by default and shows verified tokens", () => {
@@ -147,7 +156,7 @@ describe("TokenListContainer unverified token filtering", () => {
     fireEvent.click(getToggle());
 
     const rows = getRenderedTokenRows();
-    expect(useTokenData).toHaveBeenLastCalledWith(true);
+    expect(useGetTradableTokens).toHaveBeenLastCalledWith(true);
     expect(rows.some(row => row.includes("VerifiedToken"))).toBe(true);
     expect(rows.some(row => row.includes("UnverifiedToken"))).toBe(true);
   });
@@ -161,5 +170,26 @@ describe("TokenListContainer unverified token filtering", () => {
     const rows = getRenderedTokenRows();
     expect(rows.some(row => row.includes("VerifiedToken"))).toBe(true);
     expect(rows.some(row => row.includes("UnverifiedToken"))).toBe(false);
+  });
+
+  it("lists only tradable tokens, whether or not unverified tokens are shown", () => {
+    renderContainer();
+    expect(getRenderedTokenRows().some(row => row.includes("NonTradableToken"))).toBe(false);
+
+    fireEvent.click(getToggle());
+    expect(getRenderedTokenRows().some(row => row.includes("NonTradableToken"))).toBe(false);
+  });
+
+  it("keeps the table loading instead of empty until the tradable list has been fetched", () => {
+    useGetTradableTokens.mockReturnValue({ data: undefined, error: null, isFetched: false });
+    const loading = renderContainer();
+
+    expect(screen.queryByText("Main:tokenList.emptyText")).not.toBeInTheDocument();
+    loading.unmount();
+
+    useGetTradableTokens.mockReturnValue({ data: { tokens: [] }, error: null, isFetched: true });
+    renderContainer();
+
+    expect(screen.getByText("Main:tokenList.emptyText")).toBeInTheDocument();
   });
 });

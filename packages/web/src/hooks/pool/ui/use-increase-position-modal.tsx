@@ -149,7 +149,7 @@ export const useIncreasePositionModal = ({
 
     const deadline = (Math.floor(Date.now() / 1000) + 60 * 5).toString();
     const request: IncreaseLiquidityRequest = {
-      lpTokenId: selectedPosition.id.toString(),
+      lpTokenId: selectedPosition.lpTokenId,
       tokenA: withTokenRouteMetadata(tokenA, tokens),
       tokenB: withTokenRouteMetadata(tokenB, tokens),
       tokenAAmount: Number(tokenAAmountInput.amount),

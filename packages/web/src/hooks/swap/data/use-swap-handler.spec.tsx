@@ -132,11 +132,12 @@ function renderSwapHandler(
   type: "EXACT_IN" | "EXACT_OUT" = "EXACT_IN",
   tokenA: TokenModel | null = mockTokenA,
   tokenB: TokenModel | null = mockTokenB,
+  selectionTokens?: TokenModel[],
 ) {
   const store = createStore();
   store.set(SwapState.swap, { tokenA, tokenB, type });
   const wrapper = ({ children }: { children: ReactNode }) => <Provider store={store}>{children}</Provider>;
-  return renderHook(() => useSwapHandler(), { wrapper });
+  return renderHook(() => useSwapHandler({ selectionTokens }), { wrapper });
 }
 
 describe("useSwapHandler quote consistency", () => {
@@ -197,8 +198,9 @@ describe("useSwapHandler quote consistency", () => {
     unmount();
   });
 
-  it("keeps a lower origin selection in the lower slot", () => {
-    const { result, unmount } = renderSwapHandler("EXACT_IN", mockWrappedBubble, mockTokenA);
+  it("pairs a lower origin selection before wallet token metadata loads", () => {
+    mockTokens = [];
+    const { result, unmount } = renderSwapHandler("EXACT_IN", mockWrappedBubble, mockTokenA, [mockWrappedBubble]);
 
     act(() => result.current.changeTokenB(mockOriginBubble));
 

@@ -40,6 +40,49 @@ describe("getTokens", () => {
       url: `/token-metas?showUnverified=${showUnverified}`,
     });
   });
+
+  it.each([true, false])("adds the tradable filter %s next to the verification state", async tradable => {
+    const networkClient = {
+      get: jest.fn().mockResolvedValue({ data: { data: [] } }),
+    } as unknown as NetworkClient;
+    const repository = new TokenRepositoryImpl(networkClient, localStorageClient);
+
+    await repository.getTokens(true, { tradable });
+
+    expect(networkClient.get).toHaveBeenCalledWith({
+      url: `/token-metas?showUnverified=true&tradable=${tradable}`,
+    });
+  });
+
+  it("leaves the request unchanged when no tradable filter is given", async () => {
+    const networkClient = {
+      get: jest.fn().mockResolvedValue({ data: { data: [] } }),
+    } as unknown as NetworkClient;
+    const repository = new TokenRepositoryImpl(networkClient, localStorageClient);
+
+    await repository.getTokens(false, {});
+
+    expect(networkClient.get).toHaveBeenCalledWith({ url: "/token-metas?showUnverified=false" });
+  });
+
+  it("keeps the tradable flag the API reports and leaves it absent when the API does not", async () => {
+    const networkClient = {
+      get: jest.fn().mockResolvedValue({
+        data: {
+          data: [
+            { path: "gno.land/r/demo/with-flag", symbol: "FLG", tradable: false },
+            { path: "gno.land/r/demo/legacy", symbol: "OLD" },
+          ],
+        },
+      }),
+    } as unknown as NetworkClient;
+    const repository = new TokenRepositoryImpl(networkClient, localStorageClient);
+
+    const { tokens } = await repository.getTokens(true);
+
+    expect(tokens.find(token => token.symbol === "FLG")?.tradable).toBe(false);
+    expect(tokens.find(token => token.symbol === "OLD")).not.toHaveProperty("tradable");
+  });
 });
 
 describe("getGrc20BalancesByAddress", () => {
@@ -164,6 +207,19 @@ describe("token display metadata", () => {
       symbol: "BUBBLE",
       displaySymbol: "wBUBBLE",
     });
+  });
+
+  it("keeps the tradable flag of a single token's metadata", async () => {
+    const networkClient = {
+      get: jest.fn().mockResolvedValue({
+        data: { data: { path: "gno.land/r/demo/receipt", symbol: "RCT", displaySymbol: "RCT", tradable: false } },
+      }),
+    } as unknown as NetworkClient;
+    const repository = new TokenRepositoryImpl(networkClient, localStorageClient);
+
+    const token = await repository.getTokenByPath("gno.land/r/demo/receipt");
+
+    expect(token.tradable).toBe(false);
   });
 });
 

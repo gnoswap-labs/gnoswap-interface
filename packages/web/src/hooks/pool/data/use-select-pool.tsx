@@ -555,9 +555,7 @@ export const useSelectPool = ({
     setMinPosition(isEndMinTick ? MIN_PRICE : tickToPrice(options.tickLower));
     setMaxPosition(isEndMaxTick ? MAX_PRICE : tickToPrice(options.tickUpper));
 
-    if (isEndMinTick && isEndMaxTick) {
-      setFullRange(true);
-    }
+    setFullRange(isEndMinTick && isEndMaxTick);
   }, [options, feeTier]);
 
   useEffect(() => {

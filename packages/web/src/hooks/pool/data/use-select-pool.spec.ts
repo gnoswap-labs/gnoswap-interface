@@ -89,6 +89,23 @@ describe("useSelectPool cache freshness", () => {
     );
   }
 
+  it("uses the same bounded quote range after leaving a full-range position as on direct entry", () => {
+    const full = { tickLower: -887220, tickUpper: 887220 };
+    const bounded = { tickLower: 0, tickUpper: 120 };
+    const select = (options: typeof bounded) => useSelectPool({ tokenA, tokenB, feeTier: "FEE_3000", options });
+    const current = renderHook(select, { wrapper, initialProps: full });
+    expect(current.result.current.selectedFullRange).toBe(true);
+
+    current.rerender(bounded);
+    const direct = renderHook(select, { wrapper, initialProps: bounded });
+    expect(current.result.current.selectedFullRange).toBe(false);
+    expect(current.result.current.minPrice).toBe(direct.result.current.minPrice);
+    expect(current.result.current.maxPrice).toBe(direct.result.current.maxPrice);
+
+    current.rerender(full);
+    expect(current.result.current.selectedFullRange).toBe(true);
+  });
+
   it("reuses a fresh pool without unnecessary DB or RPC requests", async () => {
     const { result } = mountPool();
     await waitFor(() => expect(result.current.renderState()).toBe("DONE"));
