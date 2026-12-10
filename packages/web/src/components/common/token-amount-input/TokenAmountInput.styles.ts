@@ -53,23 +53,6 @@ export const TokenAmountInputWrapper = styled.div`
         padding: 6px 10px;
         margin: -6px -10px;
         cursor: pointer;
-
-        .max-badge {
-          box-sizing: content-box;
-          display: flex;
-          justify-content: center;
-          align-items: center;
-          padding: 1px 6px;
-          height: 14px;
-          border-radius: 36px;
-          background: rgba(0, 89, 255, 0.2);
-          font-size: 11px;
-          font-weight: 500;
-          color: #007aff;
-        }
-        &:hover .max-badge {
-          background: ${({ theme }) => (theme.themeKey === "dark" ? "rgba(0, 89, 255, 0.1)" : "rgba(0, 89, 255, 0.3)")};
-        }
       }
     }
   }

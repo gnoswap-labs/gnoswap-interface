@@ -61,6 +61,8 @@ export enum QUERY_KEY {
   poolPositions = "poolPositions",
   estimateReposition = "estimateReposition",
   positionDetail = "positionDetail",
+  // portfolio
+  portfolioRewards = "portfolioRewards",
   // swap
   swapHistory = "swap-history",
   // router

@@ -57,7 +57,25 @@
       "tooltip": "未领取的奖励总额。"
     },
     "claimAll": {
-      "btn": "全部申请"
+      "btn": "全部申请",
+      "limit": "全部申请已超出交易限制。请在下方分别申领奖励。",
+      "limitIcon": "超出交易限制"
+    },
+    "rewardBreakdown": {
+      "claim": "申领",
+      "itemLimit": "超出交易限制",
+      "section": {
+        "gnsDelegation": "GNS 委托奖励",
+        "launchpad": "Launchpad 奖励",
+        "positionStaking": "仓位质押奖励",
+        "swapFees": "兑换手续费"
+      },
+      "target": {
+        "deposit": "存款 #{{id}}",
+        "emission": "发放",
+        "position": "仓位 #{{id}}",
+        "protocolFee": "{{token}} 协议费用"
+      }
     },
     "stakedPosi": {
       "dataTooltip": {

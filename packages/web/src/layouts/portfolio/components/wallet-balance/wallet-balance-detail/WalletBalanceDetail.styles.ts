@@ -20,18 +20,12 @@ export const WalletBalanceDetailWrapper = styled.div`
     &::before {
       width: 14.8px;
       height: 14.8px;
-      background-color: ${({ theme }) => theme.color.background04Hover};
+      background-color: ${({ theme }) => theme.color.background17};
     }
   }
-  .claimable-rewards {
-    .value {
-      max-width: 180px;
-      @media (max-width: 968px) {
-        max-width: max-content;
-      }
-    }
+  .claim-limit-icon {
+    display: inline-flex;
   }
-
   ${media.mobile} {
     flex-direction: column;
   }

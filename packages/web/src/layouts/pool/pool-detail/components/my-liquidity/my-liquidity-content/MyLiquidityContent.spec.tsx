@@ -3,10 +3,15 @@ import { Provider as JotaiProvider } from "jotai";
 import type { ComponentProps, ReactNode } from "react";
 
 import { initialPool } from "@models/pool/pool-model";
+import {
+  PortfolioRewardSectionModel,
+  PortfolioRewardSectionType,
+  PortfolioRewardsModel,
+  PortfolioRewardTokenModel,
+} from "@models/portfolio/portfolio-rewards-model";
 import { PoolPositionModel } from "@models/position/pool-position-model";
 import { TokenModel } from "@models/token/token-model";
 import GnoswapThemeProvider from "@providers/gnoswap-theme-provider/GnoswapThemeProvider";
-import { PositionRewardsResponse } from "@repositories/position/response";
 import { DEVICE_TYPE } from "@styles/media";
 
 import MyLiquidityContent from "./MyLiquidityContent";
@@ -50,23 +55,40 @@ const atom: TokenModel = {
   displaySymbol: "ATOM",
   decimals: 18,
 };
-const rewards: PositionRewardsResponse = {
-  claimed: {
-    swapFee: [
-      { tokenPath: usdc.path, amount: "123456789", usdValue: "10" },
-      { tokenPath: atom.path, amount: "1230000000000000000", usdValue: "2" },
-    ],
-    internalReward: [{ tokenPath: usdc.path, amount: "4000000", usdValue: "5" }],
-    externalReward: [{ tokenPath: "gno.land/r/demo/delisted", amount: "9000000", usdValue: "7" }],
-  },
-  claimable: { swapFee: [], internalReward: [], externalReward: [] },
-  positionsWithSwapFee: [],
-  positionsWithStakingReward: [],
-  totalUsd: {
-    claimed: { swapFee: "12", internalReward: "5", externalReward: "7", total: "24" },
-    claimable: { swapFee: "0", internalReward: "0", externalReward: "0", total: "0" },
-  },
-};
+const reward = (tokenPath: string, amount: string, decimals: number, usdValue: string): PortfolioRewardTokenModel => ({
+  tokenPath,
+  amount,
+  decimals,
+  usdValue,
+  usdCoverage: "UNKNOWN",
+  claimTargetIds: [],
+});
+const section = (
+  type: PortfolioRewardSectionType,
+  usdValue: string | null,
+  tokens: PortfolioRewardTokenModel[],
+): PortfolioRewardSectionModel => ({
+  section: type,
+  usdValue,
+  usdCoverage: usdValue === null ? "NONE" : tokens.length === 0 ? "COMPLETE" : "UNKNOWN",
+  tokens,
+});
+// Like the merged result of the section queries: only the sections that loaded are present. The bucket total is a
+// sentinel, because the pool total must come from the sections themselves.
+const rewardsOf = (...sections: PortfolioRewardSectionModel[]): PortfolioRewardsModel => ({
+  claimable: { usdValue: "0", usdCoverage: "COMPLETE", sections: [] },
+  claimed: { usdValue: "999", usdCoverage: "PARTIAL", sections },
+  claimTargets: [],
+});
+const swapFees = section("SWAP_FEES", "12", [
+  reward(usdc.path, "123456789", 6, "10"),
+  reward(atom.path, "1230000000000000000", 18, "2"),
+]);
+const stakingRewards = section("POSITION_STAKING_REWARDS", "12", [
+  reward(usdc.path, "4000000", 6, "5"),
+  reward("gno.land/r/demo/delisted", "9000000", 6, "7"),
+]);
+const rewards = rewardsOf(swapFees, stakingRewards);
 const position: PoolPositionModel = {
   id: 1,
   lpTokenId: "1",
@@ -119,16 +141,26 @@ const wrapper = ({ children }: { children: ReactNode }) => (
 describe("MyLiquidityContent cumulative claims", () => {
   it("shows captured totals and all tooltip rows for a wallet with no open positions or current prices", () => {
     const { container } = render(<MyLiquidityContent {...baseProps} />, { wrapper });
-    const claimed = within(container.querySelectorAll("section")[1]);
+    const claimedSection = container.querySelectorAll("section")[1];
+    const claimed = within(claimedSection);
 
     expect(claimed.getByText("$24")).toBeInTheDocument();
     expect(claimed.getByText("123.456789")).toBeInTheDocument();
     expect(claimed.getByText("1.23")).toBeInTheDocument();
+    // A token missing from the token list keeps the amount, because the API reports its decimals.
     const delistedRow = claimed.getByText("delisted", { selector: "span.position" }).closest(".list");
-    expect(delistedRow).toHaveTextContent("-");
-    expect(claimed.getByText("$7")).toBeInTheDocument();
+    expect(delistedRow?.lastElementChild).toHaveTextContent(/^9$/);
     expect(baseProps.claimAll).not.toHaveBeenCalled();
     expect(within(container).queryByRole("button", { name: "Pool:position.card.btn.claimAll" })).toBeNull();
+    // Staking rewards arrive with internal and external rewards combined, so no provenance is claimed.
+    expect(Array.from(claimedSection.querySelectorAll(".list > .title"), title => title.textContent)).toEqual([
+      "business:rewardType.swap_fee",
+      "$12",
+      "Pool:position.card.reward",
+      "$12",
+    ]);
+    expect(claimed.queryByText("business:rewardType.internal_reward")).toBeNull();
+    expect(claimed.queryByText("business:rewardType.external_reward")).toBeNull();
   });
 
   it.each([false, true])("orders claimed and claimable by pool and keeps historical rows (closed=%s)", closed => {
@@ -139,22 +171,15 @@ describe("MyLiquidityContent cumulative claims", () => {
       symbol: "EXTRA",
       displaySymbol: "EXTRA",
     };
-    const summary: PositionRewardsResponse = {
-      ...rewards,
-      claimed: {
-        ...rewards.claimed,
-        swapFee: [
-          { tokenPath: "gno.land/r/demo/orphan", amount: "9000000", usdValue: "4" },
-          rewards.claimed.swapFee[1],
-          { tokenPath: extraToken.path, amount: "2000000", usdValue: "3" },
-          rewards.claimed.swapFee[0],
-        ],
-      },
-      totalUsd: {
-        ...rewards.totalUsd,
-        claimed: { ...rewards.totalUsd.claimed, swapFee: "19", total: "31" },
-      },
-    };
+    const summary = rewardsOf(
+      section("SWAP_FEES", "19", [
+        reward("gno.land/r/demo/orphan", "9000000", 6, "4"),
+        reward(atom.path, "1230000000000000000", 18, "2"),
+        reward(extraToken.path, "2000000", 6, "3"),
+        reward(usdc.path, "123456789", 6, "10"),
+      ]),
+      stakingRewards,
+    );
     const { container } = render(
       <MyLiquidityContent
         {...baseProps}
@@ -193,18 +218,15 @@ describe("MyLiquidityContent cumulative claims", () => {
     ]);
     expect(claimedSection.querySelector(".content-value")).toHaveTextContent("$31");
     expect(within(claimedSection).getAllByText("$19")).toHaveLength(2);
+    expect(within(claimedSection).getAllByText("$12")).toHaveLength(2);
     expect(within(claimedSection).getByText("123.456789")).toBeInTheDocument();
     expect(within(claimedSection).getByText("1.23")).toBeInTheDocument();
     expect(within(claimedSection).getByText("EXTRA", { selector: "span.position" }).closest(".list")).toHaveTextContent(
       "2",
     );
     expect(
-      within(claimedSection).getByText("orphan", { selector: "span.position" }).closest(".list"),
-    ).toHaveTextContent("-");
-    expect(
-      within(claimedSection).getByText("delisted", { selector: "span.position" }).closest(".list"),
-    ).toHaveTextContent("-");
-    expect(within(claimedSection).getByText("$7")).toBeInTheDocument();
+      within(claimedSection).getByText("orphan", { selector: "span.position" }).closest(".list")?.lastElementChild,
+    ).toHaveTextContent(/^9$/);
   });
 
   it("keeps cumulative claims stable when list pagination, closed positions, and live prices change", () => {
@@ -239,6 +261,38 @@ describe("MyLiquidityContent cumulative claims", () => {
     expect(within(claimedSection).queryByText("USDC")).toBeNull();
   });
 
+  it("shows only the section that loaded and never presents it as the total", () => {
+    const { container } = render(<MyLiquidityContent {...baseProps} positionRewards={rewardsOf(swapFees)} />, {
+      wrapper,
+    });
+    const claimedSection = container.querySelectorAll("section")[1];
+
+    expect(claimedSection.querySelector(".content-value")).toHaveTextContent(/^-$/);
+    expect(Array.from(claimedSection.querySelectorAll(".apr-value"), value => value.textContent)).toEqual(["$12", "-"]);
+    // The breakdown belongs to the unavailable total.
+    expect(claimedSection.querySelector(".coin-info")).toBeNull();
+    expect(within(claimedSection).queryByText("$999")).toBeNull();
+  });
+
+  it("keeps a claimed section without a USD valuation unavailable instead of zero", () => {
+    const unvalued = section("SWAP_FEES", null, [reward(usdc.path, "123456789", 6, "0")]);
+    const { container } = render(
+      <MyLiquidityContent {...baseProps} positionRewards={rewardsOf(unvalued, stakingRewards)} />,
+      { wrapper },
+    );
+    const claimedSection = container.querySelectorAll("section")[1];
+
+    expect(claimedSection.querySelector(".content-value")).toHaveTextContent(/^-$/);
+    expect(Array.from(claimedSection.querySelectorAll(".apr-value"), value => value.textContent)).toEqual(["-", "$12"]);
+    expect(Array.from(claimedSection.querySelectorAll(".list > .title"), title => title.textContent)).toEqual([
+      "business:rewardType.swap_fee",
+      "-",
+      "Pool:position.card.reward",
+      "$12",
+    ]);
+    expect(within(claimedSection).getByText("123.456789")).toBeInTheDocument();
+  });
+
   it("loads historical claims independently of the position list", () => {
     const { container, rerender } = render(<MyLiquidityContent {...baseProps} isLoadingPositionsById />, { wrapper });
     const claimedSection = container.querySelectorAll("section")[1];
@@ -250,14 +304,7 @@ describe("MyLiquidityContent cumulative claims", () => {
   });
 
   it("distinguishes a successful empty history from an unavailable history", () => {
-    const emptyRewards: PositionRewardsResponse = {
-      ...rewards,
-      claimed: { swapFee: [], internalReward: [], externalReward: [] },
-      totalUsd: {
-        ...rewards.totalUsd,
-        claimed: { swapFee: "0", internalReward: "0", externalReward: "0", total: "0" },
-      },
-    };
+    const emptyRewards = rewardsOf(section("SWAP_FEES", "0", []), section("POSITION_STAKING_REWARDS", "0", []));
     const { container } = render(<MyLiquidityContent {...baseProps} positionRewards={emptyRewards} />, { wrapper });
     expect(container.querySelectorAll("section")[1].querySelector(".content-value")).toHaveTextContent("$0");
   });

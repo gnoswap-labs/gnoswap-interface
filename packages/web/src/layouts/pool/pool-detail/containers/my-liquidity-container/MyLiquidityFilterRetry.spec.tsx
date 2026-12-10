@@ -41,7 +41,9 @@ jest.mock("@hooks/common/use-message", () => ({ useMessage: () => ({ getMessage:
 jest.mock("@hooks/common/use-transaction-event-store", () => ({ useTransactionEventStore: () => ({ enqueueEvent: jest.fn() }) }));
 jest.mock("@hooks/token/data/use-token-data", () => ({ useTokenData: () => ({ tokens: [], tokenPrices: {}, updateBalances: jest.fn() }) }));
 jest.mock("@query/address", () => ({ useGetUsernameByAddress: () => ({ data: "" }) }));
-jest.mock("@query/positions", () => ({ ...jest.requireActual("@query/positions"), useGetPositionRewards: () => ({ data: null }) }));
+jest.mock("@query/portfolio", () => ({
+  useGetPositionRewardSections: () => ({ data: null, isInitialLoading: false }),
+}));
 jest.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 jest.mock("../../components/my-liquidity/my-liquidity-header/MyLiquidityHeader", () => ({ __esModule: true, default: ({ showClosePositionButton, handleSetIsClosePosition }: { showClosePositionButton: boolean; handleSetIsClosePosition: () => void }) => showClosePositionButton ? <button onClick={handleSetIsClosePosition}>Closed filter</button> : null }));
 jest.mock("../../components/my-liquidity/my-liquidity-content/MyLiquidityContent", () => ({ __esModule: true, default: () => null }));

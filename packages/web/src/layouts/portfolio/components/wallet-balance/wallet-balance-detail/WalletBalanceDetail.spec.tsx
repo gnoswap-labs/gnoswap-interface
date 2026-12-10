@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 
 import type { TokenModel } from "@models/token/token-model";
 import GnoswapThemeProvider from "@providers/gnoswap-theme-provider/GnoswapThemeProvider";
-import type { PositionRewardsResponse } from "@repositories/position/response";
+import type { PortfolioRewardBucketModel } from "@models/portfolio/portfolio-rewards-model";
 import { DEVICE_TYPE } from "@styles/media";
 
 import WalletBalanceDetail, { type WalletBalanceDetailProps } from "./WalletBalanceDetail";
@@ -84,26 +84,50 @@ describe("WalletBalanceDetail Component", () => {
     priceID: "ATOM",
   };
 
+  const sections = (
+    ["SWAP_FEES", "POSITION_STAKING_REWARDS", "GNS_DELEGATION_REWARDS", "LAUNCHPAD_REWARDS"] as const
+  ).map(section => ({ section, usdValue: "0", usdCoverage: "COMPLETE" as const, tokens: [] as never[] }));
+  const bucket = (tokenPath: string, amount: string, usdValue: string): PortfolioRewardBucketModel => ({
+    usdValue,
+    usdCoverage: "COMPLETE",
+    sections: sections.map(section =>
+      section.section === "SWAP_FEES"
+        ? {
+            ...section,
+            usdValue,
+            tokens: [{ tokenPath, amount, decimals: 18, usdValue, usdCoverage: "COMPLETE", claimTargetIds: [] }],
+          }
+        : section,
+    ),
+  });
+
   const baseProps: WalletBalanceDetailProps = {
     balanceDetailInfo: {
       availableBalance: "324,324.34",
       stakedBalance: "$2,453,251.20",
       stakedGns: "0",
       unstakedLP: "$132,423.34",
-      claimableRewards: "$1213.23",
+      claimableRewards: "1213.23",
       loadingBalance: false,
       loadingPositions: false,
       loadingRewards: false,
-      totalClaimedRewards: "$1213.23",
+      totalClaimedRewards: "1213.23",
     },
     connected: true,
-    claimAll: () => {
-      return;
+    claimAll: jest.fn(),
+    claimControls: {
+      isClaiming: false,
+      isClaimingAll: false,
+      claimingKey: null,
+      limitExceeded: false,
+      limitedKeys: new Set(),
+      limitNotice: 0,
+      claimAll: jest.fn(),
+      claim: jest.fn(),
     },
     breakpoint: DEVICE_TYPE.WEB,
     isSwitchNetwork: false,
-    loadngTransactionClaim: false,
-    positionRewards: null,
+    portfolioRewards: null,
     positionSummary: null,
     tokens: [],
     tokenPrices: {},
@@ -123,71 +147,41 @@ describe("WalletBalanceDetail Component", () => {
     renderWalletBalanceDetail();
   });
 
-  it("applies token decimals to claimed and claimable reward popup amounts", () => {
-    const positionRewards: PositionRewardsResponse = {
-      claimed: {
-        swapFee: [
-          { tokenPath: usdcToken.path, amount: "123456789", usdValue: "10" },
-          { tokenPath: atomToken.path, amount: "1230000000000000000", usdValue: "2" },
-        ],
-        internalReward: [],
-        externalReward: [],
-      },
-      claimable: {
-        swapFee: [],
-        internalReward: [{ tokenPath: usdcToken.path, amount: "7654321", usdValue: "3" }],
-        externalReward: [],
-      },
-      totalUsd: {
-        claimed: {
-          swapFee: "12",
-          internalReward: "0",
-          externalReward: "0",
-          total: "12",
-        },
-        claimable: {
-          swapFee: "0",
-          internalReward: "3",
-          externalReward: "0",
-          total: "3",
-        },
-      },
-      positionsWithSwapFee: [],
-      positionsWithStakingReward: [],
-    };
-
+  it("shows both reward breakdowns and offers Claim All only for claimable targets", () => {
+    const claimable = bucket(atomToken.path, "1230000000000000000", "3");
+    claimable.sections[0].tokens[0].claimTargetIds = ["LP_FEE:position=1"];
     renderWalletBalanceDetail({
-      positionRewards,
+      portfolioRewards: {
+        claimable,
+        claimed: bucket(usdcToken.path, "123456789000000000000", "12"),
+        claimTargets: [{ id: "LP_FEE:position=1", type: "LP_FEE", positionId: "1", tokenAmounts: [{ tokenPath: "ugnot", amount: "1" }] }],
+      },
       tokens: [usdcToken, atomToken],
     });
 
     expect(screen.getByText("123.456789")).toBeInTheDocument();
     expect(screen.getByText("1.23")).toBeInTheDocument();
-    expect(screen.getByText("7.654321")).toBeInTheDocument();
+    expect(screen.getAllByText("Wallet:overral.rewardBreakdown.section.launchpad")).toHaveLength(2);
+    expect(screen.getByRole("button", { name: "Wallet:overral.claimAll.btn" })).toBeEnabled();
   });
 
-  it("preserves historical USD and the token row when current metadata is unavailable", () => {
+  it("shows unavailable rewards as unknown, without a breakdown or Claim All", () => {
     renderWalletBalanceDetail({
-      balanceDetailInfo: { ...baseProps.balanceDetailInfo, totalClaimedRewards: "7" },
-      positionRewards: {
-        claimed: {
-          swapFee: [],
-          internalReward: [],
-          externalReward: [{ tokenPath: "gno.land/r/demo/delisted", amount: "9000000", usdValue: "7" }],
-        },
-        claimable: { swapFee: [], internalReward: [], externalReward: [] },
-        positionsWithSwapFee: [],
-        positionsWithStakingReward: [],
-        totalUsd: {
-          claimed: { swapFee: "0", internalReward: "0", externalReward: "7", total: "7" },
-          claimable: { swapFee: "0", internalReward: "0", externalReward: "0", total: "0" },
-        },
-      },
+      balanceDetailInfo: { ...baseProps.balanceDetailInfo, claimableRewards: "-", totalClaimedRewards: "-" },
     });
 
-    expect(screen.getByText("delisted")).toBeInTheDocument();
-    expect(screen.getByText("delisted").closest(".list")).toHaveTextContent("-");
-    expect(screen.getAllByText("$7")).toHaveLength(2);
-    expect(screen.queryByRole("button", { name: "Wallet:overral.claimAll.btn" })).toBeNull();
+    expect(screen.queryByText("Wallet:overral.rewardBreakdown.section.swapFees")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Wallet:overral.claimAll.btn" })).not.toBeInTheDocument();
+  });
+
+  it("keeps an empty reward history at $0 with nothing to claim", () => {
+    const empty = { usdValue: "0", usdCoverage: "COMPLETE" as const, sections };
+    renderWalletBalanceDetail({
+      balanceDetailInfo: { ...baseProps.balanceDetailInfo, claimableRewards: "0", totalClaimedRewards: "0" },
+      portfolioRewards: { claimable: empty, claimed: empty, claimTargets: [] },
+    });
+
+    expect(screen.getAllByText("Wallet:overral.rewardBreakdown.section.swapFees")).toHaveLength(2);
+    expect(screen.queryByRole("button", { name: "Wallet:overral.claimAll.btn" })).not.toBeInTheDocument();
   });
 });

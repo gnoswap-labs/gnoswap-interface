@@ -1,4 +1,5 @@
 import React, { useCallback, useMemo } from "react";
+import { InlineActionBadge } from "@components/common/button/InlineActionBadge";
 import { TokenAmountInputWrapper } from "./TokenAmountInput.styles";
 import { TokenAmountInputModel } from "@hooks/token/data/use-token-amount-input";
 import { TokenModel } from "@models/token/token-model";
@@ -148,7 +149,7 @@ const TokenAmountInput: React.FC<TokenAmountInputProps> = ({
           <span className={`balance-text ${!connected ? "disable-pointer" : ""}`}>{balanceADisplay}</span>
           {isVisibleMaxButton && hasTokenBalance && (
             <button className="balance-max-button" onClick={handleFillBalance} disabled={loadingMaxAmount}>
-              <span className="max-badge">{t("common:max")}</span>
+              <InlineActionBadge className="max-badge">{t("common:max")}</InlineActionBadge>
             </button>
           )}
         </div>

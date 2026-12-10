@@ -63,8 +63,10 @@ jest.mock("@query/pools", () => ({
   useGetPoolDetailByPath: () => ({ data: undefined }),
   useGetPoolStakingListByPoolPath: () => ({ data: [] }),
 }));
+jest.mock("@query/portfolio", () => ({
+  useGetPositionRewardSections: () => ({ data: undefined, isInitialLoading: false }),
+}));
 jest.mock("@query/positions", () => ({
-  useGetPositionRewards: () => ({ data: undefined }),
   useMakePoolPositions: (positions: PoolPositionModel[]) => ({ data: positions }),
 }));
 jest.mock("@query/address", () => ({ useGetUsernameByAddress: () => ({ data: "" }) }));

@@ -80,7 +80,9 @@ jest.mock("@hooks/common/use-message", () => ({ useMessage: () => ({ getMessage:
 jest.mock("@hooks/common/use-transaction-event-store", () => ({ useTransactionEventStore: () => ({ enqueueEvent: jest.fn() }) }));
 jest.mock("@hooks/token/data/use-token-data", () => ({ useTokenData: () => ({ tokens: [], tokenPrices: {}, updateBalances: jest.fn() }) }));
 jest.mock("@query/address", () => ({ useGetUsernameByAddress: () => ({ data: "" }) }));
-jest.mock("@query/positions", () => ({ ...jest.requireActual("@query/positions"), useGetPositionRewards: () => ({ data: null }) }));
+jest.mock("@query/portfolio", () => ({
+  useGetPositionRewardSections: () => ({ data: null, isInitialLoading: false }),
+}));
 jest.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 jest.mock("../../components/my-liquidity/my-liquidity-header/MyLiquidityHeader", () => ({
   __esModule: true,
@@ -434,13 +436,13 @@ it("honors the closed toggle for a linked off-page position and excludes it from
     makePosition(99, "caller", "pool", true),
   ];
   render(view("caller", positions[25]), { wrapper: Providers });
-  expect(await screen.findByText("Position 99", { exact: false })).toBeInTheDocument();
+  await waitFor(() => expect(screen.getByText("Position 99", { exact: false })).toBeInTheDocument());
   fireEvent.click(screen.getByRole("button", { name: "Claim all" }));
   expect(claimAll.mock.calls[0][0].input.positionsWithSwapFee).not.toContain("99");
   fireEvent.click(screen.getByRole("button", { name: "Closed true" }));
   await waitFor(() => expect(screen.queryByText("Position 99", { exact: false })).not.toBeInTheDocument());
   fireEvent.click(screen.getByRole("button", { name: "Closed false" }));
-  expect(await screen.findByText("Position 99", { exact: false })).toBeInTheDocument();
+  await waitFor(() => expect(screen.getByText("Position 99", { exact: false })).toBeInTheDocument());
 });
 
 it("reopens pagination after an insertion ahead of two already loaded pages", async () => {

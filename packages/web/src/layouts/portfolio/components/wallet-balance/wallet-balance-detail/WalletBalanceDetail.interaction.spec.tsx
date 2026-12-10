@@ -1,8 +1,11 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Provider as JotaiProvider } from "jotai";
+import { useCallback, useState } from "react";
 
+import { usePortfolioRewardClaimControls } from "@hooks/portfolio/ui/use-portfolio-reward-claim-controls";
+import type { PortfolioRewardClaimTarget, PortfolioRewardsModel } from "@models/portfolio/portfolio-rewards-model";
 import type { PositionModel } from "@models/position/position-model";
 import GnoswapThemeProvider from "@providers/gnoswap-theme-provider/GnoswapThemeProvider";
 import type { PositionSummaryResponse } from "@repositories/position/response";
@@ -19,6 +22,9 @@ jest.mock("@hooks/wallet/data/use-wallet", () => ({
   useWallet: () => ({ account: { address: mockAddress }, currentChainId: mockChain, availNetwork: true }),
 }));
 jest.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
+jest.mock("@hooks/token/data/use-gnot-wugnot", () => ({
+  useGnotToGnot: () => ({ getGnotPath: (token: unknown) => token }),
+}));
 jest.mock("@components/common/missing-logo/MissingLogo", () => ({ __esModule: true, default: () => null }));
 jest.mock("@adena-wallet/sdk", () => ({
   makeMsgCallMessage: jest.fn(),
@@ -62,9 +68,18 @@ const props: WalletBalanceDetailProps = {
   connected: true,
   isSwitchNetwork: false,
   claimAll: jest.fn(),
+  claimControls: {
+    isClaiming: false,
+    isClaimingAll: false,
+    claimingKey: null,
+    limitExceeded: false,
+    limitedKeys: new Set(),
+    limitNotice: 0,
+    claimAll: jest.fn(),
+    claim: jest.fn(),
+  },
   breakpoint: DEVICE_TYPE.WEB,
-  loadngTransactionClaim: false,
-  positionRewards: null,
+  portfolioRewards: null,
   positionSummary: { stakedCount: 45 } as PositionSummaryResponse,
   tokens: [],
   tokenPrices: {},
@@ -476,5 +491,194 @@ describe("staked amount tooltip first usable data", () => {
     await user.hover(view.trigger);
     expect(mockGetPositions).not.toHaveBeenCalled();
     expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+  });
+});
+
+describe("claimable rewards breakdown", () => {
+  const fee: PortfolioRewardClaimTarget = { id: "LP_FEE:position=1", type: "LP_FEE", positionId: "1", tokenAmounts: [{ tokenPath: "ugnot", amount: "1" }] };
+  const emission: PortfolioRewardClaimTarget = { id: "GOV_EMISSION", type: "GOV_EMISSION" };
+  const sections = (
+    ["SWAP_FEES", "POSITION_STAKING_REWARDS", "GNS_DELEGATION_REWARDS", "LAUNCHPAD_REWARDS"] as const
+  ).map(section => ({ section, usdValue: "0", usdCoverage: "COMPLETE" as const, tokens: [] as never[] }));
+  const rewards: PortfolioRewardsModel = {
+    claimable: {
+      usdValue: "667",
+      usdCoverage: "COMPLETE",
+      sections: sections.map(section => {
+        if (section.section !== "SWAP_FEES" && section.section !== "GNS_DELEGATION_REWARDS") return section;
+        const target = section.section === "SWAP_FEES" ? fee : emission;
+        const usdValue = target === fee ? "7" : "660";
+        return {
+          ...section,
+          usdValue,
+          tokens: [{
+            tokenPath: `gno.land/r/${target === fee ? "usdc" : "gns"}`,
+            amount: "1000000",
+            decimals: 6,
+            usdValue,
+            usdCoverage: "COMPLETE" as const,
+            claimTargetIds: [target.id],
+          }],
+        };
+      }),
+    },
+    claimed: {
+      usdValue: "20",
+      usdCoverage: "COMPLETE",
+      sections: sections.map(section =>
+        section.section === "GNS_DELEGATION_REWARDS"
+          ? {
+              ...section,
+              usdValue: "20",
+              tokens: [{
+                tokenPath: "gno.land/r/gns",
+                amount: "40000000",
+                decimals: 6,
+                usdValue: "20",
+                usdCoverage: "COMPLETE" as const,
+                claimTargetIds: [],
+              }],
+            }
+          : section,
+      ),
+    },
+    claimTargets: [fee, emission],
+  };
+  const rewardProps = {
+    positionSummary: { stakedCount: 0 } as PositionSummaryResponse,
+    balanceDetailInfo: {
+      ...props.balanceDetailInfo,
+      stakedBalance: "0",
+      claimableRewards: "667",
+      totalClaimedRewards: "20",
+    },
+    portfolioRewards: rewards,
+  };
+
+  afterEach(() => clients.splice(0).forEach(client => client.clear()));
+
+  it("offers section claims before a limit without a warning and keeps claimed history read-only", async () => {
+    const user = userEvent.setup();
+    renderDetail(rewardProps, "$1");
+    const amount = screen.getByText("$667", { selector: ".value.has-tooltip" });
+    await user.hover(amount);
+    let tooltip = await screen.findByRole("tooltip");
+    expect(tooltip).toHaveTextContent("Wallet:overral.rewardBreakdown.section.swapFees");
+    expect(within(tooltip).getByRole("button", { name: /section.swapFees/ })).toBeEnabled();
+    expect(tooltip).not.toHaveTextContent("Wallet:overral.claimAll.limit");
+    await user.unhover(amount);
+    await waitFor(() => expect(screen.queryByRole("tooltip")).toBeNull());
+
+    const historyAmount = screen.getByText("$20", { selector: ".value.has-tooltip" });
+    act(() => historyAmount.focus());
+    tooltip = await screen.findByRole("tooltip");
+    expect(tooltip).toHaveTextContent("Wallet:overral.rewardBreakdown.section.gnsDelegation");
+    expect(within(tooltip).queryByRole("button")).toBeNull();
+    await user.tab();
+    expect(within(tooltip).getByRole("region", { name: "Wallet:overral.totalClaimed.label" })).toHaveFocus();
+  });
+
+  it("reopens the known limit without resimulating, supports keyboard claims, and rechecks a changed selection", async () => {
+    const execute = jest
+      .fn()
+      .mockResolvedValueOnce({ status: "limit" })
+      .mockResolvedValueOnce({ status: "success" })
+      .mockResolvedValueOnce({ status: "limit" });
+    const ClaimFlow = () => {
+      const [currentRewards, setCurrentRewards] = useState(rewards);
+      const claim = useCallback(async (targets: PortfolioRewardClaimTarget[], options: { usdValue: string | null }) => {
+        const result = await execute(targets, options);
+        if (result.status === "success") {
+          const completed = new Set(targets.map(target => target.id));
+          setCurrentRewards(current => ({
+            ...current,
+            claimTargets: current.claimTargets.filter(target => !completed.has(target.id)),
+            claimable: {
+              ...current.claimable,
+              usdValue: "660",
+              sections: current.claimable.sections.map(section =>
+                section.section === "SWAP_FEES" ? { ...section, usdValue: "0", tokens: [] } : section,
+              ),
+            },
+          }));
+        }
+        return result;
+      }, []);
+      const controls = usePortfolioRewardClaimControls("chain:wallet", { claim, isClaiming: false });
+      return (
+        <WalletBalanceDetail
+          {...props}
+          {...rewardProps}
+          portfolioRewards={currentRewards}
+          balanceDetailInfo={{ ...rewardProps.balanceDetailInfo, claimableRewards: currentRewards.claimable.usdValue ?? "-" }}
+          claimControls={controls}
+          claimAll={() => controls.claimAll(currentRewards.claimTargets, currentRewards.claimable.usdValue)}
+        />
+      );
+    };
+
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, cacheTime: 60_000 } } });
+    clients.push(client);
+    render(
+      <QueryClientProvider client={client}>
+        <JotaiProvider>
+          <GnoswapThemeProvider>
+            <ClaimFlow />
+          </GnoswapThemeProvider>
+        </JotaiProvider>
+      </QueryClientProvider>,
+    );
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Wallet:overral.claimAll.btn" }));
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("Wallet:overral.claimAll.limit");
+    expect(execute).toHaveBeenCalledWith([fee, emission], { usdValue: "667" });
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("tooltip")).toBeNull());
+    await user.click(screen.getByRole("button", {
+      name: "Wallet:overral.claimAll.limitIcon Wallet:overral.claimAll.btn",
+    }));
+    const tooltip = await screen.findByRole("tooltip");
+    expect(tooltip).toHaveTextContent("Wallet:overral.claimAll.limit");
+    expect(execute).toHaveBeenCalledTimes(1);
+
+    const amount = screen.getByText("$667", { selector: ".value.has-tooltip" });
+    act(() => amount.focus());
+    await user.tab();
+    await user.tab();
+    const feeClaim = within(tooltip).getByRole("button", {
+      name: "Wallet:overral.rewardBreakdown.claim Wallet:overral.rewardBreakdown.section.swapFees",
+    });
+    expect(feeClaim).toHaveFocus();
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(execute).toHaveBeenCalledWith([fee], {
+      usdValue: "7",
+      subject: "Wallet:overral.rewardBreakdown.section.swapFees",
+    }));
+    await waitFor(() => expect(feeClaim).not.toBeInTheDocument());
+    expect(within(tooltip).getByRole("button", {
+      name: "Wallet:overral.rewardBreakdown.claim Wallet:overral.rewardBreakdown.section.gnsDelegation",
+    })).toBeEnabled();
+
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("tooltip")).toBeNull());
+    await user.click(screen.getByRole("button", {
+      name: "Wallet:overral.claimAll.limitIcon Wallet:overral.claimAll.btn",
+    }));
+    await waitFor(() => expect(execute).toHaveBeenCalledTimes(3));
+    const reopened = await screen.findByRole("tooltip");
+    expect(reopened).toHaveTextContent("Wallet:overral.claimAll.limit");
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: /Wallet:overral.claimAll.btn/ })).toBeEnabled(),
+    );
+
+    expect(within(reopened).getByRole("button", {
+      name: "Wallet:overral.rewardBreakdown.claim Wallet:overral.rewardBreakdown.section.gnsDelegation",
+    })).toBeEnabled();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("tooltip")).toBeNull());
+    act(() => screen.getByText("$20", { selector: ".value.has-tooltip" }).focus());
+    const history = await screen.findByRole("tooltip");
+    expect(history).toHaveTextContent("Wallet:overral.rewardBreakdown.section.gnsDelegation");
+    expect(within(history).queryByRole("button")).toBeNull();
   });
 });
