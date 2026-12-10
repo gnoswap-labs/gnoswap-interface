@@ -33,15 +33,8 @@ export const RewardBreakdownWrapper = styled.div`
     width: min(400px, calc(100vw - 42px));
     /* Every section keeps one height, whether or not it has a Claim button. */
     .section-heading {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) auto;
-      align-items: baseline;
-      align-content: center;
       min-height: 32px;
       padding: 0;
-      .section-values {
-        align-items: baseline;
-      }
     }
   }
   .limit-notice {
@@ -159,8 +152,9 @@ export const RewardBreakdownWrapper = styled.div`
     font-weight: 600;
     .claim-badge {
       height: 20px;
-      /* Center the rendered label, not the font's line box. */
-      padding: 4px 8px 0;
+      display: grid;
+      place-items: center;
+      padding: 0 8px;
       font-size: 12px;
       line-height: 16px;
       text-align: center;
