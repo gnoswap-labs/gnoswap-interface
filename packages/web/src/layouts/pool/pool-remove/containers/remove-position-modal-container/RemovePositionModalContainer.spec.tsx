@@ -95,15 +95,23 @@ function RemovePage() {
   return <button onClick={openModal}>Remove</button>;
 }
 
-function openRemovalForm() {
+function renderRemovePage() {
   render(
     <Providers>
       <RemovePage />
       <ModalContainer />
     </Providers>,
   );
+}
+
+function confirmRemoval() {
   fireEvent.click(screen.getByRole("button", { name: "Remove" }));
   fireEvent.click(screen.getByRole("button", { name: "RemovePosition:confRemoveModal.title" }));
+}
+
+function openRemovalForm() {
+  renderRemovePage();
+  confirmRemoval();
 }
 
 beforeEach(() => {
@@ -305,4 +313,40 @@ it("keeps submission blocked when a retried scan no longer contains the selected
   getPositionData.mockReturnValue({ loading: false, isError: false, isPositionDataAvailable: true, positions: [position] });
   rerender(modal());
   expect(screen.getByRole("button", { name: "RemovePosition:confRemoveModal.title" })).toBeDisabled();
+});
+
+it("sends one wallet request for immediate repeated confirms and allows a retry after rejection", async () => {
+  removeLiquidity.mockImplementationOnce(requestApproval).mockResolvedValueOnce({ code: 0, data: { hash: "hash" } });
+  renderRemovePage();
+  fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+  const confirm = screen.getByRole("button", { name: "RemovePosition:confRemoveModal.title" });
+  fireEvent.click(confirm);
+  fireEvent.click(confirm);
+  expect(removeLiquidity).toHaveBeenCalledTimes(1);
+
+  fireEvent.click(await screen.findByRole("button", { name: "Reject" }));
+  expect(await screen.findByText("Modal:confirm.general.rejected.title")).toBeVisible();
+  closeResultAndExpectToStay("RemovePosition:confRemoveModal.title", false);
+  expect(removeLiquidity).toHaveBeenCalledTimes(1);
+
+  confirmRemoval();
+  expect(await screen.findByText("Modal:confirm.general.submitted.title")).toBeVisible();
+  expect(removeLiquidity).toHaveBeenCalledTimes(2);
+});
+
+it("releases the in-flight guard when the repository throws", async () => {
+  jest.spyOn(console, "error").mockReturnValue(undefined);
+  removeLiquidity.mockRejectedValueOnce(new Error("Wallet unavailable")).mockResolvedValueOnce({ code: 0, data: { hash: "hash" } });
+  renderRemovePage();
+  fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+  const confirm = screen.getByRole("button", { name: "RemovePosition:confRemoveModal.title" });
+  fireEvent.click(confirm);
+  fireEvent.click(confirm);
+  expect(removeLiquidity).toHaveBeenCalledTimes(1);
+
+  expect(await screen.findByText("Modal:confirm.general.failed.title")).toBeVisible();
+  closeResultAndExpectToStay("RemovePosition:confRemoveModal.title", false);
+  confirmRemoval();
+  expect(await screen.findByText("Modal:confirm.general.submitted.title")).toBeVisible();
+  expect(removeLiquidity).toHaveBeenCalledTimes(2);
 });

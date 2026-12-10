@@ -99,6 +99,7 @@ const RemovePositionModalContainer = ({
   const currentConfirmation = useRef({ canSubmit, scopeMatches, invalidated, isError, isPoolError, confirmationQueryScope, selectedPositions });
   currentConfirmation.current = { canSubmit, scopeMatches, invalidated, isError, isPoolError, confirmationQueryScope, selectedPositions };
   const mounted = useRef(true);
+  const submitting = useRef(false);
   useEffect(() => {
     mounted.current = true;
     return () => { mounted.current = false; };
@@ -137,11 +138,20 @@ const RemovePositionModalContainer = ({
   const removeOnSubmit = async (): Promise<void> => {
     const address = account?.address;
     const current = currentConfirmation.current;
-    if (!mounted.current || !address || !canSubmit || !current.canSubmit ||
+    if (submitting.current || !mounted.current || !address || !canSubmit || !current.canSubmit ||
       current.confirmationQueryScope !== confirmationQueryScope || current.selectedPositions !== selectedPositions) {
       return;
     }
 
+    submitting.current = true;
+    try {
+      await submitRemoval(address);
+    } finally {
+      submitting.current = false;
+    }
+  };
+
+  const submitRemoval = async (address: string): Promise<void> => {
     const { showResult, showPending } = beginFeedback();
     const messageData = toPoolPairMessageData(pooledTokenInfos, toReceivedToken);
     if (!messageData) {
