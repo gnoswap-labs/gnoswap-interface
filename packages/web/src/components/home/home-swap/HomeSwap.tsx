@@ -1,10 +1,9 @@
-import React, { useCallback } from "react";
+import React from "react";
 import { cx } from "@emotion/css";
 import { wrapper } from "./HomeSwap.styles";
 import Button, { ButtonHierarchy } from "@components/common/button/Button";
 import SelectPairButton from "@components/common/select-pair-button/SelectPairButton";
 import IconSwapArrowDown from "@components/common/icons/IconSwapArrowDown";
-import { SwapTokenInfo } from "@models/swap/swap-token-info";
 import { useWindowSize } from "@hooks/common/use-window-size";
 import { useTranslation } from "next-i18next";
 import IconRightArrow from "@components/common/icons/IconRightArrow";
@@ -13,14 +12,11 @@ import { pulseSkeletonStyle } from "@constants/skeleton.constant";
 import IconWallet from "@components/common/icons/IconWallet";
 
 interface HomeSwapProps {
-  swapTokenInfo: SwapTokenInfo;
+  tokenA: TokenModel;
+  tokenB: TokenModel;
+  tokenAUSDStr: string;
   swapNow: () => void;
   connected: boolean;
-  tokenBTransition?: {
-    isChanging: boolean;
-    prevToken: TokenModel | null;
-  };
-  tokenB: TokenModel | null;
 }
 
 // Interface for animating token conversions
@@ -33,7 +29,7 @@ const UI_SAMPLE_MIN = 0;
 const UI_SAMPLE_VALUE = 1_000;
 const TOKEN_TRANSITION_DURATION = 500 as const;
 
-const HomeSwap: React.FC<HomeSwapProps> = ({ swapTokenInfo, swapNow, connected, tokenB }) => {
+const HomeSwap: React.FC<HomeSwapProps> = ({ tokenA, tokenB, tokenAUSDStr, swapNow, connected }) => {
   const { t } = useTranslation();
   const { breakpoint } = useWindowSize();
 
@@ -70,10 +66,6 @@ const HomeSwap: React.FC<HomeSwapProps> = ({ swapTokenInfo, swapNow, connected, 
     }
   }, [tokenB]);
 
-  const onClickSwapNow = useCallback(() => {
-    swapNow();
-  }, [swapNow]);
-
   return breakpoint === "tablet" || breakpoint === "web" ? (
     <div css={wrapper}>
       <div className="header">
@@ -84,11 +76,11 @@ const HomeSwap: React.FC<HomeSwapProps> = ({ swapTokenInfo, swapNow, connected, 
           <div className="amount">
             <div className="amount-text">{UI_SAMPLE_VALUE}</div>
             <div className="token">
-              <SelectPairButton token={swapTokenInfo.tokenA} hiddenModal />
+              <SelectPairButton token={tokenA} hiddenModal />
             </div>
           </div>
           <div className="info">
-            <span className="price-text">{swapTokenInfo.tokenAUSDStr}</span>
+            <span className="price-text">{tokenAUSDStr}</span>
             <span className={`balance-text ${connected ? "balance-text-disabled" : ""}`}>
               <IconWallet />
               {UI_SAMPLE_VALUE.toLocaleString()}
@@ -99,18 +91,17 @@ const HomeSwap: React.FC<HomeSwapProps> = ({ swapTokenInfo, swapNow, connected, 
           <div className="amount">
             <div className="skeleton" css={pulseSkeletonStyle({ w: "100px", h: "32px" })} />
             <div className="token">
-              <SelectPairButton token={swapTokenInfo.tokenB} hiddenModal isChanging={tokenBTransition?.isChanging} />
+              <SelectPairButton token={tokenB} hiddenModal isChanging={tokenBTransition.isChanging} />
             </div>
           </div>
           <div className="info">
             <div className="skeleton" css={pulseSkeletonStyle({ w: "77px", h: "16px" })} />
-            {tokenBTransition?.isChanging ? (
+            {tokenBTransition.isChanging ? (
               <div className="skeleton" css={pulseSkeletonStyle({ w: "40px", h: "16px" })} />
             ) : (
               <span
                 className={cx("balance-text", {
                   "balance-text-disabled": connected,
-                  isChanging: tokenBTransition?.isChanging,
                 })}
               >
                 <IconWallet />
@@ -139,7 +130,7 @@ const HomeSwap: React.FC<HomeSwapProps> = ({ swapTokenInfo, swapNow, connected, 
             fontType: "body7",
             hierarchy: ButtonHierarchy.Primary,
           }}
-          onClick={onClickSwapNow}
+          onClick={swapNow}
         />
       </div>
     </div>
