@@ -21,11 +21,10 @@ import { useMaxNativeAmount } from "@hooks/gas";
 import { useTokenData } from "@hooks/token/data/use-token-data";
 import { useWallet } from "@hooks/wallet/data/use-wallet";
 import { usePositionModal } from "@hooks/wallet/ui/use-position-modal";
-import { TokenModel } from "@models/token/token-model";
+import { isTokenTradable, TokenModel } from "@models/token/token-model";
 import { DEVICE_TYPE } from "@styles/media";
 import { formatPrice } from "@utils/new-number-utils";
 import { capitalize } from "@utils/string-utils";
-import { canSendToken } from "@utils/token-restrictions";
 import { isAmountLessThanTokenMinimum } from "@utils/token-utils";
 import { isValidAddress } from "@utils/validation-utils";
 
@@ -106,11 +105,10 @@ const AssetSendModal: React.FC<Props> = ({
 
   const { account, isSwitchNetwork } = useWallet();
   const walletRepository = useOptionalGnoswapContext()?.walletRepository;
-  // xGNS cannot be sent, so a preselected one counts as no token: nothing to enter or submit for it.
-  const withdrawInfo = canSendToken(requestedWithdrawInfo) ? requestedWithdrawInfo : undefined;
+  const withdrawInfo = requestedWithdrawInfo && isTokenTradable(requestedWithdrawInfo) ? requestedWithdrawInfo : undefined;
   const selectToken = useCallback(
     (token: TokenModel) => {
-      if (canSendToken(token)) changeToken(token);
+      if (isTokenTradable(token)) changeToken(token);
     },
     [changeToken],
   );
@@ -295,7 +293,7 @@ const AssetSendModal: React.FC<Props> = ({
                       token={withdrawInfo ?? null}
                       changeToken={selectToken}
                       callback={callback}
-                      excludeXgns
+                      tradableOnly
                     />
                   </div>
                 </div>

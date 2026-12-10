@@ -10,13 +10,12 @@ import { usePortfolioClaim } from "@hooks/portfolio/data/use-portfolio-claim";
 import { usePortfolioRewardClaimControls } from "@hooks/portfolio/ui/use-portfolio-reward-claim-controls";
 import { useTokenData } from "@hooks/token/data/use-token-data";
 import { useWallet } from "@hooks/wallet/data/use-wallet";
-import { TokenModel } from "@models/token/token-model";
+import { isTokenTradable, TokenModel } from "@models/token/token-model";
 import { useGetAvgBlockTime } from "@query/address";
 import { useGetPortfolioRewards } from "@query/portfolio";
 import { useGetPositionSummary } from "@query/positions";
 import { useGetAllTokenPrices } from "@query/token";
 import { formatOtherPrice } from "@utils/new-number-utils";
-import { canSendToken } from "@utils/token-restrictions";
 import { makeRawTokenAmount } from "@utils/token-utils";
 import { isEmptyObject } from "@utils/validation-utils";
 
@@ -197,7 +196,7 @@ const WalletBalanceContainer: React.FC = () => {
   const { isConfirm, setIsConfirm, onSubmit: handleSubmit } = useSendAsset();
 
   const onSubmit = (amount: string, address: string) => {
-    if (!withdrawInfo || !canSendToken(withdrawInfo) || !account?.address) return;
+    if (!withdrawInfo || !isTokenTradable(withdrawInfo) || !account?.address) return;
     handleSubmit(
       {
         fromAddress: account.address,

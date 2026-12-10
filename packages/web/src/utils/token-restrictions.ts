@@ -20,9 +20,6 @@ if (configuredXgnsRealm) {
 export const isXgnsToken = (token: Pick<TokenModel, "path"> | null | undefined): boolean =>
   !!token?.path && xgnsTokenPaths.has(token.path);
 
-/** xGNS is a receipt of delegation and cannot be sent to another address. Other tokens keep their own rules. */
-export const canSendToken = (token: Pick<TokenModel, "path"> | null | undefined): boolean => !isXgnsToken(token);
-
 /**
  * Pools take tokens the API does not mark as non-tradable, except xGNS.
  * Metadata that does not report tradability keeps working, as everywhere else.

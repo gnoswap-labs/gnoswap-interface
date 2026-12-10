@@ -37,17 +37,12 @@ jest.mock("@components/common/select-pair-button/SelectPairButton", () => ({
   default: ({
     token,
     changeToken,
-    excludeXgns,
-    tradableOnly,
   }: {
     token: TokenModel | null;
     changeToken: (token: TokenModel) => void;
-    excludeXgns?: boolean;
-    tradableOnly?: boolean;
   }) => (
     <>
       <span>{token?.displaySymbol ?? "Select"}</span>
-      <span data-testid="picker-policy">{`${!!excludeXgns}:${!!tradableOnly}`}</span>
       <button onClick={() => changeToken(mockPickedToken)}>pick</button>
     </>
   ),
@@ -187,18 +182,18 @@ describe("AssetSendModal", () => {
     expect(screen.getByRole("button", { name: "common:btn.insuffiBal" })).toBeDisabled();
   });
 
-  describe("xGNS", () => {
-    const xgns: TokenModel = { ...token, path: "gno.land/r/gnoswap/gov/xgns.xGNS", symbol: "xGNS", displaySymbol: "xGNS" };
-    const xgnsRealm: TokenModel = { ...xgns, path: "gno.land/r/gnoswap/gov/xgns" };
+  describe("token tradability", () => {
+    const xgns: TokenModel = {
+      ...token,
+      path: "gno.land/r/gnoswap/gov/xgns.xGNS",
+      symbol: "xGNS",
+      displaySymbol: "xGNS",
+      tradable: false,
+    };
+    const otherNonTradable: TokenModel = { ...token, path: "gno.land/r/test/ntd", tradable: false };
 
-    it("offers a picker that leaves xGNS out, without restricting it to tradable tokens", () => {
-      renderModal({ amount: "1" });
-
-      expect(screen.getByTestId("picker-policy")).toHaveTextContent("true:false");
-    });
-
-    it.each([xgns, xgnsRealm])("does not treat a preselected xGNS ($path) as a token to send", xgnsToken => {
-      const { handleSubmit } = renderModal({ amount: "1", withdrawInfo: xgnsToken });
+    it.each([xgns, otherNonTradable])("rejects a preselected non-tradable token ($path)", restrictedToken => {
+      const { handleSubmit } = renderModal({ amount: "1", withdrawInfo: restrictedToken });
 
       expect(screen.getByText("Select")).toBeInTheDocument();
       const button = screen.getByRole("button", { name: "Wallet:assetSendModal.btn.selectToken" });
@@ -207,7 +202,7 @@ describe("AssetSendModal", () => {
       expect(handleSubmit).not.toHaveBeenCalled();
     });
 
-    it("ignores a delayed selection of xGNS but forwards other tokens, even when they are not tradable", () => {
+    it("ignores stale non-tradable choices and accepts a tradable choice", () => {
       const changeToken = jest.fn();
       renderModal({ amount: "1", changeToken });
 
@@ -215,15 +210,17 @@ describe("AssetSendModal", () => {
       fireEvent.click(screen.getByText("pick"));
       expect(changeToken).not.toHaveBeenCalled();
 
-      const nonTradable = { ...token, path: "gno.land/r/test/ntd", symbol: "NTD", displaySymbol: "NTD", tradable: false };
-      mockPickedToken = nonTradable;
+      mockPickedToken = otherNonTradable;
       fireEvent.click(screen.getByText("pick"));
-      expect(changeToken).toHaveBeenCalledWith(nonTradable);
+      expect(changeToken).not.toHaveBeenCalled();
+
+      mockPickedToken = { ...token, tradable: true };
+      fireEvent.click(screen.getByText("pick"));
+      expect(changeToken).toHaveBeenCalledWith(mockPickedToken);
     });
 
-    it("keeps sending a non-tradable token that is not xGNS", () => {
-      const nonTradable = { ...token, path: "gno.land/r/test/ntd", tradable: false };
-      const { handleSubmit } = renderModal({ amount: "1", withdrawInfo: nonTradable });
+    it("still accepts tokens whose metadata does not specify tradability", () => {
+      const { handleSubmit } = renderModal({ amount: "1", withdrawInfo: token });
 
       fireEvent.click(screen.getByRole("button", { name: "Wallet:assets.col.assetSend" }));
       expect(handleSubmit).toHaveBeenCalledWith("1", validAddress);
