@@ -221,6 +221,22 @@ it("opens individual approval without a third account lookup and names an unpric
   expect(wallet.getAccount).toHaveBeenCalledTimes(2);
 });
 
+it.each([
+  ["4138.831243455678003427", "$4,138.83 · Launchpad Rewards"],
+  ["0.001", "<$0.01 · Launchpad Rewards"],
+])("formats the claim estimate %s in both pending and rejected feedback", async (usdValue, description) => {
+  const { result, wallet } = setup();
+  wallet.sendTransaction.mockResolvedValue({ code: 4000, status: "failure", data: null });
+  await act(async () => {
+    await expect(result.current.claim([
+      { id: "deposit-7", type: "LAUNCH_DEPOSIT", depositId: "7" },
+    ], { usdValue, subject: "Launchpad Rewards" })).rejects.toMatchObject({ kind: "rejected" });
+  });
+
+  expect(mockFeedback.broadcastLoading).toHaveBeenCalledWith(expect.objectContaining({ description }));
+  expect(mockFeedback.broadcastRejected).toHaveBeenCalledWith(expect.objectContaining({ description }));
+});
+
 it("tracks the accepted transaction without Promise.withResolvers and waits for chain confirmation", async () => {
   const descriptor = Object.getOwnPropertyDescriptor(Promise, "withResolvers")!;
   Object.defineProperty(Promise, "withResolvers", { ...descriptor, value: undefined });

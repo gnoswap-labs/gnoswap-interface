@@ -18,6 +18,7 @@ import { DexEvent } from "@repositories/common";
 import { PortfolioClaimError, preparePortfolioClaim } from "@services/portfolio-claim/portfolio-claim";
 import { CommonState, WalletState } from "@states/index";
 import { makeRandomId } from "@utils/common";
+import { formatOtherPrice } from "@utils/new-number-utils";
 import { toTxOutcome } from "@utils/tx-outcome";
 import { showTransactionApprovalModal, withGasFee } from "@utils/transaction-utils";
 
@@ -80,7 +81,7 @@ export function usePortfolioClaim() {
     busy.current = true;
     setIsClaiming(true);
     const feedback = beginBroadcast();
-    const amount = options?.usdValue == null ? undefined : `$${options.usdValue}`;
+    const amount = options?.usdValue == null ? undefined : formatOtherPrice(options.usdValue, { isKMB: false });
     const claimDescription = amount && options?.subject ? `${amount} · ${options.subject}` : amount ?? options?.subject;
     const messageData = { tokenAAmount: claimDescription ?? "—" };
     const event = DexEvent.CLAIM_FEE;
