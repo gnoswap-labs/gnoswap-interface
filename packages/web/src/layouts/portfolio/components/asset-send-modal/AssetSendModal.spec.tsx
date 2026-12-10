@@ -34,8 +34,20 @@ jest.mock("@hooks/wallet/data/use-wallet", () => ({
 
 jest.mock("@components/common/select-pair-button/SelectPairButton", () => ({
   __esModule: true,
-  default: ({ token }: { token: TokenModel | null }) => <span>{token?.displaySymbol ?? "Select"}</span>,
+  default: ({
+    token,
+    changeToken,
+  }: {
+    token: TokenModel | null;
+    changeToken: (token: TokenModel) => void;
+  }) => (
+    <>
+      <span>{token?.displaySymbol ?? "Select"}</span>
+      <button onClick={() => changeToken(mockPickedToken)}>pick</button>
+    </>
+  ),
 }));
+let mockPickedToken!: TokenModel;
 
 const { useTokenData } = jest.requireMock("@hooks/token/data/use-token-data") as {
   useTokenData: jest.Mock;
@@ -61,13 +73,24 @@ const token: TokenModel = {
 };
 
 describe("AssetSendModal", () => {
-  const renderModal = ({ amount, handleSubmit = jest.fn() }: { amount: string; handleSubmit?: jest.Mock }) => {
+  const renderModal = ({
+    amount,
+    handleSubmit = jest.fn(),
+    withdrawInfo = token,
+    changeToken = jest.fn(),
+  }: {
+    amount: string;
+    handleSubmit?: jest.Mock;
+    withdrawInfo?: TokenModel;
+    changeToken?: jest.Mock;
+  }) => {
     const setAmount = jest.fn();
 
     useTokenData.mockReturnValue({
       tokenPrices: {},
       displayBalanceStringMap: {
         [token.path]: "10",
+        [withdrawInfo.path]: "10",
       },
     });
     useWallet.mockReturnValue({
@@ -84,11 +107,11 @@ describe("AssetSendModal", () => {
             setAmount={setAmount}
             isConfirm={false}
             breakpoint={DEVICE_TYPE.WEB}
-            withdrawInfo={token}
+            withdrawInfo={withdrawInfo}
             avgBlockTime={2.2}
             connected={true}
             close={jest.fn()}
-            changeToken={jest.fn()}
+            changeToken={changeToken}
             handleSubmit={handleSubmit}
             setIsConfirm={jest.fn()}
           />
@@ -157,5 +180,50 @@ describe("AssetSendModal", () => {
     });
     rerender();
     expect(screen.getByRole("button", { name: "common:btn.insuffiBal" })).toBeDisabled();
+  });
+
+  describe("token tradability", () => {
+    const xgns: TokenModel = {
+      ...token,
+      path: "gno.land/r/gnoswap/gov/xgns.xGNS",
+      symbol: "xGNS",
+      displaySymbol: "xGNS",
+      tradable: false,
+    };
+    const otherNonTradable: TokenModel = { ...token, path: "gno.land/r/test/ntd", tradable: false };
+
+    it.each([xgns, otherNonTradable])("rejects a preselected non-tradable token ($path)", restrictedToken => {
+      const { handleSubmit } = renderModal({ amount: "1", withdrawInfo: restrictedToken });
+
+      expect(screen.getByText("Select")).toBeInTheDocument();
+      const button = screen.getByRole("button", { name: "Wallet:assetSendModal.btn.selectToken" });
+      expect(button).toBeDisabled();
+      fireEvent.click(button);
+      expect(handleSubmit).not.toHaveBeenCalled();
+    });
+
+    it("ignores stale non-tradable choices and accepts a tradable choice", () => {
+      const changeToken = jest.fn();
+      renderModal({ amount: "1", changeToken });
+
+      mockPickedToken = xgns;
+      fireEvent.click(screen.getByText("pick"));
+      expect(changeToken).not.toHaveBeenCalled();
+
+      mockPickedToken = otherNonTradable;
+      fireEvent.click(screen.getByText("pick"));
+      expect(changeToken).not.toHaveBeenCalled();
+
+      mockPickedToken = { ...token, tradable: true };
+      fireEvent.click(screen.getByText("pick"));
+      expect(changeToken).toHaveBeenCalledWith(mockPickedToken);
+    });
+
+    it("still accepts tokens whose metadata does not specify tradability", () => {
+      const { handleSubmit } = renderModal({ amount: "1", withdrawInfo: token });
+
+      fireEvent.click(screen.getByRole("button", { name: "Wallet:assets.col.assetSend" }));
+      expect(handleSubmit).toHaveBeenCalledWith("1", validAddress);
+    });
   });
 });

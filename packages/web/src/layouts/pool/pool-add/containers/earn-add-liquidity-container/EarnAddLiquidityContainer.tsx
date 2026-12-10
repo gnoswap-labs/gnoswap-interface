@@ -15,7 +15,7 @@ import { useTokenData } from "@hooks/token/data/use-token-data";
 import { useWallet } from "@hooks/wallet/data/use-wallet";
 import { useConnectWalletModal } from "@hooks/wallet/ui/use-connect-wallet-modal";
 import { PoolModel } from "@models/pool/pool-model";
-import { isNativeToken, TokenModel } from "@models/token/token-model";
+import { isNativeToken, isTokenTradable, TokenModel } from "@models/token/token-model";
 import { SwapState } from "@states/index";
 import { formatRate } from "@utils/new-number-utils";
 import { makeRouteUrl, replaceRouteUrlWithoutNavigation } from "@utils/page.utils";
@@ -56,7 +56,16 @@ const EarnAddLiquidityContainer: React.FC = () => {
   const hasUrlReferralParameter = useMemo(() => referralFromUrl != null, [referralFromUrl]);
 
   const [swapValue, setSwapValue] = useAtom(SwapState.swap);
-  const { tokenA = null, tokenB = null, type = "EXACT_IN", isReverted, isKeepToken = false } = swapValue;
+  const {
+    tokenA: selectedTokenA = null,
+    tokenB: selectedTokenB = null,
+    type = "EXACT_IN",
+    isReverted,
+    isKeepToken = false,
+  } = swapValue;
+  const tokenA = selectedTokenA && isTokenTradable(selectedTokenA) ? selectedTokenA : null;
+  const tokenB = selectedTokenB && isTokenTradable(selectedTokenB) ? selectedTokenB : null;
+  const hasRejectedToken = (!!selectedTokenA && !tokenA) || (!!selectedTokenB && !tokenB);
 
   const tokenAAmountInput = useTokenAmountInput(tokenA);
   const tokenBAmountInput = useTokenAmountInput(tokenB);
@@ -318,8 +327,22 @@ const EarnAddLiquidityContainer: React.FC = () => {
     selectPool.setIsChangeMinMax(false);
   }, [selectPool, tokenAAmountInput, tokenBAmountInput]);
 
+  useEffect(() => {
+    if (!hasRejectedToken) {
+      return;
+    }
+    setSwapValue(prev => ({
+      ...prev,
+      tokenA: prev.tokenA && isTokenTradable(prev.tokenA) ? prev.tokenA : null,
+      tokenB: prev.tokenB && isTokenTradable(prev.tokenB) ? prev.tokenB : null,
+    }));
+  }, [hasRejectedToken, setSwapValue]);
+
   const changeTokenA = useCallback(
     (token: TokenModel) => {
+      if (!isTokenTradable(token)) {
+        return;
+      }
       if (!isSameToken(token.path, tokenA?.path || "")) {
         resetPoolAddForm();
       }
@@ -352,6 +375,9 @@ const EarnAddLiquidityContainer: React.FC = () => {
 
   const changeTokenB = useCallback(
     (token: TokenModel) => {
+      if (!isTokenTradable(token)) {
+        return;
+      }
       if (!isSameToken(token.path, tokenB?.path || "")) {
         resetPoolAddForm();
       }
@@ -592,8 +618,10 @@ const EarnAddLiquidityContainer: React.FC = () => {
       setInitialized(true);
       const query = router.query;
       const { price_range_type } = query;
-      const currentTokenA = tokens.find((token: TokenModel) => token.path === query.tokenA) || null;
-      const currentTokenB = tokens.find((token: TokenModel) => token.path === query.tokenB) || null;
+      const currentTokenA =
+        tokens.find((token: TokenModel) => token.path === query.tokenA && isTokenTradable(token)) || null;
+      const currentTokenB =
+        tokens.find((token: TokenModel) => token.path === query.tokenB && isTokenTradable(token)) || null;
 
       if (typeof price_range_type === "string") {
         setPriceRangeTypeFromUrl(price_range_type as PriceRangeType);

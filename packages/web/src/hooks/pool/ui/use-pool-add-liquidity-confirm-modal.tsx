@@ -18,7 +18,7 @@ import { SelectPool } from "@hooks/pool/data/use-select-pool";
 import { TokenAmountInputModel } from "@hooks/token/data/use-token-amount-input";
 import { useTokenData } from "@hooks/token/data/use-token-data";
 import { useWallet } from "@hooks/wallet/data/use-wallet";
-import { TokenModel } from "@models/token/token-model";
+import { isTokenTradable, TokenModel } from "@models/token/token-model";
 import { useGetPoolCreationFee } from "@query/pools";
 import { DexEvent } from "@repositories/common";
 import {
@@ -286,7 +286,7 @@ export const usePoolAddLiquidityConfirmModal = ({
 
   const confirm = async (quotedPoolState: ReadyPoolState | null, isActive: () => boolean) => {
     const { showResult, showPending } = beginFeedback();
-    if (!tokenA || !tokenB || !swapFeeTier) {
+    if (!tokenA || !tokenB || !swapFeeTier || !isTokenTradable(tokenA) || !isTokenTradable(tokenB)) {
       return;
     }
     const poolStateBeforeRefresh = selectPool.isCreate
@@ -412,7 +412,7 @@ export const usePoolAddLiquidityConfirmModal = ({
 
   const openAddPositionModal = () => {
     const priceRangeInfo = getPriceRangeInfo();
-    if (!tokenA || !tokenB || !swapFeeTier || !priceRangeInfo) {
+    if (!tokenA || !tokenB || !swapFeeTier || !priceRangeInfo || !isTokenTradable(tokenA) || !isTokenTradable(tokenB)) {
       return;
     }
     const quotedPoolState = getReadyPoolState(queryClient, selectPool.poolPath, currentChainId);

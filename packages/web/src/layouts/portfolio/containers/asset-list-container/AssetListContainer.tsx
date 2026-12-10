@@ -12,7 +12,7 @@ import { usePreventScroll } from "@hooks/common/use-prevent-scroll";
 import { useWindowSize } from "@hooks/common/use-window-size";
 import { useTokenData } from "@hooks/token/data/use-token-data";
 import { useWallet } from "@hooks/wallet/data/use-wallet";
-import { TokenModel } from "@models/token/token-model";
+import { isTokenTradable, TokenModel } from "@models/token/token-model";
 import { useGetAvgBlockTime } from "@query/address";
 import { useGetTokens } from "@query/token";
 import { TokenState } from "@states/index";
@@ -436,7 +436,7 @@ const AssetListContainer: React.FC = () => {
   }, []);
 
   const onSubmit = (amount: string, address: string) => {
-    if (!withdrawInfo || !account?.address) return;
+    if (!withdrawInfo || !isTokenTradable(withdrawInfo) || !account?.address) return;
     handleSubmit(
       {
         fromAddress: account.address,

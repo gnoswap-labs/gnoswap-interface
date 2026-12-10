@@ -21,7 +21,7 @@ import { useMaxNativeAmount } from "@hooks/gas";
 import { useTokenData } from "@hooks/token/data/use-token-data";
 import { useWallet } from "@hooks/wallet/data/use-wallet";
 import { usePositionModal } from "@hooks/wallet/ui/use-position-modal";
-import { TokenModel } from "@models/token/token-model";
+import { isTokenTradable, TokenModel } from "@models/token/token-model";
 import { DEVICE_TYPE } from "@styles/media";
 import { formatPrice } from "@utils/new-number-utils";
 import { capitalize } from "@utils/string-utils";
@@ -89,7 +89,7 @@ const AssetSendModal: React.FC<Props> = ({
   setAmount,
   close,
   breakpoint,
-  withdrawInfo,
+  withdrawInfo: requestedWithdrawInfo,
   avgBlockTime,
   connected,
   changeToken,
@@ -105,6 +105,13 @@ const AssetSendModal: React.FC<Props> = ({
 
   const { account, isSwitchNetwork } = useWallet();
   const walletRepository = useOptionalGnoswapContext()?.walletRepository;
+  const withdrawInfo = requestedWithdrawInfo && isTokenTradable(requestedWithdrawInfo) ? requestedWithdrawInfo : undefined;
+  const selectToken = useCallback(
+    (token: TokenModel) => {
+      if (isTokenTradable(token)) changeToken(token);
+    },
+    [changeToken],
+  );
 
   const { tokenPrices, displayBalanceStringMap } = useTokenData(true);
 
@@ -282,7 +289,12 @@ const AssetSendModal: React.FC<Props> = ({
                     inputMode={"decimal"}
                   />
                   <div className="token">
-                    <SelectPairButton token={withdrawInfo ?? null} changeToken={changeToken} callback={callback} />
+                    <SelectPairButton
+                      token={withdrawInfo ?? null}
+                      changeToken={selectToken}
+                      callback={callback}
+                      tradableOnly
+                    />
                   </div>
                 </div>
                 <div className="info">

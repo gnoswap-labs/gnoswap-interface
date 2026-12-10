@@ -4,7 +4,7 @@ import TokenInfoCell from "@components/common/token-info-cell/TokenInfoCell";
 import { AssetReceiveButton } from "@components/wallet/asset-button/AssetReceiveButton";
 import { AssetSendButton } from "@components/wallet/asset-button/AssetSendButton";
 import { ASSET_INFO, ASSET_INFO_MOBILE, ASSET_INFO_TABLET } from "@constants/skeleton.constant";
-import { isNativeToken } from "@models/token/token-model";
+import { isNativeToken, isTokenTradable } from "@models/token/token-model";
 import { DEVICE_TYPE } from "@styles/media";
 import { GNOT_TOKEN } from "@common/values/token-constant";
 import { QUERY_PARAMETER } from "@constants/page.constant";
@@ -23,7 +23,8 @@ export interface AssetInfoProps {
 }
 
 const AssetInfo: React.FC<AssetInfoProps> = ({ asset, deposit, withdraw, moveTokenPage, breakpoint }) => {
-  const { balance, type, path, price, transfersDisabled = false } = asset;
+  const { balance, type, path, price } = asset;
+  const transfersDisabled = !!asset.transfersDisabled || !isTokenTradable(asset);
 
   const { prefetch } = usePrefetchNavigation({
     pageType: "TOKEN",
