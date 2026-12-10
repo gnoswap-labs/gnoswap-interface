@@ -1,3 +1,4 @@
+import BigNumber from "bignumber.js";
 import React, { useCallback } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -46,7 +47,7 @@ const UndelegateSelectItem: React.FC<UndelegateSelectItemProps> = ({
 
       {visibleAmount && (
         <div className="right-content-wrapper">
-          <span className="delegated-amount">{delegationItemInfo.amount.toLocaleString("en")}</span>
+          <span className="delegated-amount">{BigNumber(delegationItemInfo.amount).toFormat()}</span>
         </div>
       )}
     </UndelegateSelectItemWrapper>

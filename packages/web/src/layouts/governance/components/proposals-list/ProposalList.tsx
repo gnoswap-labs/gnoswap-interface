@@ -102,11 +102,11 @@ const ProposalList: React.FC<ProposalListProps> = ({
   };
 
   const getTooltipTextI18nKey = React.useCallback(
-    (status: string, isMajorityVoted: boolean, yesVotes: number, noVotes: number) => {
+    (status: string, isMajorityVoted: boolean, yesAtLeastNo: boolean) => {
       if (isMajorityVoted) {
         switch (status) {
           case "ACTIVE":
-            if (yesVotes >= noVotes) {
+            if (yesAtLeastNo) {
               return "proposal.tooltip.passed";
             } else {
               return "proposal.tooltip.rejected";
