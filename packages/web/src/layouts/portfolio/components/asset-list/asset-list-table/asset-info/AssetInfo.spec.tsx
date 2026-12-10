@@ -129,18 +129,18 @@ describe("AssetInfo receive/send actions", () => {
   );
 
   it.each([DEVICE_TYPE.WEB, DEVICE_TYPE.TABLET, DEVICE_TYPE.TABLET_M, DEVICE_TYPE.MOBILE])(
-    "disables only send for a non-tradable token on %s",
+    "disables receive and send for a non-tradable token on %s",
     breakpoint => {
       const { deposit, withdraw } = renderAsset(undefined, breakpoint, undefined, false);
       const receive = screen.getByRole("button", { name: "Wallet:assets.action.receive" });
       const send = screen.getByRole("button", { name: "Wallet:assets.action.send" });
 
       expect(send).toBeDisabled();
-      expect(receive).toBeEnabled();
+      expect(receive).toBeDisabled();
       fireEvent.click(send);
       fireEvent.click(receive);
       expect(withdraw).not.toHaveBeenCalled();
-      expect(deposit).toHaveBeenCalledTimes(1);
+      expect(deposit).not.toHaveBeenCalled();
     },
   );
 

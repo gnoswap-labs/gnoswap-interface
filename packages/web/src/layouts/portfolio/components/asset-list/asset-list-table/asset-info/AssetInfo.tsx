@@ -23,8 +23,8 @@ export interface AssetInfoProps {
 }
 
 const AssetInfo: React.FC<AssetInfoProps> = ({ asset, deposit, withdraw, moveTokenPage, breakpoint }) => {
-  const { balance, type, path, price, transfersDisabled = false } = asset;
-  const sendDisabled = transfersDisabled || !isTokenTradable(asset);
+  const { balance, type, path, price } = asset;
+  const transfersDisabled = !!asset.transfersDisabled || !isTokenTradable(asset);
 
   const { prefetch } = usePrefetchNavigation({
     pageType: "TOKEN",
@@ -82,7 +82,7 @@ const AssetInfo: React.FC<AssetInfoProps> = ({ asset, deposit, withdraw, moveTok
         <AssetReceiveButton onClick={onClickDeposit} disabled={transfersDisabled} />
       </TableColumn>
       <TableColumn tdWidth={ASSET_INFO.list?.[5].width}>
-        <AssetSendButton onClick={onClickWithdraw} disabled={sendDisabled} />
+        <AssetSendButton onClick={onClickWithdraw} disabled={transfersDisabled} />
       </TableColumn>
     </AssetInfoWrapper>
   ) : breakpoint !== DEVICE_TYPE.MOBILE ? (
@@ -108,7 +108,7 @@ const AssetInfo: React.FC<AssetInfoProps> = ({ asset, deposit, withdraw, moveTok
         <AssetReceiveButton onClick={onClickDeposit} disabled={transfersDisabled} />
       </TableColumn>
       <TableColumn tdWidth={ASSET_INFO_TABLET.list[5].width}>
-        <AssetSendButton onClick={onClickWithdraw} disabled={sendDisabled} />
+        <AssetSendButton onClick={onClickWithdraw} disabled={transfersDisabled} />
       </TableColumn>
     </AssetInfoWrapper>
   ) : (
@@ -134,7 +134,7 @@ const AssetInfo: React.FC<AssetInfoProps> = ({ asset, deposit, withdraw, moveTok
         <AssetReceiveButton onClick={onClickDeposit} disabled={transfersDisabled} />
       </TableColumn>
       <TableColumn tdWidth={ASSET_INFO_MOBILE.list[5].width}>
-        <AssetSendButton onClick={onClickWithdraw} disabled={sendDisabled} />
+        <AssetSendButton onClick={onClickWithdraw} disabled={transfersDisabled} />
       </TableColumn>
     </AssetInfoWrapper>
   );
