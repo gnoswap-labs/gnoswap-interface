@@ -1,4 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/react";
+import { useState } from "react";
 import GnoswapThemeProvider from "@providers/gnoswap-theme-provider/GnoswapThemeProvider";
 import Pagination from "./Pagination";
 
@@ -131,5 +132,31 @@ describe("Pagination", () => {
       fireEvent.click(button);
     });
     expect(onPageChange).not.toHaveBeenCalled();
+  });
+
+  it("retains focus on the selected page while a shifting range is temporarily disabled", () => {
+    const Pager = () => {
+      const [page, setPage] = useState(1);
+      return (
+        <Pagination
+          totalPage={10}
+          currentPage={page}
+          disabled={page !== 1}
+          retainFocusWhenDisabled
+          onPageChange={setPage}
+        />
+      );
+    };
+    render(<GnoswapThemeProvider><Pager /></GnoswapThemeProvider>);
+
+    const pageSeven = screen.getByRole("button", { name: "7" });
+    pageSeven.focus();
+    fireEvent.click(pageSeven);
+
+    expect(pageSeven).toHaveFocus();
+    expect(pageSeven).toHaveClass("selected");
+    expect(pageSeven).toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(screen.getByRole("button", { name: "4" }));
+    expect(pageSeven).toHaveClass("selected");
   });
 });

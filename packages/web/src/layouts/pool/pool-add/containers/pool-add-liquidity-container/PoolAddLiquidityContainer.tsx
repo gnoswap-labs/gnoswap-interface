@@ -14,7 +14,6 @@ import useCustomRouter from "@hooks/common/use-custom-router";
 import { useLoading } from "@hooks/common/use-loading";
 import { useRouterBack } from "@hooks/common/use-router-back";
 import { useSlippage } from "@hooks/common/use-slippage";
-import { usePoolData } from "@hooks/pool/data/use-pool-data";
 import { useSelectPool } from "@hooks/pool/data/use-select-pool";
 import { useGnotToGnot } from "@hooks/token/data/use-gnot-wugnot";
 import { useTokenAmountInput } from "@hooks/token/data/use-token-amount-input";
@@ -108,7 +107,6 @@ const PoolAddLiquidityContainer: React.FC = () => {
     ],
   );
 
-  const { updatePools } = usePoolData();
   const {
     pools,
     feetierOfLiquidityMap,
@@ -437,7 +435,6 @@ const PoolAddLiquidityContainer: React.FC = () => {
   ]);
 
   useEffect(() => {
-    updatePools();
     updateTokenPrices();
 
     return () =>

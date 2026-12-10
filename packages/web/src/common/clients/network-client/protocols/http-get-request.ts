@@ -4,6 +4,7 @@ export interface HttpGetRequestParam {
   url: string;
   auth?: boolean;
   timeout?: number;
+  signal?: AbortSignal;
 }
 
 export interface HttpGetRequest {

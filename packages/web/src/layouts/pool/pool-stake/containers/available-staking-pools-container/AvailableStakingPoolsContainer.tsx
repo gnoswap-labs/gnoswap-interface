@@ -1,23 +1,12 @@
-import React, { useCallback, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 
 import useCustomRouter from "@hooks/common/use-custom-router";
 import { useIncentivizePool } from "@hooks/pool/data/use-incentivize-pool";
 
-import { SwapFeeTierInfoMap } from "@constants/option.constant";
 import AvailableStakingPools, {
   AvailableStakingPoolsSortKey,
   SortDirection,
 } from "../../components/available-staking-pools/AvailableStakingPools";
-
-const compareNumber = (a: number, b: number, direction: SortDirection) => {
-  if (a === b) return 0;
-  return direction === "asc" ? a - b : b - a;
-};
-
-const compareString = (a: string, b: string, direction: SortDirection) => {
-  const result = a.localeCompare(b);
-  return direction === "asc" ? result : -result;
-};
 
 interface SortState {
   key: AvailableStakingPoolsSortKey;
@@ -28,31 +17,22 @@ const DEFAULT_SORT: SortState = { key: "tvl", direction: "desc" };
 
 const AvailableStakingPoolsContainer: React.FC = () => {
   const router = useCustomRouter();
-  const { data: incentivizePools = [], isLoading } = useIncentivizePool();
-
+  const [page, setPage] = useState(1);
   const [sort, setSort] = useState<SortState>(DEFAULT_SORT);
+  const { data: incentivizePools, totalCount, isLoading, isSuccess, isError, refetch } = useIncentivizePool({
+    page,
+    limit: 10,
+    sortBy: sort.key === "poolName" ? "pairName" : sort.key,
+    sortDir: sort.direction,
+  });
 
-  const sortedPools = useMemo(() => {
-    const feeTierMap = SwapFeeTierInfoMap;
-    const list = [...incentivizePools].map(pool => ({
-      ...pool,
-      poolName: `${pool.tokenA.symbol}/${pool.tokenB.symbol}/${feeTierMap[pool.feeTier].rateStr}`,
-    }));
-    list.sort((a, b) => {
-      switch (sort.key) {
-        case "poolName":
-          return compareString(a.poolName ?? "", b.poolName ?? "", sort.direction);
-        case "stakingApr":
-          return compareNumber(Number(a.stakingApr) || 0, Number(b.stakingApr) || 0, sort.direction);
-        case "tvl":
-        default:
-          return compareNumber(Number(a.tvl) || 0, Number(b.tvl) || 0, sort.direction);
-      }
-    });
-    return list;
-  }, [incentivizePools, sort]);
+  useEffect(() => {
+    const lastPage = Math.max(1, Math.ceil(totalCount / 10));
+    if (isSuccess && page > lastPage) setPage(lastPage);
+  }, [isSuccess, page, totalCount]);
 
   const onChangeSort = useCallback((key: AvailableStakingPoolsSortKey) => {
+    setPage(1);
     setSort(prev => {
       // Different column: start at DESC.
       if (prev.key !== key) {
@@ -75,12 +55,17 @@ const AvailableStakingPoolsContainer: React.FC = () => {
 
   return (
     <AvailableStakingPools
-      pools={sortedPools}
+      pools={incentivizePools}
       isLoading={isLoading}
+      isError={isError}
+      onRetry={() => void refetch()}
       onSelectPool={onSelectPool}
       sortKey={sort.key}
       sortDirection={sort.direction}
       onChangeSort={onChangeSort}
+      page={page}
+      totalPage={Math.ceil(totalCount / 10)}
+      onPageChange={setPage}
     />
   );
 };

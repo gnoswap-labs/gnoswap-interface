@@ -213,7 +213,10 @@ describe.each(paths)("%s direct position path", (_name, hook) => {
     const view = mount<ManagedScreen>(hook);
     await waitFor(() => expect(view.result.current.positionStatus).toBe("ready"));
     expect(view.result.current.tokenA?.symbol).toBe("A");
-    expect(mockPoolRepository.getPoolDetailByPoolPath).toHaveBeenCalledWith(poolPath);
+    expect(mockPoolRepository.getPoolDetailByPoolPath).toHaveBeenCalledWith(
+      poolPath,
+      expect.objectContaining({ signal: expect.any(AbortSignal), timeout: 15_000 }),
+    );
     expect(mockPoolRepository.getPools).not.toHaveBeenCalled();
     view.unmount();
   });

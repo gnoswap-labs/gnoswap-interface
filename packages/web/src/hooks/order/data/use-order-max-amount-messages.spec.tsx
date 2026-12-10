@@ -63,8 +63,8 @@ jest.mock("@query/order", () => ({
   }),
   useGetLimitConfig: () => ({ data: mockLimitConfig, isLoading: false, isError: false, refetch: jest.fn() }),
 }));
-jest.mock("@query/pools", () => ({
-  useGetPoolList: () => ({ data: [], isError: false, refetch: jest.fn() }),
+jest.mock("@query/pools/use-get-pool-page", () => ({
+  useGetPoolPage: () => ({ data: undefined, isError: false, refetch: jest.fn() }),
 }));
 // Each Limit case sets its own price, so no pool market price is needed.
 jest.mock("@providers/limit-market-price-provider/LimitMarketPriceProvider", () => ({

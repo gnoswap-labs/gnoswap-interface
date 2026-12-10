@@ -30,10 +30,16 @@ const get = jest.fn(async ({ url }: { url: string }) => {
 });
 
 jest.mock("@hooks/wallet/data/use-wallet", () => ({ useWallet: () => ({ connected: true, account: { address: "caller" }, currentChainId: "chain", isSwitchNetwork: false }) }));
-jest.mock("@hooks/common/use-gnoswap-context", () => ({ useGnoswapContext: () => ({ positionRepository: repository }) }));
+jest.mock("@hooks/common/use-gnoswap-context", () => ({
+  useGnoswapContext: () => ({
+    positionRepository: repository,
+    poolRepository: {
+      getPoolDetailByPoolPath: async (path: string) => ({ ...initialPool, poolPath: path, tokenA: GNOT_TOKEN, tokenB: WUGNOT_TOKEN, fee: "3000" }),
+    },
+  }),
+}));
 jest.mock("@hooks/common/use-custom-router", () => ({ __esModule: true, default: () => ({ getPoolPath: () => "pool", getAddress: () => null, asPath: "/earn/pool", movePageWithPoolPath: jest.fn() }) }));
 jest.mock("@hooks/common/use-loading", () => ({ useLoading: () => ({ isLoading: false }) }));
-jest.mock("@hooks/pool/data/use-pool-data", () => ({ usePoolData: () => ({ pools: [{ ...initialPool, poolPath: "pool", tokenA: GNOT_TOKEN, tokenB: WUGNOT_TOKEN, fee: "3000" }], loading: false, isFetchedPools: true, isError: false }) }));
 jest.mock("@hooks/pool/data/use-position", () => ({ ...jest.requireActual("@hooks/pool/data/use-position"), usePosition: () => ({ claim: jest.fn(), claimAll: jest.fn() }) }));
 jest.mock("@hooks/common/use-window-size", () => ({ useWindowSize: () => ({ breakpoint: "web", handleBreakpoint: jest.fn() }) }));
 jest.mock("@hooks/common/use-broadcast-handler", () => ({ useBroadcastHandler: () => ({ beginBroadcast: jest.fn() }) }));

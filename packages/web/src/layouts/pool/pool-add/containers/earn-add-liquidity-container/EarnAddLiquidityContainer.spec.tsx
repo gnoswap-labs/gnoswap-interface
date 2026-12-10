@@ -23,7 +23,7 @@ const makeToken = (path: string, symbol: string): TokenModel =>
 
 const tokenA = makeToken("gno.land/r/test/aaa", "AAA");
 const tokenB = makeToken("gno.land/r/test/bbb", "BBB");
-const existingPools = [{ fee: 3000, price: 1, liquidity: "1" }] as unknown as PoolModel[];
+let existingPools = [{ fee: 3000, price: 1, liquidity: "1" }] as unknown as PoolModel[];
 
 const mockRouter = {
   query: { tokenA: tokenA.path, tokenB: tokenB.path, fee_tier: "3000" },
@@ -113,16 +113,18 @@ jest.mock("../../components/pool-add-liquidity/PoolAddLiquidity", () => ({
   __esModule: true,
   default: ({
     tokenAInput,
+    defaultPrice,
     tokenBInput,
     changeTokenAAmount,
     changeTokenBAmount,
   }: {
     tokenAInput: { amount: string };
+    defaultPrice: number | null;
     tokenBInput: { amount: string };
     changeTokenAAmount: (amount: string) => void;
     changeTokenBAmount: (amount: string) => void;
   }) => (
-    <div>
+    <div data-testid="liquidity-form" data-default-price={defaultPrice ?? ""}>
       <input aria-label="token-a-amount" value={tokenAInput.amount} onChange={e => changeTokenAAmount(e.target.value)} />
       <input aria-label="token-b-amount" value={tokenBInput.amount} onChange={e => changeTokenBAmount(e.target.value)} />
     </div>
@@ -205,4 +207,19 @@ describe("EarnAddLiquidityContainer paired amounts while pool state is unavailab
     typeAmount("b", "100");
     expect(amountOf("a")).toBe(availableQuote);
   });
+});
+
+it("uses the most liquid pool price without mutating the shared pair result", () => {
+  const previousPools = existingPools;
+  existingPools = Object.freeze([
+    { fee: 3000, price: 2, liquidity: "1" },
+    { fee: 500, price: 4, liquidity: "10" },
+  ]) as unknown as PoolModel[];
+  try {
+    render(<EarnAddLiquidityContainer />);
+    expect(screen.getByTestId("liquidity-form")).toHaveAttribute("data-default-price", "4");
+    expect(existingPools.map(pool => pool.fee)).toEqual([3000, 500]);
+  } finally {
+    existingPools = previousPools;
+  }
 });

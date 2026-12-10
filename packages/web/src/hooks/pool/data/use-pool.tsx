@@ -5,17 +5,18 @@ import { GNS_TOKEN_PATH } from "@constants/environment.constant";
 import { SwapFeeTierInfoMap, SwapFeeTierType } from "@constants/option.constant";
 import { useGnoswapContext } from "@hooks/common/use-gnoswap-context";
 import { useReferral } from "@hooks/common/use-referral";
-import { usePoolData } from "@hooks/pool/data/use-pool-data";
 import { useTokenData } from "@hooks/token/data/use-token-data";
 import { useWallet } from "@hooks/wallet/data/use-wallet";
-import { PoolModel } from "@models/pool/pool-model";
-import { isNativeToken, TokenModel } from "@models/token/token-model";
+import { TokenModel } from "@models/token/token-model";
 import { useGetPoolCreationFee, useGetRPCPoolsBy } from "@query/pools";
+import { useGetPoolPage } from "@query/pools/use-get-pool-page";
 import { AddLiquidityRequest } from "@repositories/pool/request/add-liquidity-request";
 import { CreatePoolRequest } from "@repositories/pool/request/create-pool-request";
 import { checkGnotPath } from "@utils/common";
 import { sortTokenPaths } from "@utils/sort-utils";
 import { withTokenRouteMetadata } from "@utils/token-utils";
+
+const PAIR_POOLS_PAGE_SIZE = 20;
 
 interface Props {
   compareToken: TokenModel | null;
@@ -29,7 +30,13 @@ export const usePool = ({ compareToken, tokenA, tokenB, isReverted = false }: Pr
 
   const { account } = useWallet();
   const { poolRepository } = useGnoswapContext();
-  const { pools, updatePools, isFetchedPools, loading } = usePoolData();
+  const tokenPath = tokenA ? tokenA.wrappedPath || checkGnotPath(tokenA.path) : undefined;
+  const tokenPathB = tokenB ? tokenB.wrappedPath || checkGnotPath(tokenB.path) : undefined;
+  const { data: poolPage, isLoading: loading } = useGetPoolPage(
+    { page: 1, limit: PAIR_POOLS_PAGE_SIZE, tokenPath, tokenPathB },
+    { enabled: !!tokenPath && !!tokenPathB },
+  );
+  const isFetchedPools = !!poolPage;
   const { tokens, isFetched: isFetchedTokens } = useTokenData(true);
   const gnsToken = useMemo(() => tokens.find(token => token.path === GNS_TOKEN_PATH) ?? GNS_TOKEN, [tokens]);
   const { data: createPoolFee } = useGetPoolCreationFee();
@@ -69,21 +76,10 @@ export const usePool = ({ compareToken, tokenA, tokenB, isReverted = false }: Pr
     return feetierOfLiquidityMap;
   }, [rpcPools]);
 
-  const currentPools: PoolModel[] = useMemo(() => {
-    if (!tokenA || !tokenB) {
-      return [];
-    }
-
-    const tokenATokenPath = tokenA.wrappedPath || tokenA.path;
-    const tokenBTokenPath = tokenB.wrappedPath || tokenB.path;
-
-    const tokenPairOfPaths = [tokenATokenPath, tokenBTokenPath];
-    return pools?.filter(pool => {
-      const currentTokenATokenPath = isNativeToken(pool.tokenA) ? pool.tokenA.wrappedPath : pool.tokenA.path;
-      const currentTokenBTokenPath = isNativeToken(pool.tokenB) ? pool.tokenB.wrappedPath : pool.tokenB.path;
-      return tokenPairOfPaths.includes(currentTokenATokenPath) && tokenPairOfPaths.includes(currentTokenBTokenPath);
-    });
-  }, [pools, tokenA, tokenB]);
+  const currentPools = useMemo(
+    () => (tokenPath && tokenPathB ? poolPage?.items ?? [] : []),
+    [tokenPath, tokenPathB, poolPage],
+  );
 
   const getCurrentTokenPairAmount = useCallback(
     (tokenAAmount: string, tokenBAmount: string) => {
@@ -247,10 +243,6 @@ export const usePool = ({ compareToken, tokenA, tokenB, isReverted = false }: Pr
   );
 
   useEffect(() => {
-    updatePools();
-  }, [updatePools]);
-
-  useEffect(() => {
     if (!tokenA || !tokenB || isReverted) {
       return;
     }
@@ -264,6 +256,6 @@ export const usePool = ({ compareToken, tokenA, tokenB, isReverted = false }: Pr
     createPool,
     addLiquidity,
     isFetchedPools,
-    isFetchingPools: loading,
+    isFetchingPools: !!tokenPath && !!tokenPathB && loading,
   };
 };

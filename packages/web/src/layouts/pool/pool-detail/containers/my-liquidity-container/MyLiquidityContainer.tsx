@@ -6,7 +6,6 @@ import useRouter from "@hooks/common/use-custom-router";
 import { useInvalidateQueries } from "@hooks/common/use-invalidate-queries";
 import { useMessage } from "@hooks/common/use-message";
 import { useWindowSize } from "@hooks/common/use-window-size";
-import { usePoolData } from "@hooks/pool/data/use-pool-data";
 import { buildClaimAllInputFromPositions, usePosition } from "@hooks/pool/data/use-position";
 import { usePositionData } from "@hooks/pool/data/use-position-data";
 import { PoolDetailPositionContext, usePoolDetailRoute } from "@hooks/pool/ui/use-pool-detail-route";
@@ -52,14 +51,9 @@ const MyLiquidityContainer: React.FC<MyLiquidityContainerProps> = ({ isStakable,
   const { breakpoint } = useWindowSize();
   const { connected: connectedWallet, isSwitchNetwork, account, currentChainId } = useWallet();
   const [currentIndex, setCurrentIndex] = useState(1);
-  const { pools, isFetchedPools } = usePoolData();
   const normalizedAddress = useMemo(() => (address || "").toLowerCase(), [address]);
   const [isShowClosePosition, setIsShowClosedPosition] = useState(isPositionLink);
   const [hasLoadedPositionOnce, setHasLoadedPositionOnce] = useState(false);
-
-  const positionScopeIdPrefix = useMemo(() => {
-    return ["my-liquidity", currentChainId || "", address || "", poolPath || ""].join("-");
-  }, [currentChainId, address, poolPath]);
 
   useEffect(() => {
     setHasLoadedPositionOnce(false);
@@ -71,7 +65,6 @@ const MyLiquidityContainer: React.FC<MyLiquidityContainerProps> = ({ isStakable,
     page: 1,
     limit: POSITION_PAGE_SIZE,
     withClosed: false,
-    scopeId: `${positionScopeIdPrefix}-open`,
     queryOption: {
       enabled: !!poolPath,
     },
@@ -83,7 +76,6 @@ const MyLiquidityContainer: React.FC<MyLiquidityContainerProps> = ({ isStakable,
     page: 1,
     limit: POSITION_PAGE_SIZE,
     withClosed: true,
-    scopeId: `${positionScopeIdPrefix}-all`,
     queryOption: {
       enabled: !!poolPath,
     },
@@ -104,13 +96,7 @@ const MyLiquidityContainer: React.FC<MyLiquidityContainerProps> = ({ isStakable,
     firstPageFetched: activePositionData.isFetchedPosition,
     targetPosition,
   });
-  const { data: additionalPositions } = useMakePoolPositions(
-    pageData.positions,
-    pools,
-    true,
-    isFetchedPools,
-    `${positionScopeIdPrefix}-${isShowClosePosition}`,
-  );
+  const { data: additionalPositions } = useMakePoolPositions(pageData.positions, true);
 
   const positionPageNumbers = useMemo(() => {
     const result = new Map(pageData.pageNumbers);

@@ -103,6 +103,15 @@ export const PoolIncentivizeSelectPoolBox = styled.div`
         padding: 16px 24px;
       }
     }
+
+    .pool-list-content > .pool-loading {
+      padding: 0;
+      margin: 16px auto;
+    }
+
+    > ul {
+      padding: 8px 0;
+    }
   }
   ${media.mobile} {
     top: auto;

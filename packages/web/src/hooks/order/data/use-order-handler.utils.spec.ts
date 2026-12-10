@@ -13,7 +13,6 @@ import {
   getDcaMinAmountPerExecution,
   getLimitMinMakingAmount,
   getOrderButtonState,
-  hasDirectPoolForPair,
   hasWhitelistedPoolForPair,
   isDcaAmountTooLow,
   isDcaPairSupported,
@@ -287,12 +286,6 @@ describe("use-order-handler.utils", () => {
     it("finds a whitelisted pool of the pair at any fee tier, in either token order", () => {
       expect(hasWhitelistedPoolForPair(pools, "gno.land/r/gnoland/wugnot", "gno.land/r/gnoswap/gns")).toBe(true);
       expect(hasWhitelistedPoolForPair(pools, "gno.land/r/demo/usdc", "gno.land/r/gnoswap/gns")).toBe(true);
-    });
-
-    it("checks a pool list the same way when no whitelist is reported", () => {
-      const poolList = pools.map(poolPath => ({ poolPath }));
-      expect(hasDirectPoolForPair(poolList, "gno.land/r/gnoswap/gns", "gno.land/r/gnoland/wugnot")).toBe(true);
-      expect(hasDirectPoolForPair([{ poolPath: null }], "a", "b")).toBe(false);
     });
 
     it("does not count a multi-hop route as a whitelisted pool", () => {

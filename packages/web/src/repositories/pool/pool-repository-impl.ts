@@ -13,7 +13,6 @@ import { PoolStakingMapper } from "@models/pool/mapper/pool-staking-mapper";
 import { PoolStakingSummaryMapper } from "@models/pool/mapper/pool-staking-summary-mapper";
 import { PoolDetailModel } from "@models/pool/pool-detail-model";
 import { PoolLiquidityTickModel } from "@models/pool/pool-liquidity-model";
-import { IncentivizePoolModel, PoolModel } from "@models/pool/pool-model";
 import { PoolStakingModel } from "@models/pool/pool-staking";
 import { PoolStakingSummaryModel } from "@models/pool/pool-staking-summary";
 import {
@@ -26,7 +25,10 @@ import {
 import { sendGuardedTransaction } from "@utils/transaction-utils";
 import {
   AllowedExternalRewardTokensResponse,
-  PoolListResponse,
+  PoolDetailRequestOptions,
+  PoolPage,
+  PoolPageParams,
+  PoolPageResponse,
   PoolPricesResponse,
   PoolRepository,
   PoolResponse,
@@ -214,41 +216,33 @@ export class PoolRepositoryImpl implements PoolRepository {
     }
   };
 
-  getPools = async (): Promise<PoolModel[]> => {
+  getPoolPage = async (params: PoolPageParams): Promise<PoolPage> => {
     if (!this.networkClient) {
       throw new Error("Pool API unavailable");
     }
-    const response = await this.networkClient.get<PoolListResponse>({
-      url: "/pools",
+
+    const query = new URLSearchParams();
+    Object.entries(params).forEach(([key, value]) => {
+      if (value !== undefined) query.set(key === "incentivized" ? "incentiveFilter" : key, String(value));
     });
-    if (!Array.isArray(response?.data?.data)) {
-      throw new Error("Invalid pool list response");
+    query.set("sortBy", params.sortBy ?? "tvl");
+    query.set("sortDir", params.sortDir ?? "desc");
+    const response = await this.networkClient.get<PoolPageResponse>({ url: `/pools?${query}` });
+    const data = response?.data;
+    if (!data || !Array.isArray(data.data) || typeof data.totalCount !== "number") {
+      throw new Error("Invalid pool page response");
     }
-    return response.data.data.map(PoolMapper.fromResponse);
+    return { items: data.data.map(PoolMapper.fromResponse), totalCount: data.totalCount };
   };
 
-  getIncentivizePools = async (address?: string): Promise<IncentivizePoolModel[]> => {
-    if (!this.networkClient) {
-      return [];
-    }
-    const url = address
-      ? `/pools?incentivized=true&address=${encodeURIComponent(address)}`
-      : "/pools?incentivized=true";
-    const response = await this.networkClient.get<PoolListResponse>({
-      url,
-    });
-
-    const pools = response?.data?.data ? response.data.data.map(PoolMapper.toIncentivePool) : [];
-    return pools;
-  };
-
-  getPoolDetailByPoolPath = async (poolPath: string): Promise<PoolDetailModel> => {
+  getPoolDetailByPoolPath = async (poolPath: string, options?: PoolDetailRequestOptions): Promise<PoolDetailModel> => {
     if (!this.networkClient) {
       throw new CommonError("FAILED_INITIALIZE_PROVIDER");
     }
     const pool = await this.networkClient
       .get<{ data: PoolResponse }>({
         url: "/pools/" + encodeURIComponent(poolPath),
+        ...options,
       })
       .then(response => PoolMapper.detailFromResponse(response.data.data));
     return pool;

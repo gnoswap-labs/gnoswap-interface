@@ -131,37 +131,6 @@ export class PoolMapper {
     };
   }
 
-  public static toIncentivePool(pool: PoolResponse): IncentivizePoolModel {
-    const id = pool.id ?? pool.poolPath;
-    const stakingApr = pool.stakingApr ?? pool.totalApr ?? "";
-    return {
-      ...pool,
-      id,
-      incentivized: pool.incentivized,
-      hasStakedPosition: pool.hasStakedPosition,
-      tokenA: {
-        ...pool.tokenA,
-        displaySymbol: formatDisplayTokenSymbol(pool.tokenA.symbol, pool.tokenA.path),
-      },
-      tokenB: {
-        ...pool.tokenB,
-        displaySymbol: formatDisplayTokenSymbol(pool.tokenB.symbol, pool.tokenB.path),
-      },
-      rewardTokens:
-        pool.rewardTokens?.map(token => ({
-          ...token,
-          displaySymbol: formatDisplayTokenSymbol(token.symbol, token.path),
-        })) || [],
-      apr: pool.totalApr,
-      stakingApr,
-      liquidity: pool.liquidity,
-      allTimeVolumeUsd: pool.allTimeVolumeUsd,
-      price: Number(pool.price),
-      tokenAPriceGrade: "NONE",
-      tokenBPriceGrade: "NONE",
-    };
-  }
-
   public static detailFromResponse(pool: PoolResponse): PoolDetailModel {
     const id = pool.id ?? pool.poolPath;
     const stakingApr = pool.stakingApr ?? pool.totalApr ?? "";

@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import DoubleLogo from "@components/common/double-logo/DoubleLogo";
 import IconStar from "@components/common/icons/IconStar";
 import LoadingSpinner from "@components/common/loading-spinner/LoadingSpinner";
+import Pagination from "@components/common/pagination/Pagination";
 import OverlapTokenLogo from "@components/common/overlap-token-logo/OverlapTokenLogo";
 import { SwapFeeTierInfoMap } from "@constants/option.constant";
 import { QUERY_PARAMETER } from "@constants/page.constant";
@@ -22,10 +23,15 @@ export type SortDirection = "asc" | "desc";
 interface AvailableStakingPoolsProps {
   pools: IncentivizePoolCardInfo[];
   isLoading: boolean;
+  isError?: boolean;
+  onRetry?: () => void;
   onSelectPool?: (poolPath: string) => void;
   sortKey?: AvailableStakingPoolsSortKey;
   sortDirection?: SortDirection;
   onChangeSort?: (key: AvailableStakingPoolsSortKey) => void;
+  page?: number;
+  totalPage?: number;
+  onPageChange?: (page: number) => void;
 }
 
 interface SortableHeaderProps {
@@ -135,9 +141,14 @@ const AvailableStakingPoolRow: React.FC<AvailableStakingPoolRowProps> = ({ pool,
 const AvailableStakingPools: React.FC<AvailableStakingPoolsProps> = ({
   pools,
   isLoading,
+  isError,
+  onRetry,
   onSelectPool,
   sortKey,
   onChangeSort,
+  page = 1,
+  totalPage = 0,
+  onPageChange,
 }) => {
   const { t } = useTranslation();
   const { getGnotPath } = useGnotToGnot();
@@ -169,8 +180,18 @@ const AvailableStakingPools: React.FC<AvailableStakingPoolsProps> = ({
               <LoadingSpinner size="MEDIUM" />
             </div>
           )}
-          {!isLoading && pools.length === 0 && <div className="empty">{t("StakePosition:availablePools.empty")}</div>}
-          {!isLoading &&
+          {!isLoading && isError && (
+            <div className="empty" role="alert">
+              {t("Error:issues")}{" "}
+              <button type="button" onClick={onRetry}>
+                {t("Pool:chart.retry")}
+              </button>
+            </div>
+          )}
+          {!isLoading && !isError && pools.length === 0 && (
+            <div className="empty">{t("StakePosition:availablePools.empty")}</div>
+          )}
+          {!isLoading && !isError &&
             pools.map(pool => (
               <AvailableStakingPoolRow
                 key={pool.poolPath ?? pool.poolId}
@@ -180,6 +201,16 @@ const AvailableStakingPools: React.FC<AvailableStakingPoolsProps> = ({
               />
             ))}
         </div>
+        {totalPage > 1 && onPageChange && (
+          <Pagination
+            totalPage={totalPage}
+            currentPage={page}
+            onPageChange={onPageChange}
+            disabled={isLoading}
+            retainFocusWhenDisabled
+            compact
+          />
+        )}
       </div>
     </section>
   );

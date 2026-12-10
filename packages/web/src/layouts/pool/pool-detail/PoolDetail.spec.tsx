@@ -23,9 +23,6 @@ jest.mock("@hooks/common/use-custom-router", () => ({
   }),
 }));
 jest.mock("@hooks/pool/data/use-position-data", () => ({ usePositionData: jest.fn() }));
-jest.mock("@hooks/pool/data/use-pool-data", () => ({
-  usePoolData: () => ({ pools: [], isFetchedPools: true }),
-}));
 jest.mock("./containers/my-liquidity-container/use-my-liquidity-pages", () => ({
   POSITION_PAGE_SIZE: 20,
   useMyLiquidityPages: ({ targetPosition }: { targetPosition: PoolPositionModel | null }) => ({
@@ -126,8 +123,10 @@ function supplyPositions(open: PoolPositionModel[], closed: PoolPositionModel[] 
     loading: false,
     isFetchedPosition: true,
     refetch: jest.fn(),
+    refetchPools: jest.fn(),
     availableStake: false,
     isError: false,
+    isPoolError: false,
     hasPositionData: true,
     isFetchingWithoutData: false,
     isFetchingPosition: false,

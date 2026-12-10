@@ -14,7 +14,7 @@ import { SWAP_CARD_TYPE } from "@models/order/order-type";
 import { DcaOrderSummary } from "@models/order/order-summary";
 import { TokenModel } from "@models/token/token-model";
 import { useGetDcaConfig, useGetDcaPair, useGetDcaSchedule } from "@query/order";
-import { useGetPoolList } from "@query/pools";
+import { useGetPoolPage } from "@query/pools/use-get-pool-page";
 import { useGetRoutes } from "@query/router";
 import { DexEvent } from "@repositories/common";
 import { getDcaDepositAmount } from "@repositories/order/order.message";
@@ -37,7 +37,6 @@ import {
   getDcaEffectiveMinAmountPerExecution,
   getDcaMinAmountPerExecution,
   getOrderButtonState,
-  hasDirectPoolForPair,
   hasWhitelistedPoolForPair,
   isDcaAmountTooLow,
   isDcaPairSupported,
@@ -61,8 +60,8 @@ const isSameDcaOrder = (a: CreateDcaOrderRequest, b: CreateDcaOrderRequest) =>
 const QUOTE_REFETCH_INTERVAL = 10_000;
 /** The DCA keeper syncs the pool whitelist with the market every minute; pair settings follow it. */
 const CONFIG_REFETCH_INTERVAL = 60_000;
-/** The pool list only answers whether a pair has a pool, which rarely changes. */
-const POOL_LIST_STALE_TIME = 60_000;
+/** Pair existence changes infrequently. */
+const POOL_PAGE_STALE_TIME = 60_000;
 
 export const useDcaOrderHandler = () => {
   const { t } = useTranslation();
@@ -190,18 +189,20 @@ export const useDcaOrderHandler = () => {
   // route. The keeper adds and removes pools as the market moves; the order-api
   // indexes the realm's whitelist events into the DCA config.
   const whitelistedPools = config?.whitelistedPools;
-  // An order-api from before the whitelist omits it; the pair then only needs a
-  // pool of its own, read from the app-wide pool list.
+  // A legacy config omits the whitelist, so check the selected pair directly.
   const isLegacyConfig = !!config && !Array.isArray(whitelistedPools);
   const {
-    data: pools,
+    data: poolPage,
     isError: isPoolListError,
     refetch: refetchPools,
-  } = useGetPoolList({
-    refetchInterval: false,
-    staleTime: POOL_LIST_STALE_TIME,
-    enabled: isLegacyConfig,
-  });
+  } = useGetPoolPage(
+    { page: 1, limit: 1, tokenPath: pairRequest?.inputToken, tokenPathB: pairRequest?.outputToken },
+    {
+      refetchInterval: false,
+      staleTime: POOL_PAGE_STALE_TIME,
+      enabled: isLegacyConfig && !!pairRequest,
+    },
+  );
   // null while the pair cannot be checked yet. A failed refresh keeps any cached
   // list, which still answers the check; without one the order stays blocked
   // rather than signing a CreateOrder the realm may reject.
@@ -210,9 +211,9 @@ export const useDcaOrderHandler = () => {
     const inputTokenPath = getSwapTokenPath(tokenA);
     const outputTokenPath = getSwapTokenPath(tokenB);
     if (whitelistedPools) return hasWhitelistedPoolForPair(whitelistedPools, inputTokenPath, outputTokenPath);
-    if (isLegacyConfig && pools) return hasDirectPoolForPair(pools, inputTokenPath, outputTokenPath);
+    if (isLegacyConfig && poolPage) return poolPage.totalCount > 0;
     return null;
-  }, [isLegacyConfig, isSameToken, pools, tokenA, tokenB, whitelistedPools]);
+  }, [isLegacyConfig, isSameToken, poolPage, tokenA, tokenB, whitelistedPools]);
   // null while the pair settings are unknown. An order-api from before the pair
   // endpoint answers it with an error; only the pool check then applies.
   const isPairSupported: boolean | null = useMemo(() => {

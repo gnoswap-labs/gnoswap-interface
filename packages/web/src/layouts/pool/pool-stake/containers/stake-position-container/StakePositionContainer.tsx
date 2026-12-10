@@ -4,13 +4,13 @@ import { useQueryClient } from "@tanstack/react-query";
 import { VideoGuideType } from "@constants/video-guide.constant";
 import useCustomRouter from "@hooks/common/use-custom-router";
 import { useGnoswapContext } from "@hooks/common/use-gnoswap-context";
-import { usePoolData } from "@hooks/pool/data/use-pool-data";
 import { usePositionData } from "@hooks/pool/data/use-position-data";
 import { useStakePositionModal } from "@hooks/pool/ui/use-stake-position-modal";
 import { useWallet } from "@hooks/wallet/data/use-wallet";
-import { makeDisplayPoolPosition } from "@query/positions/use-make-pool-positions";
 import { PoolPositionModel } from "@models/position/pool-position-model";
+import { PositionModel } from "@models/position/position-model";
 import { useGetPositionById, useMakePoolPositions } from "@query/positions";
+import { QUERY_KEY } from "@query/query-keys";
 import { PositionConverter } from "@services/converters/position";
 import { checkStakeSelection } from "../check-stake-selection";
 import {
@@ -43,13 +43,18 @@ const ScopedStakePositionContainer: React.FC<StakePositionContainerProps> = ({ o
   const address = connected ? account?.address : undefined;
   const { positionRepository } = useGnoswapContext();
   const queryClient = useQueryClient();
-  const { pools, isFetchedPools } = usePoolData();
   const [page, setPage] = useState(1);
   const [knownTotal, setKnownTotal] = useState(0);
   const [selectedPositions, setSelectedPositions] = useState<PoolPositionModel[]>([]);
   const [selectingAll, setSelectingAll] = useState(false);
-  const [selectionError, setSelectionError] = useState(false);
+  const [selectionError, setSelectionError] = useState<"select-all" | "validation" | null>(null);
+  const [pendingAll, setPendingAll] = useState<{
+    positions: PositionModel[];
+    totalCount: number;
+    retryMissing: boolean;
+  } | null>(null);
   const selectingAllRef = useRef(false);
+  const removalEvidence = useRef<{ removals: ConfirmedPositionRemoval[]; unsubscribe: () => void } | null>(null);
   const mounted = useRef(true);
   const entry = useRef<{ positionId: string | null; handled: boolean }>({ positionId: null, handled: false });
 
@@ -57,6 +62,8 @@ const ScopedStakePositionContainer: React.FC<StakePositionContainerProps> = ({ o
     mounted.current = true;
     return () => {
       mounted.current = false;
+      removalEvidence.current?.unsubscribe();
+      removalEvidence.current = null;
     };
   }, []);
 
@@ -64,7 +71,6 @@ const ScopedStakePositionContainer: React.FC<StakePositionContainerProps> = ({ o
     positions,
     totalPositionCount,
     isFetchedPosition,
-    hasPositionData,
     isError,
     loading,
     refetch: refetchPositions,
@@ -112,16 +118,47 @@ const ScopedStakePositionContainer: React.FC<StakePositionContainerProps> = ({ o
   }, [isFetchedPosition, pagePositions]);
 
   const linkedQuery = useGetPositionById(positionId || "", {
+    queryKey: [QUERY_KEY.positionDetail, positionId || "", currentChainId],
     enabled: !!address && !!positionId && /^\d+$/.test(positionId),
     retry: false,
   });
   const linkedRawPositions = useMemo(() => linkedQuery.data ? [linkedQuery.data] : [], [linkedQuery.data]);
-  const { data: linkedPositions } = useMakePoolPositions(
-    linkedRawPositions,
-    pools,
-    !!linkedQuery.data && !linkedQuery.isFetching,
-    isFetchedPools,
-  );
+  const linkedPools = useMakePoolPositions(linkedRawPositions, !!linkedQuery.data && !linkedQuery.isFetching);
+  const { data: linkedPositions } = linkedPools;
+  const allPools = useMakePoolPositions(pendingAll?.positions, !!pendingAll, pendingAll?.retryMissing);
+
+  useEffect(() => {
+    if (!pendingAll) return;
+    if (allPools.isFetched) {
+      const removals = removalEvidence.current?.removals ?? [];
+      const eligible = projectConfirmedPositionRemovals(
+        { ...pendingAll, completePositions: pendingAll.positions },
+        removals,
+        false,
+      ) ?? pendingAll;
+      const eligibleIds = new Set(eligible.positions.map(position => position.lpTokenId));
+      const available = allPools.data.filter(position => eligibleIds.has(position.lpTokenId));
+      if (available.length === eligible.positions.length) {
+        setSelectedPositions(PositionConverter.convertPositions(available));
+        setKnownTotal(eligible.totalCount);
+        void refetchPositions();
+      } else {
+        setSelectionError("select-all");
+      }
+      setPendingAll(null);
+      removalEvidence.current?.unsubscribe();
+      removalEvidence.current = null;
+      selectingAllRef.current = false;
+      setSelectingAll(false);
+    } else if (allPools.isError) {
+      setPendingAll(null);
+      removalEvidence.current?.unsubscribe();
+      removalEvidence.current = null;
+      selectingAllRef.current = false;
+      setSelectingAll(false);
+      setSelectionError("select-all");
+    }
+  }, [address, allPools.data, allPools.isError, allPools.isFetched, currentChainId, pendingAll, queryClient, refetchPositions]);
 
   useEffect(() => {
     if (entry.current.positionId !== positionId) entry.current = { positionId, handled: false };
@@ -160,7 +197,7 @@ const ScopedStakePositionContainer: React.FC<StakePositionContainerProps> = ({ o
     pagePositions.every(position => checkedList.includes(position.lpTokenId));
 
   const onCheckedItem = useCallback((checked: boolean, id: string) => {
-    setSelectionError(false);
+    setSelectionError(null);
     setSelectedPositions(previous => {
       if (!checked) return previous.filter(position => position.lpTokenId !== id);
       const position = pagePositions.find(item => item.lpTokenId === id);
@@ -168,16 +205,32 @@ const ScopedStakePositionContainer: React.FC<StakePositionContainerProps> = ({ o
     });
   }, [pagePositions]);
 
-  const onCheckedAll = useCallback(async (checked: boolean) => {
+  const onCheckedAll = useCallback(async (checked: boolean, retryMissing = false) => {
     if (!checked) {
-      setSelectionError(false);
+      setSelectionError(null);
       setSelectedPositions([]);
       return;
     }
     if (!address || selectingAllRef.current) return;
     selectingAllRef.current = true;
     setSelectingAll(true);
-    setSelectionError(false);
+    setSelectionError(null);
+    const removalKey = confirmedPositionRemovalsKey(currentChainId, address);
+    const evidence: ConfirmedPositionRemoval[] = [];
+    const collectRemovals = () => {
+      for (const removal of queryClient.getQueryData<ConfirmedPositionRemoval[]>(removalKey) ?? []) {
+        if (!evidence.some(item => item.txHash === removal.txHash &&
+          item.lpTokenId === removal.lpTokenId && item.poolPath === removal.poolPath)) {
+          evidence.push(removal);
+        }
+      }
+    };
+    const unsubscribe = queryClient.getQueryCache().subscribe(event => {
+      if (event.query.queryKey.length === removalKey.length &&
+        event.query.queryKey.every((value: unknown, index: number) => value === removalKey[index])) collectRemovals();
+    });
+    removalEvidence.current = { removals: evidence, unsubscribe };
+    collectRemovals();
     try {
       const result = await positionRepository.getAllPositionsByAddress(address, {
         poolPath: poolPath ? encodeURIComponent(poolPath) : undefined,
@@ -185,38 +238,31 @@ const ScopedStakePositionContainer: React.FC<StakePositionContainerProps> = ({ o
         withAvailableStake: true,
         staked: false,
       });
-      const removals = queryClient.getQueryData<ConfirmedPositionRemoval[]>(
-        confirmedPositionRemovalsKey(currentChainId, address),
-      ) ?? [];
+      const removals = evidence;
       const eligible = projectConfirmedPositionRemovals(
         { ...result, completePositions: result.positions },
         removals,
         false,
       ) ?? result;
-      const poolByPath = new Map(pools.map(pool => [pool.poolPath, pool]));
-      const mapped = eligible.positions.map(position => {
-        const pool = poolByPath.get(position.poolPath);
-        // Unlike a display page, Select All must not silently skip an unmappable row.
-        if (!pool || position.closed || position.staked || position.owner.toLowerCase() !== address.toLowerCase() ||
-          (poolPath && position.poolPath !== poolPath)) {
-          throw new Error("Invalid position in select-all response");
-        }
-        return makeDisplayPoolPosition(position, pool);
-      });
-      if (mapped.length !== eligible.totalCount) throw new Error("Incomplete position list response");
-      if (mounted.current) {
-        setSelectedPositions(PositionConverter.convertPositions(mapped));
-        setKnownTotal(eligible.totalCount);
-        void refetchPositions();
+      if (eligible.positions.length !== eligible.totalCount) throw new Error("Incomplete position list response");
+      if (eligible.positions.some(position =>
+        position.closed || position.staked || position.owner.toLowerCase() !== address.toLowerCase() ||
+        (poolPath && position.poolPath !== poolPath)
+      )) {
+        throw new Error("Invalid position in select-all response");
       }
+      if (mounted.current) setPendingAll({ positions: eligible.positions, totalCount: eligible.totalCount, retryMissing });
     } catch (error) {
       console.error("Failed to select positions:", error);
-      if (mounted.current) setSelectionError(true);
-    } finally {
+      unsubscribe();
+      if (removalEvidence.current?.unsubscribe === unsubscribe) removalEvidence.current = null;
       selectingAllRef.current = false;
-      if (mounted.current) setSelectingAll(false);
+      if (mounted.current) {
+        setSelectingAll(false);
+        setSelectionError("select-all");
+      }
     }
-  }, [address, currentChainId, poolPath, pools, positionRepository, queryClient, refetchPositions]);
+  }, [address, currentChainId, poolPath, positionRepository, queryClient]);
 
   const submitPosition = useCallback(async () => {
     if (!connected) {
@@ -229,7 +275,7 @@ const ScopedStakePositionContainer: React.FC<StakePositionContainerProps> = ({ o
     if (offPage.length) {
       selectingAllRef.current = true;
       setSelectingAll(true);
-      setSelectionError(false);
+      setSelectionError(null);
       try {
         const { invalid, unavailable } = await checkStakeSelection(offPage, address, id => positionRepository.getPositionById(id));
         if (!mounted.current) return;
@@ -238,7 +284,7 @@ const ScopedStakePositionContainer: React.FC<StakePositionContainerProps> = ({ o
           void refetchPositions();
         }
         if (invalid.size || unavailable) {
-          setSelectionError(true);
+          setSelectionError("validation");
           return;
         }
       } finally {
@@ -248,6 +294,18 @@ const ScopedStakePositionContainer: React.FC<StakePositionContainerProps> = ({ o
     }
     openModal();
   }, [address, connected, connectAccount, openModal, pagePositions, positionRepository, refetchPositions, selectedPositions]);
+
+  const linkedError = !!positionId && !entry.current.handled && (linkedQuery.isError || linkedPools.isError);
+  const onRetry = useCallback(() => {
+    if (isError) void refetchPositions();
+    if (linkedQuery.isError) void linkedQuery.refetch();
+    if (linkedPools.isError) void linkedPools.refetch();
+    if (selectionError === "select-all") void onCheckedAll(true, true);
+    if (selectionError === "validation") {
+      setSelectionError(null);
+      void submitPosition();
+    }
+  }, [isError, linkedPools, linkedQuery, onCheckedAll, refetchPositions, selectionError, submitPosition]);
 
   return (
     <StakePosition
@@ -260,7 +318,8 @@ const ScopedStakePositionContainer: React.FC<StakePositionContainerProps> = ({ o
       submitPosition={submitPosition}
       isEmpty={!connected || (isFetchedPosition && totalPositionCount === 0)}
       isLoading={loading && !isError}
-      isError={(isError && !hasPositionData) || selectionError}
+      isError={isError || !!selectionError || linkedError}
+      onRetry={onRetry}
       isSelectingAll={selectingAll}
       connected={connected}
       currentPage={page}

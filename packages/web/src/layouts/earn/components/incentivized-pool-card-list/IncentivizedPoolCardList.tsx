@@ -1,6 +1,7 @@
-import React, { useMemo } from "react";
+import React from "react";
+import { useTranslation } from "react-i18next";
 
-import LoadMoreButton from "@components/common/load-more-button/LoadMoreButton";
+import Pagination from "@components/common/pagination/Pagination";
 import { pulseSkeletonStyle } from "@constants/skeleton.constant";
 import { IncentivizePoolCardInfoWithPriceGrade } from "@models/pool/info/pool-card-info";
 
@@ -10,56 +11,59 @@ import { IncentivizedWrapper, PoolListWrapper } from "./IncentivizedPoolCardList
 
 export interface IncentivizedPoolCardListProps {
   incentivizedPools: IncentivizePoolCardInfoWithPriceGrade[];
-  loadMore: boolean;
+  totalCount: number;
+  totalPage: number;
+  onPageChange: (page: number) => void;
   isPoolFetched: boolean;
-  onClickLoadMore?: () => void;
   currentIndex: number;
   routeItem: (id: string) => void;
-  mobile: boolean;
   page: number;
   themeKey: "dark" | "light";
   divRef: React.RefObject<HTMLDivElement>;
   onScroll: () => void;
   showPagination: boolean;
-  width: number;
   isLoading: boolean;
+  isError?: boolean;
+  onRetry?: () => void;
 }
 
 const IncentivizedPoolCardList: React.FC<IncentivizedPoolCardListProps> = ({
   incentivizedPools,
   isPoolFetched,
-  onClickLoadMore,
   currentIndex,
+  totalCount,
+  totalPage,
+  onPageChange,
   routeItem,
-  mobile,
   page,
   themeKey,
   divRef,
   onScroll,
   showPagination,
-  width,
   isLoading,
+  isError,
+  onRetry,
 }) => {
-  const data = useMemo(() => {
-    if (page === 1) {
-      if (width > 1180) {
-        return incentivizedPools.slice(0, 8);
-      } else {
-        return incentivizedPools;
-      }
-    } else {
-      return incentivizedPools;
-    }
-  }, [page, incentivizedPools, width]);
-
+  const { t } = useTranslation();
   const renderPoolList = () => {
+    if (isError) {
+      return (
+        <div role="alert">
+          {t("Error:issues")}{" "}
+          <button type="button" onClick={onRetry}>
+            {t("Pool:chart.retry")}
+          </button>
+        </div>
+      );
+    }
+
     const hasData = !isLoading && incentivizedPools.length > 0;
     const showLoading = !isPoolFetched || isLoading;
 
     return (
       <PoolListWrapper ref={divRef} onScroll={onScroll} $loading={isLoading}>
         {hasData &&
-          data.map((info, index) => (
+          incentivizedPools.map((info, index) => (
             <IncentivizedPoolCard pool={info} key={index} routeItem={routeItem} themeKey={themeKey} />
           ))}
         {showLoading &&
@@ -77,14 +81,14 @@ const IncentivizedPoolCardList: React.FC<IncentivizedPoolCardListProps> = ({
   const renderLoadMore = () => {
     return (
       <>
-        {!mobile && !isLoading && incentivizedPools.length > 8 && onClickLoadMore && (
-          <LoadMoreButton show={page === 1} onClick={onClickLoadMore} />
+        {totalPage > 1 && (
+          <Pagination totalPage={totalPage} currentPage={page} onPageChange={onPageChange} compact />
         )}
         {showPagination && isPoolFetched && incentivizedPools.length > 0 && !isLoading && (
           <div className="box-indicator">
             <span className="current-page">{currentIndex}</span>
             <span>/</span>
-            <span>{incentivizedPools.length}</span>
+            <span>{totalCount}</span>
           </div>
         )}
       </>

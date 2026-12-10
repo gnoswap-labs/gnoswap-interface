@@ -10,14 +10,14 @@ import { useTxOutcomeFeedback } from "@hooks/common/use-tx-outcome-feedback";
 import { useClearModal } from "@hooks/common/use-clear-modal";
 import useRouter from "@hooks/common/use-custom-router";
 import { useGnoswapContext } from "@hooks/common/use-gnoswap-context";
+import { useInvalidateQueries } from "@hooks/common/use-invalidate-queries";
 import { usePositionData } from "@hooks/pool/data/use-position-data";
 import { useTransactionEventStore } from "@hooks/common/use-transaction-event-store";
 import {
   useGetIncentiveCreationDeposit,
-  useGetIncentivizePoolList,
-  useGetPoolList,
   useRefetchGetPoolDetailByPath,
 } from "@query/pools";
+import { QUERY_KEY } from "@query/query-keys";
 import { useGetPoolStakingListByAddress } from "@query/pools/use-get-pool-staking-list-by-address";
 import { DexEvent } from "@repositories/common";
 import { isCurrentWallet } from "@hooks/wallet/data/use-wallet.util";
@@ -50,14 +50,15 @@ const IncentivizePoolModalContainer: React.FC<IncentivizePoolModalContainerProps
   const { walletClient, account, isSwitchNetwork } = useWallet();
   const initialWallet = useRef({ address: account?.address, chainId: account?.chainId });
   const store = useStore();
+  const initialPoolPath = useRef(pool?.poolPath);
+  const initialRoutePoolPath = useRef(router.getPoolPath());
   const { address } = useAddress();
 
   // refetch functions
   const { tokens, isFetched: isFetchedTokens, updateBalances, displayBalanceStringMap } = useTokenData(true);
-  const { refetch: refetchPositions } = usePositionData({ address, scopeId: "IncentivizePoolModalContainer" });
+  const { refetch: refetchPositions } = usePositionData({ address });
 
-  const { refetch: refetchPools } = useGetPoolList();
-  const { refetch: refetchIncentivizePools } = useGetIncentivizePoolList();
+  const { invalidateQueryKey } = useInvalidateQueries();
   const { refetch: refetchPoolDetails } = useRefetchGetPoolDetailByPath(poolPath);
   const { refetch: refetchStakingList } = useGetPoolStakingListByAddress(address || "");
   const { data: incentiveCreationDepositGnsAmount = DEFAULT_INCENTIVE_CREATION_DEPOSIT_GNS_AMOUNT } =
@@ -65,6 +66,10 @@ const IncentivizePoolModalContainer: React.FC<IncentivizePoolModalContainerProps
 
   const canSubmit = useMemo(() => {
     if (
+      !pool ||
+      pool.poolPath !== initialPoolPath.current ||
+      router.getPoolPath() !== initialRoutePoolPath.current ||
+      (poolPath && pool.poolPath !== poolPath) ||
       !account?.address ||
       isSwitchNetwork ||
       account.address !== initialWallet.current.address ||
@@ -89,7 +94,7 @@ const IncentivizePoolModalContainer: React.FC<IncentivizePoolModalContainerProps
     }
     const requiredReward = token.path === GNS_TOKEN_PATH ? amount.plus(deposit) : amount;
     return requiredReward.isLessThanOrEqualTo(rewardBalance) && BigNumber(deposit).isLessThanOrEqualTo(gnsBalance);
-  }, [account, dataModal, displayBalanceStringMap, incentiveCreationDepositGnsAmount, isSwitchNetwork]);
+  }, [account, dataModal, displayBalanceStringMap, incentiveCreationDepositGnsAmount, isSwitchNetwork, pool, poolPath, router]);
 
   const onCloseConfirmTransactionModal = () => {
     clearModal();
@@ -111,6 +116,8 @@ const IncentivizePoolModalContainer: React.FC<IncentivizePoolModalContainerProps
     if (
       !canSubmit ||
       !pool ||
+      store.get(EarnState.pool)?.poolPath !== initialPoolPath.current ||
+      router.getPoolPath() !== initialRoutePoolPath.current ||
       !dataModal?.token ||
       !address ||
       !isFetchedTokens ||
@@ -166,9 +173,8 @@ const IncentivizePoolModalContainer: React.FC<IncentivizePoolModalContainerProps
         visibleEmitResult: true,
         formatData: () => ready.messageData,
         onEmit: async () => {
-          refetchPools();
+          void invalidateQueryKey("AddIncentive", [[QUERY_KEY.pools]]);
           refetchPositions();
-          refetchIncentivizePools();
           refetchPoolDetails();
           refetchStakingList();
         },
