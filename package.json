@@ -18,8 +18,8 @@
     "@cosmjs/encoding/@scure/base": "2.4.0"
   },
   "devDependencies": {
-    "@babel/core": "7.29.16",
-    "@babel/runtime": "7.29.16",
+    "@babel/core": "7.29.17",
+    "@babel/runtime": "7.29.17",
     "@eslint/eslintrc": "^3.3.1",
     "@typescript-eslint/eslint-plugin": "^8.0.0",
     "@typescript-eslint/parser": "^8.0.0",
