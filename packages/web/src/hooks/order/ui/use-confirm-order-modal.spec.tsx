@@ -2,8 +2,10 @@ import { act, renderHook } from "@testing-library/react";
 import { createStore, Provider } from "jotai";
 import React from "react";
 
+import type { WalletClient } from "@common/clients/wallet-client";
 import { useConnectWalletModal } from "@hooks/wallet/ui/use-connect-wallet-modal";
-import { CommonState } from "@states/index";
+import type { AccountModel } from "@models/account/account-model";
+import { CommonState, WalletState } from "@states/index";
 
 import { useConfirmOrderModal } from "./use-confirm-order-modal";
 
@@ -23,6 +25,21 @@ const renderModalOwner = () => {
 };
 
 describe("useConfirmOrderModal", () => {
+  it("closes its confirmation when the wallet client changes", () => {
+    const { store, hook } = renderModalOwner();
+    act(() => {
+      store.set(WalletState.account, { address: "g1owner", chainId: "dev" } as AccountModel);
+      store.set(WalletState.client, {} as WalletClient);
+      hook.result.current.openModal();
+    });
+    expect(store.get(CommonState.modalContent)).not.toBeNull();
+
+    act(() => store.set(WalletState.client, {} as WalletClient));
+
+    expect(store.get(CommonState.openedModal)).toBe(false);
+    expect(store.get(CommonState.modalContent)).toBeNull();
+  });
+
   it("closes its open confirmation when the owner unmounts", () => {
     const { store, hook } = renderModalOwner();
     act(() => hook.result.current.openModal());

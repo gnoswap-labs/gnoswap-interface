@@ -77,6 +77,38 @@ describe("useTransactionEventStore", () => {
     (useGetNotifications as jest.Mock).mockReturnValue({ refetch: jest.fn() });
   });
 
+  it("passes confirmed transaction receipt data to the update callback", async () => {
+    const onUpdate = jest.fn().mockResolvedValue(undefined);
+    const Probe = () => {
+      const { enqueueEvent } = useTransactionEventStore();
+      React.useEffect(() => {
+        enqueueEvent({ txHash, action: DexEvent.SWAP, onUpdate });
+      }, []);
+      return null;
+    };
+    render(<Probe />);
+    const update = eventStore.addEvent.mock.calls[0][1];
+    await act(async () => update({ status: "SUCCESS", data: ["1000000", "2345678"] }));
+    expect(onUpdate).toHaveBeenCalledWith("SUCCESS", ["1000000", "2345678"]);
+  });
+
+  it("processes a confirmed receipt only once when pollers overlap", async () => {
+    const onUpdate = jest.fn().mockResolvedValue(undefined);
+    const Probe = () => {
+      const { enqueueEvent } = useTransactionEventStore();
+      React.useEffect(() => {
+        enqueueEvent({ txHash, action: DexEvent.SWAP, onUpdate });
+      }, []);
+      return null;
+    };
+    render(<Probe />);
+    const update = eventStore.addEvent.mock.calls[0][1];
+    await act(async () => {
+      await Promise.all([update({ status: "SUCCESS", data: [] }), update({ status: "SUCCESS", data: [] })]);
+    });
+    expect(onUpdate).toHaveBeenCalledTimes(1);
+  });
+
   function setupStakeEvent(getPositionById: jest.Mock) {
     (useGnoswapContext as jest.Mock).mockReturnValue({
       eventStore,
@@ -123,11 +155,12 @@ describe("useTransactionEventStore", () => {
     });
     (useGnoswapContext as jest.Mock).mockReturnValue({
       eventStore,
+      currentChainId: "chain-1",
       tokenRepository: { getGrc20BalanceReceiptByAddress: getReceipt },
       poolRepository: {},
       positionRepository: {},
     });
-    (useWallet as jest.Mock).mockReturnValue({ account: { address: "g1user" } });
+    (useWallet as jest.Mock).mockReturnValue({ account: { address: "g1user", chainId: "chain-1" } });
     const getMessage = jest.fn().mockReturnValue({ txHash });
     const getReceiveWugnotMessage = jest.fn().mockReturnValue({ title: "Receive WuGNOT" });
     const refetchNotifications = jest.fn();
@@ -136,7 +169,8 @@ describe("useTransactionEventStore", () => {
       getReceiveWugnotMessage,
       getStakePositionMessage: jest.fn(),
     });
-    (useWrap as jest.Mock).mockReturnValue({ unwrapAll: jest.fn() });
+    const unwrapAll = jest.fn();
+    (useWrap as jest.Mock).mockReturnValue({ unwrapAll });
     (useGetNotifications as jest.Mock).mockReturnValue({ refetch: refetchNotifications });
     const Probe = () => {
       const { enqueueEvent } = useTransactionEventStore();
@@ -150,12 +184,25 @@ describe("useTransactionEventStore", () => {
       (useWallet as jest.Mock).mockReturnValue({ account: address ? { address } : null });
       rerender(<Probe />);
     };
+    const setChain = (chainId: string) => {
+      (useWallet as jest.Mock).mockReturnValue({ account: { address: "g1user", chainId } });
+      (useGnoswapContext as jest.Mock).mockReturnValue({
+        currentChainId: chainId,
+        eventStore,
+        tokenRepository: { getGrc20BalanceReceiptByAddress: getReceipt },
+        poolRepository: {},
+        positionRepository: {},
+      });
+      rerender(<Probe />);
+    };
     return {
       onEmit: eventStore.addEvent.mock.calls[0][2],
       getMessage,
       getReceiveWugnotMessage,
       refetchNotifications,
       setAccount,
+      setChain,
+      unwrapAll,
       unmount,
     };
   }
@@ -187,6 +234,25 @@ describe("useTransactionEventStore", () => {
     } finally {
       jest.useRealTimers();
     }
+  });
+
+  it("does not check or unwrap a receipt on another network for the same address", async () => {
+    const getReceipt = jest.fn().mockResolvedValue(appliedReceipt);
+    const { onEmit, getReceiveWugnotMessage, setChain, unwrapAll } = setupTransferEvent(getReceipt);
+    await act(async () => { await onEmit({ status: "SUCCESS", data: [] }); });
+    await waitFor(() => expect(getReceiveWugnotMessage).toHaveBeenCalled());
+    const onClick = getReceiveWugnotMessage.mock.calls[0][2];
+    setChain("chain-2");
+    await act(async () => { await onClick(); });
+    expect(unwrapAll).not.toHaveBeenCalled();
+  });
+
+  it("does not check an old network's receipt after switching networks", async () => {
+    const getReceipt = jest.fn().mockResolvedValue(appliedReceipt);
+    const { onEmit, setChain } = setupTransferEvent(getReceipt);
+    setChain("chain-2");
+    await act(async () => { await onEmit({ status: "SUCCESS", data: [] }); });
+    expect(getReceipt).not.toHaveBeenCalled();
   });
 
   it("ignores an applied receipt that resolves after the account changes", async () => {

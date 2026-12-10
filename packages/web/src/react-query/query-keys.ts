@@ -1,6 +1,5 @@
 export enum QUERY_KEY {
   // common
-  initLoading = "initLoading",
   avgBlockTime = "avgBlockTime",
   notifications = "notifications",
   transactionEvents = "transactionEvents",
@@ -55,12 +54,15 @@ export enum QUERY_KEY {
   poolFromDb = "pool_from_db",
   // positions
   positions = "positions",
+  confirmedPositionRemovals = "confirmedPositionRemovals",
   positionRewards = "positionRewards",
   positionSummary = "positionSummary",
   positionHistory = "positionHistory",
   poolPositions = "poolPositions",
   estimateReposition = "estimateReposition",
   positionDetail = "positionDetail",
+  // portfolio
+  portfolioRewards = "portfolioRewards",
   // swap
   swapHistory = "swap-history",
   // router
@@ -68,6 +70,7 @@ export enum QUERY_KEY {
   swapFee = "swap-fee",
   // token
   tokens = "tokens",
+  tradableTokens = "tradable_tokens",
   tokenPrices = "token_prices",
   tokenPricesByPath = "token_prices_by_path",
   tokenDetails = "token_details",

@@ -38,9 +38,11 @@
     "status": {
       "broadcasting": "트랜잭션 전송 중",
       "broadcastingMobile": "전송 중",
+      "confirmationPending": "승인이 예상보다 오래 걸리고 있습니다. 다시 시작하기 전에 트랜잭션 상태를 확인하세요.",
       "failed": "실패",
       "insuffLiqui": "유동성 부족",
       "rejected": "거부됨",
+      "swapConfirmedNoReceipt": "스왑이 확인되었지만 수신된 금액을 읽을 수 없습니다. 포지션이 추가되지 않았습니다. 토큰은 지갑에 남아 있습니다.",
       "waitingConf": "승인 대기 중",
       "waitingConfMobile": "대기 중"
     },

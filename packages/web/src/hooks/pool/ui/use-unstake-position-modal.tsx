@@ -23,7 +23,10 @@ export const useUnstakePositionModal = ({ positions, selectedIds, refetchPositio
   const openModal = useCallback(() => {
     setOpenedModal(true);
     setModalContent(
-      <UnstakePositionModalContainer positions={selectedPositions} refetchPositions={refetchPositions} />,
+      <UnstakePositionModalContainer
+        positions={selectedPositions}
+        refetchPositions={refetchPositions}
+      />,
     );
   }, [setModalContent, setOpenedModal, refetchPositions, selectedPositions]);
 

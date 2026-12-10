@@ -1,16 +1,14 @@
-import { useCallback, useMemo } from "react";
+import { checkStakeSelection } from "../check-stake-selection";
+import { useEffect, useRef } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 
-import { ERROR_VALUE } from "@common/errors/adena";
-import { BROADCAST_ERROR_VALUE } from "@common/errors/broadcast/broadcast-error";
 import { useAddress } from "@hooks/common/use-address";
-import { useBroadcastHandler } from "@hooks/common/use-broadcast-handler";
+import { useTxOutcomeFeedback } from "@hooks/common/use-tx-outcome-feedback";
 import { useClearModal } from "@hooks/common/use-clear-modal";
 import useCustomRouter from "@hooks/common/use-custom-router";
 import { useGnoswapContext } from "@hooks/common/use-gnoswap-context";
 import { useInvalidateQueries } from "@hooks/common/use-invalidate-queries";
-import { useMessage } from "@hooks/common/use-message";
 import { useReferral } from "@hooks/common/use-referral";
-import { useTransactionConfirmModal } from "@hooks/common/use-transaction-confirm-modal";
 import { useTransactionEventStore } from "@hooks/common/use-transaction-event-store";
 import { useTokenData } from "@hooks/token/data/use-token-data";
 import { useWallet } from "@hooks/wallet/data/use-wallet";
@@ -21,19 +19,34 @@ import { DexEvent } from "@repositories/common";
 import { StakePositionsRequest } from "@repositories/position/request";
 import { delay } from "@utils/common";
 import { formatPoolPairAmount } from "@utils/new-number-utils";
+import { confirmedPositionRemovalsKey, ConfirmedPositionRemoval } from "@utils/position-removal-cache";
+import { toPoolPairMessageData } from "@utils/pool-tx-message";
+import { toTxOutcome, type TxOutcome } from "@utils/tx-outcome";
 
 import StakePositionModal from "../../components/stake-position-modal/StakePositionModal";
 
 interface StakePositionModalContainerProps {
   positions: PoolPositionModel[];
   refetchPositions: () => Promise<void>;
+  onDeselect?: (ids: string[]) => void;
 }
 
-const StakePositionModalContainer = ({ positions, refetchPositions }: StakePositionModalContainerProps) => {
+const StakePositionModalContainer = ({ positions, refetchPositions, onDeselect }: StakePositionModalContainerProps) => {
   const router = useCustomRouter();
-  const { account, walletClient, currentChainId } = useWallet();
+  const { account, currentChainId } = useWallet();
+  const queryClient = useQueryClient();
+  const initialScope = useRef({ address: account?.address, chainId: currentChainId });
+  const currentScope = useRef(initialScope.current);
+  const mounted = useRef(true);
+  const submitting = useRef(false);
+  currentScope.current = { address: account?.address, chainId: currentChainId };
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const { address } = useAddress();
-  const { broadcastRejected, broadcastSuccess, broadcastLoading, broadcastError } = useBroadcastHandler();
   const { enqueueEvent } = useTransactionEventStore();
 
   const poolPath = router.getPoolPath();
@@ -49,9 +62,7 @@ const StakePositionModalContainer = ({ positions, refetchPositions }: StakePosit
   const clearModal = useClearModal();
   const { updateBalances } = useTokenData(true);
 
-  const { getMessage } = useMessage();
-
-  const handleRefreshData = useCallback(async () => {
+  const handleRefreshData = async () => {
     invalidateQueryKey("StakePosition", [
       [QUERY_KEY.pools],
       [QUERY_KEY.positions, currentChainId, address],
@@ -61,24 +72,81 @@ const StakePositionModalContainer = ({ positions, refetchPositions }: StakePosit
       [QUERY_KEY.poolStakingSummary],
     ]);
     await Promise.all([refetchPositions(), refetchPools(), refetchPoolDetails()]);
-  }, [invalidateQueryKey, poolPath, currentChainId, address, refetchPoolDetails, refetchPools, refetchPositions]);
+  };
 
-  const onCloseConfirmTransactionModal = useCallback(() => {
+  const onCloseConfirmTransactionModal = () => {
     clearModal();
     if (poolPath) {
       router.push(`/earn/pool?poolPath=${poolPath}`);
     }
-  }, [clearModal, router, poolPath]);
+  };
 
-  const { openModal: openTransactionConfirmModal } = useTransactionConfirmModal({
-    confirmCallback: onCloseConfirmTransactionModal,
+  const beginFeedback = useTxOutcomeFeedback({
+    event: DexEvent.STAKE,
+    onSuccessClose: onCloseConfirmTransactionModal,
   });
 
-  // Group balances by token path across the selected positions. With same-pool
-  // selection this collapses to the pool's tokenA/tokenB exactly as before;
-  // with a mixed-pool selection it keeps the (symbol, amount) pairs consistent
-  // instead of mislabeling sums under positions[0]'s tokens.
-  const pooledTokenInfos = useMemo(() => {
+  const stakeOnSubmit = async (): Promise<void> => {
+    const address = account?.address;
+    if (!address || submitting.current) {
+      return;
+    }
+
+    const { showResult, showPending } = beginFeedback();
+    const scopeMatches = () =>
+      mounted.current &&
+      currentScope.current.address === initialScope.current.address &&
+      currentScope.current.chainId === initialScope.current.chainId;
+    const removedIds = () => {
+      const removals = queryClient.getQueryData<ConfirmedPositionRemoval[]>(
+        confirmedPositionRemovalsKey(currentChainId, address),
+      ) ?? [];
+      return positions.filter(position => removals.some(
+        removal => removal.lpTokenId === position.lpTokenId && removal.poolPath === position.poolPath,
+      )).map(position => position.lpTokenId);
+    };
+    if (!scopeMatches() || !positions.length ||
+      positions.some(position => position.owner.toLowerCase() !== address.toLowerCase())) {
+      showResult({ kind: "error" });
+      return;
+    }
+    const rejectInvalid = (ids: string[]) => {
+      onDeselect?.(ids);
+      submitting.current = false;
+      showResult({ kind: "error" });
+    };
+    const removed = removedIds();
+    if (removed.length) {
+      rejectInvalid(removed);
+      return;
+    }
+    submitting.current = true;
+    try {
+      const { invalid, unavailable } = await checkStakeSelection(positions, address, id => positionRepository.getPositionById(id));
+      if (!scopeMatches()) {
+        submitting.current = false;
+        return;
+      }
+      removedIds().forEach(id => invalid.add(id));
+      if (invalid.size) {
+        rejectInvalid([...invalid]);
+        return;
+      }
+      if (unavailable) {
+        submitting.current = false;
+        showResult({ kind: "error" });
+        return;
+      }
+    } catch {
+      submitting.current = false;
+      if (scopeMatches()) showResult({ kind: "error" });
+      return;
+    }
+
+    // Group balances by token path across the selected positions. With same-pool
+    // selection this collapses to the pool's tokenA/tokenB exactly as before;
+    // with a mixed-pool selection it keeps the (symbol, amount) pairs consistent
+    // instead of mislabeling sums under positions[0]'s tokens.
     const grouped = new Map<string, { token: (typeof positions)[number]["pool"]["tokenA"]; amount: number }>();
 
     const add = (token: (typeof positions)[number]["pool"]["tokenA"], balance: string | number | null | undefined) => {
@@ -99,148 +167,57 @@ const StakePositionModalContainer = ({ positions, refetchPositions }: StakePosit
       add(position.pool.tokenB, position.tokenBBalance);
     }
 
-    return Array.from(grouped.values());
-  }, [positions]);
-
-  const buildWalletAction = useCallback(
-    async (request: StakePositionsRequest) => {
-      return await positionRepository.stakePositions(request).catch(() => null);
-    },
-    [positionRepository],
-  );
-
-  const stakeOnSubmit = useCallback(async () => {
-    const address = account?.address;
-    if (!address) {
-      return null;
+    const messageData = toPoolPairMessageData(
+      Array.from(grouped.values()).map(({ token, amount }) => ({
+        token,
+        displayAmount: formatPoolPairAmount(amount, { decimals: token.decimals, isKMB: false }),
+      })),
+    );
+    if (!messageData) {
+      submitting.current = false;
+      showResult({ kind: "error" });
+      return;
     }
-
-    const lpTokenIds = positions.map(position => position.id.toString());
-    const tokenA = pooledTokenInfos?.[0];
-    const tokenB = pooledTokenInfos?.[1];
-
-    const walletType = walletClient?.getWalletType();
-    const currentReferralAddress = getNextReferralAddress();
 
     const request: StakePositionsRequest = {
-      lpTokenIds: lpTokenIds,
+      lpTokenIds: positions.map(position => position.lpTokenId),
       caller: address,
-      referrerAddress: currentReferralAddress,
+      referrerAddress: getNextReferralAddress(),
     };
+    showPending(messageData);
 
-    if (walletType === "ADENA") {
-      broadcastLoading(
-        getMessage(DexEvent.STAKE, "pending", {
-          tokenASymbol: tokenA?.token?.symbol,
-          tokenBSymbol: tokenB?.token?.symbol,
-          tokenAAmount: formatPoolPairAmount(tokenA?.amount, {
-            decimals: tokenA?.token?.decimals,
-            isKMB: false,
-          }),
-          tokenBAmount: formatPoolPairAmount(tokenB?.amount, {
-            decimals: tokenB?.token?.decimals,
-            isKMB: false,
-          }),
-        }),
-      );
-    }
-
+    let outcome: TxOutcome;
     try {
-      const result = await buildWalletAction(request);
-
-      if (result) {
-        if (result.code === 0 || result.code === ERROR_VALUE.TRANSACTION_FAILED.status) {
-          enqueueEvent({
-            txHash: result.data?.hash,
-            action: DexEvent.STAKE,
-            visibleEmitResult: true,
-            formatData: () => ({
-              tokenASymbol: tokenA?.token?.symbol,
-              tokenBSymbol: tokenB?.token?.symbol,
-              tokenAAmount: formatPoolPairAmount(tokenA?.amount, {
-                decimals: tokenA?.token?.decimals,
-                isKMB: false,
-              }),
-              tokenBAmount: formatPoolPairAmount(tokenB?.amount, {
-                decimals: tokenB?.token?.decimals,
-                isKMB: false,
-              }),
-            }),
-            onUpdate: async () => {
-              updateBalances();
-            },
-            onEmit: async () => {
-              await delay(1000);
-              handleRefreshData();
-            },
-            onSuccess: handleRefreshData,
-          });
-        }
-        if (result.code === 0) {
-          openTransactionConfirmModal();
-          broadcastSuccess(
-            getMessage(
-              DexEvent.STAKE,
-              "success",
-              {
-                tokenASymbol: tokenA?.token?.symbol,
-                tokenBSymbol: tokenB?.token?.symbol,
-                tokenAAmount: formatPoolPairAmount(tokenA?.amount, {
-                  decimals: tokenA?.token?.decimals,
-                  isKMB: false,
-                }),
-                tokenBAmount: formatPoolPairAmount(tokenB?.amount, {
-                  decimals: tokenB?.token?.decimals,
-                  isKMB: false,
-                }),
-              },
-              result.data?.hash,
-            ),
-          );
-          removeReferrerFromLocalStorage();
-        } else if (result.code === ERROR_VALUE.TRANSACTION_REJECTED.status) {
-          broadcastRejected(
-            getMessage(DexEvent.STAKE, "error", {
-              tokenASymbol: tokenA?.token?.symbol,
-              tokenBSymbol: tokenB?.token?.symbol,
-              tokenAAmount: formatPoolPairAmount(tokenA?.amount, {
-                decimals: tokenA?.token?.decimals,
-                isKMB: false,
-              }),
-              tokenBAmount: formatPoolPairAmount(tokenB?.amount, {
-                decimals: tokenB?.token?.decimals,
-                isKMB: false,
-              }),
-            }),
-          );
-        } else {
-          openTransactionConfirmModal();
-          broadcastError(BROADCAST_ERROR_VALUE.DEFAULT);
-        }
-      }
-      return result;
+      outcome = toTxOutcome(await positionRepository.stakePositions(request));
     } catch (err) {
-      console.log("StakePositions Error: ", err);
-      broadcastError(BROADCAST_ERROR_VALUE.DEFAULT);
+      console.error("StakePositions Error: ", err);
+      outcome = { kind: "error" };
     }
-  }, [
-    walletClient,
-    account?.address,
-    buildWalletAction,
-    handleRefreshData,
-    positions,
-    pooledTokenInfos,
-    getNextReferralAddress,
-    broadcastLoading,
-    broadcastSuccess,
-    broadcastError,
-    broadcastRejected,
-    getMessage,
-    openTransactionConfirmModal,
-    updateBalances,
-    removeReferrerFromLocalStorage,
-    enqueueEvent,
-  ]);
+    submitting.current = false;
+
+    showResult(outcome, messageData);
+    if (outcome.kind === "success") {
+      onDeselect?.(positions.map(position => position.lpTokenId));
+      removeReferrerFromLocalStorage();
+    }
+
+    if (outcome.kind === "success" || outcome.kind === "failed") {
+      enqueueEvent({
+        txHash: outcome.txHash,
+        action: DexEvent.STAKE,
+        visibleEmitResult: true,
+        formatData: () => messageData,
+        onUpdate: async () => {
+          updateBalances();
+        },
+        onEmit: async () => {
+          await delay(1000);
+          handleRefreshData();
+        },
+        onSuccess: handleRefreshData,
+      });
+    }
+  };
 
   return <StakePositionModal positions={positions} close={clearModal} onSubmit={stakeOnSubmit} />;
 };

@@ -24,6 +24,7 @@ export interface ITokenResponse {
   displayPath: string;
   wrappedPath: string;
   isVerified: boolean;
+  tradable?: boolean;
   pkgPath?: string;
   routes?: Grc20Routes;
 }

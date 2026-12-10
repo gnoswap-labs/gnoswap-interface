@@ -2,7 +2,7 @@ import { useTranslation } from "react-i18next";
 
 import PricePerformanceList from "./price-performance-list/PricePerformanceList";
 
-import { wrapper } from "./PricePerformance.styles";
+import { wrapper } from "../price-information/PriceInformation.styles";
 
 interface PricePerformanceProps {
   info: {

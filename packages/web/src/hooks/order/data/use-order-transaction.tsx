@@ -1,4 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
+import { useAtomValue, useStore } from "jotai";
 import { useCallback } from "react";
 
 import { WalletResponse } from "@common/clients/wallet-client/protocols";
@@ -6,11 +7,12 @@ import { ERROR_VALUE } from "@common/errors/adena";
 import { BROADCAST_ERROR_VALUE, getDcaBroadcastError } from "@common/errors/broadcast/broadcast-error";
 import { useBroadcastHandler } from "@hooks/common/use-broadcast-handler";
 import { useMessage } from "@hooks/common/use-message";
-import { useTransactionConfirmModal } from "@hooks/common/use-transaction-confirm-modal";
 import { useTransactionEventStore } from "@hooks/common/use-transaction-event-store";
 import { useTokenData } from "@hooks/token/data/use-token-data";
+import { isCurrentWallet } from "@hooks/wallet/data/use-wallet.util";
 import { QUERY_KEY } from "@query/query-keys";
 import { DexEvent, DexEventType } from "@repositories/common";
+import { WalletState } from "@states/index";
 
 export interface OrderMessageData {
   tokenASymbol: string;
@@ -55,11 +57,13 @@ const ORDER_QUERY_KEYS = [
  * the transaction lands.
  */
 export const useOrderTransaction = () => {
+  const store = useStore();
+  const account = useAtomValue(WalletState.account);
+  const walletClient = useAtomValue(WalletState.client);
   const queryClient = useQueryClient();
   const { getMessage } = useMessage();
   const { enqueueEvent } = useTransactionEventStore();
-  const { openModal: openTransactionConfirmModal } = useTransactionConfirmModal();
-  const { broadcastLoading, broadcastSuccess, broadcastError, broadcastRejected } = useBroadcastHandler();
+  const { beginBroadcast } = useBroadcastHandler();
   const { updateBalances, refetchGrc20Balances } = useTokenData(true);
 
   const invalidateOrders = useCallback(
@@ -69,8 +73,10 @@ export const useOrderTransaction = () => {
 
   const submit = useCallback(
     ({ action, messageData, send, onBroadcast }: SubmitOrderTransactionParams) => {
+      if (!isCurrentWallet(store, account, walletClient)) return;
+
+      const { broadcastLoading, broadcastSuccess, broadcastError, broadcastRejected } = beginBroadcast();
       broadcastLoading(getMessage(action, "pending", messageData));
-      openTransactionConfirmModal();
 
       send()
         .then(response => {
@@ -81,7 +87,7 @@ export const useOrderTransaction = () => {
               checkWugnotTransfer: ORDER_PAYOUT_ACTIONS.includes(action),
               formatData: () => messageData,
               onUpdate: async () => {
-                await Promise.all([refetchGrc20Balances(), updateBalances(), invalidateOrders()]);
+                await Promise.all([updateBalances(), invalidateOrders()]);
               },
               onEmit: async () => {
                 await Promise.all([refetchGrc20Balances(), invalidateOrders()]);
@@ -92,7 +98,6 @@ export const useOrderTransaction = () => {
           if (response?.code === 0) {
             onBroadcast?.();
             broadcastSuccess(getMessage(action, "success", messageData, response.data?.hash));
-            openTransactionConfirmModal();
             return;
           }
 
@@ -101,23 +106,20 @@ export const useOrderTransaction = () => {
           } else {
             broadcastError(getOrderBroadcastError(action, response?.message));
           }
-          openTransactionConfirmModal();
         })
         .catch(error => {
           console.error(`Failed to broadcast ${action}`, error);
           broadcastError(getOrderBroadcastError(action, error instanceof Error ? error.message : null));
-          openTransactionConfirmModal();
         });
     },
     [
-      broadcastError,
-      broadcastLoading,
-      broadcastRejected,
-      broadcastSuccess,
+      account,
+      store,
+      walletClient,
+      beginBroadcast,
       enqueueEvent,
       getMessage,
       invalidateOrders,
-      openTransactionConfirmModal,
       refetchGrc20Balances,
       updateBalances,
     ],

@@ -8,6 +8,7 @@ export interface ContractOptions {
 export interface Adena {
   AddEstablish: (name: string) => Promise<Response>;
   GetAccount: () => Promise<Response<AccountInfo>>;
+  GetNetwork?: () => Promise<Response<{ chainId: string } | null>>;
   DoContract: (
     message: SendTransactionRequestParam,
     options?: ContractOptions,

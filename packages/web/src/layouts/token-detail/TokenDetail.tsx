@@ -6,7 +6,7 @@ import Footer from "@components/common/footer/Footer";
 import BreadcrumbsContainer, { BreadcrumbTypes } from "@containers/breadcrumbs-container/BreadcrumbsContainer";
 import HeaderContainer from "@containers/header-container/HeaderContainer";
 import useCustomRouter from "@hooks/common/use-custom-router";
-import { useLoading } from "@hooks/common/use-loading";
+import { isTokenTradable } from "@models/token/token-model";
 import { useGetToken } from "@query/token";
 
 import TrendingCryptos from "./components/trending-cryptos/TrendingCryptos";
@@ -22,10 +22,9 @@ import TokenLayout from "./TokenLayout";
 const TokenDetail: React.FC = () => {
   const router = useCustomRouter();
   const path = router.getTokenPath();
-  const { isLoading } = useLoading();
   const { t } = useTranslation();
 
-  const { data: token } = useGetToken(path, {
+  const { data: token, isLoading: isLoadingToken } = useGetToken(path, {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     onError: (err: any) => {
       if (err?.["response"]?.["status"] === 404) {
@@ -54,15 +53,17 @@ const TokenDetail: React.FC = () => {
     ];
   }, [token, t]);
 
+  const showTradingCards = !!token && isTokenTradable(token);
+
   return (
     <TokenLayout
       header={<HeaderContainer />}
-      breadcrumbs={<BreadcrumbsContainer listBreadcrumb={steps} isLoading={isLoading} w="102px" />}
+      breadcrumbs={<BreadcrumbsContainer listBreadcrumb={steps} isLoading={isLoadingToken} w="102px" />}
       chart={<TokenChartContainer />}
-      info={<TokenInfoContentContainer />}
+      info={<TokenInfoContentContainer showMarketInfo={showTradingCards} />}
       description={<TokenDescriptionContainer />}
-      swap={<TokenSwapContainer />}
-      bestPools={<BestPoolsContainer />}
+      swap={showTradingCards ? <TokenSwapContainer /> : null}
+      bestPools={showTradingCards ? <BestPoolsContainer /> : null}
       trending={<TrendingCryptos cardList={<TrendingCryptoCardListContainer />} />}
       gainersAndLosers={<GainerAndLoserContainer />}
       footer={<Footer />}

@@ -1,65 +1,151 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
-
-import useCustomRouter from "@hooks/common/use-custom-router";
-import { usePositionData } from "@hooks/pool/data/use-position-data";
-import { useWallet } from "@hooks/wallet/data/use-wallet";
-import { PoolPositionModel } from "@models/position/pool-position-model";
-import { PositionConverter } from "@services/converters/position";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 
 import { VideoGuideType } from "@constants/video-guide.constant";
+import useCustomRouter from "@hooks/common/use-custom-router";
+import { useGnoswapContext } from "@hooks/common/use-gnoswap-context";
+import { usePoolData } from "@hooks/pool/data/use-pool-data";
+import { usePositionData } from "@hooks/pool/data/use-position-data";
 import { useStakePositionModal } from "@hooks/pool/ui/use-stake-position-modal";
+import { useWallet } from "@hooks/wallet/data/use-wallet";
+import { makeDisplayPoolPosition } from "@query/positions/use-make-pool-positions";
+import { PoolPositionModel } from "@models/position/pool-position-model";
+import { useGetPositionById, useMakePoolPositions } from "@query/positions";
+import { PositionConverter } from "@services/converters/position";
+import { checkStakeSelection } from "../check-stake-selection";
+import {
+  confirmedPositionRemovalsKey,
+  ConfirmedPositionRemoval,
+  projectConfirmedPositionRemovals,
+} from "@utils/position-removal-cache";
+
 import StakePosition from "../../components/stake-position/StakePosition";
+
+const POSITION_LIMIT = 20;
 
 interface StakePositionContainerProps {
   onOpenVideoGuide: (type: VideoGuideType) => void;
 }
 
-const StakePositionContainer: React.FC<StakePositionContainerProps> = ({ onOpenVideoGuide }) => {
+const StakePositionContainer: React.FC<StakePositionContainerProps> = props => {
+  const { connected, account, currentChainId } = useWallet();
+  const poolPath = useCustomRouter().getPoolPath();
+  const scope = JSON.stringify([currentChainId, connected ? account?.address : null, poolPath]);
+
+  return <ScopedStakePositionContainer key={scope} {...props} />;
+};
+
+const ScopedStakePositionContainer: React.FC<StakePositionContainerProps> = ({ onOpenVideoGuide }) => {
   const router = useCustomRouter();
   const poolPath = router.getPoolPath();
   const positionId = router.getPositionId();
-  const { connected, connectAccount } = useWallet();
+  const { connected, account, currentChainId, connectAccount } = useWallet();
+  const address = connected ? account?.address : undefined;
+  const { positionRepository } = useGnoswapContext();
+  const queryClient = useQueryClient();
+  const { pools, isFetchedPools } = usePoolData();
+  const [page, setPage] = useState(1);
+  const [knownTotal, setKnownTotal] = useState(0);
+  const [selectedPositions, setSelectedPositions] = useState<PoolPositionModel[]>([]);
+  const [selectingAll, setSelectingAll] = useState(false);
+  const [selectionError, setSelectionError] = useState(false);
+  const selectingAllRef = useRef(false);
+  const mounted = useRef(true);
+  const entry = useRef<{ positionId: string | null; handled: boolean }>({ positionId: null, handled: false });
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+
   const {
-    positions: allPosition,
-    isFetchedPosition: isFetched,
-    loading: isLoadingAllPositions,
+    positions,
+    totalPositionCount,
+    isFetchedPosition,
+    hasPositionData,
+    isError,
+    loading,
     refetch: refetchPositions,
   } = usePositionData({
+    address,
     poolPath: poolPath || undefined,
+    page,
+    limit: POSITION_LIMIT,
     withClosed: false,
     withAvailableStake: true,
-    fetchAll: true,
+    staked: false,
+    queryOption: { enabled: !!address },
   });
-  const [checkedList, setCheckedList] = useState<number[]>(positionId ? [Number(positionId)] : []);
 
-  const positionList: PoolPositionModel[] = useMemo(() => {
-    return PositionConverter.convertPositions(allPosition);
-  }, [allPosition]);
+  const pagePositions = useMemo(
+    () => PositionConverter.convertPositions(positions).filter(position =>
+      !position.staked && !position.closed && (!poolPath || position.poolPath === poolPath),
+    ),
+    [positions, poolPath],
+  );
+  const checkedList = useMemo(() => selectedPositions.map(position => position.lpTokenId), [selectedPositions]);
+  const total = isFetchedPosition ? totalPositionCount : knownTotal;
+  const totalPages = Math.max(1, Math.ceil(total / POSITION_LIMIT));
 
-  // For this domain only show `closed = false` && `staked = false` position
-  const unstakedPositions = useMemo(() => {
-    const baseList = positionList.filter(position => !position.staked);
-    if (!poolPath) {
-      return baseList;
-    }
-    return baseList.filter(position => position.poolPath === poolPath);
-  }, [positionList, poolPath]);
-
-  // Drop ids no longer present in the current unstakedPositions list.
   useEffect(() => {
-    setCheckedList(prev => {
-      const validIds = new Set(unstakedPositions.map(position => position.id));
-      const next = prev.filter(id => validIds.has(id));
-      return next.length === prev.length ? prev : next;
-    });
-  }, [unstakedPositions]);
+    if (!isFetchedPosition) return;
+    setKnownTotal(totalPositionCount);
+    setPage(current => Math.min(current, Math.max(1, Math.ceil(totalPositionCount / POSITION_LIMIT))));
+  }, [isFetchedPosition, totalPositionCount]);
 
-  // Source of truth for what will be staked. Mixed-pool selection is allowed —
-  // downstream consumers (modal token list, toast) group by pool/token path
-  // rather than assuming a single shared pool.
-  const selectedPositions = useMemo(() => {
-    return unstakedPositions.filter(position => checkedList.includes(position.id));
-  }, [unstakedPositions, checkedList]);
+  // A selected row may be updated by a background refresh. Do not discard other
+  // pages: absence from one offset window does not mean the position vanished.
+  useEffect(() => {
+    if (!isFetchedPosition) return;
+    setSelectedPositions(previous => {
+      let changed = false;
+      const next = previous.map(selected => {
+        const fresh = pagePositions.find(position => position.lpTokenId === selected.lpTokenId);
+        if (!fresh || fresh === selected) return selected;
+        changed = true;
+        return fresh;
+      });
+      return changed ? next : previous;
+    });
+  }, [isFetchedPosition, pagePositions]);
+
+  const linkedQuery = useGetPositionById(positionId || "", {
+    enabled: !!address && !!positionId && /^\d+$/.test(positionId),
+    retry: false,
+  });
+  const linkedRawPositions = useMemo(() => linkedQuery.data ? [linkedQuery.data] : [], [linkedQuery.data]);
+  const { data: linkedPositions } = useMakePoolPositions(
+    linkedRawPositions,
+    pools,
+    !!linkedQuery.data && !linkedQuery.isFetching,
+    isFetchedPools,
+  );
+
+  useEffect(() => {
+    if (entry.current.positionId !== positionId) entry.current = { positionId, handled: false };
+    if (!positionId || entry.current.handled || !address) return;
+    const removals = queryClient.getQueryData<ConfirmedPositionRemoval[]>(
+      confirmedPositionRemovalsKey(currentChainId, address),
+    ) ?? [];
+    const currentPagePosition = pagePositions.find(position => position.lpTokenId === positionId);
+    const linked = linkedPositions.find(position =>
+      position.lpTokenId === positionId &&
+      position.owner.toLowerCase() === address.toLowerCase() &&
+      !position.closed && !position.staked &&
+      (!poolPath || position.poolPath === poolPath),
+    );
+    const candidate = currentPagePosition || (linked && PositionConverter.convertPositions([linked])[0]);
+    const displayPosition = candidate && !removals.some(
+      removal => removal.lpTokenId === candidate.lpTokenId && removal.poolPath === candidate.poolPath,
+    ) ? candidate : undefined;
+    if (!displayPosition) return;
+    entry.current.handled = true;
+    setSelectedPositions(previous =>
+      previous.some(position => position.lpTokenId === displayPosition.lpTokenId) ? previous : [...previous, displayPosition],
+    );
+  }, [address, currentChainId, linkedPositions, pagePositions, poolPath, positionId, queryClient]);
 
   const { openModal } = useStakePositionModal({
     positions: selectedPositions,
@@ -67,57 +153,119 @@ const StakePositionContainer: React.FC<StakePositionContainerProps> = ({ onOpenV
     refetchPositions: async () => {
       await refetchPositions();
     },
+    onDeselect: ids => setSelectedPositions(previous => previous.filter(position => !ids.includes(position.lpTokenId))),
   });
 
-  const checkedAll = useMemo(() => {
-    if (unstakedPositions.length === 0) {
-      return false;
-    }
-    return unstakedPositions.length === selectedPositions.length;
-  }, [unstakedPositions.length, selectedPositions.length]);
+  const checkedAll = total > 0 && selectedPositions.length === total &&
+    pagePositions.every(position => checkedList.includes(position.lpTokenId));
 
-  const onCheckedItem = useCallback((isChecked: boolean, id: number) => {
-    if (isChecked) {
-      return setCheckedList(prev => (prev.includes(id) ? prev : [...prev, id]));
-    }
-    return setCheckedList(prev => prev.filter(el => el !== id));
-  }, []);
+  const onCheckedItem = useCallback((checked: boolean, id: string) => {
+    setSelectionError(false);
+    setSelectedPositions(previous => {
+      if (!checked) return previous.filter(position => position.lpTokenId !== id);
+      const position = pagePositions.find(item => item.lpTokenId === id);
+      return !position || previous.some(item => item.lpTokenId === id) ? previous : [...previous, position];
+    });
+  }, [pagePositions]);
 
-  const onCheckedAll = useCallback(() => {
-    if (checkedAll) {
-      setCheckedList([]);
+  const onCheckedAll = useCallback(async (checked: boolean) => {
+    if (!checked) {
+      setSelectionError(false);
+      setSelectedPositions([]);
       return;
     }
-    setCheckedList(unstakedPositions.map(position => position.id));
-  }, [checkedAll, unstakedPositions]);
+    if (!address || selectingAllRef.current) return;
+    selectingAllRef.current = true;
+    setSelectingAll(true);
+    setSelectionError(false);
+    try {
+      const result = await positionRepository.getAllPositionsByAddress(address, {
+        poolPath: poolPath ? encodeURIComponent(poolPath) : undefined,
+        withClosed: false,
+        withAvailableStake: true,
+        staked: false,
+      });
+      const removals = queryClient.getQueryData<ConfirmedPositionRemoval[]>(
+        confirmedPositionRemovalsKey(currentChainId, address),
+      ) ?? [];
+      const eligible = projectConfirmedPositionRemovals(
+        { ...result, completePositions: result.positions },
+        removals,
+        false,
+      ) ?? result;
+      const poolByPath = new Map(pools.map(pool => [pool.poolPath, pool]));
+      const mapped = eligible.positions.map(position => {
+        const pool = poolByPath.get(position.poolPath);
+        // Unlike a display page, Select All must not silently skip an unmappable row.
+        if (!pool || position.closed || position.staked || position.owner.toLowerCase() !== address.toLowerCase() ||
+          (poolPath && position.poolPath !== poolPath)) {
+          throw new Error("Invalid position in select-all response");
+        }
+        return makeDisplayPoolPosition(position, pool);
+      });
+      if (mapped.length !== eligible.totalCount) throw new Error("Incomplete position list response");
+      if (mounted.current) {
+        setSelectedPositions(PositionConverter.convertPositions(mapped));
+        setKnownTotal(eligible.totalCount);
+        void refetchPositions();
+      }
+    } catch (error) {
+      console.error("Failed to select positions:", error);
+      if (mounted.current) setSelectionError(true);
+    } finally {
+      selectingAllRef.current = false;
+      if (mounted.current) setSelectingAll(false);
+    }
+  }, [address, currentChainId, poolPath, pools, positionRepository, queryClient, refetchPositions]);
 
-  const submitPosition = useCallback(() => {
+  const submitPosition = useCallback(async () => {
     if (!connected) {
       connectAccount();
       return;
     }
-    if (selectedPositions.length === 0) {
-      return;
+    if (!address || !selectedPositions.length || selectingAllRef.current) return;
+    const visible = new Set(pagePositions.map(position => position.lpTokenId));
+    const offPage = selectedPositions.filter(position => !visible.has(position.lpTokenId));
+    if (offPage.length) {
+      selectingAllRef.current = true;
+      setSelectingAll(true);
+      setSelectionError(false);
+      try {
+        const { invalid, unavailable } = await checkStakeSelection(offPage, address, id => positionRepository.getPositionById(id));
+        if (!mounted.current) return;
+        if (invalid.size) {
+          setSelectedPositions(previous => previous.filter(position => !invalid.has(position.lpTokenId)));
+          void refetchPositions();
+        }
+        if (invalid.size || unavailable) {
+          setSelectionError(true);
+          return;
+        }
+      } finally {
+        selectingAllRef.current = false;
+        if (mounted.current) setSelectingAll(false);
+      }
     }
     openModal();
-  }, [openModal, connected, connectAccount, selectedPositions.length]);
-
-  const isEmpty = useMemo(() => {
-    if (!connected) return true;
-    return unstakedPositions.length === 0 && isFetched;
-  }, [connected, isFetched, unstakedPositions.length]);
+  }, [address, connected, connectAccount, openModal, pagePositions, positionRepository, refetchPositions, selectedPositions]);
 
   return (
     <StakePosition
-      unstakedPositions={unstakedPositions}
+      unstakedPositions={pagePositions}
+      selectedPositions={selectedPositions}
       checkedList={checkedList}
       onCheckedItem={onCheckedItem}
       onCheckedAll={onCheckedAll}
       checkedAll={checkedAll}
       submitPosition={submitPosition}
-      isEmpty={isEmpty}
-      isLoading={isLoadingAllPositions}
+      isEmpty={!connected || (isFetchedPosition && totalPositionCount === 0)}
+      isLoading={loading && !isError}
+      isError={(isError && !hasPositionData) || selectionError}
+      isSelectingAll={selectingAll}
       connected={connected}
+      currentPage={page}
+      totalPages={totalPages}
+      onPageChange={setPage}
       onOpenVideoGuide={onOpenVideoGuide}
     />
   );

@@ -9,9 +9,11 @@ export interface DecreaseLiquidityRequest {
 
   tokenB: TokenModel;
 
-  tokenAAmount: number;
+  /** Expected tokenA amount in raw units, before slippage. */
+  tokenAAmountRaw: string;
 
-  tokenBAmount: number;
+  /** Expected tokenB amount in raw units, before slippage. */
+  tokenBAmountRaw: string;
 
   slippage: number;
 

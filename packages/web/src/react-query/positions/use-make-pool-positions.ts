@@ -7,6 +7,13 @@ import { PoolPositionModel } from "@models/position/pool-position-model";
 import { PositionMapper } from "@models/position/mapper/position-mapper";
 import { isGNOTPath } from "@utils/common";
 
+export const makeDisplayPoolPosition = (position: PositionModel, pool: PoolModel) =>
+  PositionMapper.makePoolPosition(position, {
+    ...pool,
+    tokenA: isGNOTPath(pool.tokenA.path) ? GNOT_TOKEN : pool.tokenA,
+    tokenB: isGNOTPath(pool.tokenB.path) ? GNOT_TOKEN : pool.tokenB,
+  });
+
 export const useMakePoolPositions = (
   positions: PositionModel[] | undefined,
   pools: PoolModel[],
@@ -22,16 +29,7 @@ export const useMakePoolPositions = (
     const poolPositions: PoolPositionModel[] = [];
     positions?.forEach(position => {
       const pool = pools.find(pool => pool.poolPath === position.poolPath);
-      if (pool) {
-        const tokenA = isGNOTPath(pool.tokenA.path) ? GNOT_TOKEN : pool.tokenA;
-        const tokenB = isGNOTPath(pool.tokenB.path) ? GNOT_TOKEN : pool.tokenB;
-        const currentPool = {
-          ...pool,
-          tokenA,
-          tokenB,
-        };
-        poolPositions.push(PositionMapper.makePoolPosition(position, currentPool));
-      }
+      if (pool) poolPositions.push(makeDisplayPoolPosition(position, pool));
     });
 
     return poolPositions;

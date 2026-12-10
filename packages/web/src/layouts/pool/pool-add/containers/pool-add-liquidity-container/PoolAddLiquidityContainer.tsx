@@ -21,7 +21,7 @@ import { useTokenAmountInput } from "@hooks/token/data/use-token-amount-input";
 import { useTokenData } from "@hooks/token/data/use-token-data";
 import { useWallet } from "@hooks/wallet/data/use-wallet";
 import { useConnectWalletModal } from "@hooks/wallet/ui/use-connect-wallet-modal";
-import { isNativeToken, TokenModel } from "@models/token/token-model";
+import { isNativeToken, isTokenTradable, TokenModel } from "@models/token/token-model";
 import { SwapState } from "@states/index";
 import { formatRate } from "@utils/new-number-utils";
 import { makeRouteUrl, replaceRouteUrlWithoutNavigation } from "@utils/page.utils";
@@ -56,7 +56,15 @@ const PoolAddLiquidityContainer: React.FC = () => {
   useRouterBack();
   const [initialized, setInitialized] = useState(false);
   const [swapValue, setSwapValue] = useAtom(SwapState.swap);
-  const { tokenA = null, tokenB = null, type = "EXACT_IN", isKeepToken = false } = swapValue;
+  const {
+    tokenA: selectedTokenA = null,
+    tokenB: selectedTokenB = null,
+    type = "EXACT_IN",
+    isKeepToken = false,
+  } = swapValue;
+  const tokenA = selectedTokenA && isTokenTradable(selectedTokenA) ? selectedTokenA : null;
+  const tokenB = selectedTokenB && isTokenTradable(selectedTokenB) ? selectedTokenB : null;
+  const hasRejectedToken = (!!selectedTokenA && !tokenA) || (!!selectedTokenB && !tokenB);
   const tokenAAmountInput = useTokenAmountInput(tokenA);
   const tokenBAmountInput = useTokenAmountInput(tokenB);
   const [exactType, setExactType] = useState<"EXACT_IN" | "EXACT_OUT">("EXACT_IN");
@@ -73,7 +81,7 @@ const PoolAddLiquidityContainer: React.FC = () => {
 
   const { connected: connectedWallet, account, switchNetwork, isSwitchNetwork } = useWallet();
   const { slippage, changeSlippage } = useSlippage();
-  const { tokens, updateTokens, updateBalances, updateTokenPrices, refetchGrc20Balances } = useTokenData(true);
+  const { tokens, updateTokens, updateBalances, updateTokenPrices } = useTokenData(true);
   const [createOption, setCreateOption] = useState<{
     startPrice: number | null;
     isCreate: boolean;
@@ -142,7 +150,7 @@ const PoolAddLiquidityContainer: React.FC = () => {
     }
 
     return sqrtPriceX96;
-  }, [selectPool]);
+  }, [selectPool.isOrderedPrice, selectPool.sqrtPriceX96]);
 
   const priceRangeSummary: PriceRangeSummary = useMemo(() => {
     let depositRatio = "-";
@@ -260,8 +268,22 @@ const PoolAddLiquidityContainer: React.FC = () => {
     }
   }, []);
 
+  useEffect(() => {
+    if (!hasRejectedToken) {
+      return;
+    }
+    setSwapValue(prev => ({
+      ...prev,
+      tokenA: prev.tokenA && isTokenTradable(prev.tokenA) ? prev.tokenA : null,
+      tokenB: prev.tokenB && isTokenTradable(prev.tokenB) ? prev.tokenB : null,
+    }));
+  }, [hasRejectedToken, setSwapValue]);
+
   const changeTokenA = useCallback(
     (token: TokenModel) => {
+      if (!isTokenTradable(token)) {
+        return;
+      }
       setSwapValue(prev => ({
         tokenA: prev.tokenB?.symbol === token.symbol ? prev.tokenB : token,
         tokenB: prev.tokenB?.symbol === token.symbol ? prev.tokenA : prev.tokenB,
@@ -273,6 +295,9 @@ const PoolAddLiquidityContainer: React.FC = () => {
 
   const changeTokenB = useCallback(
     (token: TokenModel) => {
+      if (!isTokenTradable(token)) {
+        return;
+      }
       setSwapValue(prev => ({
         tokenB: prev.tokenA?.symbol === token.symbol ? prev.tokenA : token,
         tokenA: prev.tokenA?.symbol === token.symbol ? prev.tokenB : prev.tokenA,
@@ -284,10 +309,11 @@ const PoolAddLiquidityContainer: React.FC = () => {
 
   const updateTokenBAmountByTokenA = useCallback(
     (amount: string) => {
-      if (BigNumber(amount).isNaN() || !BigNumber(amount).isFinite()) {
+      if (!selectPool.currentPrice || (!selectPool.isCreate && !sqrtPriceX96)) {
+        tokenBAmountInput.changeAmount("0");
         return;
       }
-      if (!selectPool.currentPrice || (!selectPool.isCreate && !sqrtPriceX96)) {
+      if (BigNumber(amount).isNaN() || !BigNumber(amount).isFinite()) {
         return;
       }
 
@@ -328,17 +354,17 @@ const PoolAddLiquidityContainer: React.FC = () => {
       selectPool.maxPrice,
       tokenA,
       tokenB,
-      tokenBAmountInput,
+      tokenBAmountInput.changeAmount,
     ],
   );
 
   const updateTokenAAmountByTokenB = useCallback(
     (amount: string) => {
-      if (BigNumber(amount).isNaN() || !BigNumber(amount).isFinite()) {
+      if (!selectPool.currentPrice || (!selectPool.isCreate && !sqrtPriceX96)) {
+        tokenAAmountInput.changeAmount("0");
         return;
       }
-
-      if (!selectPool.currentPrice || (!selectPool.isCreate && !sqrtPriceX96)) {
+      if (BigNumber(amount).isNaN() || !BigNumber(amount).isFinite()) {
         return;
       }
 
@@ -374,7 +400,7 @@ const PoolAddLiquidityContainer: React.FC = () => {
       selectPool.maxPrice,
       tokenA,
       tokenB,
-      tokenAAmountInput,
+      tokenAAmountInput.changeAmount,
     ],
   );
 
@@ -390,7 +416,7 @@ const PoolAddLiquidityContainer: React.FC = () => {
 
       updateTokenBAmountByTokenA(amount);
     },
-    [tokenAAmountInput, tokenBAmountInput, updateTokenBAmountByTokenA],
+    [tokenAAmountInput.changeAmount, tokenBAmountInput.changeAmount, updateTokenBAmountByTokenA],
   );
 
   const changeTokenBAmount = useCallback(
@@ -405,7 +431,7 @@ const PoolAddLiquidityContainer: React.FC = () => {
 
       updateTokenAAmountByTokenB(amount);
     },
-    [tokenAAmountInput, tokenBAmountInput, updateTokenAAmountByTokenB],
+    [tokenAAmountInput.changeAmount, tokenBAmountInput.changeAmount, updateTokenAAmountByTokenB],
   );
 
   const submit = useCallback(() => {
@@ -454,7 +480,6 @@ const PoolAddLiquidityContainer: React.FC = () => {
 
   useEffect(() => {
     if (account?.address) {
-      refetchGrc20Balances();
       updateBalances();
     }
   }, [account?.address]);
@@ -478,8 +503,10 @@ const PoolAddLiquidityContainer: React.FC = () => {
 
       const poolPath = router.getPoolPath() || "";
       const splitPath: string[] = poolPath.split(":") || [];
-      const currentTokenA = tokens.find((token: TokenModel) => token.path === splitPath[0]) || null;
-      const currentTokenB = tokens.find((token: TokenModel) => token.path === splitPath[1]) || null;
+      const currentTokenA =
+        tokens.find((token: TokenModel) => token.path === splitPath[0] && isTokenTradable(token)) || null;
+      const currentTokenB =
+        tokens.find((token: TokenModel) => token.path === splitPath[1] && isTokenTradable(token)) || null;
       const feeTier = makeSwapFeeTier(splitPath[2]);
       setSwapFeeTier(feeTier);
       setSwapValue(prev => ({
@@ -517,7 +544,13 @@ const PoolAddLiquidityContainer: React.FC = () => {
     } else {
       updateTokenAAmountByTokenB(tokenBAmountInput.amount);
     }
-  }, [selectPool.currentPrice, selectPool.minPrice, selectPool.maxPosition, exactType]);
+  }, [
+    exactType,
+    tokenAAmountInput.amount,
+    tokenBAmountInput.amount,
+    updateTokenBAmountByTokenA,
+    updateTokenAAmountByTokenB,
+  ]);
 
   useEffect(() => {
     if (pools.length > 0 && tokenA && tokenB && selectPool.compareToken) {

@@ -57,15 +57,35 @@
       "tooltip": "Total sum of unclaimed rewards."
     },
     "claimAll": {
-      "btn": "Claim All"
+      "btn": "Claim All",
+      "limit": "Claim All exceeds the transaction limit. Claim rewards separately below.",
+      "limitIcon": "Transaction limit exceeded"
+    },
+    "rewardBreakdown": {
+      "claim": "Claim",
+      "itemLimit": "Exceeds the transaction limit",
+      "section": {
+        "gnsDelegation": "GNS Delegation Rewards",
+        "launchpad": "Launchpad Rewards",
+        "positionStaking": "Position Staking Rewards",
+        "swapFees": "Swap Fees"
+      },
+      "target": {
+        "deposit": "Deposit #{{id}}",
+        "emission": "Emissions",
+        "position": "Position #{{id}}",
+        "protocolFee": "{{token}} Protocol Fees"
+      }
     },
     "stakedPosi": {
       "dataTooltip": {
         "date": "Staked Date",
         "totalValue": "Total Value"
       },
-      "label": "Staked Positions",
-      "tooltip": "Total sum of staked positions."
+      "label": "Staked Balance",
+      "lpLabel": "Staked LP Positions",
+      "gnsLabel": "Delegated GNS",
+      "tooltip": "Includes your staked LP positions and your xGNS balance, valued at the GNS price. After you undelegate, the amount stays in your balance until you collect your GNS."
     },
     "totalBal": "Total Balance",
     "totalClaimed": {

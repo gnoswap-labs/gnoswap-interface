@@ -9,10 +9,10 @@ interface PoolRPCData {
 }
 
 export const useGetRPCPoolsBy = (poolPaths: string[]) => {
-  const { poolRepository } = useGnoswapContext();
+  const { poolRepository, currentChainId } = useGnoswapContext();
 
   return useQuery({
-    queryKey: [QUERY_KEY.rpcPools, poolPaths],
+    queryKey: [QUERY_KEY.rpcPools, poolPaths, currentChainId],
     queryFn: async (): Promise<PoolRPCData[]> => {
       if (!poolRepository || poolPaths.length === 0) {
         return [];

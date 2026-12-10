@@ -1,17 +1,15 @@
 import BigNumber from "bignumber.js";
-import { useAtom } from "jotai";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { PriceRangeMeta, RANGE_STATUS_OPTION, SwapFeeTierType } from "@constants/option.constant";
 import useCustomRouter from "@hooks/common/use-custom-router";
-import { usePositionData } from "@hooks/pool/data/use-position-data";
+import { useManagedPosition } from "@hooks/pool/data/use-managed-position";
 import { useSelectPool } from "@hooks/pool/data/use-select-pool";
 import { useGnotToGnot } from "@hooks/token/data/use-gnot-wugnot";
 import { useTokenAmountInput } from "@hooks/token/data/use-token-amount-input";
 import { useTokenData } from "@hooks/token/data/use-token-data";
 import { useWallet } from "@hooks/wallet/data/use-wallet";
 import { TokenModel } from "@models/token/token-model";
-import { IncreaseState } from "@states/index";
 import { checkGnotPath } from "@utils/common";
 import { formatOtherPrice } from "@utils/new-number-utils";
 import { makeDisplayPrice } from "@utils/pool-utils";
@@ -38,13 +36,14 @@ export interface IPooledTokenInfo {
   tokenARemainingAmount: string;
   tokenBRemainingAmount: string;
   liquidity: string;
+  tickLower: number;
+  tickUpper: number;
 }
 
 export type DeCREASE_BUTTON_TYPE = "ENTER_AMOUNT" | "INCREASE_LIQUIDITY";
 
 export const useDecreaseHandle = () => {
   const router = useCustomRouter();
-  const [selectedPosition, setSelectedPosition] = useAtom(IncreaseState.selectedPosition);
   const poolPath = router.getPoolPath();
   const positionId = router.getPositionId();
   const { getGnotPath } = useGnotToGnot();
@@ -54,35 +53,18 @@ export const useDecreaseHandle = () => {
   const [percent, setPercent] = useState<number>(50);
   const { tokenPrices } = useTokenData(true);
 
-  const { positions } = usePositionData({
-    poolPath,
-  });
-
-  const { refetch: refetchPositions } = usePositionData({
-    poolPath: poolPath,
-    queryOption: {
-      enabled: !!poolPath,
-    },
-  });
-
-  const loading = useMemo(() => {
-    return !selectedPosition;
-  }, [selectedPosition]);
-
-  useEffect(() => {
-    if (!selectedPosition && positions.length > 0 && positionId) {
-      const position = positions.find(position => position.lpTokenId.toString() === positionId);
-
-      if (!position) {
-        router.movePageWithPoolPath("POOL", router.getPoolPath() || "");
-        return;
-      }
-
-      setSelectedPosition(position);
-    }
-  }, [selectedPosition, positions, positionId, poolPath, selectedPosition]);
-
   const { connected, account, loadingConnect } = useWallet();
+  const { selectedPosition, status: positionStatus, refetch: refetchPositions } = useManagedPosition(
+    positionId,
+    poolPath,
+    account?.address,
+    router.isReady !== false,
+  );
+  const loading = positionStatus === "loading";
+  useEffect(() => {
+    setPercent(50);
+  }, [account?.address, poolPath, positionId]);
+
   const minPriceStr = useMemo(() => {
     if (!selectedPosition) return "-";
     const isEndTick = isEndTickBy(selectedPosition?.tickLower, selectedPosition?.pool.fee);
@@ -271,6 +253,8 @@ export const useDecreaseHandle = () => {
           })
         : "-",
       liquidity: selectedPosition.liquidity.toString(),
+      tickLower: selectedPosition.tickLower,
+      tickUpper: selectedPosition.tickUpper,
     };
   }, [selectedPosition, tokenPrices, percent]);
 
@@ -286,6 +270,7 @@ export const useDecreaseHandle = () => {
 
   return {
     loading,
+    positionStatus,
     tokenA,
     tokenB,
     fee: fee,

@@ -168,6 +168,10 @@
       },
       "title": "Ordre à cours limité"
     },
+    "poolStateChanged": {
+      "desc": "Les données du pool ont changé après l'affichage de cette cotation et doivent être actualisées. Aucune transaction n'a été envoyée. Vérifiez les montants actualisés et confirmez à nouveau.",
+      "title": "Données du pool modifiées"
+    },
     "propose": {
       "status": {
         "error": "<div>Échec de la soumission </span>{{target}}</span></div>",

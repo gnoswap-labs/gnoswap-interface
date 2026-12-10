@@ -1,4 +1,3 @@
-import { ErrorResponse } from "@common/errors/response";
 import { bech32 } from "bech32";
 
 function fromBech32(address: string, limit = Infinity): { readonly prefix: string; readonly data: Uint8Array } {
@@ -16,11 +15,6 @@ export function isValidAddress(address: string): boolean {
   } catch {
     return false;
   }
-}
-
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export function isErrorResponse(resposne: any): resposne is ErrorResponse {
-  return resposne?.isError === true;
 }
 
 export function isEmptyObject(obj: object): boolean {

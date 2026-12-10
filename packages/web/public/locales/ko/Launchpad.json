@@ -136,6 +136,7 @@
       "claimableDate": "청구 가능 날짜",
       "claimed": "청구됨"
     },
+    "loadFailed": "참여 현황을 불러오지 못했습니다.",
     "nodata": {
       "text1": "지금 <span>GNS</span> 예치하면",
       "text2": "최대",

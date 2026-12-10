@@ -2,7 +2,7 @@ import React from "react";
 import { render, screen, fireEvent } from "@testing-library/react";
 import { createStore, Provider as JotaiProvider } from "jotai";
 
-import { GNOT_TOKEN_DEFAULT, GNS_TOKEN, WUGNOT_TOKEN } from "@common/values/token-constant";
+import { GNOT_TOKEN_DEFAULT, GNS_TOKEN, WUGNOT_TOKEN, XGNS_TOKEN } from "@common/values/token-constant";
 import GnoswapThemeProvider from "@providers/gnoswap-theme-provider/GnoswapThemeProvider";
 import { TokenModel } from "@models/token/token-model";
 
@@ -10,6 +10,12 @@ import AssetListContainer from "./AssetListContainer";
 
 jest.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
+}));
+
+jest.mock("@constants/environment.constant", () => ({
+  ...jest.requireActual("@constants/environment.constant"),
+  GNS_TOKEN_PATH: "gno.land/r/gnoswap/gns.GNS",
+  XGNS_TOKEN_PATH: "gno.land/r/gnoswap/gov/xgns.xGNS",
 }));
 
 jest.mock("@adena-wallet/sdk", () => ({
@@ -31,11 +37,12 @@ jest.mock("@hooks/token/data/use-token-data", () => ({
 }));
 
 jest.mock("@hooks/wallet/data/use-wallet", () => ({
-  useWallet: () => ({
+  useWallet: jest.fn(() => ({
     connected: true,
     account: { address: "g1tester" },
+    availNetwork: true,
     isSwitchNetwork: false,
-  }),
+  })),
 }));
 
 jest.mock("@hooks/pool/data/use-position-data", () => ({
@@ -92,6 +99,8 @@ const { useGetTokens } = require("@query/token");
 const { useTokenData } = require("@hooks/token/data/use-token-data");
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const { usePositionData } = require("@hooks/pool/data/use-position-data");
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const { useWallet } = require("@hooks/wallet/data/use-wallet");
 
 const makeToken = (overrides: Partial<TokenModel>): TokenModel => ({
   path: "gno.land/r/demo/token",
@@ -432,7 +441,7 @@ describe("AssetListContainer unverified token filtering", () => {
 
       renderContainer();
 
-      expect(screen.queryAllByTestId("asset-row")).toHaveLength(0);
+      expect(getVisibleRows()).toEqual([expect.stringContaining("(xGNS)")]);
 
       fireEvent.click(getShowUnverifiedToggle());
 
@@ -441,5 +450,127 @@ describe("AssetListContainer unverified token filtering", () => {
       expect(rows.some(row => row?.includes(WUGNOT_TOKEN.name))).toBe(true);
       expect(rows.some(row => row?.includes(GNS_TOKEN.name))).toBe(true);
     });
+  });
+});
+
+describe("fixed xGNS asset", () => {
+  const wallet = { connected: true, account: { address: "g1tester" }, availNetwork: true, isSwitchNetwork: false };
+  const data = {
+    displayBalanceStringMap: { [XGNS_TOKEN.path]: "999" },
+    balances: { [XGNS_TOKEN.path]: 999 },
+    rawGrc20Balances: [{ path: XGNS_TOKEN.path, amount: "9007199254740993" }],
+    isLoadingGrc20Balances: false,
+    tokenPrices: {
+      [GNS_TOKEN.path]: { pricesBefore: { latestPrice: 2 } },
+      [XGNS_TOKEN.path]: { pricesBefore: { latestPrice: 100 } },
+    },
+    hasBalanceData: true,
+    hasTokenPriceData: true,
+    isFetched: true,
+    updateBalances: jest.fn(),
+  };
+  const xgnsRow = () => screen.getByText(/\(xGNS\)/);
+
+  beforeEach(() => {
+    localStorage.clear();
+    useWallet.mockReturnValue(wallet);
+    setTokens([]);
+    useTokenData.mockReturnValue(data);
+  });
+
+  afterEach(() => {
+    useWallet.mockReturnValue(wallet);
+    jest.clearAllMocks();
+  });
+
+  it("uses trusted defaults in fourth position, even without metadata, and preserves raw precision", () => {
+    renderContainer();
+    const rows = getVisibleRows();
+    expect(rows.slice(0, 4)).toEqual([
+      expect.stringContaining("(GNOT)"),
+      expect.stringContaining(`(${WUGNOT_TOKEN.symbol})`),
+      expect.stringContaining("(GNS)"),
+      expect.stringContaining("xGNS (xGNS)"),
+    ]);
+    expect(xgnsRow()).toHaveTextContent("9,007,199,254.740993");
+    expect(xgnsRow()).not.toHaveTextContent("999");
+  });
+
+  it("deduplicates xGNS metadata regardless of verification visibility", () => {
+    setTokens([{ ...XGNS_TOKEN, isVerified: true }, { ...XGNS_TOKEN, isVerified: false }]);
+    renderContainer();
+    expect(screen.getAllByText(/\(xGNS\)/)).toHaveLength(1);
+    fireEvent.click(getShowUnverifiedToggle());
+    expect(screen.getAllByText(/\(xGNS\)/)).toHaveLength(1);
+  });
+
+  it("values the receipt using the xGNS quote rather than the GNS quote", () => {
+    useTokenData.mockReturnValue({
+      ...data,
+      rawGrc20Balances: [{ path: XGNS_TOKEN.path, amount: "1500500" }],
+    });
+    renderContainer();
+    expect(xgnsRow()).toHaveTextContent("1.5005");
+    expect(xgnsRow()).toHaveTextContent("$150.05");
+  });
+
+  it.each([undefined, -1])("shows unknown USD for a nonzero balance without a usable xGNS price (%s)", price => {
+    useTokenData.mockReturnValue({
+      ...data,
+      tokenPrices: { ...data.tokenPrices, [XGNS_TOKEN.path]: { pricesBefore: { latestPrice: price } } },
+    });
+    renderContainer();
+    expect(xgnsRow().querySelector("[data-testid=\"asset-price\"]")).toHaveTextContent("-");
+  });
+
+  it("shows zero amount and USD without an xGNS entry or quote", () => {
+    useTokenData.mockReturnValue({ ...data, rawGrc20Balances: [], tokenPrices: {}, hasTokenPriceData: false });
+    renderContainer();
+    expect(xgnsRow().querySelector("[data-testid=\"asset-amount\"]")).toHaveTextContent("0");
+    expect(xgnsRow().querySelector("[data-testid=\"asset-price\"]")).toHaveTextContent("$0");
+  });
+
+  it("treats a zero xGNS price as a known zero USD value", () => {
+    useTokenData.mockReturnValue({
+      ...data,
+      tokenPrices: { [XGNS_TOKEN.path]: { pricesBefore: { latestPrice: 0 } } },
+    });
+    renderContainer();
+    expect(xgnsRow().querySelector("[data-testid=\"asset-price\"]")).toHaveTextContent("$0");
+  });
+
+  it("displays the smallest receipt unit exactly", () => {
+    useTokenData.mockReturnValue({
+      ...data,
+      rawGrc20Balances: [{ path: XGNS_TOKEN.path, amount: "1" }],
+    });
+    renderContainer();
+    expect(xgnsRow().querySelector("[data-testid=\"asset-amount\"]")).toHaveTextContent("0.000001");
+  });
+
+  it.each([
+    ["disconnected", { connected: false }, {}],
+    ["no account", { account: undefined }, {}],
+    ["wrong network", { availNetwork: false }, {}],
+    ["switching networks", { isSwitchNetwork: true }, {}],
+    ["loading", {}, { isLoadingGrc20Balances: true }],
+    ["unavailable", {}, { rawGrc20Balances: undefined }],
+  ])("hides stale balances when %s", (_label, walletOverride, dataOverride) => {
+    useWallet.mockReturnValue({ ...wallet, ...walletOverride });
+    useTokenData.mockReturnValue({ ...data, ...dataOverride });
+    renderContainer();
+    expect(xgnsRow().querySelector("[data-testid=\"asset-amount\"]")).toHaveTextContent("-");
+    expect(xgnsRow().querySelector("[data-testid=\"asset-price\"]")).toHaveTextContent("-");
+  });
+
+  it("respects type and search filters", () => {
+    renderContainer();
+    fireEvent.click(screen.getByText("GRC20"));
+    expect(xgnsRow()).toBeInTheDocument();
+    expect(screen.queryByText(/\(GNOT\)/)).not.toBeInTheDocument();
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "xgns" } });
+    expect(getVisibleRows()).toEqual([expect.stringContaining("(xGNS)")]);
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "not-a-token" } });
+    expect(screen.queryByText(/\(xGNS\)/)).not.toBeInTheDocument();
   });
 });

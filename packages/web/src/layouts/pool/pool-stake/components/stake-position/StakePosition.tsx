@@ -2,6 +2,7 @@ import React, { useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 
 import Button, { ButtonHierarchy } from "@components/common/button/Button";
+import Pagination from "@components/common/pagination/Pagination";
 import VideoGuideTrigger from "@components/common/video-guide-trigger/VideoGuideTrigger";
 import { VIDEO_GUIDE_TYPES, VideoGuideType } from "@constants/video-guide.constant";
 import { PoolPositionModel } from "@models/position/pool-position-model";
@@ -13,20 +14,27 @@ import { wrapper } from "./StakePosition.styles";
 
 interface StakePositionProps {
   unstakedPositions: PoolPositionModel[];
-  checkedList: number[];
-  onCheckedItem: (checked: boolean, path: number) => void;
+  selectedPositions: PoolPositionModel[];
+  checkedList: string[];
+  onCheckedItem: (checked: boolean, id: string) => void;
   onCheckedAll: (checked: boolean) => void;
   checkedAll: boolean;
   submitPosition: () => void;
   isUnstake?: boolean;
   isEmpty: boolean;
   isLoading: boolean;
+  isError: boolean;
+  isSelectingAll: boolean;
   connected: boolean;
+  currentPage: number;
+  totalPages: number;
+  onPageChange: (page: number) => void;
   onOpenVideoGuide: (type: VideoGuideType) => void;
 }
 
 const StakePosition: React.FC<StakePositionProps> = ({
   unstakedPositions,
+  selectedPositions,
   checkedList,
   onCheckedItem,
   onCheckedAll,
@@ -34,7 +42,12 @@ const StakePosition: React.FC<StakePositionProps> = ({
   submitPosition,
   isEmpty,
   isLoading,
+  isError,
+  isSelectingAll,
   connected,
+  currentPage,
+  totalPages,
+  onPageChange,
   onOpenVideoGuide,
 }) => {
   const { t } = useTranslation();
@@ -43,12 +56,6 @@ const StakePosition: React.FC<StakePositionProps> = ({
     onOpenVideoGuide(VIDEO_GUIDE_TYPES.STAKING);
   }, [onOpenVideoGuide]);
 
-  const selectedPositions = useMemo(() => {
-    return unstakedPositions.filter(position => checkedList.includes(position.id));
-  }, [checkedList, unstakedPositions]);
-
-  // Use derived selectedPositions length, not raw checkedList length —
-  // stale ids that no longer match unstakedPositions must not enable submit.
   const isEmptyCheckList = useMemo(() => {
     return selectedPositions.length === 0 && connected;
   }, [selectedPositions.length, connected]);
@@ -68,7 +75,21 @@ const StakePosition: React.FC<StakePositionProps> = ({
         isHiddenTitle
         isEmpty={isEmpty}
         isLoading={isLoading}
+        disabled={isSelectingAll || !connected}
+        isError={isError}
       />
+      {totalPages > 1 && (
+        <div className="pagination">
+          <Pagination
+            currentPage={currentPage}
+            totalPage={totalPages}
+            onPageChange={onPageChange}
+            disabled={isSelectingAll}
+            siblingCount={1}
+            compact
+          />
+        </div>
+      )}
       <SelectStakeResult positions={selectedPositions} isHiddenBadge />
       <Button
         className="button-stake-position"
@@ -79,7 +100,7 @@ const StakePosition: React.FC<StakePositionProps> = ({
             ? t("StakePosition:btn.selectPosi")
             : t("StakePosition:title")
         }
-        disabled={isEmptyCheckList}
+        disabled={isEmptyCheckList || isSelectingAll}
         style={{
           hierarchy: ButtonHierarchy.Primary,
           fullWidth: true,

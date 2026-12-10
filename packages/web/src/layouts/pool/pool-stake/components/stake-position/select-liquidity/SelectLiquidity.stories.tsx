@@ -14,13 +14,13 @@ type Story = StoryObj<typeof SelectLiquidity>;
 
 export const Default: Story = {
   render: (args: React.ComponentProps<typeof SelectLiquidity>) => {
-    const [checkedList, setCheckedList] = useState<number[]>([]);
+    const [checkedList, setCheckedList] = useState<string[]>([]);
     const [checkedAll] = useState(false);
 
     const onCheckedItem = useCallback(
-      (isChecked: boolean, id: number) => {
+      (isChecked: boolean, id: string) => {
         if (isChecked) {
-          return setCheckedList((prev: number[]) => [...prev, id]);
+          return setCheckedList((prev: string[]) => [...prev, id]);
         }
         if (!isChecked && checkedList.includes(id)) {
           return setCheckedList(checkedList.filter(el => el !== id));

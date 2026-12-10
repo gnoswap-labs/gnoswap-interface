@@ -4,7 +4,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { GNOT_TOKEN_DEFAULT, GNS_TOKEN } from "@common/values/token-constant";
 import useRouter from "@hooks/common/use-custom-router";
 import { useSwapHandler } from "@hooks/swap/data/use-swap-handler";
-import { useGetTokens } from "@query/token";
+import { useGetTradableTokens } from "@query/token";
 import {
   getOriginToken,
   getSwapExtensionByOriginPath,
@@ -26,7 +26,8 @@ const SwapCardContainer: React.FC<SwapCardContainerProps> = ({ swapType, changeS
   const themeKey = useAtomValue(ThemeState.themeKey);
   const router = useRouter();
   const [initialized, setInitialized] = useState(false);
-  const { data: { tokens = [] } = {} } = useGetTokens(true);
+  // The card trades tokens, so a link or selection can only resolve to tradable ones.
+  const { data: { tokens = [] } = {} } = useGetTradableTokens(true);
   const originTokens = useMemo(
     () =>
       swapExtensions
@@ -69,7 +70,7 @@ const SwapCardContainer: React.FC<SwapCardContainerProps> = ({ swapType, changeS
     handleResetEstimatedLiquidity,
     initializeSwapTokenInputAmount,
     makeMaxAmountMessages,
-  } = useSwapHandler({ resetSlippageOnMount: false });
+  } = useSwapHandler({ resetSlippageOnMount: false, selectionTokens: tokens });
   const additionalTokenATokens = useMemo(() => {
     const extension = getSwapExtensionForTokenSelector(swapTokenInfo.tokenA?.path, swapTokenInfo.tokenB?.path);
     if (!extension) return [];

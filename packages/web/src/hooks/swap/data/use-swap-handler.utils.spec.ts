@@ -4,12 +4,12 @@ import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import { QUERY_KEY } from "@query/query-keys";
 import { encryptId } from "@utils/common";
 
-import { invalidateSwapPools } from "./use-swap-handler.utils";
+import { invalidatePoolQueries } from "@utils/pool-cache";
 
 const usedPool = "gno.land/r/demo/a:gno.land/r/demo/b:3000";
 const otherFeePool = "gno.land/r/demo/a:gno.land/r/demo/b:500";
 
-describe("invalidateSwapPools", () => {
+describe("invalidatePoolQueries", () => {
   let client: QueryClient;
 
   beforeEach(() => {
@@ -39,7 +39,7 @@ describe("invalidateSwapPools", () => {
     ];
     [...usedKeys, ...untouchedKeys].forEach(key => client.setQueryData(key, "cached"));
 
-    await invalidateSwapPools(client, [usedPool, usedPool]);
+    await invalidatePoolQueries(client, [usedPool, usedPool]);
 
     usedKeys.forEach(key => expect(client.getQueryState(key)?.isInvalidated).toBe(true));
     untouchedKeys.forEach(key => expect(client.getQueryState(key)?.isInvalidated).toBe(false));
@@ -48,7 +48,7 @@ describe("invalidateSwapPools", () => {
   it("fetches the post-swap price on immediate mount instead of reusing a fresh pre-swap price", async () => {
     const queryKey = [QUERY_KEY.poolSqrtPriceX96, usedPool];
     client.setQueryData(queryKey, 100n);
-    await invalidateSwapPools(client, [usedPool]);
+    await invalidatePoolQueries(client, [usedPool]);
 
     const observer = new QueryObserver(client, {
       queryKey,
@@ -75,10 +75,10 @@ describe("invalidateSwapPools", () => {
     });
     const unsubscribe = observer.subscribe(() => {});
     try {
-      await invalidateSwapPools(client, [usedPool]);
+      await invalidatePoolQueries(client, [usedPool]);
       expect(observer.getCurrentResult().data?.price).toBe(1);
       indexedPrice = 1.21;
-      await invalidateSwapPools(client, [usedPool]);
+      await invalidatePoolQueries(client, [usedPool]);
       expect(observer.getCurrentResult().data?.price).toBe(1.21);
     } finally {
       unsubscribe();

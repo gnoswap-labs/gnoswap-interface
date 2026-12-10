@@ -3,7 +3,7 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { ValuesType } from "utility-types";
 import { useAtom } from "jotai";
 
-import { GNOT_TOKEN, GNOT_TOKEN_DEFAULT, GNS_TOKEN, WUGNOT_TOKEN } from "@common/values/token-constant";
+import { GNOT_TOKEN, GNOT_TOKEN_DEFAULT, GNS_TOKEN, WUGNOT_TOKEN, XGNS_TOKEN } from "@common/values/token-constant";
 import AssetReceiveModal from "@components/wallet/asset-receive-modal/AssetReceiveModal";
 import useClickOutside from "@hooks/common/use-click-outside";
 import useCustomRouter from "@hooks/common/use-custom-router";
@@ -12,7 +12,7 @@ import { usePreventScroll } from "@hooks/common/use-prevent-scroll";
 import { useWindowSize } from "@hooks/common/use-window-size";
 import { useTokenData } from "@hooks/token/data/use-token-data";
 import { useWallet } from "@hooks/wallet/data/use-wallet";
-import { TokenModel } from "@models/token/token-model";
+import { isTokenTradable, TokenModel } from "@models/token/token-model";
 import { useGetAvgBlockTime } from "@query/address";
 import { useGetTokens } from "@query/token";
 import { TokenState } from "@states/index";
@@ -27,6 +27,7 @@ import { ASSET_FILTER_TYPE } from "../../components/asset-list/asset-list-header
 import { ASSET_HEAD, AssetSortOption, type Asset } from "../../components/asset-list/asset-list-table/AssetListTable";
 import AssetList from "../../components/asset-list/AssetList";
 import AssetSendModal from "../../components/asset-send-modal/AssetSendModal";
+import { getXgnsValue } from "../../xgns-valuation";
 
 export const ASSET_TYPE = {
   NATIVE: "native",
@@ -78,15 +79,16 @@ const DEPOSIT_INFO: TokenModel = {
 
 interface SortedProps extends TokenModel {
   balance: string;
-  price?: string;
+  price: string;
   tokenPrice: number;
   sortAmount: string;
   sortPrice: string;
+  transfersDisabled?: boolean;
 }
 
 const AssetListContainer: React.FC = () => {
   const router = useCustomRouter();
-  const { connected, account, isSwitchNetwork } = useWallet();
+  const { connected, account, availNetwork, isSwitchNetwork } = useWallet();
 
   const [address] = useState("");
   const [assetType, setAssetType] = useState<ASSET_FILTER_TYPE>(ASSET_FILTER_TYPE.ALL);
@@ -134,8 +136,17 @@ const AssetListContainer: React.FC = () => {
     }
   }, [isClickOutside, keyword]);
 
-  const { displayBalanceStringMap, balances, tokenPrices, hasBalanceData, hasTokenPriceData, isFetched, updateBalances } =
-    useTokenData(showUnverifiedTokens);
+  const {
+    displayBalanceStringMap,
+    balances,
+    tokenPrices,
+    rawGrc20Balances,
+    isLoadingGrc20Balances,
+    hasBalanceData,
+    hasTokenPriceData,
+    isFetched,
+    updateBalances,
+  } = useTokenData(showUnverifiedTokens);
 
   useEffect(() => {
     const interval = setInterval(() => {
@@ -168,6 +179,30 @@ const AssetListContainer: React.FC = () => {
         wugnot = tokens[index];
       }
     }
+    const { displayAmount, usdValue } = getXgnsValue(
+      connected && account?.address && availNetwork && !isSwitchNetwork && !isLoadingGrc20Balances
+        ? rawGrc20Balances
+        : undefined,
+      hasTokenPriceData ? tokenPrices : undefined,
+    );
+    const receipt: SortedProps = {
+      ...XGNS_TOKEN,
+      isVerified: true,
+      transfersDisabled: true,
+      balance:
+        displayAmount === undefined
+          ? "-"
+          : formatPoolPairAmount(displayAmount, {
+              decimals: XGNS_TOKEN.decimals,
+              isKMB: false,
+              minLimit: null,
+              hasMinLimit: false,
+            }),
+      price: formatUsdBalance(usdValue),
+      tokenPrice: 0,
+      sortAmount: displayAmount ?? "-1",
+      sortPrice: usdValue?.toString() ?? "-1",
+    };
 
     return keepVerified(
       [gnot, wugnot, gns].map(item => {
@@ -200,10 +235,15 @@ const AssetListContainer: React.FC = () => {
       }),
       showUnverifiedTokens,
     )
+      .concat(receipt)
       .filter(asset => filterKeyword(asset, keyword))
       .filter(asset => filterType(asset, assetType));
   }, [
     balances,
+    account?.address,
+    availNetwork,
+    rawGrc20Balances,
+    isLoadingGrc20Balances,
     hasBalanceData,
     hasTokenPriceData,
     displayBalanceStringMap,
@@ -219,7 +259,13 @@ const AssetListContainer: React.FC = () => {
   const filteredTokens = useMemo(() => {
     const COLLAPSED_LENGTH = 15;
     let mappedTokens: SortedProps[] = tokens
-      .filter(item => item.path !== GNOT_TOKEN.path && item.path !== GNS_TOKEN.path && item.path !== WUGNOT_TOKEN.path)
+      .filter(
+        item =>
+          item.path !== GNOT_TOKEN.path &&
+          item.path !== GNS_TOKEN.path &&
+          item.path !== WUGNOT_TOKEN.path &&
+          item.path !== XGNS_TOKEN.path,
+      )
       .map(item => {
         const tokenPrice = balances[item.priceID];
         const displayAmount = displayBalanceStringMap[item.priceID];
@@ -263,16 +309,16 @@ const AssetListContainer: React.FC = () => {
     if (sortOption?.key === ASSET_HEAD.AMOUNT) {
       mappedTokens = mappedTokens.sort((x, y) =>
         sortOption?.direction === "desc"
-          ? BigNumber(y.sortAmount).comparedTo(x.sortAmount)
-          : BigNumber(x.sortAmount).comparedTo(y.sortAmount),
+          ? (BigNumber(y.sortAmount).comparedTo(x.sortAmount) ?? 0)
+          : (BigNumber(x.sortAmount).comparedTo(y.sortAmount) ?? 0),
       );
     }
 
     if (sortOption?.key === ASSET_HEAD.BALANCE) {
       mappedTokens = mappedTokens.sort((x, y) =>
         sortOption?.direction === "desc"
-          ? BigNumber(y.sortPrice).comparedTo(x.sortPrice)
-          : BigNumber(x.sortPrice).comparedTo(y.sortPrice),
+          ? (BigNumber(y.sortPrice).comparedTo(x.sortPrice) ?? 0)
+          : (BigNumber(x.sortPrice).comparedTo(y.sortPrice) ?? 0),
       );
     }
 
@@ -390,7 +436,7 @@ const AssetListContainer: React.FC = () => {
   }, []);
 
   const onSubmit = (amount: string, address: string) => {
-    if (!withdrawInfo || !account?.address) return;
+    if (!withdrawInfo || !isTokenTradable(withdrawInfo) || !account?.address) return;
     handleSubmit(
       {
         fromAddress: account.address,

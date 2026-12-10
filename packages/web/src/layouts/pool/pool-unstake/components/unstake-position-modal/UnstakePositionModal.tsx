@@ -75,6 +75,8 @@ const UnstakePositionModal: React.FC<Props> = ({ positions, close, onSubmit }) =
       { fee: 0n, rewards: 0n, liquidity: 0n },
     );
 
+    if (result.liquidity === 0n) return { feeApr: formatRate(null), totalApr: formatRate(null) };
+
     return {
       feeApr: formatRate(Number((result.fee / result.liquidity).toString()) / 1000),
       totalApr: formatRate(Number((result.rewards / result.liquidity).toString()) / 1000),

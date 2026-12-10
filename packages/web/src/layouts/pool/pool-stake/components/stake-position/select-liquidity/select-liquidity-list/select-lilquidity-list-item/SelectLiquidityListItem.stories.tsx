@@ -27,7 +27,7 @@ export const Default: Story = {
       <SelectLiquidityListItem
         {...args}
         onCheckedItem={() => setChecked(prev => !prev)}
-        checkedList={checked ? [111] : []}
+        checkedList={checked ? [args.position.lpTokenId] : []}
       />
     );
   },

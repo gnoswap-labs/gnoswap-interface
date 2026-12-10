@@ -6,6 +6,7 @@ import IncreaseLiquidity from "../../components/increase-liquidity/IncreaseLiqui
 import IncreaseLiquidityLoading from "../../components/increase-liquidity/IncreaseLiquidityLoading";
 import { useIncreaseHandle } from "@hooks/pool/data/use-increase-handle";
 import { useIncreasePositionModal } from "@hooks/pool/ui/use-increase-position-modal";
+import ManagedPositionError from "@layouts/pool/common/managed-position-error/ManagedPositionError";
 
 const IncreaseLiquidityContainer: React.FC = () => {
   const {
@@ -26,10 +27,12 @@ const IncreaseLiquidityContainer: React.FC = () => {
     slippage,
     changeSlippage,
     buttonType,
+    quotedPoolState,
     isDepositTokenA,
     isDepositTokenB,
     loading,
-    refetchPositions,
+    positionStatus,
+    refetchPosition,
     makeMaxAmountMessages,
     maxAmountDependsOn,
   } = useIncreaseHandle();
@@ -40,6 +43,7 @@ const IncreaseLiquidityContainer: React.FC = () => {
     tokenB,
     tokenAAmountInput,
     tokenBAmountInput,
+    quotedPoolState: buttonType === "INCREASE_LIQUIDITY" ? quotedPoolState : null,
     slippage,
     swapFeeTier: `FEE_${fee}` as SwapFeeTierType,
     minPriceStr,
@@ -47,10 +51,11 @@ const IncreaseLiquidityContainer: React.FC = () => {
     rangeStatus,
     isDepositTokenA,
     isDepositTokenB,
-    refetchPositions: async () => {
-      await refetchPositions();
-    },
   });
+
+  if (positionStatus !== "loading" && positionStatus !== "ready") {
+    return <ManagedPositionError status={positionStatus} retry={refetchPosition} />;
+  }
 
   if (!tokenA || !tokenB || loading) return <IncreaseLiquidityLoading />;
 

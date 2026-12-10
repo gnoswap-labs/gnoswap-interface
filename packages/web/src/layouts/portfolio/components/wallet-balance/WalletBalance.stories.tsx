@@ -6,15 +6,33 @@ import { useState } from "react";
 import GnoswapServiceProvider from "@providers/gnoswap-service-provider/GnoswapServiceProvider";
 import { SocialWalletProvider } from "@providers/social-wallet-provider/SocialWalletProvider";
 
+import type { PortfolioRewardClaimControls } from "@hooks/portfolio/ui/use-portfolio-reward-claim-controls";
 import { DEVICE_TYPE } from "@styles/media";
 
 import WalletBalance from "./WalletBalance";
+
+const idleClaimControls: PortfolioRewardClaimControls = {
+  isClaiming: false,
+  isClaimingAll: false,
+  claimingKey: null,
+  limitExceeded: false,
+  limitedKeys: new Set(),
+  limitNotice: 0,
+  claimAll: fn(),
+  claim: fn(),
+};
 
 const meta = {
   title: "wallet/WalletBalance",
   component: WalletBalance,
   tags: ["autodocs"],
-  args: { tokens: [], tokenPrices: {}, positionRewards: null, isSwitchNetwork: false, loadngTransactionClaim: false },
+  args: {
+    tokens: [],
+    tokenPrices: {},
+    portfolioRewards: null,
+    isSwitchNetwork: false,
+    claimControls: idleClaimControls,
+  },
   decorators: [
     function WithWalletServices(Story) {
       const [queryClient] = useState(() => new QueryClient());
@@ -45,7 +63,8 @@ export const ConnectionSucceeded: Story = {
     },
     balanceDetailInfo: {
       availableBalance: "$1.10",
-      stakedLP: "$1.20",
+      stakedBalance: "$1.20",
+      stakedGns: "0",
       unstakedLP: "$1.30",
       claimableRewards: "$1.40",
       loadingBalance: false,
@@ -71,7 +90,8 @@ export const ConnectionFailed: Story = {
     },
     balanceDetailInfo: {
       availableBalance: "$0.00",
-      stakedLP: "$0.00",
+      stakedBalance: "$0.00",
+      stakedGns: "0",
       unstakedLP: "$0.00",
       claimableRewards: "$0.00",
       loadingBalance: false,
@@ -95,7 +115,8 @@ export const LoadingData: Story = {
     },
     balanceDetailInfo: {
       availableBalance: "$0.00",
-      stakedLP: "$0.00",
+      stakedBalance: "$0.00",
+      stakedGns: "0",
       unstakedLP: "$0.00",
       claimableRewards: "$0.00",
       loadingBalance: false,

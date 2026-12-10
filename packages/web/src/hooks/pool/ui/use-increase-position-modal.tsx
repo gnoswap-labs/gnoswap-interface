@@ -1,29 +1,30 @@
-import { useAtom } from "jotai";
-import { useCallback, useMemo } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import BigNumber from "bignumber.js";
+import { useSetAtom, useStore } from "jotai";
+import { useRef } from "react";
 
-import { ERROR_VALUE } from "@common/errors/adena";
 import { RANGE_STATUS_OPTION, SwapFeeTierInfoMap, SwapFeeTierType } from "@constants/option.constant";
 import { useAddress } from "@hooks/common/use-address";
 import { useBroadcastHandler } from "@hooks/common/use-broadcast-handler";
 import useRouter from "@hooks/common/use-custom-router";
 import { useGnoswapContext } from "@hooks/common/use-gnoswap-context";
-import { useInvalidateQueries } from "@hooks/common/use-invalidate-queries";
-import { useMessage } from "@hooks/common/use-message";
-import { useTransactionConfirmModal } from "@hooks/common/use-transaction-confirm-modal";
+import { useTxOutcomeFeedback } from "@hooks/common/use-tx-outcome-feedback";
 import { TokenAmountInputModel } from "@hooks/token/data/use-token-amount-input";
 import { PoolPositionModel } from "@models/position/pool-position-model";
 import { TokenModel } from "@models/token/token-model";
 import { DexEvent } from "@repositories/common";
+import { getWalletBalanceQuerySnapshot, isCurrentWallet } from "@hooks/wallet/data/use-wallet.util";
 import { CommonState } from "@states/index";
 
 import { BROADCAST_ERROR_VALUE } from "@common/errors/broadcast/broadcast-error";
 import { useTransactionEventStore } from "@hooks/common/use-transaction-event-store";
 import { useTokenData } from "@hooks/token/data/use-token-data";
 import { useWallet } from "@hooks/wallet/data/use-wallet";
-import { QUERY_KEY } from "@query/query-keys";
 import { IncreaseLiquidityRequest } from "@repositories/position/request";
-import { delay } from "@utils/common";
+import { createPoolMutationRefresh } from "@utils/pool-cache";
 import { makeDisplayTokenAmount, withTokenRouteMetadata } from "@utils/token-utils";
+import { getReadyPoolState, isSamePoolState, ReadyPoolState, refreshReadyPoolState } from "@utils/pool-state-utils";
+import { toTxOutcome, type TxOutcome } from "@utils/tx-outcome";
 import IncreasePositionModalContainer from "../../../layouts/pool/pool-increase-liquidity/containers/increase-position-modal-container/IncreasePositionModalContainer";
 
 export interface Props {
@@ -36,6 +37,7 @@ export interface IncreasePositionModal {
   tokenB: TokenModel | null;
   tokenAAmountInput: TokenAmountInputModel;
   tokenBAmountInput: TokenAmountInputModel;
+  quotedPoolState: ReadyPoolState | null;
   slippage: number;
   swapFeeTier: SwapFeeTierType | null;
   minPriceStr: string;
@@ -43,7 +45,6 @@ export interface IncreasePositionModal {
   rangeStatus: RANGE_STATUS_OPTION;
   isDepositTokenA: boolean;
   isDepositTokenB: boolean;
-  refetchPositions: () => Promise<void>;
 }
 
 export const useIncreasePositionModal = ({
@@ -52,6 +53,7 @@ export const useIncreasePositionModal = ({
   tokenB,
   tokenAAmountInput,
   tokenBAmountInput,
+  quotedPoolState,
   slippage,
   swapFeeTier,
   minPriceStr,
@@ -60,47 +62,155 @@ export const useIncreasePositionModal = ({
   isDepositTokenA,
   isDepositTokenB,
 }: IncreasePositionModal): Props => {
-  const { walletClient, currentChainId } = useWallet();
-  const { broadcastRejected, broadcastSuccess, broadcastLoading, broadcastError } = useBroadcastHandler();
+  const { account, walletClient, currentChainId, isSwitchNetwork } = useWallet();
+  const queryClient = useQueryClient();
+  const store = useStore();
+  const { beginBroadcast } = useBroadcastHandler();
   const { enqueueEvent } = useTransactionEventStore();
-  const { invalidateQueryKey } = useInvalidateQueries();
 
   const router = useRouter();
   const { positionRepository } = useGnoswapContext();
   const { address } = useAddress();
-  const [, setOpenedModal] = useAtom(CommonState.openedModal);
-  const [, setModalContent] = useAtom(CommonState.modalContent);
+  const setOpenedModal = useSetAtom(CommonState.openedModal);
+  const setModalContent = useSetAtom(CommonState.modalContent);
 
-  const poolPath = selectedPosition?.poolPath || "";
+  const poolPath = selectedPosition?.poolPath ?? "";
 
   // Refetch functions
-  const { tokens, isFetched: isFetchedTokens, updateBalances } = useTokenData(true);
+  const { tokens, isFetched: isFetchedTokens, updateBalances, displayBalanceStringMap } = useTokenData(true);
+  const balanceQuerySnapshot = getWalletBalanceQuerySnapshot(
+    queryClient,
+    account,
+    selectedPosition?.pool.tokenA.path,
+    selectedPosition?.pool.tokenB.path,
+  );
+  const currentWallet = useRef({ account, isSwitchNetwork, displayBalanceStringMap, balanceQuerySnapshot });
+  currentWallet.current = { account, isSwitchNetwork, displayBalanceStringMap, balanceQuerySnapshot };
 
-  const handleRefreshData = useCallback(async () => {
-    invalidateQueryKey("IncreasePosition", [
-      [QUERY_KEY.pools],
-      [QUERY_KEY.positions, currentChainId, address],
-      [QUERY_KEY.positionSummary, currentChainId, address],
-      [QUERY_KEY.poolDetail, poolPath],
-      [QUERY_KEY.poolLiquidityTicks],
-    ]);
-  }, [invalidateQueryKey, poolPath, currentChainId, address]);
+  const confirmationInFlightRef = useRef(false);
 
-  const onCloseConfirmTransactionModal = useCallback(() => {
-    router.back();
-  }, [router]);
-
-  const { openModal: openTransactionConfirmModal } = useTransactionConfirmModal({
-    closeCallback: onCloseConfirmTransactionModal,
+  const beginFeedback = useTxOutcomeFeedback({
+    event: DexEvent.ADD,
+    onSuccessClose: router.back,
   });
 
-  const { getMessage } = useMessage();
-
-  const amountInfo = useMemo(() => {
-    if (!tokenA || !tokenB || !swapFeeTier) {
-      return null;
+  const increaseLiquidity = async (quotedPoolState: ReadyPoolState, isActive: () => boolean): Promise<void> => {
+    if (!address || !selectedPosition || !isFetchedTokens) {
+      return;
     }
-    return {
+    const { showResult, showPending } = beginFeedback();
+    const { broadcastError } = beginBroadcast();
+    const poolStateBeforeRefresh = getReadyPoolState(queryClient, poolPath, currentChainId);
+    const poolStateAfterRefresh = await refreshReadyPoolState(queryClient, poolPath, currentChainId);
+    if (!isActive()) return;
+    if (
+      !isSamePoolState(quotedPoolState, poolStateBeforeRefresh) ||
+      !isSamePoolState(quotedPoolState, poolStateAfterRefresh)
+    ) {
+      setOpenedModal(false);
+      broadcastError(BROADCAST_ERROR_VALUE.POOL_STATE_CHANGED);
+      return;
+    }
+
+    const tokenA = selectedPosition.pool.tokenA;
+    const tokenB = selectedPosition.pool.tokenB;
+    const latest = currentWallet.current;
+    if (
+      !account?.address ||
+      latest.isSwitchNetwork ||
+      latest.account?.address !== account.address ||
+      latest.account?.chainId !== account.chainId ||
+      !isCurrentWallet(store, account, walletClient)
+    ) {
+      return;
+    }
+    const latestBalanceQuerySnapshot = getWalletBalanceQuerySnapshot(queryClient, account, tokenA.path, tokenB.path);
+    if (latest.balanceQuerySnapshot.some((value, index) => value !== latestBalanceQuerySnapshot[index])) return;
+    const hasBalance = (token: TokenModel, amount: string) => {
+      const required = BigNumber(amount);
+      const submitted = BigNumber(Number(amount));
+      if (!required.isFinite() || !submitted.isFinite() || required.isNegative()) return false;
+      if (required.isZero()) return true;
+      const balance = latest.displayBalanceStringMap[token.path] ?? latest.displayBalanceStringMap[token.priceID];
+      return balance != null && required.isLessThanOrEqualTo(balance) && submitted.isLessThanOrEqualTo(balance);
+    };
+    if (!hasBalance(tokenA, tokenAAmountInput.amount) || !hasBalance(tokenB, tokenBAmountInput.amount)) return;
+
+    const formatAmount = (token: TokenModel, amount: string | number | null) =>
+      Number(amount).toLocaleString("en-US", { maximumFractionDigits: token.decimals });
+    const messageData = {
+      tokenASymbol: tokenA.symbol,
+      tokenBSymbol: tokenB.symbol,
+      tokenAAmount: formatAmount(tokenA, tokenAAmountInput.amount),
+      tokenBAmount: formatAmount(tokenB, tokenBAmountInput.amount),
+    };
+
+    showPending(messageData);
+
+    const deadline = (Math.floor(Date.now() / 1000) + 60 * 5).toString();
+    const request: IncreaseLiquidityRequest = {
+      lpTokenId: selectedPosition.lpTokenId,
+      tokenA: withTokenRouteMetadata(tokenA, tokens),
+      tokenB: withTokenRouteMetadata(tokenB, tokens),
+      tokenAAmount: Number(tokenAAmountInput.amount),
+      tokenBAmount: Number(tokenBAmountInput.amount),
+      slippage: slippage,
+      caller: address,
+      deadline,
+    };
+
+    let outcome: TxOutcome;
+    try {
+      outcome = toTxOutcome(await positionRepository.increaseLiquidity(request));
+    } catch (err) {
+      console.error("IncreaseLiquidity Error: ", err);
+      outcome = { kind: "error" };
+    }
+
+    showResult(outcome, messageData);
+
+    if (outcome.kind === "success" || outcome.kind === "failed") {
+      enqueueEvent({
+        txHash: outcome.txHash,
+        action: DexEvent.ADD,
+        visibleEmitResult: true,
+        formatData: response =>
+          response
+            ? {
+                ...messageData,
+                tokenAAmount: formatAmount(tokenA, makeDisplayTokenAmount(tokenA, response[2])),
+                tokenBAmount: formatAmount(tokenB, makeDisplayTokenAmount(tokenB, response[3])),
+              }
+            : messageData,
+        ...createPoolMutationRefresh(queryClient, {
+          poolPaths: [selectedPosition.poolPath],
+          chainId: currentChainId,
+          address,
+          updateBalances,
+        }),
+      });
+    }
+  };
+
+  const confirmIncreaseLiquidity = async (quotedPoolState: ReadyPoolState, isActive: () => boolean): Promise<void> => {
+    if (confirmationInFlightRef.current || !isActive()) return;
+    confirmationInFlightRef.current = true;
+    return increaseLiquidity(quotedPoolState, isActive).finally(() => {
+      confirmationInFlightRef.current = false;
+    });
+  };
+
+  const openModal = () => {
+    if (
+      !tokenA ||
+      !tokenB ||
+      !swapFeeTier ||
+      !quotedPoolState ||
+      !isSamePoolState(quotedPoolState, getReadyPoolState(queryClient, poolPath, currentChainId))
+    ) {
+      return;
+    }
+    const amountInfo = {
       tokenA: {
         info: tokenA,
         amount: tokenAAmountInput.amount,
@@ -113,132 +223,8 @@ export const useIncreasePositionModal = ({
       },
       feeRate: SwapFeeTierInfoMap[swapFeeTier].rateStr,
     };
-  }, [swapFeeTier, tokenA, tokenAAmountInput, tokenBAmountInput, tokenB]);
-
-  const buildWalletAction = async (request: IncreaseLiquidityRequest) => {
-    return await positionRepository.increaseLiquidity(request).catch(() => null);
-  };
-
-  const increaseLiquidity = async () => {
-    if (!address || !selectedPosition || !isFetchedTokens) {
-      return false;
-    }
-
-    const tokenA = selectedPosition.pool.tokenA;
-    const tokenB = selectedPosition.pool.tokenB;
-
-    const walletType = walletClient?.getWalletType();
-
-    if (walletType === "ADENA") {
-      broadcastLoading(
-        getMessage(DexEvent.ADD, "pending", {
-          tokenASymbol: tokenA.symbol,
-          tokenBSymbol: tokenB.symbol,
-          tokenAAmount: Number(tokenAAmountInput.amount).toLocaleString("en-US", {
-            maximumFractionDigits: tokenA.decimals,
-          }),
-          tokenBAmount: Number(tokenBAmountInput.amount).toLocaleString("en-US", {
-            maximumFractionDigits: tokenB.decimals,
-          }),
-        }),
-      );
-    }
-
-    const deadline = (Math.floor(Date.now() / 1000) + 60 * 5).toString();
-    const request: IncreaseLiquidityRequest = {
-      lpTokenId: selectedPosition.id.toString(),
-      tokenA: withTokenRouteMetadata(tokenA, tokens),
-      tokenB: withTokenRouteMetadata(tokenB, tokens),
-      tokenAAmount: Number(tokenAAmountInput.amount),
-      tokenBAmount: Number(tokenBAmountInput.amount),
-      slippage: slippage,
-      caller: address,
-      deadline,
-    };
-
-    const result = await buildWalletAction(request);
-
-    if (result) {
-      if (result.code === 0 || result.code === ERROR_VALUE.TRANSACTION_FAILED.status) {
-        enqueueEvent({
-          txHash: result.data?.hash,
-          action: DexEvent.ADD,
-          visibleEmitResult: true,
-          formatData: response => {
-            const tokenAAmount = response ? makeDisplayTokenAmount(tokenA, response[2]) : tokenAAmountInput.amount;
-            const tokenBAmount = response ? makeDisplayTokenAmount(tokenB, response[3]) : tokenBAmountInput.amount;
-            return {
-              tokenASymbol: tokenA.symbol,
-              tokenBSymbol: tokenB.symbol,
-              tokenAAmount: Number(tokenAAmount).toLocaleString("en-US", {
-                maximumFractionDigits: tokenA.decimals,
-              }),
-              tokenBAmount: Number(tokenBAmount).toLocaleString("en-US", {
-                maximumFractionDigits: tokenB.decimals,
-              }),
-            };
-          },
-          onUpdate: async () => {
-            updateBalances();
-          },
-          onEmit: async () => {
-            await delay(1000);
-            handleRefreshData();
-          },
-          onSuccess: handleRefreshData,
-        });
-      }
-
-      if (result.code === 0) {
-        openTransactionConfirmModal();
-        const tokenAAmount = Number(tokenAAmountInput.amount).toLocaleString("en-US", {
-          maximumFractionDigits: tokenA.decimals,
-        });
-        const tokenBAmount = Number(tokenBAmountInput.amount).toLocaleString("en-US", {
-          maximumFractionDigits: tokenB.decimals,
-        });
-
-        broadcastSuccess(
-          getMessage(
-            DexEvent.ADD,
-            "success",
-            {
-              tokenASymbol: tokenA.symbol,
-              tokenBSymbol: tokenB.symbol,
-              tokenAAmount,
-              tokenBAmount,
-            },
-            result.data?.hash,
-          ),
-        );
-      } else if (
-        result.code === ERROR_VALUE.TRANSACTION_REJECTED.status // 4000
-      ) {
-        broadcastRejected(
-          getMessage(DexEvent.ADD, "error", {
-            tokenASymbol: tokenA.symbol,
-            tokenBSymbol: tokenB.symbol,
-            tokenAAmount: Number(tokenAAmountInput.amount).toLocaleString("en-US", {
-              maximumFractionDigits: tokenA.decimals,
-            }),
-            tokenBAmount: Number(tokenBAmountInput.amount).toLocaleString("en-US", {
-              maximumFractionDigits: tokenB.decimals,
-            }),
-          }),
-        );
-      } else {
-        broadcastError(BROADCAST_ERROR_VALUE.DEFAULT);
-      }
-    }
-    return true;
-  };
-
-  const openModal = useCallback(() => {
-    if (!amountInfo) {
-      return;
-    }
-    setOpenedModal(true);
-    setModalContent(
+    const isActive = (): boolean => store.get(CommonState.openedModal) && store.get(CommonState.modalContent) === modal;
+    const modal = (
       <IncreasePositionModalContainer
         amountInfo={amountInfo}
         minPriceStr={minPriceStr}
@@ -246,10 +232,12 @@ export const useIncreasePositionModal = ({
         rangeStatus={rangeStatus}
         isDepositTokenA={isDepositTokenA}
         isDepositTokenB={isDepositTokenB}
-        confirm={increaseLiquidity}
-      />,
+        confirm={() => confirmIncreaseLiquidity(quotedPoolState, isActive)}
+      />
     );
-  }, [amountInfo, isDepositTokenA, isDepositTokenB, increaseLiquidity]);
+    setOpenedModal(true);
+    setModalContent(modal);
+  };
 
   return {
     openModal,

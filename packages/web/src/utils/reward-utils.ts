@@ -39,15 +39,6 @@ export const isInternalRewardType = (rewardType: RewardType): boolean => {
 };
 
 /**
- * Functions to check if reward information exists
- * @param data Rewards information map
- * @returns boolean
- */
-export const hasRewardInfo = <T>(data: Record<DisplayRewardType, T[]>): boolean => {
-  return data.SWAP_FEE.length > 0 || data.INTERNAL_REWARD.length > 0 || data.EXTERNAL_REWARD.length > 0;
-};
-
-/**
  * Functions to check reward claimability
  * Returns true if the reward's claimable amount is greater than 0, otherwise false
  * @param reward

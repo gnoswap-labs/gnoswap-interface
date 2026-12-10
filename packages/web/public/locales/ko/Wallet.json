@@ -57,15 +57,35 @@
       "tooltip": "청구 가능한 보상의 총합입니다."
     },
     "claimAll": {
-      "btn": "전체 청구"
+      "btn": "전체 청구",
+      "limit": "전체 청구가 거래 한도를 초과합니다. 아래에서 보상을 개별적으로 청구하세요.",
+      "limitIcon": "거래 한도 초과"
+    },
+    "rewardBreakdown": {
+      "claim": "청구",
+      "itemLimit": "거래 한도를 초과합니다",
+      "section": {
+        "gnsDelegation": "GNS 위임 보상",
+        "launchpad": "런치패드 보상",
+        "positionStaking": "포지션 스테이킹 보상",
+        "swapFees": "스왑 수수료"
+      },
+      "target": {
+        "deposit": "예치 #{{id}}",
+        "emission": "에미션",
+        "position": "포지션 #{{id}}",
+        "protocolFee": "{{token}} 프로토콜 수수료"
+      }
     },
     "stakedPosi": {
       "dataTooltip": {
         "date": "스테이킹 완료일",
         "totalValue": "총 가치"
       },
-      "label": "포지션 스테이킹",
-      "tooltip": "스테이킹된 포지션의 총합"
+      "label": "스테이킹 잔액",
+      "lpLabel": "스테이킹된 LP 포지션",
+      "gnsLabel": "위임된 GNS",
+      "tooltip": "스테이킹한 LP 포지션과 보유한 xGNS의 합산 금액입니다. xGNS는 GNS 가격으로 환산하며, 위임을 해제한 금액도 GNS를 수령하기 전까지 포함됩니다."
     },
     "totalBal": "보유 잔액",
     "totalClaimed": {

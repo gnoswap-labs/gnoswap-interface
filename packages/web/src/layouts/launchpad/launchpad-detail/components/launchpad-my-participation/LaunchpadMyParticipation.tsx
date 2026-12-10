@@ -11,6 +11,7 @@ import Button, { ButtonHierarchy } from "@components/common/button/Button";
 import LaunchpadMyParticipationBox from "./launchpad-my-participation-box/LaunchpadMyParticipationBox";
 import LaunchpadMyParticipationUnconnected from "./launchpad-my-participation-unconnected/LaunchpadMyParticipationUnconnected";
 import LaunchpadMyParticipationNoData from "./launchpad-my-participation-no-data/LaunchpadMyParticipationNoData";
+import LaunchpadMyParticipationUnavailable from "./launchpad-my-participation-unavailable/LaunchpadMyParticipationUnavailable";
 import { rawToDisplayAmount } from "@utils/number-utils";
 import LaunchpadMyParticipationSkeleton from "./launchpad-my-participation-skeleton/LaunchpadMyParticipationSkeleton";
 import LaunchpadClaimAllModal from "@components/common/launchpad-modal/launchpad-claim-all-modal/LaunchpadClaimAllModal";
@@ -22,11 +23,14 @@ interface LaunchpadMyParticipationProps {
   rewardInfo: ProjectRewardInfoModel;
   isWalletConnected: boolean;
   isSwitchNetwork: boolean;
-  isFetched: boolean;
+  /** True until the connected account's participation and the project's reward decimals have both loaded. */
   isLoading: boolean;
+  /** True once loading has settled without the participation and project data that deposits and claims need. */
+  isUnavailable: boolean;
 
   claimAll: (participationInfos: LaunchpadParticipationModel[]) => void;
   refetch: () => Promise<void>;
+  onRetry: () => void;
 }
 
 const LaunchpadMyParticipation = ({
@@ -35,10 +39,11 @@ const LaunchpadMyParticipation = ({
   rewardInfo,
   isWalletConnected,
   isSwitchNetwork,
-  isFetched,
   isLoading,
+  isUnavailable,
   claimAll,
   refetch,
+  onRetry,
 }: LaunchpadMyParticipationProps) => {
   const { t } = useTranslation();
 
@@ -77,17 +82,6 @@ const LaunchpadMyParticipation = ({
   }, [data, rewardInfo.rewardTokenDecimals]);
 
   // Conditional rendering
-  if (isLoading || !isFetched) {
-    return (
-      <MyParticipationWrapper>
-        <div className="my-participation-header">
-          <h3 className="my-participation-title">{t("Launchpad:myParticipation.title")}</h3>
-        </div>
-        <LaunchpadMyParticipationSkeleton />
-      </MyParticipationWrapper>
-    );
-  }
-
   if (!isWalletConnected || isSwitchNetwork) {
     return (
       <MyParticipationWrapper>
@@ -99,7 +93,29 @@ const LaunchpadMyParticipation = ({
     );
   }
 
-  if (isWalletConnected && isFetched && data.length > 0) {
+  if (isLoading) {
+    return (
+      <MyParticipationWrapper>
+        <div className="my-participation-header">
+          <h3 className="my-participation-title">{t("Launchpad:myParticipation.title")}</h3>
+        </div>
+        <LaunchpadMyParticipationSkeleton />
+      </MyParticipationWrapper>
+    );
+  }
+
+  if (isUnavailable) {
+    return (
+      <MyParticipationWrapper>
+        <div className="my-participation-header">
+          <h3 className="my-participation-title">{t("Launchpad:myParticipation.title")}</h3>
+        </div>
+        <LaunchpadMyParticipationUnavailable onRetry={onRetry} />
+      </MyParticipationWrapper>
+    );
+  }
+
+  if (data.length > 0) {
     return (
       <MyParticipationWrapper>
         <div className="my-participation-header">

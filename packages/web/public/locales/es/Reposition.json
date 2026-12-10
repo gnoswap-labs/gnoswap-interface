@@ -38,9 +38,11 @@
     "status": {
       "broadcasting": "Transacción de radiodifusión",
       "broadcastingMobile": "Radiodifusión",
+      "confirmationPending": "La confirmación está tardando más de lo esperado. Comprueba el estado de la transacción antes de volver a intentarlo.",
       "failed": "Fallido",
       "insuffLiqui": "Liquidez insuficiente",
       "rejected": "Rechazado",
+      "swapConfirmedNoReceipt": "Intercambio confirmado, pero no se pudo leer la cantidad recibida. No se añadió ninguna posición. Tus tokens permanecen en tu cartera.",
       "waitingConf": "A la espera de confirmación",
       "waitingConfMobile": "En espera"
     },

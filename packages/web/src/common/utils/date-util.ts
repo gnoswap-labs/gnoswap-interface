@@ -109,50 +109,6 @@ export const getDateUtcToLocal = (date: string | Date | null | undefined): DateU
 };
 
 /**
- * Sign type for timezone offset display
- * @typedef {"+" | "-"} Sign
- */
-type Sign = "+" | "-";
-
-/**
- * Formats a date with local timezone information in a human-readable format
- *
- * @param {string | Date} date - Date to format
- * @returns {string} Formatted date string with timezone offset (e.g., "2024-01-01 12:00:00 (UTC+9)")
- *
- * @example
- * getLocalDateString("2024-01-01T12:00:00Z")
- * // Returns: "2024-01-01 21:00:00 (UTC+9)"
- *
- * @todo Fix decimal hour display (e.g., UTC+9.5) by using minute-based offset formatter
- */
-export const getLocalDateString = (date: string | Date): string => {
-  const result = getDateUtcToLocal(date);
-  const sign: Sign = result.offsetHours > 0 ? "+" : "-";
-  const offsetHoursString = result.offsetHours === 0 ? "UTC" : `UTC${sign}${Math.abs(result.offsetHours)}`;
-
-  return `${result.value} (${offsetHoursString})`;
-};
-
-/**
- * Formats a Date object to HH:mm format for time display
- *
- * @param {Date} date - Date object to format
- * @returns {string} Time string in HH:mm format (24-hour)
- *
- * @example
- * formatTime(new Date("2024-01-01T09:05:30"))
- * // Returns: "09:05"
- *
- * @todo Consider using Intl.DateTimeFormat for better locale support
- */
-export const formatTime = (date: Date): string => {
-  const hours = String(date.getHours()).padStart(2, "0");
-  const minutes = String(date.getMinutes()).padStart(2, "0");
-  return `${hours}:${minutes}`;
-};
-
-/**
  * Converts a timestamp to a formatted date string
  *
  * @param {number | string} time - Timestamp value

@@ -101,7 +101,7 @@ describe("staked position tooltip pagination", () => {
       expect.objectContaining({
         page: 3,
         limit: 20,
-        stakedOnly: true,
+        staked: true,
         withClosed: false,
       }),
     );

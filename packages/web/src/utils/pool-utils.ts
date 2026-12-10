@@ -10,7 +10,6 @@ import { PoolModel } from "@models/pool/pool-model";
 import { TokenModel } from "@models/token/token-model";
 import { checkGnotPath } from "./common";
 import { sortTokenPaths } from "./sort-utils";
-import { tickToPriceStr } from "./swap-utils";
 
 const maxTicks = Object.values(SwapFeeTierMaxPriceRangeMap).map(range => range.maxTick);
 const minTicks = Object.values(SwapFeeTierMaxPriceRangeMap).map(range => range.maxTick);
@@ -44,20 +43,6 @@ export function isMaxTick(tick: number) {
 
 export function isMinTick(tick: number) {
   return minTicks.includes(tick);
-}
-
-export function toMaxPriceStr(tick: number) {
-  if (isMaxTick(tick)) {
-    return "∞";
-  }
-  return tickToPriceStr(tick, { decimals: 6 });
-}
-
-export function toMinPriceStr(tick: number) {
-  if (isMinTick(tick)) {
-    return "0";
-  }
-  return tickToPriceStr(tick, { decimals: 6 });
 }
 
 export function isValidCurrentPrice(price: number | null | undefined): price is number {

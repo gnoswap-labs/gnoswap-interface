@@ -1,12 +1,9 @@
-import { useAtom } from "jotai";
 import { useCallback } from "react";
 
-import { CommonState } from "@states/index";
-
 import { WalletResponse } from "@common/clients/wallet-client/protocols";
-import { ERROR_VALUE } from "@common/errors/adena";
 import { BROADCAST_ERROR_VALUE, BroadcastErrorContent } from "@common/errors/broadcast/broadcast-error";
 import { DexEventType } from "@repositories/common";
+import { toTxOutcome } from "@utils/tx-outcome";
 import { useMessage } from "./use-message";
 import { SnackbarContent, useSnackbar } from "./use-snackbar";
 import { useTransactionConfirmModal } from "./use-transaction-confirm-modal";
@@ -46,30 +43,30 @@ import { useTransactionEventStore } from "./use-transaction-event-store";
 
 export const useBroadcastHandler = () => {
   const { clear } = useSnackbar();
-  const { openModal, closeModal } = useTransactionConfirmModal();
+  const { begin, closeModal } = useTransactionConfirmModal();
   const { getMessage } = useMessage();
-  const [, setTransactionModalData] = useAtom(CommonState.transactionModalData);
   const { enqueueEvent } = useTransactionEventStore();
 
-  const broadcastLoading = useCallback(
-    (content?: SnackbarContent) => {
-      setTransactionModalData({
-        status: "loading",
+  const beginBroadcast = useCallback(() => {
+    const { openModal, update: setTransactionModalData } = begin();
+    const broadcastLoading = (content?: SnackbarContent) => {
+      const modal = {
+        status: "loading" as const,
         description: content?.description || "",
-      });
+      };
+      setTransactionModalData(modal);
       openModal();
-    },
-    [openModal, setTransactionModalData],
-  );
+      return modal;
+    };
 
-  const broadcastSuccess = useCallback(
-    (content: SnackbarContent, callback?: () => void) => {
+    const broadcastSuccess = (content: SnackbarContent, callback?: () => void) => {
       if (!content.txHash) {
         setTransactionModalData({
           status: "error",
           title: BROADCAST_ERROR_VALUE.DEFAULT.title,
           description: BROADCAST_ERROR_VALUE.DEFAULT.description,
         });
+        openModal();
         return;
       }
       setTransactionModalData({
@@ -79,38 +76,36 @@ export const useBroadcastHandler = () => {
         txHash: content.txHash,
         callback,
       });
-    },
-    [setTransactionModalData],
-  );
+      openModal();
+    };
 
-  const broadcastError = useCallback(
-    (errorContent: BroadcastErrorContent, callback?: () => void) => {
+    const broadcastError = (errorContent: BroadcastErrorContent, callback?: () => void) => {
       setTransactionModalData({
         status: "error",
         title: errorContent.title || BROADCAST_ERROR_VALUE.DEFAULT.title,
         description: errorContent.description || BROADCAST_ERROR_VALUE.DEFAULT.description,
         callback,
       });
-    },
-    [setTransactionModalData],
-  );
+      openModal();
+    };
 
-  const broadcastRejected = useCallback(
-    (_content?: SnackbarContent, callback?: () => void) => {
+    const broadcastRejected = (_content?: SnackbarContent, callback?: () => void) => {
       setTransactionModalData({
         status: "rejected",
         callback,
       });
-    },
-    [setTransactionModalData],
-  );
+      openModal();
+    };
+
+    return { broadcastLoading, broadcastSuccess, broadcastError, broadcastRejected };
+  }, [begin]);
 
   const clearBroadcast = useCallback(() => {
     clear();
     closeModal();
-  }, [clear]);
+  }, [clear, closeModal]);
 
-  const processTx = (
+  const processTx = async (
     func: () => Promise<
       WalletResponse<{
         hash: string;
@@ -125,69 +120,52 @@ export const useBroadcastHandler = () => {
       target?: string;
       memo0?: string;
     },
-    formatData: (
-      result: string[] | null,
-    ) => {
-      tokenASymbol?: string;
-      tokenBSymbol?: string;
-      tokenAAmount?: string;
-      tokenBAmount?: string;
-      target?: string;
-      memo0?: string;
-    },
     emitCallback?: () => Promise<void>,
-    updateCallback?: () => Promise<void>,
     onSuccess?: () => void,
   ) => {
+    const { broadcastLoading, broadcastSuccess, broadcastRejected, broadcastError } = beginBroadcast();
     broadcastLoading(getMessage(eventType, "pending", messageData));
-    openModal();
 
-    func()
-      .then(response => {
-        if (response?.code === 0 || response?.code === ERROR_VALUE.TRANSACTION_FAILED.status) {
-          enqueueEvent({
-            txHash: response?.data?.hash,
-            action: eventType,
-            checkWugnotTransfer: true,
-            formatData,
-            visibleEmitResult: true,
-            onUpdate: async () => {
-              if (updateCallback) await updateCallback();
-            },
-            onEmit: async () => {
-              if (emitCallback) await emitCallback();
-            },
-          });
-        }
+    let response = null;
+    try {
+      response = await func();
+    } catch (error) {
+      console.warn(`Something wrong in ${eventType}: ${error}`);
+    }
 
-        if (response?.code === 0) {
-          openModal();
-          broadcastSuccess(getMessage(eventType, "success", messageData, response.data?.hash));
-
-          if (onSuccess) {
-            onSuccess();
-          }
-        } else if (
-          response?.code === ERROR_VALUE.TRANSACTION_REJECTED.status // 4000
-        ) {
-          broadcastRejected(getMessage(eventType, "error", messageData));
-          openModal();
-        } else {
-          broadcastError(BROADCAST_ERROR_VALUE.DEFAULT);
-          openModal();
-        }
-      })
-      .catch(e => {
-        console.warn(`Something wrong in ${eventType}: ${e}`);
+    const outcome = toTxOutcome(response);
+    if (outcome.kind === "success" || outcome.kind === "failed") {
+      enqueueEvent({
+        txHash: outcome.txHash,
+        action: eventType,
+        checkWugnotTransfer: true,
+        formatData: () => messageData,
+        visibleEmitResult: true,
+        onEmit: async () => {
+          if (emitCallback) await emitCallback();
+        },
       });
+    }
+
+    switch (outcome.kind) {
+      case "success":
+        broadcastSuccess(getMessage(eventType, "success", messageData, outcome.txHash));
+        try {
+          onSuccess?.();
+        } catch (error) {
+          // The tx already succeeded, so a cleanup failure must not change its result.
+          console.warn(`onSuccess failed in ${eventType}: ${error}`);
+        }
+        break;
+      case "rejected":
+        broadcastRejected(getMessage(eventType, "error", messageData));
+        break;
+      case "failed":
+      case "error": // Guard failures, unknown codes, or no response (including a thrown submission).
+        broadcastError(BROADCAST_ERROR_VALUE.DEFAULT);
+        break;
+    }
   };
 
-  return {
-    broadcastLoading,
-    broadcastSuccess,
-    broadcastError,
-    clearBroadcast,
-    broadcastRejected,
-    processTx,
-  };
+  return { beginBroadcast, clearBroadcast, processTx };
 };

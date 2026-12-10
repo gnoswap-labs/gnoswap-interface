@@ -1,5 +1,5 @@
 import BigNumber from "bignumber.js";
-import { mathSybmolAbsFormat, rawToDisplayAmount, toMillionFormat, toNumberFormat, toUnitFormat } from "./number-utils";
+import { rawToDisplayAmount, toKMBFormat, toNumberFormat, toUnitFormat } from "./number-utils";
 
 describe("bignumber.js convert to format string", () => {
   test("123123123.123123123 to 123,123,123.123123123", () => {
@@ -15,18 +15,6 @@ describe("bignumber.js convert to format string", () => {
   });
 });
 
-describe("mathSybmolAbsFormat", () => {
-  test("Truncates the number 12345.6789 to 2 decimal places and returns it with a percent notation.", () => {
-    const num = 12345.6789;
-    expect(mathSybmolAbsFormat(num, 2, false, true).value).toBe("+12,345.67%");
-  });
-
-  test("Truncate the number -12345.6789 to 2 decimal places and return it with a dollar sign", () => {
-    const num = -12345.6789;
-    expect(mathSybmolAbsFormat(num, 2, true, false).value).toBe("-$12,345.67");
-  });
-});
-
 describe("The toUnitFormat function returns a value represented in numeric units and up to two decimal places.", () => {
   test("12345.6789 to $12.35K", () => {
     const num = 12345.6789;
@@ -36,28 +24,6 @@ describe("The toUnitFormat function returns a value represented in numeric units
   test("-12345.6789 to -12.35K", () => {
     const num = -12345.6789;
     expect(toUnitFormat(num, false, true)).toBe("-12.35K");
-  });
-});
-
-describe("toMillionFormat returns Million or FormatNumber", () => {
-  test("1000 to 1,000", () => {
-    const num = 1000;
-    expect(toMillionFormat(num)).toBe("1,000.00");
-  });
-
-  test("1000000 to 1.00m", () => {
-    const num = 1000000;
-    expect(toMillionFormat(num)).toBe("1.00m");
-  });
-
-  test("1234567 to 1.23m", () => {
-    const num = 1234567;
-    expect(toMillionFormat(num)).toBe("1.23m");
-  });
-
-  test("empty string to null", () => {
-    const num = "";
-    expect(toMillionFormat(num)).toBe(null);
   });
 });
 
@@ -97,5 +63,16 @@ describe("rawToDisplayAmount", () => {
 
   it("should handle very large amounts", () => {
     expect(rawToDisplayAmount("1000000000000", 6)).toBe(1000000);
+  });
+});
+
+describe("toKMBFormat", () => {
+  it.each([
+    ["999990000000", true, "$999.99B"],
+    ["999990000000.01", true, ">$999.99B"],
+    ["1343010052697.75", true, ">$999.99B"],
+    ["1343010052697.75", false, ">999.99B"],
+  ] as const)("formats %s (USD: %s) as %s", (value, usd, expected) => {
+    expect(toKMBFormat(value, { usd })).toBe(expected);
   });
 });
