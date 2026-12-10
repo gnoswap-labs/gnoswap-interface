@@ -324,3 +324,45 @@ describe("SelectTokenContainer tradable-only selectors", () => {
     expect(screen.getByText("common:selectPairBtn.modal.noData")).toBeInTheDocument();
   });
 });
+
+describe("SelectTokenContainer xGNS exclusion", () => {
+  const regular = makeToken("REG", true);
+  const nonTradable = { ...makeToken("NTD", true), tradable: false };
+  const xgnsRealm = { ...makeToken("xGNS", true), path: "gno.land/r/gnoswap/gov/xgns" };
+  const xgnsCanonical = { ...xgnsRealm, path: "gno.land/r/gnoswap/gov/xgns.xGNS" };
+  const lookalike = { ...makeToken("xGNS", true), path: "gno.land/r/other/xgns" };
+
+  beforeEach(() => {
+    localStorage.clear();
+    mockedUseTokenData.mockReturnValue({
+      tokens: [regular, nonTradable, xgnsRealm, xgnsCanonical, lookalike],
+      getTokenUSDPrice: () => null,
+      displayBalanceStringMap: {},
+    });
+  });
+
+  it("hides xGNS under both of its paths, but not an unrelated token with its symbol", () => {
+    renderContainer([], undefined, { excludeXgns: true });
+
+    expect([...listSymbols()].sort()).toEqual(["NTD", "REG", "xGNS"]);
+  });
+
+  it("keeps xGNS out of additional tokens and recents too", () => {
+    renderContainer([xgnsCanonical, regular], undefined, { excludeXgns: true, additionalTokens: [xgnsRealm] });
+
+    expect(chipSymbols()).toEqual(["REG"]);
+    expect(listSymbols().filter(symbol => symbol === "xGNS")).toHaveLength(1);
+  });
+
+  it("does not restrict other non-tradable tokens when only xGNS is excluded", () => {
+    renderContainer([], undefined, { excludeXgns: true });
+
+    expect(listSymbols()).toContain("NTD");
+  });
+
+  it("lists xGNS as before when nothing is excluded", () => {
+    renderContainer();
+
+    expect(listSymbols().filter(symbol => symbol === "xGNS")).toHaveLength(3);
+  });
+});

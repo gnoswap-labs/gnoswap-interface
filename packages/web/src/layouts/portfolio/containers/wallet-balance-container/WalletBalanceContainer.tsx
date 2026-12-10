@@ -16,6 +16,7 @@ import { useGetPortfolioRewards } from "@query/portfolio";
 import { useGetPositionSummary } from "@query/positions";
 import { useGetAllTokenPrices } from "@query/token";
 import { formatOtherPrice } from "@utils/new-number-utils";
+import { canSendToken } from "@utils/token-restrictions";
 import { makeRawTokenAmount } from "@utils/token-utils";
 import { isEmptyObject } from "@utils/validation-utils";
 
@@ -196,7 +197,7 @@ const WalletBalanceContainer: React.FC = () => {
   const { isConfirm, setIsConfirm, onSubmit: handleSubmit } = useSendAsset();
 
   const onSubmit = (amount: string, address: string) => {
-    if (!withdrawInfo || !account?.address) return;
+    if (!withdrawInfo || !canSendToken(withdrawInfo) || !account?.address) return;
     handleSubmit(
       {
         fromAddress: account.address,

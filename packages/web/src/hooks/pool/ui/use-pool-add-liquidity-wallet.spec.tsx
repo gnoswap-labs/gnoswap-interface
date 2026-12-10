@@ -254,3 +254,31 @@ describe("pool confirmation wallet identity", () => {
     expect(createPool).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("pool confirmation token restrictions", () => {
+  const xgns = { ...GNS_TOKEN, path: "gno.land/r/gnoswap/gov/xgns.xGNS", symbol: "xGNS", displaySymbol: "xGNS" };
+  const nonTradable = { ...GNS_TOKEN, path: "gno.land/r/test/ntd", tradable: false };
+
+  it.each([
+    ["xGNS", xgns],
+    ["a non-tradable token", nonTradable],
+  ])("never opens a confirmation for %s", (_label, restricted) => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const store = createStore();
+    store.set(WalletState.account, wallet.account as AccountModel);
+    store.set(WalletState.client, wallet.walletClient);
+    const wrapper = ({ children }: { children: React.ReactNode }) => (
+      <QueryClientProvider client={client}>
+        <Provider store={store}>{children}</Provider>
+      </QueryClientProvider>
+    );
+    const restrictedProps = { ...props, tokenB: restricted, tokenBAmountInput: input(restricted, "3") };
+    const hook = renderHook(() => usePoolAddLiquidityConfirmModal(restrictedProps), { wrapper });
+
+    act(() => hook.result.current.openAddPositionModal());
+
+    expect(store.get(CommonState.modalContent)).toBeFalsy();
+    expect(addLiquidity).not.toHaveBeenCalled();
+    expect(createPool).not.toHaveBeenCalled();
+  });
+});

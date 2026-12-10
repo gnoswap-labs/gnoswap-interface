@@ -18,6 +18,7 @@ import { useGetTokens } from "@query/token";
 import { TokenState } from "@states/index";
 import { checkGnotPath } from "@utils/common";
 import { formatPoolPairAmount, formatPrice } from "@utils/new-number-utils";
+import { canSendToken } from "@utils/token-restrictions";
 import { makeRawTokenAmount } from "@utils/token-utils";
 import { keepVerified } from "@utils/token-verification-filter";
 import { isEmptyObject } from "@utils/validation-utils";
@@ -436,7 +437,7 @@ const AssetListContainer: React.FC = () => {
   }, []);
 
   const onSubmit = (amount: string, address: string) => {
-    if (!withdrawInfo || !account?.address) return;
+    if (!withdrawInfo || !canSendToken(withdrawInfo) || !account?.address) return;
     handleSubmit(
       {
         fromAddress: account.address,

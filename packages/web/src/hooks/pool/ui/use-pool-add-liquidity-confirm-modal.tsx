@@ -35,6 +35,7 @@ import { makeDisplayPrice, makePoolPath } from "@utils/pool-utils";
 import { sortTokenPaths } from "@utils/sort-utils";
 import { formatTokenExchangeRate } from "@utils/stake-position-utils";
 import { priceToNearTick } from "@utils/swap-utils";
+import { canPoolToken } from "@utils/token-restrictions";
 import { makeDisplayTokenAmount } from "@utils/token-utils";
 
 import { BROADCAST_ERROR_VALUE } from "@common/errors/broadcast/broadcast-error";
@@ -286,7 +287,7 @@ export const usePoolAddLiquidityConfirmModal = ({
 
   const confirm = async (quotedPoolState: ReadyPoolState | null, isActive: () => boolean) => {
     const { showResult, showPending } = beginFeedback();
-    if (!tokenA || !tokenB || !swapFeeTier) {
+    if (!tokenA || !tokenB || !swapFeeTier || !canPoolToken(tokenA) || !canPoolToken(tokenB)) {
       return;
     }
     const poolStateBeforeRefresh = selectPool.isCreate
@@ -412,7 +413,7 @@ export const usePoolAddLiquidityConfirmModal = ({
 
   const openAddPositionModal = () => {
     const priceRangeInfo = getPriceRangeInfo();
-    if (!tokenA || !tokenB || !swapFeeTier || !priceRangeInfo) {
+    if (!tokenA || !tokenB || !swapFeeTier || !priceRangeInfo || !canPoolToken(tokenA) || !canPoolToken(tokenB)) {
       return;
     }
     const quotedPoolState = getReadyPoolState(queryClient, selectPool.poolPath, currentChainId);

@@ -14,6 +14,7 @@ import { useGetTradableTokens } from "@query/token";
 import { ThemeState, TokenState } from "@states/index";
 import { parseJson } from "@utils/common";
 import { DEFAULT_TOKEN_PATHS, SelectTokenSortable, compareSelectTokens } from "@utils/token-sort";
+import { isXgnsToken } from "@utils/token-restrictions";
 import { keepVerified } from "@utils/token-verification-filter";
 
 interface SelectTokenContainerProps {
@@ -22,6 +23,8 @@ interface SelectTokenContainerProps {
   additionalTokens?: TokenModel[];
   /** Lists only tokens the API reports as tradable, for selectors that choose tokens to trade. */
   tradableOnly?: boolean;
+  /** Keeps xGNS out of the list, for selectors that cannot use it. */
+  excludeXgns?: boolean;
 }
 
 const EMPTY_ADDITIONAL_TOKENS: TokenModel[] = [];
@@ -32,6 +35,7 @@ const SelectTokenContainer: React.FC<SelectTokenContainerProps> = ({
   callback,
   additionalTokens = EMPTY_ADDITIONAL_TOKENS,
   tradableOnly = false,
+  excludeXgns = false,
 }) => {
   const { breakpoint } = useWindowSize();
   const { tokens: allTokens, displayBalanceStringMap, getTokenUSDPrice } = useTokenData(true);
@@ -48,8 +52,9 @@ const SelectTokenContainer: React.FC<SelectTokenContainerProps> = ({
   const availableTokens = useMemo(() => {
     const tokenPaths = new Set(tokens.map(token => token.path));
     const extras = additionalTokens.filter(token => !tokenPaths.has(token.path) && (!tradableOnly || isTokenTradable(token)));
-    return [...tokens, ...extras];
-  }, [additionalTokens, tokens, tradableOnly]);
+    const merged = [...tokens, ...extras];
+    return excludeXgns ? merged.filter(token => !isXgnsToken(token)) : merged;
+  }, [additionalTokens, excludeXgns, tokens, tradableOnly]);
 
   const visibleTokens = useMemo(
     () => keepVerified(availableTokens, showUnverified),
