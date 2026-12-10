@@ -3,7 +3,6 @@ import BigNumber from "bignumber.js";
 import React, { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 
-import { InlineActionBadge } from "@components/common/button/InlineActionBadge";
 import { IconTriangleWarningOutlined } from "@components/common/icons/IconTriangleWarningOutlined";
 import MissingLogo from "@components/common/missing-logo/MissingLogo";
 import { LoadButton } from "@components/wallet/asset-button/AssetButton.styles";
@@ -109,15 +108,16 @@ const RewardBreakdownTooltipContent: React.FC<RewardBreakdownTooltipContentProps
     claimControls: PortfolioRewardClaimControls,
     action: RewardClaimAction,
     subject: string,
+    claimLabel = subject,
   ) => (
     <LoadButton
       type="button"
       className="claim-button"
       disabled={claimControls.isClaiming}
       aria-busy={claimControls.claimingKey === action.key || undefined}
-      onClick={() => claimControls.claim(action.key, action.targets, action.usdValue)}
+      onClick={() => claimControls.claim(action.key, action.targets, action.usdValue, claimLabel)}
     >
-      <InlineActionBadge className="claim-badge">{t("Wallet:overral.rewardBreakdown.claim")}</InlineActionBadge>
+      <span className="claim-badge">{t("Wallet:overral.rewardBreakdown.claim")}</span>
       <VisuallyHidden> {subject}</VisuallyHidden>
     </LoadButton>
   );
@@ -202,7 +202,7 @@ const RewardBreakdownTooltipContent: React.FC<RewardBreakdownTooltipContentProps
                   )}
                   {renderItemLimit(limitControls, action)}
                 </div>
-                {renderClaimButton(limitControls, action, `${sectionLabel} ${actionLabel}`)}
+                {renderClaimButton(limitControls, action, `${sectionLabel} ${actionLabel}`, actionLabel)}
               </li>
             );
           })}

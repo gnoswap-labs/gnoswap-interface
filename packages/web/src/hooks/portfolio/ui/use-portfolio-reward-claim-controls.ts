@@ -6,7 +6,7 @@ import { PortfolioRewardClaimTarget } from "@models/portfolio/portfolio-rewards-
 export interface PortfolioRewardClaimExecutor {
   claim: (
     targets: PortfolioRewardClaimTarget[],
-    options: { usdValue: string | null },
+    options: { usdValue: string | null; subject?: string },
   ) => Promise<{ status: "success" | "limit" | "rechecked" }>;
   isClaiming: boolean;
 }
@@ -24,7 +24,7 @@ export interface PortfolioRewardClaimControls {
   /** Increases when Claim All first exceeds the limit or a user clicks the warning again. */
   limitNotice: number;
   claimAll: (targets: PortfolioRewardClaimTarget[], usdValue: string | null) => void;
-  claim: (key: string, targets: PortfolioRewardClaimTarget[], usdValue: string | null) => void;
+  claim: (key: string, targets: PortfolioRewardClaimTarget[], usdValue: string | null, subject?: string) => void;
 }
 
 interface ClaimLimitState {
@@ -67,7 +67,7 @@ export const usePortfolioRewardClaimControls = (
   }, [scope, confirmedEmpty]);
 
   const run = useCallback(
-    (key: string | typeof CLAIM_ALL_KEY, targets: PortfolioRewardClaimTarget[], usdValue: string | null) => {
+    (key: string | typeof CLAIM_ALL_KEY, targets: PortfolioRewardClaimTarget[], usdValue: string | null, subject?: string) => {
       if (inFlight.current || targets.length === 0) return;
       const claimScope = scopeRef.current;
       const selection = key === CLAIM_ALL_KEY ? targets.map(target => target.id).sort().join("\0") : null;
@@ -78,7 +78,7 @@ export const usePortfolioRewardClaimControls = (
       inFlight.current = true;
       setClaimingKey(key);
       const claimGeneration = generation.current;
-      executeClaim(targets, { usdValue })
+      executeClaim(targets, subject === undefined ? { usdValue } : { usdValue, subject })
         .then(({ status }) => {
           if (status === "rechecked") return;
           if (scopeRef.current !== claimScope || generation.current !== claimGeneration) return;

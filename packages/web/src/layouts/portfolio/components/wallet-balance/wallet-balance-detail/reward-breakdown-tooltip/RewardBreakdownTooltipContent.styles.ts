@@ -33,8 +33,15 @@ export const RewardBreakdownWrapper = styled.div`
     width: min(400px, calc(100vw - 42px));
     /* Every section keeps one height, whether or not it has a Claim button. */
     .section-heading {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: baseline;
+      align-content: center;
       min-height: 32px;
       padding: 0;
+      .section-values {
+        align-items: baseline;
+      }
     }
   }
   .limit-notice {
@@ -68,12 +75,8 @@ export const RewardBreakdownWrapper = styled.div`
     gap: 8px;
     flex-shrink: 0;
     .subtotal {
-      font-variant-numeric: tabular-nums;
       text-align: right;
     }
-  }
-  &.claiming .section-heading > .title {
-    color: ${({ theme }) => theme.color.text02};
   }
   .coin-info {
     ${mixins.flexbox("row", "center", "flex-start")};
@@ -155,9 +158,19 @@ export const RewardBreakdownWrapper = styled.div`
     ${fonts.p3};
     font-weight: 600;
     .claim-badge {
-      height: 18px;
-      padding: 1px 8px;
+      height: 20px;
+      /* Center the rendered label, not the font's line box. */
+      padding: 4px 8px 0;
       font-size: 12px;
+      line-height: 16px;
+      text-align: center;
+      box-sizing: border-box;
+      border-radius: 4px;
+      background: ${({ theme }) => theme.color.background04};
+      color: ${({ theme }) => theme.color.text09};
+    }
+    &:not(:disabled):hover .claim-badge {
+      background: ${({ theme }) => theme.color.background04Hover};
     }
     &:disabled {
       opacity: 0.6;

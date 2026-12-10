@@ -71,7 +71,12 @@ jest.mock("@hooks/common/use-broadcast-handler", () => ({
   useBroadcastHandler: () => ({ beginBroadcast: () => mockFeedback }),
 }));
 jest.mock("@hooks/common/use-message", () => ({
-  useMessage: () => ({ getMessage: (_event: unknown, _status: unknown, _data: unknown, txHash?: string) => ({ txHash }) }),
+  useMessage: () => ({
+    getMessage: (_event: unknown, _status: unknown, data: { tokenAAmount?: string; tokenASymbol?: string }, txHash?: string) => ({
+      txHash,
+      description: [data.tokenAAmount, data.tokenASymbol].filter(Boolean).join(" "),
+    }),
+  }),
 }));
 jest.mock("@services/portfolio-claim/portfolio-claim", () => ({
   ...jest.requireActual("@services/portfolio-claim/portfolio-claim"),
@@ -200,6 +205,20 @@ it("reports a wallet rejection without treating it as a size limit", async () =>
   expect(mockFeedback.broadcastRejected).toHaveBeenCalled();
   expect(invalidate).not.toHaveBeenCalled();
   expect(wallet.sign).not.toHaveBeenCalled();
+});
+
+it("opens individual approval without a third account lookup and names an unpriced reward", async () => {
+  const { result, wallet } = setup();
+  wallet.sendTransaction.mockResolvedValue({ code: 4000, status: "failure", data: null });
+  const options = { usdValue: null, subject: "GNS Protocol Fees (Launchpad)" };
+  await act(async () => {
+    await expect(result.current.claim([
+      { id: "launch-gns-fee", type: "LAUNCH_PROTOCOL", tokenPath: "gno.land/r/gnoswap/gns.GNS" },
+    ], options)).rejects.toMatchObject({ kind: "rejected" });
+  });
+
+  expect(mockFeedback.broadcastLoading).toHaveBeenCalledWith(expect.objectContaining({ description: options.subject }));
+  expect(wallet.getAccount).toHaveBeenCalledTimes(2);
 });
 
 it("tracks the accepted transaction without Promise.withResolvers and waits for chain confirmation", async () => {

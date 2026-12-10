@@ -650,7 +650,10 @@ describe("claimable rewards breakdown", () => {
     });
     expect(feeClaim).toHaveFocus();
     await user.keyboard("{Enter}");
-    await waitFor(() => expect(execute).toHaveBeenCalledWith([fee], { usdValue: "7" }));
+    await waitFor(() => expect(execute).toHaveBeenCalledWith([fee], {
+      usdValue: "7",
+      subject: "Wallet:overral.rewardBreakdown.section.swapFees",
+    }));
     await waitFor(() => expect(feeClaim).not.toBeInTheDocument());
     expect(within(tooltip).getByRole("button", {
       name: "Wallet:overral.rewardBreakdown.claim Wallet:overral.rewardBreakdown.section.gnsDelegation",

@@ -262,14 +262,14 @@ describe("RewardBreakdownTooltipContent", () => {
     renderClaiming(claimControls);
 
     await userEvent.click(screen.getByRole("button", { name: claimName(sectionTitle("swapFees")) }));
-    expect(claimControls.claim).toHaveBeenLastCalledWith(swapFeesKey, [fee17, fee42], "12.5");
+    expect(claimControls.claim).toHaveBeenLastCalledWith(swapFeesKey, [fee17, fee42], "12.5", sectionTitle("swapFees"));
 
     await userEvent.click(screen.getByRole("button", { name: claimName(sectionTitle("positionStaking")) }));
-    expect(claimControls.claim).toHaveBeenLastCalledWith(staking17.id, [staking17], "9");
+    expect(claimControls.claim).toHaveBeenLastCalledWith(staking17.id, [staking17], "9", sectionTitle("positionStaking"));
 
     await userEvent.click(screen.getByRole("button", { name: claimName(sectionTitle("gnsDelegation")) }));
     expect(claimControls.claim).toHaveBeenLastCalledWith(
-      governanceKey, [emission, launchEmission, protocolUsdc, launchProtocolUsdc], "672",
+      governanceKey, [emission, launchEmission, protocolUsdc, launchProtocolUsdc], "672", sectionTitle("gnsDelegation"),
     );
     expect(claimControls.claim).toHaveBeenCalledTimes(3);
   });
@@ -280,7 +280,7 @@ describe("RewardBreakdownTooltipContent", () => {
 
     await userEvent.click(screen.getByRole("button", { name: claimName(sectionTitle("launchpad")) }));
 
-    expect(claimControls.claim).toHaveBeenCalledWith(launchpadKey, [deposit5, deposit6], null);
+    expect(claimControls.claim).toHaveBeenCalledWith(launchpadKey, [deposit5, deposit6], null, sectionTitle("launchpad"));
   });
 
   it("hides the Claim button of sections with nothing to claim", () => {
@@ -325,7 +325,9 @@ describe("RewardBreakdownTooltipContent", () => {
     await userEvent.click(within(items[1]).getByRole("button"));
 
     expect(claimControls.claim).toHaveBeenCalledTimes(1);
-    expect(claimControls.claim).toHaveBeenCalledWith(fee42.id, [fee42], null);
+    expect(claimControls.claim).toHaveBeenCalledWith(
+      fee42.id, [fee42], null, "Wallet:overral.rewardBreakdown.target.position(42)",
+    );
   });
 
   it("groups split targets in the same card for all four reward sections", () => {

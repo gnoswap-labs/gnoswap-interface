@@ -54,7 +54,10 @@ export function usePortfolioClaim() {
   const busy = useRef(false);
   const pendingClaims = useRef(new Map<string, PendingClaim>());
 
-  const claim = useCallback(async (targets: PortfolioRewardClaimTarget[], options?: { usdValue?: string | null }) => {
+  const claim = useCallback(async (
+    targets: PortfolioRewardClaimTarget[],
+    options?: { usdValue?: string | null; subject?: string },
+  ) => {
     if (busy.current) throw new PortfolioClaimError("wallet", "A claim is already in progress");
     const keys = targets.map(target => JSON.stringify([currentChainId, account?.address, target.id]));
     const showPending = (claim: PendingClaim) => {
@@ -77,7 +80,9 @@ export function usePortfolioClaim() {
     busy.current = true;
     setIsClaiming(true);
     const feedback = beginBroadcast();
-    const messageData = { tokenAAmount: options?.usdValue == null ? "—" : `$${options.usdValue}` };
+    const amount = options?.usdValue == null ? undefined : `$${options.usdValue}`;
+    const claimDescription = amount && options?.subject ? `${amount} · ${options.subject}` : amount ?? options?.subject;
+    const messageData = { tokenAAmount: claimDescription ?? "—" };
     const event = DexEvent.CLAIM_FEE;
     const pendingMessage = getMessage(event, "pending", messageData);
     let pendingModal: ReturnType<typeof feedback.broadcastLoading> | null = null;
@@ -97,10 +102,13 @@ export function usePortfolioClaim() {
       if (!account || !walletClient || !rpcProvider || account.chainId !== currentChainId) {
         throw new PortfolioClaimError("wallet", "Connect a wallet on the active chain to claim rewards");
       }
-      const currentAccount = async (wallet: WalletClient): Promise<AccountInfo> => {
+      const requireCurrentWallet = (wallet: WalletClient) => {
         if (!isCurrentWallet(store, account, wallet)) {
           throw new PortfolioClaimError("wallet", "The connected wallet or network changed");
         }
+      };
+      const currentAccount = async (wallet: WalletClient): Promise<AccountInfo> => {
+        requireCurrentWallet(wallet);
         const response = await wallet.getAccount();
         if (response.status !== "success" || !response.data) {
           throw new PortfolioClaimError("wallet", response.message || "Unable to read the connected wallet");
@@ -115,16 +123,17 @@ export function usePortfolioClaim() {
       const signer = await currentAccount(walletClient);
       let preflight = await preparePortfolioClaim({ targets, account: signer, provider: rpcProvider, transactionService });
       if (preflight.status === "limit") return { status: "limit" as const };
-      await currentAccount(walletClient);
+      requireCurrentWallet(walletClient);
 
       if (walletClient.getWalletType() === "SOCIAL_WALLET") {
+        await currentAccount(walletClient);
         // The approval modal allows editing the memo. If it changes, remeasure
         // that exact transaction and ask again if its displayed fee changed.
         while (preflight.status === "ready") {
           const prepared = preflight.claim;
           const approved = await showTransactionApprovalModal(withGasFee(prepared.document, prepared.gasWanted, prepared.gasFee));
           if (!approved) throw new PortfolioClaimError("rejected", "Transaction rejected");
-          await currentAccount(walletClient);
+          requireCurrentWallet(walletClient);
           if (approved.memo === prepared.document.memo) break;
           preflight = await preparePortfolioClaim({
             targets,
