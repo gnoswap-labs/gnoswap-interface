@@ -9,8 +9,6 @@ import { WRAPPED_GNOT_PATH } from "@constants/environment.constant";
 import { useTokenData } from "@hooks/token/data/use-token-data";
 import { AccountModel } from "@models/account/account-model";
 import { useGetAllTokenPrices } from "@query/token";
-import { convertToKMB } from "@utils/stake-position-utils";
-import { makeDisplayTokenAmount } from "@utils/token-utils";
 
 import { NoLiquidityWrapper } from "./EarnMyPositionNoLiquidity.styles";
 
@@ -21,29 +19,29 @@ interface EarnMyPositionNoLiquidityProps {
 
 const EarnMyPositionNoLiquidity: React.FC<EarnMyPositionNoLiquidityProps> = ({ highestApr }) => {
   const { t } = useTranslation();
-  const { balances: balancesPrice, tokens } = useTokenData(true);
+  const { walletBalances: balancesPrice, tokens } = useTokenData(true);
   const { data: tokenPrices = {} } = useGetAllTokenPrices();
   const availableBalance = useMemo(() => {
     return Object.entries(balancesPrice).reduce((acc, [key, value]) => {
       const path = key === "ugnot" ? WRAPPED_GNOT_PATH : key;
       const token = tokens.find(token => token.priceID === key || token.path === key || token.path === path);
-      const displayAmount = token
-        ? makeDisplayTokenAmount(token, value || 0) || 0
-        : BigNumber(value || 0)
-            .shiftedBy(-GNOT_TOKEN.decimals)
-            .toNumber();
-      const balance =
-        BigNumber(displayAmount)
-          .multipliedBy(tokenPrices?.[path]?.pricesBefore?.latestPrice || 0)
-          .toNumber() || 0;
-      return BigNumber(acc).plus(balance).toNumber();
-    }, 0);
+      return acc.plus(
+        BigNumber(value || 0)
+          .shiftedBy(-(token?.decimals ?? GNOT_TOKEN.decimals))
+          .multipliedBy(tokenPrices?.[path]?.pricesBefore?.latestPrice || 0),
+      );
+    }, BigNumber(0));
   }, [balancesPrice, tokenPrices, tokens]);
-  const isInterger = Number.isInteger(Number(availableBalance));
-  const converted = `$${convertToKMB(`${availableBalance}`, {
-    maximumFractionDigits: isInterger ? 0 : 2,
-    minimumFractionDigits: isInterger ? 0 : 2,
-  }).toString()}`;
+  const converted = useMemo(() => {
+    if (availableBalance.gt("999990000000")) return "$>999.99B";
+    if (availableBalance.gte("1000000000")) return `$${availableBalance.shiftedBy(-9).toFormat(2)}B`;
+    if (availableBalance.gte("1000000")) return `$${availableBalance.shiftedBy(-6).toFormat(2)}M`;
+    if (availableBalance.gte("1000")) return `$${availableBalance.shiftedBy(-3).toFormat(2)}K`;
+    if (availableBalance.isInteger()) return `$${availableBalance.toFormat(0)}`;
+    if (availableBalance.gt(0) && availableBalance.lt("0.000001")) return "$<0.000001";
+    if (availableBalance.gt(0) && availableBalance.lt(1)) return `$${BigNumber(availableBalance.toFixed(5)).toFixed()}`;
+    return `$${availableBalance.toFormat(2).replace(/\.?0+$/, "")}`;
+  }, [availableBalance]);
   // TODO : Added Recoil OR Props
 
   return (

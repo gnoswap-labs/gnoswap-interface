@@ -77,13 +77,11 @@ export const useTokenAmountInput = (token: TokenModel | null): TokenAmountInputM
   }, [displayBalanceStringMap, token]);
 
   const usdValue = useMemo(() => {
-    if (!tokenPrices || !Number(amount) || !token) {
+    if (!tokenPrices || !BigNumber(amount).isGreaterThan(0) || !token) {
       return "-";
     }
 
-    const usd = BigNumber(tokenPrices[checkGnotPath(token.path)]?.usd ?? 0)
-      .multipliedBy(amount)
-      .toNumber();
+    const usd = BigNumber(tokenPrices[checkGnotPath(token.path)]?.usd ?? "0").multipliedBy(amount);
 
     if (!tokenPrices[checkGnotPath(token.path)]?.usd) return "-";
 
@@ -117,7 +115,7 @@ export const useTokenAmountInput = (token: TokenModel | null): TokenAmountInputM
     if (isSwitchNetwork) {
       return "SWITCH_NETWORK";
     }
-    if (!Number(amount)) {
+    if (!BigNumber(amount).isGreaterThan(0)) {
       return "ENTER_AMOUNT";
     }
     if (compareAmountFn(amount, balance) > 0) {

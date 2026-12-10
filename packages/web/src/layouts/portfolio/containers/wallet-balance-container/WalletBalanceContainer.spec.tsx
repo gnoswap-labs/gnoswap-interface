@@ -135,21 +135,7 @@ jest.mock("@query/positions", () => ({
 }));
 jest.mock("@query/token", () => ({ useGetAllTokenPrices: () => priceQuery }));
 jest.mock("@query/address", () => ({ useGetAvgBlockTime: () => ({ data: { AvgBlockTime: 2 } }) }));
-jest.mock("@hooks/common/use-broadcast-handler", () => ({
-  useBroadcastHandler: () => ({
-    beginBroadcast: () => ({
-      broadcastSuccess: jest.fn(),
-      broadcastError: jest.fn(),
-      broadcastRejected: jest.fn(),
-      broadcastLoading: jest.fn(),
-    }),
-  }),
-}));
-jest.mock("@hooks/common/use-message", () => ({ useMessage: () => ({ getMessage: jest.fn() }) }));
 jest.mock("@hooks/common/use-prevent-scroll", () => ({ usePreventScroll: jest.fn() }));
-jest.mock("@hooks/common/use-transaction-event-store", () => ({
-  useTransactionEventStore: () => ({ enqueueEvent: jest.fn() }),
-}));
 jest.mock("@hooks/wallet/data/useSendAsset", () => ({
   __esModule: true,
   default: () => ({ isConfirm: false, setIsConfirm: jest.fn(), onSubmit: jest.fn() }),
@@ -368,6 +354,21 @@ describe("WalletBalanceContainer independent principal and reward requests", () 
     await waitFor(() => expect(detailRow("Wallet:overral.stakedPosi.label")).toHaveTextContent("$170"));
   });
 
+  it("adds large wallet, LP, xGNS and reward balances without rounding individual terms", async () => {
+    tokenData.walletBalances = { [token.path]: "9007199254740993010000" };
+    tokenData.rawGrc20Balances = [{ path: XGNS_TOKEN.path, amount: "1000000" }];
+    prices[XGNS_TOKEN.path] = { pricesBefore: { latestPrice: 0.05 } };
+    getRewardsByAddress.mockResolvedValue({
+      ...rewards,
+      claimable: rewardBucket("0.02", "COMPLETE", [feeTarget.id]),
+    });
+    getPositionSummaryByAddress.mockResolvedValue({ ...summary, stakedUsd: "0.03", unstakedUsd: "0" });
+    const { container } = renderBalance();
+    await waitFor(() => expect(container.querySelector(".amount")).toHaveTextContent("$9,007,199,254,740,993.11"));
+    expect(detailRow("Wallet:overral.availBal.label")).toHaveTextContent("$9,007,199,254,740,993.01");
+    expect(detailRow("Wallet:overral.stakedPosi.label")).toHaveTextContent("$0.08");
+  });
+
   it("shows the principal total when one reward section fails without adding the other sections", async () => {
     getRewardsByAddress.mockImplementation((_address, section) =>
       section === "LAUNCHPAD_REWARDS" ? Promise.reject(new Error("reward offline")) : Promise.resolve(rewards),
@@ -483,6 +484,31 @@ describe("WalletBalanceContainer independent principal and reward requests", () 
     expect(detailRow("Wallet:overral.claimableReward.label").querySelector(".value")).toHaveTextContent("-");
     expect(detailRow("Wallet:overral.totalClaimed.label")).toHaveTextContent("$3");
     expect(screen.getByRole("button", { name: "Wallet:overral.claimAll.btn" })).toBeEnabled();
+  });
+
+  it("passes the exact claimable USD amount to the portfolio claim handler", async () => {
+    getRewardsByAddress.mockResolvedValue({
+      ...rewards,
+      claimable: rewardBucket("7.004999999999999999", "COMPLETE", [feeTarget.id]),
+    });
+    getPositionSummaryByAddress.mockResolvedValue(summary);
+    renderBalance();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Wallet:overral.claimAll.btn" }));
+    expect(claim).toHaveBeenCalledWith([feeTarget], { usdValue: "7.004999999999999999" });
+  });
+
+  it("allows a claim to be retried after rejection", async () => {
+    getRewardsByAddress.mockResolvedValue(rewards);
+    getPositionSummaryByAddress.mockResolvedValue(summary);
+    claim.mockRejectedValueOnce(new Error("rejected"));
+    renderBalance();
+
+    const button = await screen.findByRole("button", { name: "Wallet:overral.claimAll.btn" });
+    fireEvent.click(button);
+    await waitFor(() => expect(button).toBeEnabled());
+    fireEvent.click(button);
+    expect(claim).toHaveBeenCalledTimes(2);
   });
 
   it("starts both requests together and does not let pending principal hide loaded rewards", async () => {
