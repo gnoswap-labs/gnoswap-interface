@@ -43,9 +43,9 @@ interface ClaimGroup {
 export interface PreparedPortfolioClaim {
   messages: TransactionMessage[];
   document: Document;
-  gasWanted: number;
+  gasWanted: string;
   /** Fee in ugnot, as expected by the wallet clients. */
-  gasFee: number;
+  gasFee: string;
 }
 
 export type PortfolioClaimPreflight = { status: "ready"; claim: PreparedPortfolioClaim } | { status: "limit" };
@@ -168,18 +168,18 @@ export async function preparePortfolioClaim({
 
   const groups = await buildPortfolioClaimGroups(targets, account.address, provider);
   let limits: BlockParams;
-  let gasPrice: number;
+  let gasPrice: BigNumber;
   try {
-    const [params, price] = await Promise.all([provider.getCurrentConsensusParams(), provider.getGasPricePerUnit()]);
+    const [params, price] = await Promise.all([provider.getCurrentConsensusParams(), provider.getGasPriceExact()]);
     limits = params.block;
-    gasPrice = price;
+    gasPrice = BigNumber(price);
   } catch (error) {
     throw new PortfolioClaimError("rpc", errorText(error));
   }
   if (!Number.isSafeInteger(limits.maxTxBytes) || limits.maxTxBytes <= 0 ||
       !Number.isSafeInteger(limits.maxDataBytes) || limits.maxDataBytes <= 0 ||
       !Number.isSafeInteger(limits.maxGas) || (limits.maxGas <= 0 && limits.maxGas !== -1) ||
-      !Number.isFinite(gasPrice) || gasPrice <= 0) {
+      !gasPrice.isFinite() || !gasPrice.isGreaterThan(0)) {
     throw new PortfolioClaimError("rpc", "Unable to read the active chain transaction limits or gas price");
   }
 
@@ -188,21 +188,22 @@ export async function preparePortfolioClaim({
   const simulationGas = maxGas ?? DEFAULT_GAS_WANTED;
   const transactionAccount = {
     address: account.address,
-    accountNumber: Number(account.accountNumber),
-    sequence: Number(account.sequence),
+    accountNumber: account.accountNumber,
+    sequence: account.sequence,
   };
 
-  const simulate = async (document: Document, gasWanted: number, gasFee: number) => {
+  const simulate = async (document: Document, gasWanted: number | string, gasFee: string) => {
     const priced = withGasFee(document, gasWanted, gasFee);
     if (signedSize(priced, publicKey) > maxBytes) return { status: "limit" as const };
     try {
       const result = await provider.simulateTx(documentToDefaultTx(priced, publicKey));
-      if (!Number.isSafeInteger(result.gasUsed) || result.gasUsed <= 0) {
+      const gasUsed = BigNumber(result.gasUsed);
+      if (!gasUsed.isInteger() || !gasUsed.isGreaterThan(0)) {
         throw new PortfolioClaimError("rpc", "The node returned an invalid simulation result");
       }
-      return { status: "ready" as const, gasUsed: result.gasUsed };
+      return { status: "ready" as const, gasUsed };
     } catch (error) {
-      if (maxGas !== undefined && gasWanted === maxGas &&
+      if (maxGas !== undefined && BigNumber(gasWanted).isEqualTo(maxGas) &&
           /^Failed to simulate the transaction: \/std\.OutOfGasError$/.test(errorText(error))) {
         return { status: "limit" as const };
       }
@@ -216,15 +217,19 @@ export async function preparePortfolioClaim({
     ...(await transactionService.createDocument({ messages, memo, account: transactionAccount })),
     chain_id: account.chainId,
   };
-  const estimate = await simulate(document, simulationGas, 1);
+  const estimate = await simulate(document, simulationGas, "1");
   if (estimate.status === "limit") return estimate;
-  if (maxGas !== undefined && estimate.gasUsed > maxGas) return { status: "limit" };
+  if (maxGas !== undefined && estimate.gasUsed.isGreaterThan(maxGas)) return { status: "limit" };
 
-  const gasWanted = Math.min(Math.ceil(estimate.gasUsed * GAS_WANTED_BUFFER_SAFE_MARGIN), maxGas ?? Number.MAX_SAFE_INTEGER);
-  const gasFee = BigNumber(gasWanted).multipliedBy(gasPrice).multipliedBy(PRICE_BUFFER).integerValue(BigNumber.ROUND_CEIL).toNumber();
-  if (!Number.isSafeInteger(gasWanted) || gasWanted <= 0 || !Number.isSafeInteger(gasFee) || gasFee <= 0) {
+  const gasWanted = BigNumber.minimum(
+    estimate.gasUsed.multipliedBy(GAS_WANTED_BUFFER_SAFE_MARGIN).integerValue(BigNumber.ROUND_CEIL),
+    maxGas ?? Number.MAX_SAFE_INTEGER,
+  ).toFixed(0);
+  const fee = BigNumber(gasWanted).multipliedBy(gasPrice).multipliedBy(PRICE_BUFFER).integerValue(BigNumber.ROUND_CEIL);
+  if (!fee.isGreaterThan(0) || fee.isGreaterThan(Number.MAX_SAFE_INTEGER)) {
     throw new PortfolioClaimError("rpc", "The node returned an invalid transaction fee");
   }
+  const gasFee = fee.toFixed(0);
 
   // The actual offered fee and gas ceiling can themselves fail the ante handler
   // (for example, insufficient balance); check them before opening a wallet.
