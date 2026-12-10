@@ -57,7 +57,12 @@ describe("AssetInfo Component", () => {
 });
 
 describe("AssetInfo receive/send actions", () => {
-  const renderAsset = (transfersDisabled: boolean | undefined, breakpoint: DEVICE_TYPE, path = "gno.land/r/test/token") => {
+  const renderAsset = (
+    transfersDisabled: boolean | undefined,
+    breakpoint: DEVICE_TYPE,
+    path = "gno.land/r/test/token",
+    tradable?: boolean,
+  ) => {
     const deposit = jest.fn();
     const withdraw = jest.fn();
     const moveTokenPage = jest.fn();
@@ -78,6 +83,7 @@ describe("AssetInfo receive/send actions", () => {
               priceID: "gno.land/r/test/token",
               createdAt: "",
               transfersDisabled,
+              tradable,
             }}
             deposit={deposit}
             withdraw={withdraw}
@@ -119,6 +125,22 @@ describe("AssetInfo receive/send actions", () => {
       fireEvent.click(send);
       expect(deposit).toHaveBeenCalledTimes(1);
       expect(withdraw).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it.each([DEVICE_TYPE.WEB, DEVICE_TYPE.TABLET, DEVICE_TYPE.TABLET_M, DEVICE_TYPE.MOBILE])(
+    "disables only send for a non-tradable token on %s",
+    breakpoint => {
+      const { deposit, withdraw } = renderAsset(undefined, breakpoint, undefined, false);
+      const receive = screen.getByRole("button", { name: "Wallet:assets.action.receive" });
+      const send = screen.getByRole("button", { name: "Wallet:assets.action.send" });
+
+      expect(send).toBeDisabled();
+      expect(receive).toBeEnabled();
+      fireEvent.click(send);
+      fireEvent.click(receive);
+      expect(withdraw).not.toHaveBeenCalled();
+      expect(deposit).toHaveBeenCalledTimes(1);
     },
   );
 

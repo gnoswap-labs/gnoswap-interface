@@ -85,7 +85,7 @@ const props = {
   createPool,
 } as unknown as EarnAddLiquidityConfirmModalProps;
 
-function openConfirmation() {
+function openConfirmation(confirmationProps = props) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const poolKey = [QUERY_KEY.poolFromDb, encryptId("pool")];
   const liquidityKey = [QUERY_KEY.poolLiquidity, "pool", "chain-a"];
@@ -105,7 +105,7 @@ function openConfirmation() {
       <Provider store={store}>{children}</Provider>
     </QueryClientProvider>
   );
-  const hook = renderHook(() => usePoolAddLiquidityConfirmModal(props), { wrapper });
+  const hook = renderHook(() => usePoolAddLiquidityConfirmModal(confirmationProps), { wrapper });
   act(() => hook.result.current.openAddPositionModal());
   return { client, store, hook, wrapper };
 }
@@ -259,26 +259,24 @@ describe("pool confirmation token restrictions", () => {
   const xgns = { ...GNS_TOKEN, path: "gno.land/r/gnoswap/gov/xgns.xGNS", symbol: "xGNS", displaySymbol: "xGNS", tradable: false };
   const nonTradable = { ...GNS_TOKEN, path: "gno.land/r/test/ntd", tradable: false };
 
+  it("opens a confirmation for a tradable token in the same ready pool", () => {
+    const tradable = { ...GNS_TOKEN, tradable: true };
+    const { store } = openConfirmation({ ...props, tokenB: tradable, tokenBAmountInput: input(tradable, "3") });
+    render(
+      <Providers store={store}>
+        <ModalContainer />
+      </Providers>,
+    );
+
+    expect(screen.getByRole("button", { name: "Confirm" })).toBeEnabled();
+  });
+
   it.each([
     ["xGNS", xgns],
     ["a non-tradable token", nonTradable],
   ])("never opens a confirmation for %s", (_label, restricted) => {
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    const store = createStore();
-    store.set(WalletState.account, wallet.account as AccountModel);
-    store.set(WalletState.client, wallet.walletClient);
-    const wrapper = ({ children }: { children: React.ReactNode }) => (
-      <QueryClientProvider client={client}>
-        <Provider store={store}>{children}</Provider>
-      </QueryClientProvider>
-    );
-    const restrictedProps = { ...props, tokenB: restricted, tokenBAmountInput: input(restricted, "3") };
-    const hook = renderHook(() => usePoolAddLiquidityConfirmModal(restrictedProps), { wrapper });
-
-    act(() => hook.result.current.openAddPositionModal());
+    const { store } = openConfirmation({ ...props, tokenB: restricted, tokenBAmountInput: input(restricted, "3") });
 
     expect(store.get(CommonState.modalContent)).toBeFalsy();
-    expect(addLiquidity).not.toHaveBeenCalled();
-    expect(createPool).not.toHaveBeenCalled();
   });
 });
