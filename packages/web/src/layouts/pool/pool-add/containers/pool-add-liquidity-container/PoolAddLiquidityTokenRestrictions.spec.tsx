@@ -42,6 +42,7 @@ const xgnsRealm: TokenModel = {
   path: "gno.land/r/gnoswap/gov/xgns",
   symbol: "xGNS",
   displaySymbol: "xGNS",
+  tradable: false,
 };
 const xgnsCanonical: TokenModel = { ...xgnsRealm, path: "gno.land/r/gnoswap/gov/xgns.xGNS" };
 // A token that merely carries the same symbol is an unrelated token.

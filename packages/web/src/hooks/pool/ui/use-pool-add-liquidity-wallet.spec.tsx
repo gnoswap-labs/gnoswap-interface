@@ -256,7 +256,7 @@ describe("pool confirmation wallet identity", () => {
 });
 
 describe("pool confirmation token restrictions", () => {
-  const xgns = { ...GNS_TOKEN, path: "gno.land/r/gnoswap/gov/xgns.xGNS", symbol: "xGNS", displaySymbol: "xGNS" };
+  const xgns = { ...GNS_TOKEN, path: "gno.land/r/gnoswap/gov/xgns.xGNS", symbol: "xGNS", displaySymbol: "xGNS", tradable: false };
   const nonTradable = { ...GNS_TOKEN, path: "gno.land/r/test/ntd", tradable: false };
 
   it.each([

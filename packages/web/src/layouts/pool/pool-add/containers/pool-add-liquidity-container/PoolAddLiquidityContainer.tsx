@@ -21,7 +21,7 @@ import { useTokenAmountInput } from "@hooks/token/data/use-token-amount-input";
 import { useTokenData } from "@hooks/token/data/use-token-data";
 import { useWallet } from "@hooks/wallet/data/use-wallet";
 import { useConnectWalletModal } from "@hooks/wallet/ui/use-connect-wallet-modal";
-import { isNativeToken, TokenModel } from "@models/token/token-model";
+import { isNativeToken, isTokenTradable, TokenModel } from "@models/token/token-model";
 import { SwapState } from "@states/index";
 import { formatRate } from "@utils/new-number-utils";
 import { makeRouteUrl, replaceRouteUrlWithoutNavigation } from "@utils/page.utils";
@@ -36,7 +36,6 @@ import {
   tickToPrice,
 } from "@utils/swap-utils";
 import { makeDisplayTokenAmount, makeRawTokenAmount } from "@utils/token-utils";
-import { canPoolToken } from "@utils/token-restrictions";
 
 import { usePool } from "@hooks/pool/data/use-pool";
 import { usePoolAddLiquidityConfirmModal } from "@hooks/pool/ui/use-pool-add-liquidity-confirm-modal";
@@ -63,9 +62,8 @@ const PoolAddLiquidityContainer: React.FC = () => {
     type = "EXACT_IN",
     isKeepToken = false,
   } = swapValue;
-  // xGNS and non-tradable tokens never reach a pool, whichever way they got into the shared swap state.
-  const tokenA = canPoolToken(selectedTokenA) ? selectedTokenA : null;
-  const tokenB = canPoolToken(selectedTokenB) ? selectedTokenB : null;
+  const tokenA = selectedTokenA && isTokenTradable(selectedTokenA) ? selectedTokenA : null;
+  const tokenB = selectedTokenB && isTokenTradable(selectedTokenB) ? selectedTokenB : null;
   const hasRejectedToken = (!!selectedTokenA && !tokenA) || (!!selectedTokenB && !tokenB);
   const tokenAAmountInput = useTokenAmountInput(tokenA);
   const tokenBAmountInput = useTokenAmountInput(tokenB);
@@ -276,14 +274,14 @@ const PoolAddLiquidityContainer: React.FC = () => {
     }
     setSwapValue(prev => ({
       ...prev,
-      tokenA: canPoolToken(prev.tokenA) ? prev.tokenA : null,
-      tokenB: canPoolToken(prev.tokenB) ? prev.tokenB : null,
+      tokenA: prev.tokenA && isTokenTradable(prev.tokenA) ? prev.tokenA : null,
+      tokenB: prev.tokenB && isTokenTradable(prev.tokenB) ? prev.tokenB : null,
     }));
   }, [hasRejectedToken, setSwapValue]);
 
   const changeTokenA = useCallback(
     (token: TokenModel) => {
-      if (!canPoolToken(token)) {
+      if (!isTokenTradable(token)) {
         return;
       }
       setSwapValue(prev => ({
@@ -297,7 +295,7 @@ const PoolAddLiquidityContainer: React.FC = () => {
 
   const changeTokenB = useCallback(
     (token: TokenModel) => {
-      if (!canPoolToken(token)) {
+      if (!isTokenTradable(token)) {
         return;
       }
       setSwapValue(prev => ({
@@ -506,9 +504,9 @@ const PoolAddLiquidityContainer: React.FC = () => {
       const poolPath = router.getPoolPath() || "";
       const splitPath: string[] = poolPath.split(":") || [];
       const currentTokenA =
-        tokens.find((token: TokenModel) => token.path === splitPath[0] && canPoolToken(token)) || null;
+        tokens.find((token: TokenModel) => token.path === splitPath[0] && isTokenTradable(token)) || null;
       const currentTokenB =
-        tokens.find((token: TokenModel) => token.path === splitPath[1] && canPoolToken(token)) || null;
+        tokens.find((token: TokenModel) => token.path === splitPath[1] && isTokenTradable(token)) || null;
       const feeTier = makeSwapFeeTier(splitPath[2]);
       setSwapFeeTier(feeTier);
       setSwapValue(prev => ({

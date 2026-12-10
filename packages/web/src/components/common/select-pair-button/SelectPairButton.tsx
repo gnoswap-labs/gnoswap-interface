@@ -13,8 +13,6 @@ interface SelectPairButtonProps {
   additionalTokens?: TokenModel[];
   /** Offers only tokens the API reports as tradable, for pickers that choose tokens to trade. */
   tradableOnly?: boolean;
-  /** Keeps xGNS out of the offered tokens, for pickers that cannot use it. */
-  excludeXgns?: boolean;
   disabled?: boolean;
   hiddenModal?: boolean;
   callback?: (value: boolean) => void;
@@ -28,7 +26,6 @@ const SelectPairButton: React.FC<SelectPairButtonProps> = ({
   changeToken,
   additionalTokens,
   tradableOnly,
-  excludeXgns,
   disabled,
   hiddenModal,
   callback,
@@ -37,7 +34,7 @@ const SelectPairButton: React.FC<SelectPairButtonProps> = ({
   isChanging,
 }) => {
   const { t } = useTranslation();
-  const { openModal } = useSelectTokenModal({ changeToken, callback, additionalTokens, tradableOnly, excludeXgns });
+  const { openModal } = useSelectTokenModal({ changeToken, callback, additionalTokens, tradableOnly });
 
   const onClickButton = useCallback(() => {
     if (disabled || hiddenModal) {
