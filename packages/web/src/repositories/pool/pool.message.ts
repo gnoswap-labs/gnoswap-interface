@@ -23,7 +23,6 @@ import { checkGnotPath, isGNOTPath, wrapNativeTokenPath } from "@utils/common";
 import { tickToSqrtPriceX96 } from "@utils/math.utils";
 import { isOrderedTokenPaths } from "@utils/pool-utils";
 import { sortTokenPaths } from "@utils/sort-utils";
-import { priceToTick } from "@utils/swap-utils";
 import { isNativeTokenPath, makeRawTokenAmount } from "@utils/token-utils";
 
 enum PoolTransactionMessageFunctionType {
@@ -40,7 +39,7 @@ export function makeCreatePoolMessageWithApproves(
     tokenB,
     gnsToken,
     feeTier,
-    startPrice,
+    startTick,
     createPoolFee,
     caller,
   }: {
@@ -48,20 +47,19 @@ export function makeCreatePoolMessageWithApproves(
     tokenB: TokenModel;
     gnsToken: TokenModel;
     feeTier: SwapFeeTierType;
-    startPrice: string;
-    createPoolFee: number;
+    startTick: number;
+    createPoolFee: string;
     caller: string;
   },
-  fetchAllowance: (tokenKey: string, owner: string, spender: string) => Promise<number>,
+  fetchAllowance: (tokenKey: string, owner: string, spender: string) => Promise<bigint | null>,
 ): Promise<TransactionMessage[]> {
   const tokenAPath = tokenA.wrappedPath || tokenA.path;
   const tokenBPath = tokenB.wrappedPath || tokenB.path;
   const fee = `${SwapFeeTierInfoMap[feeTier].fee}`;
-  const startPriceNum = BigNumber(startPrice).toNumber();
 
   const approveMessageInfos: TokenApproveMessageInfo[] = [];
 
-  if (createPoolFee > 0) {
+  if (BigInt(createPoolFee) > 0n) {
     approveMessageInfos.push({
       tokenPath: GNS_TOKEN_PATH,
       pkgPath: gnsToken.pkgPath,
@@ -76,7 +74,7 @@ export function makeCreatePoolMessageWithApproves(
    * The given start price is already based on the sorted token0, so only the token order is adjusted.
    */
   const [orderedPoolAPath, orderedPoolBPath] = [tokenAPath, tokenBPath].sort(sortTokenPaths);
-  const startPriceSqrt = tickToSqrtPriceX96(priceToTick(startPriceNum));
+  const startPriceSqrt = tickToSqrtPriceX96(startTick);
 
   const createPoolMessage = makeTransactionMessage({
     caller,
@@ -113,7 +111,7 @@ export function makePositionMintMessageWithApproves(
     caller: string;
     referrerAddress: string | null;
   },
-  fetchAllowance: (tokenKey: string, owner: string, spender: string) => Promise<number>,
+  fetchAllowance: (tokenKey: string, owner: string, spender: string) => Promise<bigint | null>,
 ): Promise<TransactionMessage[]> {
   const tokenAAmountRaw = makeRawTokenAmount(tokenA, tokenAAmount) || "0";
   const tokenBAmountRaw = makeRawTokenAmount(tokenB, tokenBAmount) || "0";
@@ -208,7 +206,7 @@ export function makeCreateExternalIncentiveMessageWithApproves(
     endTime: number;
     caller: string;
   },
-  fetchAllowance: (tokenKey: string, owner: string, spender: string) => Promise<number>,
+  fetchAllowance: (tokenKey: string, owner: string, spender: string) => Promise<bigint | null>,
 ): Promise<TransactionMessage[]> {
   const rewardTokenPath = checkGnotPath(rewardToken.path);
   const rewardAmountRaw = makeRawTokenAmount(rewardToken, rewardAmount) || "0";
@@ -285,7 +283,7 @@ export function makeRemoveExternalIncentiveMessageWithApproves(
     incentiveID: string;
     caller: string;
   },
-  fetchAllowance: (tokenKey: string, owner: string, spender: string) => Promise<number>,
+  fetchAllowance: (tokenKey: string, owner: string, spender: string) => Promise<bigint | null>,
 ): Promise<TransactionMessage[]> {
   const approveMessageInfos: TokenApproveMessageInfo[] = [];
 
@@ -313,7 +311,7 @@ export function makeCollectExternalIncentivePenaltyMessageWithApproves(
     incentiveID: string;
     caller: string;
   },
-  fetchAllowance: (tokenKey: string, owner: string, spender: string) => Promise<number>,
+  fetchAllowance: (tokenKey: string, owner: string, spender: string) => Promise<bigint | null>,
 ): Promise<TransactionMessage[]> {
   const approveMessageInfos: TokenApproveMessageInfo[] = [];
 
@@ -363,7 +361,7 @@ function makePositionMintMessage(
   referrerAddress: string | null,
 ) {
   const fee = `${SwapFeeTierInfoMap[feeTier].fee}`;
-  const slippageRatio = (100 - slippage) / 100;
+  const slippageMultiplier = BigNumber(100).minus(slippage);
   const deadline = DEFAULT_TRANSACTION_DEADLINE;
   return makeTransactionMessage({
     caller,
@@ -378,8 +376,8 @@ function makePositionMintMessage(
       `${maxTick}`,
       tokenAAmount,
       tokenBAmount,
-      BigNumber(tokenAAmount).multipliedBy(slippageRatio).toFixed(0),
-      BigNumber(tokenBAmount).multipliedBy(slippageRatio).toFixed(0),
+      BigNumber(tokenAAmount).multipliedBy(slippageMultiplier).shiftedBy(-2).toFixed(0, BigNumber.ROUND_DOWN),
+      BigNumber(tokenBAmount).multipliedBy(slippageMultiplier).shiftedBy(-2).toFixed(0, BigNumber.ROUND_DOWN),
       deadline,
       caller, // LP Token Receiver
       referrerAddress || "", // Referral address

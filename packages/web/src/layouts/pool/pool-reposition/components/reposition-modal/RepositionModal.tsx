@@ -1,5 +1,6 @@
 import React, { useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
+import BigNumber from "bignumber.js";
 
 import { WalletResponse } from "@common/clients/wallet-client/protocols";
 import Button, { ButtonHierarchy } from "@components/common/button/Button";
@@ -114,7 +115,7 @@ const RepositionModal: React.FC<Props> = ({
                 closeModal={close}
                 tokenA={amountInfo.tokenA.info}
                 tokenB={amountInfo.tokenB.info}
-                swapAtoB={Number(currentAmounts?.amountA) - Number(repositionAmounts?.amountA) > 0}
+                swapAtoB={BigNumber(currentAmounts?.amountA ?? "0").isGreaterThan(repositionAmounts?.amountA ?? "0")}
                 isSkipSwap={isSkipSwap}
               />
             </React.Fragment>

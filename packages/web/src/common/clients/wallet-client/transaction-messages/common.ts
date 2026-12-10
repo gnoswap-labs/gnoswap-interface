@@ -1,7 +1,5 @@
 import BigNumber from "bignumber.js";
 
-import { getGRC20Allowance } from "@common/clients/gno-provider";
-import { GnoProvider } from "@common/clients/gno-provider/gno-provider";
 import { TransactionMessageError } from "@common/errors";
 import { DEFAULT_ALLOWANCE_LIMIT } from "@common/values";
 import { PACKAGE_NFT_PATH, WRAPPED_GNOT_PACKAGE_PATH } from "@constants/environment.constant";
@@ -218,8 +216,8 @@ type SumApproveMessageType = {
 export async function makeTransactionMessagesWithApproves(
   transactionMessages: TransactionMessage[],
   approveInfos: TokenApproveMessageInfo[],
-  fetchAllowance?: (tokenKey: string, owner: string, spender: string) => Promise<number>,
-  allowanceLimit: number = DEFAULT_ALLOWANCE_LIMIT,
+  fetchAllowance?: (tokenKey: string, owner: string, spender: string) => Promise<bigint | null>,
+  allowanceLimit: bigint = DEFAULT_ALLOWANCE_LIMIT,
   withReset: boolean = false,
 ): Promise<TransactionMessage[]> {
   if (!Array.isArray(transactionMessages)) {
@@ -306,7 +304,11 @@ export async function makeTransactionMessagesWithApproves(
         ),
       ).then(allowancesInfos => {
         return allowancesInfos.filter(
-          allowancesInfo => allowancesInfo !== null && allowancesInfo.allowance <= allowanceLimit,
+          info =>
+            info !== null &&
+            (info.allowance === null ||
+              info.allowance <= allowanceLimit ||
+              BigNumber(info.allowance.toString()).isLessThan(info.amount.toString())),
         ) as TokenApproveMessageInfo[];
       });
 
@@ -328,13 +330,4 @@ export function makeGNOTSendAmount(amount: string | number | null): string {
     return "";
   }
   return BigNumber(amount).toString() + "ugnot";
-}
-
-export async function fetchAllowance(rpcProvider: GnoProvider, tokenKey: string, owner: string, spender: string) {
-  try {
-    return await getGRC20Allowance(rpcProvider, tokenKey, owner, spender);
-  } catch (error) {
-    console.error("Failed to fetch allowance", error);
-    return 0;
-  }
 }

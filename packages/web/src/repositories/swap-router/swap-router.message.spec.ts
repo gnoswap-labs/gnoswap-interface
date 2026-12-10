@@ -79,7 +79,7 @@ describe("swap-router.message.ts", () => {
     const caller = "caller";
     const inputToken = createTokenModel("token_in");
     const outputToken = createTokenModel("token_out");
-    const fetchAllowance = jest.fn(async () => 0);
+    const fetchAllowance = jest.fn(async () => 0n);
 
     const messages = await makeExactInSwapRouteMessageWithApproves(
       {
@@ -113,7 +113,7 @@ describe("swap-router.message.ts", () => {
     const caller = "caller";
     const inputToken = createTokenModel("token_in");
     const outputToken = createTokenModel("token_out");
-    const fetchAllowance = jest.fn(async () => 0);
+    const fetchAllowance = jest.fn(async () => 0n);
 
     const messages = await makeExactInSwapRouteMessageWithApproves(
       {
@@ -154,7 +154,7 @@ describe("swap-router.message.ts", () => {
     const caller = "caller";
     const inputToken = createTokenModel("token_in");
     const outputToken = createTokenModel("token_out");
-    const fetchAllowance = jest.fn(async () => 0);
+    const fetchAllowance = jest.fn(async () => 0n);
 
     const messages = await makeExactOutSwapRouteMessageWithApproves(
       {
@@ -195,7 +195,7 @@ describe("swap-router.message.ts", () => {
     const caller = "caller";
     const inputToken = routedNativeGnot;
     const outputToken = createTokenModel("token_out");
-    const fetchAllowance = jest.fn(async () => 0);
+    const fetchAllowance = jest.fn(async () => 0n);
 
     const exactInMessages = await makeExactInSwapRouteMessageWithApproves(
       {

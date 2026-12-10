@@ -1,5 +1,4 @@
 import { useQueryClient } from "@tanstack/react-query";
-import BigNumber from "bignumber.js";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { useClearModal } from "@hooks/common/use-clear-modal";
@@ -25,7 +24,7 @@ import RemovePositionModal from "../../components/remove-position-modal/RemovePo
 
 interface RemovePositionModalContainerProps {
   poolPath: string | null;
-  selectedIds: number[];
+  selectedIds: string[];
   openedAddress: string | undefined;
   openedChainId: string;
   openedPositionId: string | null;
@@ -72,7 +71,7 @@ const RemovePositionModalContainer = ({
     () =>
       PositionConverter.convertPositions(
         scopeMatches && !invalidated
-          ? positions.filter(position => position.poolPath === poolPath && !position.staked && !position.closed && selectedIdSet.has(position.id))
+          ? positions.filter(position => position.poolPath === poolPath && !position.staked && !position.closed && selectedIdSet.has(position.lpTokenId))
           : [],
       ),
     [invalidated, positions, poolPath, scopeMatches, selectedIdSet],
@@ -114,7 +113,7 @@ const RemovePositionModalContainer = ({
   const positionLiquidities = useMemo(
     () =>
       Object.fromEntries(
-        selectedPositions.map(position => [position.lpTokenId, BigNumber(position.liquidity.toString())]),
+        selectedPositions.map(position => [position.lpTokenId, position.liquidity.toString()]),
       ),
     [selectedPositions],
   );
@@ -198,7 +197,7 @@ const RemovePositionModalContainer = ({
       });
       const fullyRemovedPositions = selectedPositions.filter(
         position =>
-          position.liquidity > 0n && positionLiquidities[position.lpTokenId]?.eq(position.liquidity.toString()),
+          position.liquidity > 0n && positionLiquidities[position.lpTokenId] === position.liquidity.toString(),
       );
       enqueueEvent({
         txHash,

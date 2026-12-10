@@ -25,6 +25,10 @@ describe("evaluateExpressionToIntegerString", () => {
   it("returns null for a non-integer response", () => {
     expect(evaluateExpressionToIntegerString("(\"62667447936264477\" string)")).toBeNull();
   });
+
+  it("rejects a tuple instead of silently using its first value", () => {
+    expect(evaluateExpressionToIntegerString("(62667447936264477 int64) (true bool)")).toBeNull();
+  });
 });
 
 describe("evaluateExpressionToObject", () => {

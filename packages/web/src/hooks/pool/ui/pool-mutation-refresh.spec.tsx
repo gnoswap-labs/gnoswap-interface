@@ -184,8 +184,8 @@ describe("liquidity mutation event refresh", () => {
       if (action === "create" || action === "add") {
         const selectPool = {
           poolPath, isCreate: action === "create", tickSpacing: 1, compareToken: mockTokenA,
-          depositRatio: 50, currentPrice: 1, minPrice: 0.9, maxPrice: 1.1,
-          selectedFullRange: false, feeTier: "FEE_3000", feeBoost: 1, startPrice: 1,
+          depositRatio: 50, depositAvailability: { base: true, quote: true }, currentPrice: 1, minPrice: 0.9, maxPrice: 1.1,
+          selectedFullRange: false, feeTier: "FEE_3000", feeBoost: 1, startPrice: 1, startTick: 0,
         };
         const props = {
           tokenA: mockTokenA, tokenB: mockTokenB, tokenAAmountInput: amountA, tokenBAmountInput: amountB,
@@ -216,7 +216,7 @@ describe("liquidity mutation event refresh", () => {
           { ...position, staked: false, liquidity: 10n },
           { ...position, id: 2, lpTokenId: "2", staked: false, liquidity: 10n },
         ];
-        render(<RemovePositionModalContainer poolPath={poolPath} selectedIds={[1, 2]} openedAddress="g1owner" openedChainId="chain-1" openedPositionId={null} />);
+        render(<RemovePositionModalContainer poolPath={poolPath} selectedIds={["1", "2"]} openedAddress="g1owner" openedChainId="chain-1" openedPositionId={null} />);
         fireEvent.click(screen.getByText("remove"));
       }
       if (action !== "remove") {
@@ -275,10 +275,10 @@ describe("liquidity mutation event refresh", () => {
     await waitFor(() => expect(result.current.all.data?.positions).toHaveLength(2));
 
     mockModalPositions = [{ ...removed, staked: false }, { ...retained, staked: false }];
-    render(<RemovePositionModalContainer poolPath={poolPath} selectedIds={[999]} openedAddress="g1owner" openedChainId="chain-1" openedPositionId={null} />);
+    render(<RemovePositionModalContainer poolPath={poolPath} selectedIds={["165"]} openedAddress="g1owner" openedChainId="chain-1" openedPositionId={null} />);
     fireEvent.click(screen.getByText("remove"));
     await waitFor(() => expect(mockEnqueueEvent).toHaveBeenCalledTimes(1));
-    expect(mockRemove).toHaveBeenCalledWith(expect.objectContaining({ lpTokenIds: ["165"] }));
+    expect(mockRemove).toHaveBeenCalledWith(expect.objectContaining({ lpTokenIds: ["165"], positionLiquidities: { "165": "138854" } }));
     expect(result.current.open.data?.positions).toHaveLength(2);
 
     await act(async () => { await events.updatePendingEvents(); });
@@ -355,7 +355,7 @@ describe("liquidity mutation event refresh", () => {
     );
     await waitFor(() => expect(result.current.data?.positions).toHaveLength(1));
     mockModalPositions = [{ ...failedPosition, staked: false }];
-    render(<RemovePositionModalContainer poolPath={poolPath} selectedIds={[1]} openedAddress="g1owner" openedChainId="chain-1" openedPositionId={null} />);
+    render(<RemovePositionModalContainer poolPath={poolPath} selectedIds={["165"]} openedAddress="g1owner" openedChainId="chain-1" openedPositionId={null} />);
     fireEvent.click(screen.getByText("remove"));
     await waitFor(() => expect(mockEnqueueEvent).toHaveBeenCalledTimes(1));
     await act(async () => { await events.updatePendingEvents(); await events.emitAllEvents(41); });

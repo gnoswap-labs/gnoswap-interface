@@ -7,7 +7,6 @@ import { WalletResponse } from "@common/clients/wallet-client/protocols";
 import type { Event } from "@common/modules/event-store/types";
 import { ERROR_VALUE } from "@common/errors/adena";
 import {
-  DEFAULT_SLIPPAGE,
   PriceRangeMeta,
   RANGE_STATUS_OPTION,
   SwapFeeTierMaxPriceRangeMap,
@@ -93,11 +92,7 @@ export const useRepositionHandle = () => {
     (positionStatus === "ready" && initializedPosition !== positionKey);
   const queryClient = useQueryClient();
 
-  const calculatedLiquidity = useMemo(() => {
-    if (!selectedPosition?.liquidity) return BigNumber(0);
-
-    return BigNumber(selectedPosition.liquidity.toString());
-  }, [selectedPosition?.liquidity]);
+  const calculatedLiquidity = selectedPosition?.liquidity.toString() ?? "0";
 
   const defaultPositionMinPrice = useMemo(() => {
     if (!selectedPosition) {
@@ -281,15 +276,23 @@ export const useRepositionHandle = () => {
     }
     const ordered = checkGnotPath(selectPool.compareToken.path) === checkGnotPath(tokenA.path);
 
+    const minTick = priceToNearTick(selectPool.minPrice, selectPool.tickSpacing);
+    const maxTick = priceToNearTick(selectPool.maxPrice, selectPool.tickSpacing);
+    if (!Number.isInteger(minTick) || !Number.isInteger(maxTick)) return null;
+
+    const lowerPrice = ordered ? selectPool.minPrice : tickToPrice(-maxTick);
+    const upperPrice = ordered ? selectPool.maxPrice : tickToPrice(-minTick);
     const repositionAmountsByNewPriceRange = getRepositionAmountsByPriceRange(
-      ordered ? selectPool.currentPrice : 1 / selectPool.currentPrice,
+      selectPool.currentPrice,
       sqrtPriceX96,
-      selectPool.minPrice,
-      selectPool.maxPrice,
-      tickToPrice(ordered ? selectedPosition.tickLower : selectedPosition.tickUpper * -1),
-      tickToPrice(ordered ? selectedPosition.tickUpper : selectedPosition.tickLower * -1),
+      lowerPrice,
+      upperPrice,
+      tickToPrice(selectedPosition.tickLower),
+      tickToPrice(selectedPosition.tickUpper),
       makeDisplayTokenAmountString(tokenA, selectedPosition.tokenABalance) ?? "0",
       makeDisplayTokenAmountString(tokenB, selectedPosition.tokenBBalance) ?? "0",
+      tokenA,
+      tokenB,
     );
 
     return repositionAmountsByNewPriceRange;
@@ -298,6 +301,7 @@ export const useRepositionHandle = () => {
     selectPool.currentPrice,
     selectPool.maxPrice,
     selectPool.minPrice,
+    selectPool.tickSpacing,
     selectedPosition,
     sqrtPriceX96,
     tokenA,
@@ -361,11 +365,13 @@ export const useRepositionHandle = () => {
       return null;
     }
 
+    const ordered = checkGnotPath(selectPool.compareToken?.path ?? selectedPosition.pool.tokenA.path) ===
+      checkGnotPath(selectedPosition.pool.tokenA.path);
     return getRepositionAmountsWithSwapSimulation(
       selectPool.currentPrice,
       sqrtPriceX96,
-      selectPool.minPrice,
-      selectPool.maxPrice,
+      ordered ? selectPool.minPrice : tickToPrice(-priceToNearTick(selectPool.maxPrice, selectPool.tickSpacing)),
+      ordered ? selectPool.maxPrice : tickToPrice(-priceToNearTick(selectPool.minPrice, selectPool.tickSpacing)),
       selectedPosition.pool.tokenA,
       selectedPosition.pool.tokenB,
       currentAmounts,
@@ -379,6 +385,8 @@ export const useRepositionHandle = () => {
     estimatedSwapResult,
     isEstimatedRemainSwapLoading,
     initialEstimatedRepositionAmounts,
+    selectPool.compareToken,
+    selectPool.tickSpacing,
     selectPool.currentPrice,
     sqrtPriceX96,
     selectPool.maxPrice,
@@ -386,30 +394,7 @@ export const useRepositionHandle = () => {
     selectedPosition,
   ]);
 
-  const isSkipSwap = useMemo(() => {
-    if (estimateSwapRequest?.tokenAmount === null) {
-      return true;
-    }
-    if (
-      Number(currentAmounts?.amountA) === Number(estimatedRepositionAmounts?.amountA) &&
-      Number(estimatedRepositionAmounts?.amountA) === 0
-    ) {
-      return true;
-    }
-    if (
-      Number(currentAmounts?.amountB) === Number(estimatedRepositionAmounts?.amountB) &&
-      Number(estimatedRepositionAmounts?.amountB) === 0
-    ) {
-      return true;
-    }
-    if (Number(currentAmounts?.amountA) === 0 && estimatedRepositionAmounts?.amountA === null) {
-      return true;
-    }
-    if (Number(currentAmounts?.amountB) === 0 && estimatedRepositionAmounts?.amountB === null) {
-      return true;
-    }
-    return false;
-  }, [estimateSwapRequest, currentAmounts, estimatedRepositionAmounts]);
+  const isSkipSwap = estimateSwapRequest?.tokenAmount === null;
 
   const changeTokenAAmount = useCallback(
     (amount: string) => {
@@ -582,7 +567,7 @@ export const useRepositionHandle = () => {
       isSwapAtoB,
       currentAmounts ?? { amountA: "0", amountB: "0" },
       estimatedRepositionAmounts ?? { amountA: "0", amountB: "0" },
-      DEFAULT_SLIPPAGE,
+      slippage,
     );
 
     const request: SwapRouteRequest = {
@@ -590,7 +575,7 @@ export const useRepositionHandle = () => {
       outputToken: estimateSwapRequest.outputToken,
       estimatedRoutes: estimatedSwapResult.estimatedRoutes,
       ...swapAmounts,
-      slippage: slippage,
+      slippage,
       deadline,
       referrerAddress: currentReferralAddress,
     };
@@ -674,6 +659,12 @@ export const useRepositionHandle = () => {
         ).toString();
         tokenBAmount = estimatedRepositionAmounts.amountB;
       }
+      const ordered = checkGnotPath(selectPool.compareToken?.path ?? tokenA.path) === checkGnotPath(tokenA.path);
+      let minTick = priceToNearTick(selectPool.minPrice, selectPool.tickSpacing);
+      let maxTick = priceToNearTick(selectPool.maxPrice, selectPool.tickSpacing);
+      if (!Number.isInteger(minTick) || !Number.isInteger(maxTick)) return null;
+      if (!ordered) [minTick, maxTick] = [-maxTick, -minTick];
+
 
       const walletType = walletClient?.getWalletType();
 
@@ -684,8 +675,8 @@ export const useRepositionHandle = () => {
         tokenAAmount,
         tokenBAmount,
         slippage,
-        minTick: priceToNearTick(selectPool.minPrice, selectPool.tickSpacing),
-        maxTick: priceToNearTick(selectPool.maxPrice, selectPool.tickSpacing),
+        minTick,
+        maxTick,
         caller: address,
       };
 
@@ -694,12 +685,8 @@ export const useRepositionHandle = () => {
       const messageData = {
         tokenASymbol: request.tokenA.symbol,
         tokenBSymbol: request.tokenB.symbol,
-        tokenAAmount: Number(request.tokenAAmount).toLocaleString("en-US", {
-          maximumFractionDigits: request.tokenA.decimals,
-        }),
-        tokenBAmount: Number(request.tokenBAmount).toLocaleString("en-US", {
-          maximumFractionDigits: request.tokenB.decimals,
-        }),
+        tokenAAmount: BigNumber(request.tokenAAmount).decimalPlaces(request.tokenA.decimals).toFormat(),
+        tokenBAmount: BigNumber(request.tokenBAmount).decimalPlaces(request.tokenB.decimals).toFormat(),
       };
       const { response: result } = await trackRepositionTransaction(
         submitted,
@@ -730,9 +717,10 @@ export const useRepositionHandle = () => {
       selectPool.minPrice,
       selectPool.maxPrice,
       selectPool.tickSpacing,
+      selectPool.compareToken,
+      slippage,
       currentAmounts,
       estimatedRepositionAmounts,
-      slippage,
       positionRepository,
       trackRepositionTransaction,
       getMessage,

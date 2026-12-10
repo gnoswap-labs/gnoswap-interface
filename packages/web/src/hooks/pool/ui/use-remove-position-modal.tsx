@@ -9,7 +9,7 @@ import RemovePositionModalContainer from "../../../layouts/pool/pool-remove/cont
 
 export interface Props {
   poolPath: string | null;
-  selectedIds: number[];
+  selectedIds: string[];
 }
 
 export const useRemovePositionModal = ({ poolPath, selectedIds }: Props) => {

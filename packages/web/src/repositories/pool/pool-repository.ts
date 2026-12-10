@@ -17,7 +17,7 @@ import { PoolLiquidityTickModel } from "@models/pool/pool-liquidity-model";
 export interface PoolRepository {
   getPools: () => Promise<PoolModel[]>;
 
-  getCreationFee: () => Promise<number>;
+  getCreationFee: () => Promise<string>;
 
   getIncentiveCreationDeposit: () => Promise<string>;
 

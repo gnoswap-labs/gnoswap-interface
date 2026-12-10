@@ -20,8 +20,8 @@ interface RemoveLiquidityProps {
   retryEligible: () => void;
   retryingEligible: boolean;
   unstakedPositions: PoolPositionModel[];
-  checkedList: number[];
-  onCheckedItem: (checked: boolean, id: number) => void;
+  checkedList: string[];
+  onCheckedItem: (checked: boolean, id: string) => void;
   onCheckedAll: (checked: boolean) => void;
   checkedAll: boolean;
   removeLiquidity: () => void;
@@ -52,7 +52,7 @@ const RemoveLiquidity: React.FC<RemoveLiquidityProps> = ({
   const checkedIds = useMemo(() => new Set(checkedList), [checkedList]);
 
   const selectedPositions = useMemo(() => {
-    return unstakedPositions.filter(position => checkedIds.has(position.id));
+    return unstakedPositions.filter(position => checkedIds.has(position.lpTokenId));
   }, [checkedIds, unstakedPositions]);
 
   const disabledRemoveLiquidity = isLoading || isError || selectedPositions.length === 0;

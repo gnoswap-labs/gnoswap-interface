@@ -188,7 +188,7 @@ export class OrderRepositoryImpl implements OrderRepository {
     return makeQueryParameter({ packagePath: packagePath ? encodeURIComponent(packagePath) : undefined });
   }
 
-  private fetchAllowance = (tokenKey: string, owner: string, spender: string): Promise<number> => {
+  private fetchAllowance = (tokenKey: string, owner: string, spender: string): Promise<bigint | null> => {
     if (!this.rpcProvider) {
       throw new CommonError("FAILED_INITIALIZE_GNO_PROVIDER");
     }

@@ -35,6 +35,9 @@ jest.mock("@hooks/pool/data/use-pool-liquidity-segments-by-path", () => ({
   usePoolLiquiditySegmentsByPath: () => ({ liquiditySegments: [], isLoading: true }),
 }));
 jest.mock("@hooks/pool/data/use-managed-position", () => ({ useManagedPosition: jest.fn() }));
+jest.mock("@query/pools", () => ({
+  useGetPoolSqrtPriceX96: () => ({ data: 2n ** 96n }),
+}));
 jest.mock("@query/positions/use-get-position-rewards-by-id", () => ({
   useGetPositionRewardsById: () => ({ data: undefined, isInitialLoading: false }),
 }));
@@ -130,8 +133,10 @@ it("keeps the card's selected decrease position raw and normalizes its balances 
     tokenBBalance: "813141.175833",
     tokenARemainingAmount: "98339.459911",
     tokenBRemainingAmount: "406570.5879165",
-    poolAmountUSDA: "$5,782.36",
-    poolAmountUSDB: "$813,141.17",
+    poolAmountA: "24936.360353",
+    poolAmountB: "24936.360353",
+    poolAmountUSDA: "$1,466.25",
+    poolAmountUSDB: "$49,872.72",
   });
   expect(rawPosition.tokenABalance).toBe("196678919822");
   expect(rawPosition.tokenBBalance).toBe("813141175833");
@@ -154,6 +159,7 @@ it("uses the full LP token ID when opening each position management action", () 
   );
   const actions = [
     [POSITION_ACTION.DECREASE, "POSITION_DECREASE_LIQUIDITY"],
+    [POSITION_ACTION.REMOVE, "POOL_REMOVE"],
     [POSITION_ACTION.INCREASE, "POSITION_INCREASE_LIQUIDITY"],
     ...(REPOSITION_ENABLED ? [[POSITION_ACTION.REPOSITION, "POSITION_REPOSITION"]] : []),
   ];
