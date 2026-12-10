@@ -32,7 +32,7 @@ const swapSummaryInfo: SwapSummaryInfo = {
   swapRateUSD: 2437.71376,
   priceImpact: 0.3,
   guaranteedAmount: {
-    amount: 121.276259,
+    amount: "121.276259",
     currency: "GNS",
   },
   swapRateAction: SwapRateAction.ATOB,

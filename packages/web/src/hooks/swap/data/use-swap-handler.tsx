@@ -37,7 +37,7 @@ import { formatPrice } from "@utils/new-number-utils";
 import { nullish } from "@utils/nullish-utils";
 import { matchInputNumber } from "@utils/number-utils";
 import { invalidatePoolQueries } from "@utils/pool-cache";
-import { isAmountLessThanTokenMinimum, makeDisplayTokenAmount } from "@utils/token-utils";
+import { isAmountLessThanTokenMinimum, makeDisplayTokenAmountString } from "@utils/token-utils";
 import { isEmptyObject } from "@utils/validation-utils";
 
 import { handleAmount } from "./use-swap-handler.utils";
@@ -94,15 +94,15 @@ function estimatePriceImpactByRoutes(
 
     const routePrice = poolTickPrices.reduce((price, poolTickPrice) => price * poolTickPrice, 1);
 
-    const amountOutWithSwapFee = BigNumber(route.amountOut.toString()).multipliedBy(1 - swapFeeRate / 100);
+    const amountOutWithSwapFee = BigNumber(route.amountOut).multipliedBy(BigNumber(1).minus(BigNumber(swapFeeRate).div(100)));
 
-    amountInBN = amountInBN.plus(route.amountIn.toString());
+    amountInBN = amountInBN.plus(route.amountIn);
     amountOutBN = amountOutBN.plus(amountOutWithSwapFee);
 
     if (isExactOut) {
-      estimatedAmountBN = estimatedAmountBN.plus(BigNumber(route.amountOut.toString()).dividedBy(routePrice));
+      estimatedAmountBN = estimatedAmountBN.plus(BigNumber(route.amountOut).dividedBy(routePrice));
     } else {
-      estimatedAmountBN = estimatedAmountBN.plus(BigNumber(route.amountIn.toString()).multipliedBy(routePrice));
+      estimatedAmountBN = estimatedAmountBN.plus(BigNumber(route.amountIn).multipliedBy(routePrice));
     }
   }
 
@@ -275,14 +275,14 @@ export const useSwapHandler = ({ resetSlippageOnMount = true, selectionTokens }:
   }, [estimatedAmount, type]);
 
   const tokenAUSD = useMemo(() => {
-    if (!Number(quotedTokenAAmount) || !tokenA || !tokenPrices[checkGnotPath(tokenA.priceID)]?.usd) {
+    if (!BigNumber(quotedTokenAAmount).gt(0) || !tokenA || !tokenPrices[checkGnotPath(tokenA.priceID)]?.usd) {
       return null;
     }
     return BigNumber(quotedTokenAAmount).multipliedBy(tokenPrices[checkGnotPath(tokenA.priceID)].usd).toNumber();
   }, [quotedTokenAAmount, tokenA, tokenPrices]);
 
   const tokenBUSD = useMemo(() => {
-    if (!Number(quotedTokenBAmount) || !tokenB || !tokenPrices[checkGnotPath(tokenB.priceID)]?.usd) {
+    if (!BigNumber(quotedTokenBAmount).gt(0) || !tokenB || !tokenPrices[checkGnotPath(tokenB.priceID)]?.usd) {
       return null;
     }
     return BigNumber(quotedTokenBAmount).multipliedBy(tokenPrices[checkGnotPath(tokenB.priceID)].usd).toNumber();
@@ -322,19 +322,12 @@ export const useSwapHandler = ({ resetSlippageOnMount = true, selectionTokens }:
       const tokenAUSDValue = tokenPrices[checkGnotPath(tokenA.path)]?.usd || 0;
       const tokenBUSDValue = tokenPrices[checkGnotPath(tokenB.path)]?.usd || 0;
 
-      const tokenAUSDAmount = BigNumber(quotedTokenAAmount || 0)
-        .multipliedBy(tokenAUSDValue)
-        .toNumber();
-      const tokenBUSDAmount = BigNumber(quotedTokenBAmount || 0)
-        .multipliedBy(tokenBUSDValue)
-        .toNumber();
+      const tokenAUSDAmount = BigNumber(quotedTokenAAmount || 0).multipliedBy(tokenAUSDValue);
+      const tokenBUSDAmount = BigNumber(quotedTokenBAmount || 0).multipliedBy(tokenBUSDValue);
 
-      const priceImpactNum =
-        tokenAUSDAmount !== 0
-          ? BigNumber(tokenBUSDAmount - tokenAUSDAmount)
-              .multipliedBy(100)
-              .dividedBy(tokenAUSDAmount)
-          : BigNumber(0);
+      const priceImpactNum = !tokenAUSDAmount.isZero()
+        ? tokenBUSDAmount.minus(tokenAUSDAmount).multipliedBy(100).dividedBy(tokenAUSDAmount)
+        : BigNumber(0);
       return BigNumber(priceImpactNum.toFixed(2));
     }
 
@@ -405,7 +398,7 @@ export const useSwapHandler = ({ resetSlippageOnMount = true, selectionTokens }:
     if (originExtension && swapExtensionBalanceErrors[tokenA.path] && displayBalanceStringMap[tokenA.path] == null) {
       return "BALANCE_UNAVAILABLE";
     }
-    if (!Number(tokenAAmount) && !Number(tokenBAmount)) {
+    if (!BigNumber(tokenAAmount).gt(0) && !BigNumber(tokenBAmount).gt(0)) {
       return "ENTER_AMOUNT";
     }
     if (tokenABalance === "-") {
@@ -430,8 +423,8 @@ export const useSwapHandler = ({ resetSlippageOnMount = true, selectionTokens }:
     if (
       !isSameToken &&
       (swapState === "NO_LIQUIDITY" ||
-        (type === "EXACT_IN" && Number(tokenAAmount) > 0 && tokenBAmount === "0" && !isLoading) ||
-        (type === "EXACT_OUT" && Number(tokenBAmount) > 0 && tokenAAmount === "0" && !isLoading) ||
+        (type === "EXACT_IN" && BigNumber(tokenAAmount).gt(0) && tokenBAmount === "0" && !isLoading) ||
+        (type === "EXACT_OUT" && BigNumber(tokenBAmount).gt(0) && tokenAAmount === "0" && !isLoading) ||
         estimatedRoutes.length === 0)
     ) {
       return "INSUFFICIENT_LIQUIDITY";
@@ -574,7 +567,7 @@ export const useSwapHandler = ({ resetSlippageOnMount = true, selectionTokens }:
         swapRateUSD: getTokenUSDPrice(checkGnotPath(tokenA.path), 1) || 1,
         priceImpact: 0,
         guaranteedAmount: {
-          amount: Number(tokenAAmount),
+          amount: tokenAAmount || "0",
           currency: tokenB.symbol,
         },
         swapRateAction,
@@ -589,9 +582,9 @@ export const useSwapHandler = ({ resetSlippageOnMount = true, selectionTokens }:
     const tokenAUSDValue = tokenPrices[checkGnotPath(tokenA.path)]?.usd || 1;
     const tokenBUSDValue = tokenPrices[checkGnotPath(tokenB.path)]?.usd || 1;
 
-    const rateNumerator = Number(swapRateAction === SwapRateAction.ATOB ? quotedTokenBAmount : quotedTokenAAmount);
-    const rateDenominator = Number(swapRateAction === SwapRateAction.ATOB ? quotedTokenAAmount : quotedTokenBAmount);
-    const swapRate = rateDenominator ? rateNumerator / rateDenominator : 0;
+    const rateNumerator = BigNumber((swapRateAction === SwapRateAction.ATOB ? quotedTokenBAmount : quotedTokenAAmount) || 0);
+    const rateDenominator = BigNumber((swapRateAction === SwapRateAction.ATOB ? quotedTokenAAmount : quotedTokenBAmount) || 0);
+    const swapRate = rateDenominator.isZero() ? 0 : rateNumerator.dividedBy(rateDenominator).toNumber();
     const quotedResultAmount = type === "EXACT_IN" ? quotedTokenBAmount : quotedTokenAAmount;
     const swapRateUSD = quotedResultAmount
       ? BigNumber(quotedResultAmount)
@@ -608,8 +601,7 @@ export const useSwapHandler = ({ resetSlippageOnMount = true, selectionTokens }:
       priceImpact: formatPriceImpact(priceImpact),
 
       guaranteedAmount: {
-        // Display only; the transaction uses the string `tokenAmountLimit`
-        amount: Number(tokenAmountLimit) || 0,
+        amount: tokenAmountLimit,
         currency: (type === "EXACT_IN" ? tokenB : tokenA).symbol,
       },
       swapRateAction,
@@ -782,7 +774,7 @@ export const useSwapHandler = ({ resetSlippageOnMount = true, selectionTokens }:
       if (!matchInputNumber(result.value)) {
         return;
       }
-      if (!!Number(result.value) && tokenB?.symbol) {
+      if (BigNumber(result.value).gt(0) && tokenB?.symbol) {
         setIsLoading(true);
       } else {
         setTokenBAmount("0");
@@ -839,7 +831,7 @@ export const useSwapHandler = ({ resetSlippageOnMount = true, selectionTokens }:
         return;
       }
 
-      if (!!Number(result.value) && tokenA?.symbol) {
+      if (BigNumber(result.value).gt(0) && tokenA?.symbol) {
         setIsLoading(true);
       } else {
         setTokenAAmount("0");
@@ -903,7 +895,7 @@ export const useSwapHandler = ({ resetSlippageOnMount = true, selectionTokens }:
         tokenB: nextTokenB,
         type: isWrapPair ? "EXACT_IN" : type,
       });
-      if (!!Number(tokenAAmount)) {
+      if (BigNumber(tokenAAmount).gt(0)) {
         setIsLoading(true);
       }
     },
@@ -942,7 +934,7 @@ export const useSwapHandler = ({ resetSlippageOnMount = true, selectionTokens }:
         tokenB: nextTokenB,
         type: isWrapPair ? "EXACT_IN" : type,
       });
-      if (!!Number(tokenAAmount)) {
+      if (BigNumber(tokenAAmount).gt(0)) {
         setIsLoading(true);
       }
     },
@@ -1206,8 +1198,8 @@ export const useSwapHandler = ({ resetSlippageOnMount = true, selectionTokens }:
 
                 return {
                   ...broadcastMessage,
-                  tokenAAmount: makeDisplayTokenAmount(tokenA, BigNumber(amount0).abs().toString())?.toString() || "0",
-                  tokenBAmount: makeDisplayTokenAmount(tokenB, BigNumber(amount1).abs().toString())?.toString() || "0",
+                  tokenAAmount: makeDisplayTokenAmountString(tokenA, BigNumber(amount0).abs().toFixed()) ?? "0",
+                  tokenBAmount: makeDisplayTokenAmountString(tokenB, BigNumber(amount1).abs().toFixed()) ?? "0",
                 };
               },
               onUpdate: async status => {
