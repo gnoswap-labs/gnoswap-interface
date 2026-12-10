@@ -25,7 +25,7 @@ export const useTokenData = (showUnverified = true) => {
     refetch: refetchTokenPrices,
   } = useGetAllTokenPrices();
   const tokenPrices = tokenPricesData ?? EMPTY_TOKEN_PRICES;
-  const { account, availNetwork, refetchGnotBalance, gnotBalance, isInitialLoadingGnotBalance } = useWallet();
+  const { account, availNetwork, refetchGnotBalance, gnotBalanceRaw, isInitialLoadingGnotBalance } = useWallet();
   const hasWallet = !!account?.address && availNetwork;
   const {
     data: grc20BalancesData,
@@ -64,14 +64,14 @@ export const useTokenData = (showUnverified = true) => {
   );
   // Read from the current wallet queries, not the unkeyed atom updated after render.
   const walletBalances = useMemo(() => {
-    const balanceMap: Record<string, number | string | null> = {};
+    const balanceMap: Record<string, string | null> = {};
     tokens.forEach(token => {
       if (!hasWallet) {
         balanceMap[token.path] = null;
         return;
       }
       if (isNativeTokenByType(token.type)) {
-        balanceMap[token.path] = gnotBalance ?? null;
+        balanceMap[token.path] = gnotBalanceRaw ?? null;
         return;
       }
 
@@ -80,7 +80,7 @@ export const useTokenData = (showUnverified = true) => {
         : null;
     });
     return balanceMap;
-  }, [gnotBalance, grc20BalancesData, hasWallet, tokens]);
+  }, [gnotBalanceRaw, grc20BalancesData, hasWallet, tokens]);
 
   // Preserve the numeric price-ID keyed contract without retaining an unkeyed wallet snapshot.
   const balances = useMemo(() => {
@@ -120,7 +120,9 @@ export const useTokenData = (showUnverified = true) => {
       }
       if (isNativeTokenByType(token.type)) {
         balanceMap[token.priceID] =
-          gnotBalance === null || gnotBalance === undefined ? null : makeDisplayTokenAmountString(token, gnotBalance);
+          gnotBalanceRaw === null || gnotBalanceRaw === undefined
+            ? null
+            : makeDisplayTokenAmountString(token, gnotBalanceRaw);
         return;
       }
 
@@ -135,7 +137,7 @@ export const useTokenData = (showUnverified = true) => {
     });
 
     return balanceMap;
-  }, [gnotBalance, grc20BalancesData, hasWallet, swapExtensionBalances, swapExtensionTokens, tokens]);
+  }, [gnotBalanceRaw, grc20BalancesData, hasWallet, swapExtensionBalances, swapExtensionTokens, tokens]);
 
   const getTokenSymbol = useCallback(
     (tokenPath: string): string | null => {
@@ -206,7 +208,7 @@ export const useTokenData = (showUnverified = true) => {
     walletBalances,
     rawGrc20Balances: hasWallet ? (grc20BalancesData?.data ?? undefined) : undefined,
     isLoadingGrc20Balances: hasWallet && isLoadingGrc20Balances,
-    hasBalanceData: hasWallet && gnotBalance != null && grc20BalancesData?.data != null,
+    hasBalanceData: hasWallet && gnotBalanceRaw != null && grc20BalancesData?.data != null,
     isLoadingBalanceData: isLoadingGrc20Balances || loading,
     hasTokenPriceData: tokenPricesData !== undefined,
     getTokenSymbol,

@@ -116,8 +116,8 @@ describe("readStorageDepositEventFee", () => {
 
 describe("sumStorageDeposit", () => {
   it("returns zero without events", () => {
-    expect(sumStorageDeposit(undefined)).toBe(0);
-    expect(sumStorageDeposit([])).toBe(0);
+    expect(sumStorageDeposit(undefined)).toBe(0n);
+    expect(sumStorageDeposit([])).toBe(0n);
   });
 
   it("adds up one event per realm the transaction grew", () => {
@@ -126,7 +126,7 @@ describe("sumStorageDeposit", () => {
       makeEvent(encodeStorageDepositEvent({ bytesDelta: 250, amount: 25_000, pkgPath: "gno.land/r/b" })),
     ];
 
-    expect(sumStorageDeposit(events)).toBe(35_000);
+    expect(sumStorageDeposit(events)).toBe(35_000n);
   });
 
   it("ignores events of any other type", () => {
@@ -138,7 +138,7 @@ describe("sumStorageDeposit", () => {
       ),
     ];
 
-    expect(sumStorageDeposit(events)).toBe(10_000);
+    expect(sumStorageDeposit(events)).toBe(10_000n);
   });
 
   it("skips an undecodable event rather than losing the whole estimate", () => {
@@ -147,6 +147,14 @@ describe("sumStorageDeposit", () => {
       makeEvent(encodeStorageDepositEvent({ bytesDelta: 100, amount: 10_000, pkgPath: "gno.land/r/a" })),
     ];
 
-    expect(sumStorageDeposit(events)).toBe(10_000);
+    expect(sumStorageDeposit(events)).toBe(10_000n);
+  });
+
+  it("sums deposits beyond the safe integer range without rounding", () => {
+    const events = [
+      makeEvent(new Uint8Array(encodeString(2, "9007199254740993ugnot"))),
+      makeEvent(new Uint8Array(encodeString(2, "17ugnot"))),
+    ];
+    expect(sumStorageDeposit(events)).toBe(9007199254741010n);
   });
 });

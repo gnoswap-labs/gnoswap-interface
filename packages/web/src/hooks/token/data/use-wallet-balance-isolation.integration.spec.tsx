@@ -22,7 +22,7 @@ const refetchGnotBalance = jest.fn();
 const wallet: {
   account: { address: string; chainId: string } | null;
   currentChainId: string;
-  gnotBalance: number | undefined;
+  gnotBalanceRaw: string | undefined;
   availNetwork: boolean;
   connected: boolean;
   isSwitchNetwork: boolean;
@@ -30,7 +30,7 @@ const wallet: {
 } = {
   account: { address: "g1first", chainId: "chain-a" },
   currentChainId: "chain-a",
-  gnotBalance: 1000000,
+  gnotBalanceRaw: "1000000",
   availNetwork: true,
   connected: true,
   isSwitchNetwork: false,
@@ -70,7 +70,7 @@ describe("wallet balance consumers", () => {
   beforeEach(() => {
     wallet.account = { address: "g1first", chainId: "chain-a" };
     wallet.currentChainId = "chain-a";
-    wallet.gnotBalance = 1000000;
+    wallet.gnotBalanceRaw = "1000000";
     wallet.availNetwork = true;
     wallet.connected = true;
     wallet.isSwitchNetwork = false;
@@ -92,7 +92,7 @@ describe("wallet balance consumers", () => {
     expect(result.current.data.displayBalanceMap[token.priceID]).toBe(10);
 
     wallet.account = { address: "g1second", chainId: "chain-a" };
-    wallet.gnotBalance = undefined;
+    wallet.gnotBalanceRaw = undefined;
     rerender();
     expect(result.current.data.walletBalances[token.path]).toBeNull();
     expect(result.current.data.balances[token.priceID]).toBeNull();
@@ -114,7 +114,7 @@ describe("wallet balance consumers", () => {
     getGrc20BalancesByAddress.mockReturnValue(new Promise(resolve => { resolveChain = resolve; }));
     wallet.account = { address: "g1first", chainId: "chain-b" };
     wallet.currentChainId = "chain-b";
-    wallet.gnotBalance = undefined;
+    wallet.gnotBalanceRaw = undefined;
     rerender();
     expect(result.current.input.balance).toBe("0");
     expect(result.current.input.isAvailableDelegate).toBe(false);
@@ -175,7 +175,7 @@ describe("wallet balance consumers", () => {
     expect(result.current.isAvailableDeposit).toBe(true);
     getGrc20BalancesByAddress.mockReturnValue(new Promise(() => {}));
     wallet.account = { address: "g1second", chainId: "chain-a" };
-    wallet.gnotBalance = undefined;
+    wallet.gnotBalanceRaw = undefined;
     rerender();
     expect(result.current.gnsAmountInput.balance).toBe("0");
     expect(result.current.isAvailableDeposit).toBe(false);

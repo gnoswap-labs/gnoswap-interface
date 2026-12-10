@@ -28,8 +28,8 @@ const account: AccountInfo = {
   chainId: "test-chain",
   status: "ACTIVE",
   coins: "100000000ugnot",
-  accountNumber: 1,
-  sequence: 2,
+  accountNumber: "9007199254740993",
+  sequence: "9007199254740995",
   publicKey: { "@type": "/tm.PubKeySecp256k1", value: "AtGyA6l3UIrUup5z7yXo90bXDcXUOmLiK34YPffgQ6pA" },
 };
 
@@ -40,8 +40,8 @@ function setup() {
     getCurrentConsensusParams: jest.fn().mockResolvedValue({
       block: { maxTxBytes: 100000, maxDataBytes: 1000000, maxGas: 10000000, maxBlockBytes: 1000000, timeIotaMs: 1 },
     }),
-    getGasPricePerUnit: jest.fn().mockResolvedValue(0.1),
-    simulateTx: jest.fn().mockResolvedValue({ gasUsed: 1000, storageDeposit: 0 }),
+    getGasPriceExact: jest.fn().mockResolvedValue("0.1"),
+    simulateTx: jest.fn().mockResolvedValue({ gasUsed: "1000", storageDeposit: "0" }),
   };
   const transactionService = new TransactionServiceImpl(null, {} as WalletClient);
   const createDocument = jest.spyOn(transactionService, "createDocument");
@@ -89,8 +89,10 @@ it("builds all reward actions, deduplicates shared targets and mint, and never c
   expect(simulated.every(tx => tx.signatures.length === 1 && tx.signatures[0].signature.length === 0)).toBe(true);
   expect(simulated.at(-1).fee.gas_wanted).toBe(BigInt(result.claim.gasWanted));
   expect(simulated.at(-1).fee.gas_fee).toBe(`${result.claim.gasFee}ugnot`);
-  expect(result.claim.gasWanted).toBe(1200);
-  expect(result.claim.gasFee).toBe(144);
+  expect(result.claim.gasWanted).toBe("1200");
+  expect(result.claim.gasFee).toBe("144");
+  expect(result.claim.document.account_number).toBe("9007199254740993");
+  expect(result.claim.document.sequence).toBe("9007199254740995");
 });
 
 it("uses the active chain gas cap and exactly two simulations for an individual claim", async () => {
@@ -146,7 +148,7 @@ it("reports out of gas as a limit only when simulation used the chain's maximum 
 it("does not call an out-of-gas final simulation a chain limit below the block maximum", async () => {
   const { prepare, provider } = setup();
   provider.simulateTx
-    .mockResolvedValueOnce({ gasUsed: 1000, storageDeposit: 0 })
+    .mockResolvedValueOnce({ gasUsed: "1000", storageDeposit: "0" })
     .mockRejectedValueOnce(new Error("Failed to simulate the transaction: /std.OutOfGasError"));
   await expect(prepare()).rejects.toMatchObject({ kind: "simulation" });
   expect(provider.simulateTx).toHaveBeenCalledTimes(2);
@@ -173,7 +175,7 @@ it("does not mistake RPC failures or insufficient funds for a transaction limit"
 it("checks affordability again with the exact fee before allowing submission", async () => {
   const { prepare, provider } = setup();
   provider.simulateTx
-    .mockResolvedValueOnce({ gasUsed: 1000, storageDeposit: 0 })
+    .mockResolvedValueOnce({ gasUsed: "1000", storageDeposit: "0" })
     .mockRejectedValueOnce(new Error("Failed to simulate the transaction: /std.InsufficientFundsError"));
   await expect(prepare()).rejects.toMatchObject({ kind: "insufficient" });
   expect(provider.simulateTx).toHaveBeenCalledTimes(2);

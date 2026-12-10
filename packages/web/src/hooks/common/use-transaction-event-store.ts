@@ -12,7 +12,6 @@ import { useWallet } from "@hooks/wallet/data/use-wallet";
 import { useGetNotifications } from "@query/common";
 import { delay, makeRandomId } from "@utils/common";
 import { formatRate } from "@utils/new-number-utils";
-import { makeDisplayTokenAmount } from "@utils/token-utils";
 import BigNumber from "bignumber.js";
 import useCustomRouter from "./use-custom-router";
 import { useGnoswapContext } from "./use-gnoswap-context";
@@ -258,9 +257,7 @@ export const useTransactionEventStore = () => {
         const balance = new BigNumber(wugnotBalance.amount);
         if (!balance.isFinite() || balance.isLessThanOrEqualTo(0)) return;
 
-        const tokenAAmount = (makeDisplayTokenAmount(GNOT_TOKEN, wugnotBalance.amount) || 0).toLocaleString("en-US", {
-          maximumFractionDigits: GNOT_TOKEN.decimals,
-        });
+        const tokenAAmount = balance.shiftedBy(-GNOT_TOKEN.decimals).toFormat();
         enqueue(
           getReceiveWugnotMessage(txHash, tokenAAmount, () =>
             isCurrentAccountScope() || !mountedRef.current ? unwrapAll(txHash) : null,

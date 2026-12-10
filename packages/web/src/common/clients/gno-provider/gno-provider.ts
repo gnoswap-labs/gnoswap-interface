@@ -2,19 +2,22 @@ import { GnoJSONRPCProvider } from "@gnolang/gno-js-client";
 import { adaptAbciQueryResponse, extractSimulateFromResponse, parseABCI, Tx } from "@gnolang/tm2-js-client";
 import { Tm2Client } from "@gnolang/tm2-rpc";
 
-import { parseTokenAmount } from "@utils/token-utils";
+import BigNumber from "bignumber.js";
+import { toIntegerString } from "@utils/integer-utils";
+import { GasToken } from "@common/values/token-constant";
 
 import { FallbackRpcClient, RPC_REQUEST_TIMEOUT_MS } from "./fallback-rpc-client";
 import { sumStorageDeposit } from "./methods/storage-deposit-event";
 import { RpcEndpointSelector } from "./rpc-endpoint-selector";
 
 const MIN_CONNECT_TIMEOUT_MS = 15_000;
+const GasPriceNumber = BigNumber.clone({ DECIMAL_PLACES: 40, ROUNDING_MODE: BigNumber.ROUND_DOWN });
 
 export interface SimulateTxResult {
   /** Gas the transaction actually burned. */
-  gasUsed: number;
+  gasUsed: string;
   /** Storage deposit, in ugnot, the transaction would lock. */
-  storageDeposit: number;
+  storageDeposit: string;
 }
 
 export interface GnoProviderOptions {
@@ -82,6 +85,25 @@ export class GnoProvider extends GnoJSONRPCProvider {
     return (await this.client.consensusParams()).consensusParams;
   }
 
+  /** Returns a bank balance without the SDK's conversion through a JS number. */
+  public async getBalanceRaw(address: string, denomination: string, height = 0): Promise<string> {
+    const response = await this.abciQuery({
+      path: `bank/balances/${address}`,
+      data: new Uint8Array(),
+      height,
+      prove: false,
+    });
+    const data = response.response.ResponseBase.Data;
+    if (!data) return "0";
+
+    const coins = Buffer.from(data, "base64").toString().replace(/"/g, "").split(",");
+    for (const coin of coins) {
+      const match = /^(\d+)(.+)$/.exec(coin);
+      if (match && match[2] === denomination) return BigInt(match[1]).toString();
+    }
+    return "0";
+  }
+
   /**
    * Returns the gas the tx uses when simulated.
    *
@@ -95,6 +117,11 @@ export class GnoProvider extends GnoJSONRPCProvider {
   }
 
   public async getGasPricePerUnit(height?: number | undefined): Promise<number> {
+    return Number(await this.getGasPriceExact(height));
+  }
+
+  /** Gas price in ugnot per unit, computed from the node's exact integer fields. */
+  public async getGasPriceExact(height?: number): Promise<string> {
     const rpcResponse = await this.client
       .abciQuery({
         path: "auth/gasprice",
@@ -107,20 +134,21 @@ export class GnoProvider extends GnoJSONRPCProvider {
     const abciData = rpcResponse ? adaptAbciQueryResponse(rpcResponse).response.ResponseBase.Data : null;
     // Make sure the response is initialized
     if (!abciData) {
-      return 0;
+      return "0";
     }
 
     const gasPrice = parseABCI<{
-      gas: number;
+      gas: string | number;
       price: string;
     }>(abciData);
 
-    const priceAmount = parseTokenAmount(gasPrice.price);
-    if (gasPrice.gas === 0 || priceAmount === 0) {
-      return 0;
+    const gas = toIntegerString(gasPrice.gas, "gas price denominator");
+    const priceAmount = /^(\d+)(.+)$/.exec(gasPrice.price);
+    if (gas === "0" || !priceAmount || priceAmount[2] !== GasToken.denom) {
+      return "0";
     }
 
-    return priceAmount / gasPrice.gas;
+    return GasPriceNumber(priceAmount[1]).dividedBy(gas).toFixed();
   }
 
   /**
@@ -153,8 +181,8 @@ export class GnoProvider extends GnoJSONRPCProvider {
     }
 
     return {
-      gasUsed: Number(result.gas_used),
-      storageDeposit: sumStorageDeposit(result.response_base?.events),
+      gasUsed: result.gas_used.toString(),
+      storageDeposit: sumStorageDeposit(result.response_base?.events).toString(),
     };
   }
 }

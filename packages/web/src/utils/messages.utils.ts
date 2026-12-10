@@ -1,5 +1,7 @@
 import { Document, TransactionData, ContractMessage, EMessageType } from "src/types/transaction-messages.types";
 import { MsgCall, MsgSend, MsgAddPackage, MsgRun } from "@gnolang/gno-js-client";
+import BigNumber from "bignumber.js";
+import { toIntegerString } from "./integer-utils";
 
 /*
 ## Context
@@ -200,33 +202,31 @@ export function mappedTransactionData(document: Document): TransactionData {
  * - Gas is multiplied by 1.3 (rounded up) to provide a buffer.
  */
 export const createDocument = (args: {
-  accountSequence: number;
-  accountNumber: number;
+  accountSequence: string | number;
+  accountNumber: string | number;
   chainId: string;
   messages: ContractMessage[];
-  gasWanted: number;
-  gasFee?: number;
+  gasWanted: string | number;
+  gasFee?: string | number;
   memo?: string;
 }): Document => ({
   msgs: [...args.messages],
   fee: {
     amount: [
       {
-        amount: String(args.gasFee),
+        amount: toIntegerString(args.gasFee ?? 0, "gas fee"),
         denom: "ugnot",
       },
     ],
-    // TODO: The existing code may have the following issues:
-    // - Due to operator precedence, `args.gasWanted ?? 0` is calculated first, then `* 1.1` is applied
-    // - Floating-point operation results are directly converted to string
-    // This caused issues where completely different values than expected were produced. Since gas values are typically represented as integers, using ceiling seemed advantageous.
-    // If any related issues occur, revert this line.
-    gas: Math.ceil(args.gasWanted * 1.3).toString(),
+    gas: BigNumber(toIntegerString(args.gasWanted, "gas wanted"))
+      .multipliedBy("1.3")
+      .integerValue(BigNumber.ROUND_CEIL)
+      .toFixed(0),
   },
   chain_id: args.chainId,
   memo: args.memo || "",
-  account_number: args.accountNumber.toString(),
-  sequence: args.accountSequence.toString(),
+  account_number: toIntegerString(args.accountNumber, "account number"),
+  sequence: toIntegerString(args.accountSequence, "sequence"),
 });
 
 /**

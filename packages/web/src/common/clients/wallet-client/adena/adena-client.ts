@@ -2,6 +2,7 @@ import { createTimeout } from "@common/utils/client-util";
 import { DEFAULT_GAS_WANTED } from "@common/values";
 import { Tx, TxSignature } from "@gnolang/tm2-js-client";
 import { WalletType } from "src/types/wallet.types";
+import { toIntegerString, toSafeInteger } from "@utils/integer-utils";
 import {
   AccountInfo,
   SendTransactionRequestParam,
@@ -65,7 +66,16 @@ export class AdenaClient implements WalletClient {
       this.address = accountInfo.data.address;
     }
 
-    return accountInfo;
+    return {
+      ...accountInfo,
+      data: accountInfo.data
+        ? {
+            ...accountInfo.data,
+            accountNumber: toIntegerString(accountInfo.data.accountNumber, "account number"),
+            sequence: toIntegerString(accountInfo.data.sequence, "sequence"),
+          }
+        : null,
+    };
   }
 
   public async getNetworkChainId(): Promise<string | null> {
@@ -128,7 +138,8 @@ export class AdenaClient implements WalletClient {
           value: message,
         };
       }),
-      gasWanted: transactionRequest.gasWanted || DEFAULT_GAS_WANTED,
+      gasFee: toSafeInteger(transactionRequest.gasFee, "gas fee"),
+      gasWanted: toSafeInteger(transactionRequest.gasWanted ?? DEFAULT_GAS_WANTED, "gas wanted"),
       memo: transactionRequest.memo || this.defaultMemo || "",
     };
     return createTimeout<WalletResponse<SendTransactionResponse<T | null>>>(
