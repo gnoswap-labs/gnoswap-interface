@@ -92,8 +92,8 @@ const account = {
   chainId: "chain",
   status: "ACTIVE" as const,
   coins: "10000000ugnot",
-  accountNumber: 1,
-  sequence: 2,
+  accountNumber: "1",
+  sequence: "2",
   publicKey: { "@type": "/tm.PubKeySecp256k1", value: "key" },
 };
 const target: PortfolioRewardClaimTarget = { id: "1", type: "LP_FEE", positionId: "1", tokenAmounts: [{ tokenPath: "ugnot", amount: "1" }] };
@@ -107,7 +107,7 @@ const document = {
 };
 const prepared = {
   status: "ready" as const,
-  claim: { messages: [], document, gasWanted: 1200, gasFee: 144 },
+  claim: { messages: [], document, gasWanted: "1200", gasFee: "144" },
 };
 
 function setup(walletType: "ADENA" | "SOCIAL_WALLET" = "ADENA") {
@@ -127,7 +127,6 @@ function setup(walletType: "ADENA" | "SOCIAL_WALLET" = "ADENA") {
   mockCloseModal.mockImplementation(() => store.set(CommonState.transactionModalData, null));
   store.set(WalletState.account, {
     ...account,
-    balances: [],
     publicKeyType: account.publicKey["@type"],
     publicKeyValue: account.publicKey.value,
     email: "",
@@ -624,7 +623,7 @@ it("does not refresh after an on-chain failure", async () => {
 
 it("remeasures an edited social-wallet memo before sending, without signing during preflight", async () => {
   const { result, wallet } = setup("SOCIAL_WALLET");
-  const updated = { ...prepared, claim: { ...prepared.claim, document: { ...document, memo: "edited" }, gasFee: 145 } };
+  const updated = { ...prepared, claim: { ...prepared.claim, document: { ...document, memo: "edited" }, gasFee: "145" } };
   jest.mocked(preparePortfolioClaim).mockResolvedValueOnce(prepared).mockResolvedValueOnce(updated);
   jest.mocked(showTransactionApprovalModal)
     .mockResolvedValueOnce({ ...document, memo: "edited" })
@@ -634,7 +633,7 @@ it("remeasures an edited social-wallet memo before sending, without signing duri
   await waitFor(() => expect(mockEventStore.addEvent).toHaveBeenCalledTimes(1));
   expect(preparePortfolioClaim).toHaveBeenCalledTimes(2);
   expect(showTransactionApprovalModal).toHaveBeenCalledTimes(2);
-  expect(wallet.sendTransaction).toHaveBeenCalledWith(expect.objectContaining({ memo: "edited", gasFee: 145 }));
+  expect(wallet.sendTransaction).toHaveBeenCalledWith(expect.objectContaining({ memo: "edited", gasFee: "145" }));
   expect(wallet.sign).not.toHaveBeenCalled();
   const [, onUpdate] = mockEventStore.addEvent.mock.calls[0];
   await act(async () => { await onUpdate({ status: "SUCCESS" }); await pending; });
