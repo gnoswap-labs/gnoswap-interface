@@ -59,7 +59,12 @@ const toSDKMessage = (message: ContractMessage): SDKTransactionMessage => {
     }
     case "/vm.m_run": {
       const value = message.value as MsgRun;
-      return makeMsgRunMessage({ ...value, send: value.send ?? "", max_deposit: value.max_deposit ?? "" });
+      return makeMsgRunMessage({
+        ...value,
+        send: value.send ?? "",
+        max_deposit: value.max_deposit ?? "",
+        max_send: "",
+      });
     }
     default: {
       const value = message.value as MsgCall;
@@ -287,6 +292,7 @@ export class SocialWalletClient implements WalletClient {
         return makeMsgRunMessage({
           ...message,
           max_deposit: message.max_deposit ?? "",
+          max_send: "",
         });
       }
       return makeMsgSendMessage(message);

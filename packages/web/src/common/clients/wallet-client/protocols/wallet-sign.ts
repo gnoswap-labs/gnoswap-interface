@@ -4,9 +4,9 @@ import { WalletResponse } from "./wallet-response";
 
 /**
  * `{ signer, data, purpose }`: the address expected to sign, the text signed as-is, and the use the
- * proof is for. The wallet binds the page origin itself. `purpose` is spelled out until the SDK types carry it.
+ * proof is for. The wallet binds the page origin itself.
  */
-export type SignArbitraryRequestParam = SignArbitraryOptions & { purpose: string };
+export type SignArbitraryRequestParam = SignArbitraryOptions;
 
 /** gno sign-data proof: the signed document and the signature over it. */
 export type { SignedArbitraryData };
