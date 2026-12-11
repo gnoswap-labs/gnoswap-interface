@@ -3,7 +3,7 @@ import type { Meta, StoryObj } from "@storybook/nextjs";
 import { css, Theme } from "@emotion/react";
 
 import TokenInfo from "./TokenInfo";
-import { createDummyTokenList } from "@containers/token-list-container/TokenListContainer";
+import { createDummyTokenList } from "@components/home/token-list/token-list.mock";
 
 const meta = {
   title: "home/TokenList/TokenInfo",

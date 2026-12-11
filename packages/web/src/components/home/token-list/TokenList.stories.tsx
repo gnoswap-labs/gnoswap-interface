@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from "@storybook/nextjs";
 import { fn } from "@storybook/test";
 
 import TokenList from "./TokenList";
-import { createDummyTokenList } from "@containers/token-list-container/TokenListContainer";
+import { createDummyTokenList } from "./token-list.mock";
 import { DEVICE_TYPE } from "@styles/media";
 
 const meta = {
@@ -20,9 +20,11 @@ export const Default: Story = {
     isFetched: true,
     changeTokenType: fn(),
     search: fn(),
-    currentPage: 0,
+    keyword: "",
+    currentPage: 1,
     totalPage: 10,
     movePage: fn(),
+    sort: fn(),
     breakpoint: DEVICE_TYPE.WEB,
     showUnverifiedTokens: false,
     toggleShowUnverifiedTokens: fn(),
