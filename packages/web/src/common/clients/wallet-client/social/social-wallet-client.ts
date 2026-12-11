@@ -40,7 +40,6 @@ import { WalletClient } from "../wallet-client";
 import { getSocialWalletConfig } from "./config";
 import { GNOT_UNIT_DENOM } from "@common/values/token-constant";
 import { AUTH_STORE_KEY } from "@hooks/common/use-auto-disconnect";
-import { documentToTx } from "@utils/transaction-utils";
 import { ContractMessage, Document } from "src/types/transaction-messages.types";
 
 /**
@@ -59,7 +58,12 @@ const toSDKMessage = (message: ContractMessage): SDKTransactionMessage => {
     }
     case "/vm.m_run": {
       const value = message.value as MsgRun;
-      return makeMsgRunMessage({ ...value, send: value.send ?? "", max_deposit: value.max_deposit ?? "" });
+      return makeMsgRunMessage({
+        ...value,
+        send: value.send ?? "",
+        max_deposit: value.max_deposit ?? "",
+        max_send: "",
+      });
     }
     default: {
       const value = message.value as MsgCall;
@@ -173,17 +177,14 @@ export class SocialWalletClient implements WalletClient {
       throw new Error("Social wallet not initialized");
     }
 
-    const tx = documentToTx(document);
-    const { data } = await this.sdk.signTransaction({ tx: documentToSDKTx(document) });
+    const response = await this.sdk.signTransaction({ tx: documentToSDKTx(document) });
 
-    if (!data?.encodedTransaction) {
-      return {
-        signed: tx,
-        signature: [],
-      };
+    // The SDK reports a signing failure as a response; an unsigned tx must not go on to the node.
+    if (response.status !== "success" || !response.data?.encodedTransaction) {
+      throw new Error(response.message || "Failed to sign the transaction");
     }
 
-    const decodedTransaction = base64ToUint8Array(data.encodedTransaction);
+    const decodedTransaction = base64ToUint8Array(response.data.encodedTransaction);
     const signedTx = Tx.decode(decodedTransaction);
 
     return {
@@ -287,6 +288,7 @@ export class SocialWalletClient implements WalletClient {
         return makeMsgRunMessage({
           ...message,
           max_deposit: message.max_deposit ?? "",
+          max_send: "",
         });
       }
       return makeMsgSendMessage(message);
