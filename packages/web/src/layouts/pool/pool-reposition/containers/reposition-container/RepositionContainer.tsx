@@ -5,7 +5,7 @@ import { PriceRangeMeta, SwapFeeTierType } from "@constants/option.constant";
 import RepositionContent from "../../components/reposition-content/RepositionContent";
 import { useRepositionHandle } from "@hooks/pool/data/use-reposition-handle";
 import { useRepositionModalContainer } from "@hooks/pool/ui/use-reposition-position-modal";
-import { useTokenData } from "@hooks/token/data/use-token-data";
+import ManagedPositionError from "@layouts/pool/common/managed-position-error/ManagedPositionError";
 
 const PRICE_RANGES: PriceRangeMeta[] = [{ type: "Active" }, { type: "Passive" }, { type: "Custom" }];
 
@@ -38,11 +38,10 @@ const RepositionContainer: React.FC = () => {
     resetRange,
     selectedPosition,
     isLoadingPosition,
+    positionStatus,
+    refetchPosition,
     isSkipSwap,
-    refetchPositions,
   } = useRepositionHandle();
-
-  const { updateBalances } = useTokenData(true);
 
   const concentratedFeeApr =
     priceRangeSummary.feeBoost && priceRangeSummary.feeBoost !== "-"
@@ -66,10 +65,6 @@ const RepositionContainer: React.FC = () => {
     swapRemainToken,
     reposition,
     isSkipSwap,
-    refetchPositions: async () => {
-      await refetchPositions();
-      updateBalances();
-    },
   });
 
   const onSubmit = () => {
@@ -77,6 +72,10 @@ const RepositionContainer: React.FC = () => {
       openModal();
     }
   };
+
+  if (positionStatus !== "loading" && positionStatus !== "ready") {
+    return <ManagedPositionError status={positionStatus} retry={refetchPosition} />;
+  }
 
   return (
     <RepositionContent

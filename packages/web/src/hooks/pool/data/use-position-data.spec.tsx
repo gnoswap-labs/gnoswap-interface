@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, renderHook, screen } from "@testing-library/react";
 
 import { useLoading } from "@hooks/common/use-loading";
 import { useWallet } from "@hooks/wallet/data/use-wallet";
@@ -98,5 +98,14 @@ describe("usePositionData", () => {
     expect(screen.getByTestId("is-fetched")).toHaveTextContent("false");
     expect(screen.getByTestId("is-data-available")).toHaveTextContent("false");
     expect(mockUseMakePoolPositions).toHaveBeenCalledWith([], [], false, true, "");
+  });
+
+  it.each([false, true])("forwards staked=%s and the caller's query options to the position query", staked => {
+    const queryOption = { enabled: false, refetchInterval: false as const };
+    renderHook(() => usePositionData({ poolPath: "pool", staked, queryOption }));
+    expect(mockUseGetPositionsByAddress).toHaveBeenLastCalledWith(
+      expect.objectContaining({ poolPath: "pool", staked }),
+      queryOption,
+    );
   });
 });

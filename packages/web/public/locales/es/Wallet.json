@@ -57,15 +57,35 @@
       "tooltip": "Suma total de recompensas no reclamadas."
     },
     "claimAll": {
-      "btn": "Reclamar todo"
+      "btn": "Reclamar todo",
+      "limit": "Reclamar todo excede el límite de transacción. Reclame las recompensas por separado a continuación.",
+      "limitIcon": "Límite de transacción excedido"
+    },
+    "rewardBreakdown": {
+      "claim": "Reclamar",
+      "itemLimit": "Excede el límite de transacción",
+      "section": {
+        "gnsDelegation": "Recompensas por delegación de GNS",
+        "launchpad": "Recompensas de Launchpad",
+        "positionStaking": "Recompensas por posición apostada",
+        "swapFees": "Comisiones de swap"
+      },
+      "target": {
+        "deposit": "Depósito #{{id}}",
+        "emission": "Emisiones",
+        "position": "Posición #{{id}}",
+        "protocolFee": "Comisiones de protocolo de {{token}}"
+      }
     },
     "stakedPosi": {
       "dataTooltip": {
         "date": "Fecha apostada",
         "totalValue": "Valor total"
       },
-      "label": "Posiciones apostadas",
-      "tooltip": "Suma total de posiciones apostadas."
+      "label": "Saldo apostado",
+      "lpLabel": "Posiciones LP apostadas",
+      "gnsLabel": "GNS delegados",
+      "tooltip": "Incluye tus posiciones de LP apostadas y tu saldo de xGNS. Tu xGNS se valora al precio de GNS. Después de que desdelegues, la cantidad permanece en tu saldo hasta que reclames tus GNS."
     },
     "totalBal": "Balance total",
     "totalClaimed": {

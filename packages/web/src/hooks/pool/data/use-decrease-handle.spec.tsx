@@ -1,24 +1,28 @@
 import { act, renderHook } from "@testing-library/react";
+import BigNumber from "bignumber.js";
 import { createStore, Provider } from "jotai";
 import React from "react";
 
 import { initialPool } from "@models/pool/pool-model";
 import { PoolPositionModel } from "@models/position/pool-position-model";
-import { IncreaseState } from "@states/index";
-import { usePositionData } from "./use-position-data";
+import { useGetPoolSqrtPriceX96 } from "@query/pools";
+import { getAmountsForLiquidity } from "@utils/liquidity-utils";
+import { tickToSqrtPriceX96 } from "@utils/math.utils";
+import { formatOtherPrice } from "@utils/new-number-utils";
+import { makeDisplayTokenAmountString } from "@utils/token-utils";
+import { useManagedPosition } from "./use-managed-position";
 import { useDecreaseHandle } from "./use-decrease-handle";
 
-jest.mock("@states/index", () => {
-  const { atom } = jest.requireActual("jotai");
-  return { IncreaseState: { selectedPosition: atom(null) } };
-});
 jest.mock("@hooks/common/use-custom-router", () => ({
   __esModule: true,
   default: () => ({ getPoolPath: () => "token-a:token-b:3000", getPositionId: () => "1" }),
 }));
-jest.mock("./use-position-data", () => ({ usePositionData: jest.fn() }));
+jest.mock("./use-managed-position", () => ({ useManagedPosition: jest.fn() }));
 jest.mock("./use-select-pool", () => ({
   useSelectPool: () => ({ depositRatio: null, feeBoost: null }),
+}));
+jest.mock("@query/pools", () => ({
+  useGetPoolSqrtPriceX96: jest.fn(),
 }));
 jest.mock("@hooks/token/data/use-gnot-wugnot", () => ({
   useGnotToGnot: () => ({ getGnotPath: (token: unknown) => token }),
@@ -66,10 +70,11 @@ const position: PoolPositionModel = {
   },
 };
 
-function renderDecrease(selected: PoolPositionModel, prefilled: boolean) {
+const refetchPosition = jest.fn();
+
+function renderDecrease(selected: PoolPositionModel) {
   const store = createStore();
-  if (prefilled) store.set(IncreaseState.selectedPosition, selected);
-  (usePositionData as jest.Mock).mockReturnValue({ positions: [selected], refetch: jest.fn() });
+  (useManagedPosition as jest.Mock).mockReturnValue({ selectedPosition: selected, status: "ready", refetch: refetchPosition });
   const hook = renderHook(useDecreaseHandle, {
     wrapper: ({ children }: React.PropsWithChildren) => <Provider store={store}>{children}</Provider>,
   });
@@ -77,28 +82,95 @@ function renderDecrease(selected: PoolPositionModel, prefilled: boolean) {
 }
 
 describe("decrease position balance units", () => {
-  it.each([
-    { source: "a query-loaded position", prefilled: false },
-    { source: "the selected-position state", prefilled: true },
-  ])("normalizes raw balances and USD from $source", ({ prefilled }) => {
-    const { result, store } = renderDecrease(position, prefilled);
-    expect(store.get(IncreaseState.selectedPosition)).toBe(position);
-    expect(store.get(IncreaseState.selectedPosition)).toMatchObject({
-      tokenABalance: "196678919822",
-      tokenBBalance: "813141175833",
+  beforeEach(() => {
+    refetchPosition.mockReset().mockResolvedValue(undefined);
+    (useGetPoolSqrtPriceX96 as jest.Mock).mockReturnValue({
+      data: 2n ** 96n,
+      isSuccess: true,
+      isError: false,
+      refetch: jest.fn(),
     });
+  });
+
+  it("quotes exact withdrawal amounts and USD using live price and rounded liquidity", () => {
+    const currentSqrt = tickToSqrtPriceX96(50);
+    (useGetPoolSqrtPriceX96 as jest.Mock).mockReturnValue({ data: currentSqrt, isSuccess: true });
+    const oddLiquidity = { ...position, liquidity: 10000000000001n };
+    const { result } = renderDecrease(oddLiquidity);
+    const expected = getAmountsForLiquidity(
+      currentSqrt,
+      tickToSqrtPriceX96(position.tickLower),
+      tickToSqrtPriceX96(position.tickUpper),
+      oddLiquidity.liquidity / 2n,
+    );
+    const amountA = makeDisplayTokenAmountString(position.pool.tokenA, expected.amount0) ?? "0";
+    const amountB = makeDisplayTokenAmountString(position.pool.tokenB, expected.amount1) ?? "0";
+    expect(result.current.pooledTokenInfos).toMatchObject({
+      poolAmountA: amountA,
+      poolAmountB: amountB,
+      poolAmountUSDA: formatOtherPrice(BigNumber(amountA).multipliedBy("0.0588"), { isKMB: false }),
+      poolAmountUSDB: formatOtherPrice(BigNumber(amountB).multipliedBy("2"), { isKMB: false }),
+    });
+  });
+
+  it("keeps the last valid quote visible after a background price refresh fails", () => {
+    const { result, rerender } = renderDecrease(position);
+    const quote = result.current.pooledTokenInfos;
+    expect(quote).toEqual(expect.objectContaining({ poolAmountA: expect.stringMatching(/^[1-9]/) }));
+
+    (useGetPoolSqrtPriceX96 as jest.Mock).mockReturnValue({
+      data: 2n ** 96n,
+      isSuccess: false,
+      isError: true,
+    });
+    rerender();
+
+    expect(result.current.positionStatus).toBe("ready");
+    expect(result.current.pooledTokenInfos).toEqual(quote);
+  });
+
+  it("reports an unavailable quote and retries both position and pool price", async () => {
+    const refetchPrice = jest.fn().mockResolvedValue(undefined);
+    (useGetPoolSqrtPriceX96 as jest.Mock).mockReturnValue({
+      data: undefined,
+      isSuccess: false,
+      isError: true,
+      refetch: refetchPrice,
+    });
+    const { result } = renderDecrease(position);
+    expect(result.current.positionStatus).toBe("error");
+    expect(result.current.pooledTokenInfos).toBeNull();
+    await act(async () => { await result.current.refetchPositions(); });
+    expect(refetchPosition).toHaveBeenCalledTimes(1);
+    expect(refetchPrice).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([0n, -1n])("rejects an invalid sqrt price %s", price => {
+    (useGetPoolSqrtPriceX96 as jest.Mock).mockReturnValue({ data: price, isSuccess: true });
+    const { result } = renderDecrease(position);
+    expect(result.current.positionStatus).toBe("error");
+    expect(result.current.pooledTokenInfos).toBeNull();
+  });
+
+  it("normalizes raw balances from a query-loaded position", () => {
+    const { result } = renderDecrease(position);
     expect(result.current.pooledTokenInfos).toMatchObject({
       tokenABalance: "196678.919822",
       tokenBBalance: "813141.175833",
       tokenARemainingAmount: "98339.459911",
       tokenBRemainingAmount: "406570.5879165",
-      poolAmountUSDA: "$5,782.36",
-      poolAmountUSDB: "$813,141.17",
       unClaimTokenAAmount: "1",
       unClaimTokenBAmount: "2",
     });
     expect(position.tokenABalance).toBe("196678919822");
     expect(position.tokenBBalance).toBe("813141175833");
+  });
+
+  it("retains every raw balance digit above 2^53", () => {
+    const large = { ...position, tokenABalance: "9007199254740993" };
+    const { result } = renderDecrease(large);
+    expect(result.current.pooledTokenInfos?.tokenABalance).toBe("9007199254.740993");
+    expect(result.current.pooledTokenInfos?.tokenARemainingAmount).toBe("4503599627.3704965");
   });
 
   it("uses each token's decimals and recomputes remaining balances when the withdrawal percentage changes", () => {
@@ -107,10 +179,9 @@ describe("decrease position balance units", () => {
       tokenBBalance: "1234567890000000000",
       pool: { ...position.pool, tokenB: { ...position.pool.tokenB, decimals: 18 } },
     };
-    const { result } = renderDecrease(mixedDecimals, false);
+    const { result } = renderDecrease(mixedDecimals);
     expect(result.current.pooledTokenInfos?.tokenBBalance).toBe("1.23456789");
     expect(result.current.pooledTokenInfos?.tokenBRemainingAmount).toBe("0.617283945");
-    expect(result.current.pooledTokenInfos?.poolAmountUSDB).toBe("$1.23");
 
     act(() => result.current.setPercent(25));
     expect(result.current.pooledTokenInfos?.tokenARemainingAmount).toBe("147509.1898665");

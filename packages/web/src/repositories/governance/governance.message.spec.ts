@@ -12,7 +12,7 @@ import { makeDelegateMessagesWithApproves, makeUnDelegateMessages } from "@repos
 describe("governance.message.ts", () => {
   it("approves delegation with the exact delegated amount", async () => {
     const caller = "caller";
-    const fetchAllowance = jest.fn(async () => 0);
+    const fetchAllowance = jest.fn(async () => 0n);
     const gnsToken: TokenModel = {
       path: "gns_token_path",
       pkgPath: "gns_package_path",

@@ -7,7 +7,6 @@ import {
   FloatingFocusManager,
   FloatingPortal,
   offset,
-  safePolygon,
   shift,
   size,
   useClick,
@@ -22,6 +21,7 @@ import { useAtomValue } from "jotai";
 import React, { useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { wideTroughSafePolygon } from "@components/common/tooltip/wide-trough-safe-polygon";
 import { formatXgnsApr, UNAVAILABLE_APR, useXgnsAprCopy } from "@layouts/governance/xgns-apr/xgns-apr";
 import type { GovernanceAPRHistory as APRHistoryDay } from "@repositories/governance";
 import { ThemeState } from "@states/index";
@@ -85,7 +85,7 @@ const GovernanceAPRBreakdown: React.FC<GovernanceAPRBreakdownProps> = ({
     ],
   });
   const { getReferenceProps, getFloatingProps } = useInteractions([
-    useHover(context, { move: false, handleClose: safePolygon() }),
+    useHover(context, { move: false, handleClose: wideTroughSafePolygon() }),
     useFocus(context),
     useClick(context),
     useDismiss(context),

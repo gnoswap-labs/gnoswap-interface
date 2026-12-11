@@ -1,5 +1,3 @@
-import React from "react";
-
 import { formatAddress } from "@utils/string-utils";
 
 import { BaseSEOContainer } from "../base-seo-container";

@@ -4,9 +4,9 @@ import {
   autoUpdate,
   flip,
   FloatingArrow,
+  FloatingFocusManager,
   FloatingPortal,
   offset,
-  safePolygon,
   shift,
   useDismiss,
   useFloating,
@@ -25,6 +25,7 @@ import { ThemeState } from "@states/index";
 import { Z_INDEX } from "@styles/zIndex";
 
 import { BaseTooltipWrapper, Content } from "./Tooltip.styles";
+import { wideTroughSafePolygon } from "./wide-trough-safe-polygon";
 
 function useTooltip({ placement }: { placement: Placement }) {
   const [open, setOpen] = useState(false);
@@ -57,7 +58,7 @@ function useTooltip({ placement }: { placement: Placement }) {
 
   const hover = useHover(context, {
     enabled: true,
-    handleClose: safePolygon({ buffer: -Infinity }),
+    handleClose: wideTroughSafePolygon(),
   });
   const focus = useFocus(context, {
     enabled: true,
@@ -90,6 +91,10 @@ interface TooltipProps {
   useBasicZIndex?: boolean;
   onChangeOpen?: (open: boolean) => void;
   interactive?: boolean;
+  /** Opens the tooltip whenever the value changes; hover, focus, and dismissal still close it. */
+  openRequest?: number;
+  /** Puts interactive content in the tab order right after the reference. */
+  focusableContent?: boolean;
 }
 
 const Tooltip: React.FC<React.PropsWithChildren<TooltipProps>> = ({
@@ -105,6 +110,8 @@ const Tooltip: React.FC<React.PropsWithChildren<TooltipProps>> = ({
   useBasicZIndex = false,
   onChangeOpen = undefined,
   interactive = false,
+  openRequest,
+  focusableContent = false,
 }) => {
   const theme = useTheme();
   const themeKey = useAtomValue(ThemeState.themeKey);
@@ -119,6 +126,13 @@ const Tooltip: React.FC<React.PropsWithChildren<TooltipProps>> = ({
   const showTooltipRef = useRef(showTooltip);
 
   const zIndex = useBasicZIndex ? Z_INDEX.tooltip : Z_INDEX.modalTooltip;
+
+  const handledOpenRequest = useRef(openRequest);
+  useEffect(() => {
+    if (openRequest === handledOpenRequest.current) return;
+    handledOpenRequest.current = openRequest;
+    context.onOpenChange(true);
+  }, [openRequest, context]);
 
   // trigger callback
   useEffect(() => {
@@ -165,6 +179,33 @@ const Tooltip: React.FC<React.PropsWithChildren<TooltipProps>> = ({
     };
   }, [showTooltip]);
 
+  const floatingElement = showTooltip ? (
+    <div
+      ref={floatingRef}
+      {...(interactive ? getFloatingProps() : {})}
+      style={{
+        position: strategy,
+        top: y ?? 0,
+        left: x ?? 0,
+        visibility: x == null ? "hidden" : "visible",
+        zIndex: zIndex,
+      }}
+      className={floatClassName}
+    >
+      <FloatingArrow
+        ref={arrowRef}
+        context={context}
+        fill={theme.color.background02}
+        width={20}
+        height={14}
+        tipRadius={4}
+      />
+      <Content themeKey={themeKey} ref={contentRef} className={`${scroll ? "use-scroll show-scroll" : ""}`}>
+        {FloatingContent}
+      </Content>
+    </div>
+  ) : null;
+
   return (
     <>
       <BaseTooltipWrapper
@@ -180,31 +221,12 @@ const Tooltip: React.FC<React.PropsWithChildren<TooltipProps>> = ({
         {children}
       </BaseTooltipWrapper>
       <FloatingPortal>
-        {showTooltip && (
-          <div
-            ref={floatingRef}
-            {...(interactive ? getFloatingProps() : {})}
-            style={{
-              position: strategy,
-              top: y ?? 0,
-              left: x ?? 0,
-              visibility: x == null ? "hidden" : "visible",
-              zIndex: zIndex,
-            }}
-            className={floatClassName}
-          >
-            <FloatingArrow
-              ref={arrowRef}
-              context={context}
-              fill={theme.color.background02}
-              width={20}
-              height={14}
-              tipRadius={4}
-            />
-            <Content themeKey={themeKey} ref={contentRef} className={`${scroll ? "use-scroll show-scroll" : ""}`}>
-              {FloatingContent}
-            </Content>
-          </div>
+        {floatingElement && interactive && focusableContent ? (
+          <FloatingFocusManager context={context} modal={false} initialFocus={-1}>
+            {floatingElement}
+          </FloatingFocusManager>
+        ) : (
+          floatingElement
         )}
       </FloatingPortal>
     </>

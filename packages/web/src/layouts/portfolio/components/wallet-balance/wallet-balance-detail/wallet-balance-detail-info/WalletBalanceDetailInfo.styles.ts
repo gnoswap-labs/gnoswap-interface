@@ -6,15 +6,11 @@ import { media } from "@styles/media";
 export const WalletBalanceDetailInfoWrapper = styled.div`
   ${mixins.flexbox("row", "center", "center")};
   width: 100%;
-  &:last-of-type {
-    min-width: 284px;
-    @media (max-width: 1180px) and (min-width: 969px) {
-      min-width: 261px;
-    }
-  }
+  min-width: 0;
   .wallet-detail-left-side {
     ${mixins.flexbox("column", "flex-start", "flex-start")};
     width: 100%;
+    min-width: 0;
     padding: 23px 35px;
     gap: 16px;
     height: 116px;
@@ -31,6 +27,7 @@ export const WalletBalanceDetailInfoWrapper = styled.div`
 
       ${mixins.flexbox("row", "center", "space-between")};
       padding: 11px;
+      column-gap: 12px;
     }
     ${media.mobile} {
       height: auto;
@@ -67,20 +64,31 @@ export const WalletBalanceDetailInfoWrapper = styled.div`
       }
     }
     .value-wrapper {
-      ${mixins.flexbox("row", "center", "flex-start")};
-      &:last-of-type {
-        ${mixins.flexbox("row", "center", "space-between")};
-      }
+      ${mixins.flexbox("row", "center", "space-between")};
+      min-width: 0;
+      gap: 8px;
       width: 100%;
       @media (max-width: 968px) {
+        flex: 1;
         width: auto;
-        gap: 8px;
       }
       ${media.mobile} {
-        gap: 8px;
+        flex: initial;
+        width: 100%;
       }
-      > div {
-        ${mixins.flexbox("row", "center", "flex-start")};
+      .amount-slot {
+        position: relative;
+        display: flex;
+        flex: 1;
+        min-width: 0;
+      }
+      @media (min-width: 769px) and (max-width: 968px) {
+        .amount-slot:only-child {
+          justify-content: flex-end;
+        }
+      }
+      .amount-slot > .base-tooltip-wrapper {
+        min-width: 0;
       }
       .pule-skeleton {
         display: inline-flex;
@@ -94,9 +102,9 @@ export const WalletBalanceDetailInfoWrapper = styled.div`
           height: 31px;
         }
       }
-      .value {
-        display: inline-flex;
-        width: 100%;
+      .value,
+      .value-measure {
+        white-space: nowrap;
         ${fonts.body2};
         font-weight: 500 !important;
         color: ${({ theme }) => theme.color.text02};
@@ -106,6 +114,21 @@ export const WalletBalanceDetailInfoWrapper = styled.div`
         ${media.mobile} {
           ${fonts.body6};
         }
+      }
+      .value-measure {
+        position: absolute;
+        width: max-content;
+        visibility: hidden;
+        pointer-events: none;
+        &::before {
+          content: attr(data-value);
+        }
+      }
+      .value {
+        display: block;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
         &.has-tooltip {
           &:hover {
             color: ${({ theme }) => theme.color.text07};
@@ -113,21 +136,11 @@ export const WalletBalanceDetailInfoWrapper = styled.div`
           }
         }
       }
-      .hidden-value {
-        opacity: 0;
-        visibility: hidden;
-        position: absolute;
-        z-index: 0;
-        max-width: max-content;
-      }
       .button-wrapper {
-        margin-left: 16px;
+        margin-left: auto;
         flex-shrink: 0;
       }
     }
-  }
-  .wallet-detail-right-side {
-    padding: 12px;
   }
 `;
 

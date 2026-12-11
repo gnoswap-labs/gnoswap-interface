@@ -38,9 +38,11 @@
     "status": {
       "broadcasting": "放送取引",
       "broadcastingMobile": "放送",
+      "confirmationPending": "確認に予想より時間がかかっています。再度開始する前にトランザクションのステータスを確認してください。",
       "failed": "失敗",
       "insuffLiqui": "不十分な流動性",
       "rejected": "不採用",
+      "swapConfirmedNoReceipt": "スワップは確認されましたが、受取額を読み取れませんでした。ポジションは追加されず、トークンはウォレットに残っています。",
       "waitingConf": "確認待ち",
       "waitingConfMobile": "待機中"
     },

@@ -4,7 +4,7 @@ import TokenInfoCell from "@components/common/token-info-cell/TokenInfoCell";
 import { AssetReceiveButton } from "@components/wallet/asset-button/AssetReceiveButton";
 import { AssetSendButton } from "@components/wallet/asset-button/AssetSendButton";
 import { ASSET_INFO, ASSET_INFO_MOBILE, ASSET_INFO_TABLET } from "@constants/skeleton.constant";
-import { isNativeToken } from "@models/token/token-model";
+import { isNativeToken, isTokenTradable } from "@models/token/token-model";
 import { DEVICE_TYPE } from "@styles/media";
 import { GNOT_TOKEN } from "@common/values/token-constant";
 import { QUERY_PARAMETER } from "@constants/page.constant";
@@ -24,6 +24,7 @@ export interface AssetInfoProps {
 
 const AssetInfo: React.FC<AssetInfoProps> = ({ asset, deposit, withdraw, moveTokenPage, breakpoint }) => {
   const { balance, type, path, price } = asset;
+  const transfersDisabled = !!asset.transfersDisabled || !isTokenTradable(asset);
 
   const { prefetch } = usePrefetchNavigation({
     pageType: "TOKEN",
@@ -78,10 +79,10 @@ const AssetInfo: React.FC<AssetInfoProps> = ({ asset, deposit, withdraw, moveTok
         <span className="balance">{price}</span>
       </TableColumn>
       <TableColumn tdWidth={ASSET_INFO.list?.[4].width}>
-        <AssetReceiveButton onClick={onClickDeposit} />
+        <AssetReceiveButton onClick={onClickDeposit} disabled={transfersDisabled} />
       </TableColumn>
       <TableColumn tdWidth={ASSET_INFO.list?.[5].width}>
-        <AssetSendButton onClick={onClickWithdraw} />
+        <AssetSendButton onClick={onClickWithdraw} disabled={transfersDisabled} />
       </TableColumn>
     </AssetInfoWrapper>
   ) : breakpoint !== DEVICE_TYPE.MOBILE ? (
@@ -104,10 +105,10 @@ const AssetInfo: React.FC<AssetInfoProps> = ({ asset, deposit, withdraw, moveTok
         <span className="balance">{price}</span>
       </TableColumn>
       <TableColumn tdWidth={ASSET_INFO_TABLET.list[4].width}>
-        <AssetReceiveButton onClick={onClickDeposit} />
+        <AssetReceiveButton onClick={onClickDeposit} disabled={transfersDisabled} />
       </TableColumn>
       <TableColumn tdWidth={ASSET_INFO_TABLET.list[5].width}>
-        <AssetSendButton onClick={onClickWithdraw} />
+        <AssetSendButton onClick={onClickWithdraw} disabled={transfersDisabled} />
       </TableColumn>
     </AssetInfoWrapper>
   ) : (
@@ -130,10 +131,10 @@ const AssetInfo: React.FC<AssetInfoProps> = ({ asset, deposit, withdraw, moveTok
         <span className="balance">{price}</span>
       </TableColumn>
       <TableColumn tdWidth={ASSET_INFO_MOBILE.list[4].width}>
-        <AssetReceiveButton onClick={onClickDeposit} />
+        <AssetReceiveButton onClick={onClickDeposit} disabled={transfersDisabled} />
       </TableColumn>
       <TableColumn tdWidth={ASSET_INFO_MOBILE.list[5].width}>
-        <AssetSendButton onClick={onClickWithdraw} />
+        <AssetSendButton onClick={onClickWithdraw} disabled={transfersDisabled} />
       </TableColumn>
     </AssetInfoWrapper>
   );

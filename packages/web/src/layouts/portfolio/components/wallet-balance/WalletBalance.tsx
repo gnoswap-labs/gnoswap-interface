@@ -1,8 +1,10 @@
 import React from "react";
 
+import type { PortfolioRewardClaimControls } from "@hooks/portfolio/ui/use-portfolio-reward-claim-controls";
+import type { PortfolioRewardsModel } from "@models/portfolio/portfolio-rewards-model";
 import { TokenModel } from "@models/token/token-model";
 import { TokenPriceModel } from "@models/token/token-price-model";
-import { PositionRewardsResponse, PositionSummaryResponse } from "@repositories/position/response";
+import { PositionSummaryResponse } from "@repositories/position/response";
 import { DEVICE_TYPE } from "@styles/media";
 
 import WalletBalanceDetail, { BalanceDetailInfo } from "./wallet-balance-detail/WalletBalanceDetail";
@@ -17,8 +19,8 @@ interface WalletBalanceProps {
   balanceSummaryInfo: BalanceSummaryInfo;
   balanceDetailInfo: BalanceDetailInfo;
   isSwitchNetwork: boolean;
-  loadngTransactionClaim: boolean;
-  positionRewards: PositionRewardsResponse | null;
+  portfolioRewards: PortfolioRewardsModel | null;
+  claimControls: PortfolioRewardClaimControls;
   positionSummary: PositionSummaryResponse | null;
   tokens: TokenModel[];
   tokenPrices: Record<string, TokenPriceModel>;
@@ -39,8 +41,8 @@ const WalletBalance: React.FC<WalletBalanceProps> = ({
   claimAll,
   breakpoint,
   isSwitchNetwork,
-  loadngTransactionClaim,
-  positionRewards,
+  portfolioRewards,
+  claimControls,
   positionSummary,
   tokens,
   tokenPrices,
@@ -61,10 +63,10 @@ const WalletBalance: React.FC<WalletBalanceProps> = ({
         connected={connected}
         balanceDetailInfo={balanceDetailInfo}
         claimAll={claimAll}
+        claimControls={claimControls}
         breakpoint={breakpoint}
         isSwitchNetwork={isSwitchNetwork}
-        loadngTransactionClaim={loadngTransactionClaim}
-        positionRewards={positionRewards}
+        portfolioRewards={portfolioRewards}
         positionSummary={positionSummary}
         tokens={tokens}
         tokenPrices={tokenPrices}

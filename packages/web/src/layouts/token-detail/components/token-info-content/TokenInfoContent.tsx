@@ -24,7 +24,7 @@ interface TokenInfoContentProps {
       value: string;
     };
   };
-  marketInfo: {
+  marketInfo?: {
     popularity: string;
     lockedTokensUsd: string;
     volumeUsd24h: string;
@@ -47,7 +47,7 @@ const TokenInfoContent: React.FC<TokenInfoContentProps> = ({
     <div css={wrapper}>
       <PricePerformance info={performance} loading={loadingPricePerform} />
       <PriceInformation info={priceInfo} loading={loadingPriceInfo} />
-      <MarketInformation info={marketInfo} loading={loadingMarketInfo} />
+      {marketInfo && <MarketInformation info={marketInfo} loading={loadingMarketInfo} />}
     </div>
   );
 };

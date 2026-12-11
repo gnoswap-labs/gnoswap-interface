@@ -62,8 +62,8 @@ it("shows the pool spot rate rather than the quantized current-tick rate, in eit
     priceID: "b",
   };
   const position: PoolPositionModel = {
-    id: 111,
-    lpTokenId: "111",
+    id: Number("9007199254740993"),
+    lpTokenId: "9007199254740993",
     poolPath: "a:b:3000",
     staked: false,
     owner: "",
@@ -114,6 +114,9 @@ it("shows the pool spot rate rather than the quantized current-tick rate, in eit
       </GnoswapThemeProvider>
     </JotaiProvider>,
   );
+
+  expect(screen.getByText("ID #9007199254740993")).toBeInTheDocument();
+  expect(document.getElementById("9007199254740993")).toBeInTheDocument();
 
   expect(screen.getByText(/1 GNOT = 0\.0000794548 GNS/)).toBeInTheDocument();
   fireEvent.click(screen.getByText(/1 GNOT = 0\.0000794548 GNS/).parentElement!.querySelector(".icon-wrapper")!);

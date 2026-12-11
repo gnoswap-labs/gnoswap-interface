@@ -19,8 +19,8 @@ import { TokenTitleWrapper, TokenValueWrapper, tooltipWrapper, wrapper } from ".
 interface SelectLiquidityListItemProps {
   disabled?: boolean;
   position: PoolPositionModel;
-  checkedList: number[];
-  onCheckedItem: (checked: boolean, path: number) => void;
+  checkedList: string[];
+  onCheckedItem: (checked: boolean, id: string) => void;
 }
 
 const TooltipContent: React.FC<{
@@ -48,7 +48,7 @@ const TooltipContent: React.FC<{
     <div css={tooltipWrapper()}>
       <TokenTitleWrapper>
         <div className="title">{t("StakePosition:positionList.item.tooltip.tokenID")}</div>
-        <div className="title">#{position.id}</div>
+        <div className="title">#{position.lpTokenId}</div>
       </TokenTitleWrapper>
       {renderTokenValue(position.pool.tokenA, position.tokenABalance)}
       {renderTokenValue(position.pool.tokenB, position.tokenBBalance)}
@@ -65,10 +65,11 @@ const SelectLiquidityListItem: React.FC<SelectLiquidityListItemProps> = ({
   disabled = false,
 }) => {
   const { width } = useWindowSize();
+  const { t } = useTranslation();
 
   const checked = useMemo(() => {
-    return checkedList.includes(position.id);
-  }, [checkedList, position.id]);
+    return checkedList.includes(position.lpTokenId);
+  }, [checkedList, position.lpTokenId]);
 
   const tokenA = useMemo(() => {
     return position.pool.tokenA;
@@ -90,15 +91,16 @@ const SelectLiquidityListItem: React.FC<SelectLiquidityListItemProps> = ({
     <li css={wrapper(checked)}>
       <div className="left-content">
         <input
-          id={`checkbox-item-${position.id}`}
+          id={`checkbox-item-${position.lpTokenId}`}
+          aria-label={`${t("StakePosition:positionList.item.tooltip.tokenID")} #${position.lpTokenId}`}
           type="checkbox"
           checked={checked}
           disabled={disabled}
-          onChange={e => onCheckedItem(e.target.checked, position.id)}
+          onChange={e => onCheckedItem(e.target.checked, position.lpTokenId)}
           autoComplete={"off"}
           spellCheck={"false"}
         />
-        <label htmlFor={`checkbox-item-${position.id}`} />
+        <label htmlFor={`checkbox-item-${position.lpTokenId}`} />
         <Tooltip placement="top" FloatingContent={<TooltipContent position={position} disabled={disabled} />}>
           <div className="logo-wrapper">
             <DoubleLogo

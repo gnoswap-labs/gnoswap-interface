@@ -24,8 +24,8 @@ import {
 
 interface RemoveLiquiditySelectListItemProps {
   position: PoolPositionModel;
-  checkedList: number[];
-  onCheckedItem: (checked: boolean, id: number) => void;
+  checkedIds: ReadonlySet<string>;
+  onCheckedItem: (checked: boolean, id: string) => void;
   disabled?: boolean;
 }
 
@@ -69,14 +69,12 @@ const TooltipContent: React.FC<TooltipProps> = ({ position, disabled }) => {
 
 const RemoveLiquiditySelectListItem: React.FC<RemoveLiquiditySelectListItemProps> = ({
   position,
-  checkedList,
+  checkedIds,
   onCheckedItem,
   disabled = false,
 }) => {
   const { width } = useWindowSize();
-  const checked = useMemo(() => {
-    return checkedList.includes(position.id);
-  }, [checkedList, position.id]);
+  const checked = checkedIds.has(position.lpTokenId);
 
   const tokenA = useMemo(() => {
     return position.pool.tokenA;
@@ -99,15 +97,15 @@ const RemoveLiquiditySelectListItem: React.FC<RemoveLiquiditySelectListItemProps
   const Checkbox = (
     <>
       <input
-        id={`checkbox-item-${position.id}`}
+        id={`checkbox-item-${position.lpTokenId}`}
         type="checkbox"
         disabled={disabled}
         checked={checked}
-        onChange={e => onCheckedItem(e.target.checked, position.id)}
+        onChange={e => onCheckedItem(e.target.checked, position.lpTokenId)}
         autoComplete={"off"}
         spellCheck={"false"}
       />
-      <label htmlFor={`checkbox-item-${position.id}`} />
+      <label htmlFor={`checkbox-item-${position.lpTokenId}`} />
     </>
   );
 

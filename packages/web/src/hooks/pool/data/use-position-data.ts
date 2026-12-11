@@ -3,8 +3,8 @@ import { useWallet } from "@hooks/wallet/data/use-wallet";
 import { useCallback, useMemo } from "react";
 import { useGetPositionsByAddress, useMakePoolPositions } from "@query/positions";
 import { useLoading } from "@hooks/common/use-loading";
-import { QueryKey, UseQueryOptions } from "@tanstack/react-query";
-import { PositionModel } from "@models/position/position-model";
+import { UseQueryOptions } from "@tanstack/react-query";
+import { GetPositionsByAddressResult } from "@repositories/position/response";
 
 export interface UsePositionDataOption {
   address?: string;
@@ -16,10 +16,13 @@ export interface UsePositionDataOption {
   withAvailableStake?: boolean;
   /** API option: when true, only include staked positions. */
   stakedOnly?: boolean;
+  /** API option: true selects staked positions; false selects unstaked positions. */
+  staked?: boolean;
   /** When true, fetch every page instead of a single `page` / `limit` window. */
   fetchAll?: boolean;
   scopeId?: string;
-  queryOption?: UseQueryOptions<PositionModel[], Error, PositionModel[], QueryKey>;
+  queryScope?: number;
+  queryOption?: Omit<UseQueryOptions<GetPositionsByAddressResult, Error>, "queryKey" | "queryFn">;
 }
 
 export const usePositionData = (options?: UsePositionDataOption) => {
@@ -45,8 +48,10 @@ export const usePositionData = (options?: UsePositionDataOption) => {
     withClosed: options?.withClosed,
     withAvailableStake: options?.withAvailableStake,
     stakedOnly: options?.stakedOnly,
+    staked: options?.staked,
     fetchAll: options?.fetchAll,
-  });
+    queryScope: options?.queryScope,
+  }, options?.queryOption);
 
   const { totalCount: totalPositionCount = 0, positions: rawPositions = [] } = data ?? {};
   // Never treat a completed failed request as an empty result.
@@ -101,6 +106,7 @@ export const usePositionData = (options?: UsePositionDataOption) => {
     isError: isError || isPoolError,
     hasPositionData,
     isFetchingWithoutData: isFetchingPosition && data === undefined,
+    isFetchingPosition,
     positions,
     totalPositionCount,
     refetch,

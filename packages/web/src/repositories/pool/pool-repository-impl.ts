@@ -1,12 +1,7 @@
 import { getGRC20Allowance } from "@common/clients/gno-provider";
 import { NetworkClient } from "@common/clients/network-client";
 import { WalletClient } from "@common/clients/wallet-client";
-import {
-  SendTransactionResponse,
-  SendTransactionSuccessResponse,
-  TransactionMessage,
-  WalletResponse,
-} from "@common/clients/wallet-client/protocols";
+import { SendTransactionResponse, TransactionMessage, WalletResponse } from "@common/clients/wallet-client/protocols";
 import { CommonError } from "@common/errors";
 import { PoolError } from "@common/errors/pool";
 import { DEFAULT_GAS_FEE, DEFAULT_GAS_WANTED, DEFAULT_INCENTIVE_CREATION_DEPOSIT_GNS_AMOUNT } from "@common/values";
@@ -22,13 +17,14 @@ import { IncentivizePoolModel, PoolModel } from "@models/pool/pool-model";
 import { PoolStakingModel } from "@models/pool/pool-staking";
 import { PoolStakingSummaryModel } from "@models/pool/pool-staking-summary";
 import {
+  evaluateExpressionToIntegerString,
   evaluateExpressionToNumber,
   evaluateExpressionToObject,
   evaluateExpressionToStrings,
   evaluateExpressionToUint256,
   makeABCIParams,
 } from "@utils/rpc-utils";
-import { generateSendTransactionParams, withTransactionGuard } from "@utils/transaction-utils";
+import { sendGuardedTransaction } from "@utils/transaction-utils";
 import {
   AllowedExternalRewardTokensResponse,
   PoolListResponse,
@@ -81,20 +77,17 @@ export class PoolRepositoryImpl implements PoolRepository {
     }
   };
 
-  getCreationFee = async (): Promise<number> => {
-    try {
-      if (!PACKAGE_POOL_PATH || !this.rpcProvider) {
-        throw new CommonError("FAILED_INITIALIZE_ENVIRONMENT");
-      }
-
-      const param = makeABCIParams("GetPoolCreationFee", []);
-      const response = await this.rpcProvider.evaluateExpression(PACKAGE_POOL_PATH, param);
-
-      return evaluateExpressionToNumber(response);
-    } catch (error) {
-      console.error(error);
-      return 0;
+  getCreationFee = async (): Promise<string> => {
+    if (!PACKAGE_POOL_PATH || !this.rpcProvider) {
+      throw new CommonError("FAILED_INITIALIZE_ENVIRONMENT");
     }
+    const param = makeABCIParams("GetPoolCreationFee", []);
+    const response = await this.rpcProvider.evaluateExpression(PACKAGE_POOL_PATH, param);
+    const fee = evaluateExpressionToIntegerString(response);
+    if (fee === null || fee.startsWith("-")) {
+      throw new Error("Invalid pool creation fee");
+    }
+    return fee;
   };
 
   getIncentiveCreationDeposit = async (): Promise<string> => {
@@ -391,15 +384,10 @@ export class PoolRepositoryImpl implements PoolRepository {
 
     const gasWanted = Number(gasUsed) || DEFAULT_GAS_WANTED;
 
-    const sendTransactionParams = generateSendTransactionParams({
+    return sendGuardedTransaction(this.walletClient, {
       messages,
       gasFee: Number(gasFee) || DEFAULT_GAS_FEE,
       gasWanted: Number(gasWanted.toFixed()),
-      memo: "",
-    });
-
-    return withTransactionGuard(this.walletClient, sendTransactionParams, updatedSendTransactionParams => {
-      return this.walletClient!.sendTransaction(updatedSendTransactionParams || sendTransactionParams);
     });
   };
 
@@ -422,15 +410,10 @@ export class PoolRepositoryImpl implements PoolRepository {
 
     const gasWanted = Number(gasUsed) || DEFAULT_GAS_WANTED;
 
-    const sendTransactionParams = generateSendTransactionParams({
+    return sendGuardedTransaction(this.walletClient, {
       messages,
       gasFee: Number(gasFee) || DEFAULT_GAS_FEE,
       gasWanted: Number(gasWanted.toFixed()),
-      memo: "",
-    });
-
-    return withTransactionGuard(this.walletClient, sendTransactionParams, updatedSendTransactionParams => {
-      return this.walletClient!.sendTransaction(updatedSendTransactionParams || sendTransactionParams);
     });
   };
 
@@ -459,19 +442,16 @@ export class PoolRepositoryImpl implements PoolRepository {
 
     const gasWanted = Number(gasUsed) || DEFAULT_GAS_WANTED;
 
-    const sendTransactionParams = generateSendTransactionParams({
+    return sendGuardedTransaction(this.walletClient, {
       messages,
       gasFee: Number(gasFee) || DEFAULT_GAS_FEE,
       gasWanted: Number(gasWanted.toFixed()),
-      memo: "",
-    });
-
-    return withTransactionGuard(this.walletClient, sendTransactionParams, updatedSendTransactionParams => {
-      return this.walletClient!.sendTransaction(updatedSendTransactionParams || sendTransactionParams);
     });
   };
 
-  removeExternalIncentive = async (request: RemoveExternalIncentiveRequest): Promise<string | null> => {
+  removeExternalIncentive = async (
+    request: RemoveExternalIncentiveRequest,
+  ): Promise<WalletResponse<SendTransactionResponse<string[] | null>>> => {
     if (!this.rpcProvider) {
       throw new CommonError("FAILED_INITIALIZE_GNO_PROVIDER");
     }
@@ -494,25 +474,16 @@ export class PoolRepositoryImpl implements PoolRepository {
 
     const gasWanted = Number(gasUsed) || DEFAULT_GAS_WANTED;
 
-    const sendTransactionParams = generateSendTransactionParams({
+    return sendGuardedTransaction(this.walletClient, {
       messages,
       gasFee: Number(gasFee) || DEFAULT_GAS_FEE,
       gasWanted: Number(gasWanted.toFixed()),
-      memo: "",
-    });
-
-    return withTransactionGuard(this.walletClient, sendTransactionParams, updatedSendTransactionParams => {
-      return this.walletClient!.sendTransaction(updatedSendTransactionParams || sendTransactionParams);
-    }).then(response => {
-      if (response.code !== 0 || !response.data) {
-        throw new PoolError("FAILED_TO_REMOVE_INCENTIVE");
-      }
-      const data = response?.data as SendTransactionSuccessResponse<string[]>;
-      return data?.hash || null;
     });
   };
 
-  collectExternalIncentivePenalty = async (request: CollectExternalIncentivePenaltyRequest): Promise<string | null> => {
+  collectExternalIncentivePenalty = async (
+    request: CollectExternalIncentivePenaltyRequest,
+  ): Promise<WalletResponse<SendTransactionResponse<string[] | null>>> => {
     if (!this.rpcProvider) {
       throw new CommonError("FAILED_INITIALIZE_GNO_PROVIDER");
     }
@@ -532,21 +503,10 @@ export class PoolRepositoryImpl implements PoolRepository {
 
     const gasWanted = Number(gasUsed) || DEFAULT_GAS_WANTED;
 
-    const sendTransactionParams = generateSendTransactionParams({
+    return sendGuardedTransaction(this.walletClient, {
       messages,
       gasFee: Number(gasFee) || DEFAULT_GAS_FEE,
       gasWanted: Number(gasWanted.toFixed()),
-      memo: "",
-    });
-
-    return withTransactionGuard(this.walletClient, sendTransactionParams, updatedSendTransactionParams => {
-      return this.walletClient!.sendTransaction(updatedSendTransactionParams || sendTransactionParams);
-    }).then(response => {
-      if (response.code !== 0 || !response.data) {
-        throw new PoolError("FAILED_TO_COLLECT_INCENTIVE");
-      }
-      const data = response?.data as SendTransactionSuccessResponse<string[]>;
-      return data?.hash || null;
     });
   };
 

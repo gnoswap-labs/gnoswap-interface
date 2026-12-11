@@ -10,7 +10,7 @@ export interface SelectTokenIncentivizeProps {
   keyword: string;
   defaultTokens: TokenModel[];
   tokens: TokenModel[];
-  tokenPrices: { [key in string]: number | null };
+  tokenPrices: { [key in string]: number | string | null };
   changeKeyword: (keyword: string) => void;
   changeToken: (token: TokenModel) => void;
   close: () => void;
@@ -22,13 +22,11 @@ const SelectTokenIncentivize: React.FC<SelectTokenIncentivizeProps> = ({ tokens,
 
   const getTokenPrice = useCallback(
     (token: TokenModel) => {
-      const tokenPrice = tokenPrices[token.priceID];
-      if (!tokenPrice || tokenPrice === null || Number.isNaN(tokenPrice)) {
+      const tokenPrice = tokenPrices[token.path];
+      if (tokenPrice === null || tokenPrice === undefined || !BigNumber(tokenPrice).isFinite() || BigNumber(tokenPrice).isZero()) {
         return "-";
       }
-      return BigNumber(tokenPrice)
-        .dividedBy(Math.pow(10, token.decimals ?? 0))
-        .toFormat();
+      return BigNumber(tokenPrice).shiftedBy(-token.decimals).toFormat();
     },
     [tokenPrices],
   );

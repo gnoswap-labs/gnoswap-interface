@@ -1,5 +1,6 @@
 import React, { useCallback, useMemo } from "react";
 import { Trans, useTranslation } from "react-i18next";
+import BigNumber from "bignumber.js";
 
 import Badge, { BADGE_TYPE } from "@components/common/badge/Badge";
 import Button, { ButtonHierarchy } from "@components/common/button/Button";
@@ -7,6 +8,7 @@ import DoubleLogo from "@components/common/double-logo/DoubleLogo";
 import IconClose from "@components/common/icons/IconCancel";
 import { IconCircleExclamationMark } from "@components/common/icons/IconExclamationRound";
 import IconInfo from "@components/common/icons/IconInfo";
+import LoadingSpinner from "@components/common/loading-spinner/LoadingSpinner";
 import MissingLogo from "@components/common/missing-logo/MissingLogo";
 import Tooltip from "@components/common/tooltip/Tooltip";
 import WarningCard from "@components/common/warning-card/WarningCard";
@@ -28,12 +30,15 @@ import {
 
 interface Props {
   selectedPositions: PoolPositionModel[];
-  allPositions: PoolPositionModel[];
+  disabled: boolean;
+  loading?: boolean;
+  scanError?: boolean;
+  onRetry?: () => void;
   close: () => void;
   onSubmit: ({ rpcProvider }: { rpcProvider: GnoProvider | null }) => void;
 }
 
-const RemovePositionModal: React.FC<Props> = ({ selectedPositions, close, onSubmit }) => {
+const RemovePositionModal: React.FC<Props> = ({ selectedPositions, disabled, loading, scanError, onRetry, close, onSubmit }) => {
   const { t } = useTranslation();
 
   const { rpcProvider } = useGnoswapContext();
@@ -71,11 +76,13 @@ const RemovePositionModal: React.FC<Props> = ({ selectedPositions, close, onSubm
       { fee: 0n, rewards: 0n, liquidity: 0n },
     );
 
+    if (result.liquidity === 0n) return formatRate(null);
+
     return formatRate(Number((result.fee / result.liquidity).toString()) / 1000);
   }, [selectedPositions]);
 
   const hasFee = unclaimedFees.reduce((exist, current) => {
-    return exist || current.amount !== 0;
+    return exist || (current.amount !== null && BigNumber(current.amount).isGreaterThan(0));
   }, false);
 
   return (
@@ -91,7 +98,14 @@ const RemovePositionModal: React.FC<Props> = ({ selectedPositions, close, onSubm
           <div className="box-item">
             <h4>{t("RemovePosition:posi")}</h4>
             <div className="item-content">
-              {selectedPositions.map((position, index) => (
+              {loading && <div role="status"><LoadingSpinner /></div>}
+              {scanError && (
+                <div role="alert">
+                  {t("Error:issues")}{" "}
+                  <button type="button" onClick={onRetry}>{t("Pool:chart.retry")}</button>
+                </div>
+              )}
+              {!loading && !scanError && selectedPositions.map((position, index) => (
                 <div key={index}>
                   <div className="label-logo">
                     <DoubleLogo
@@ -193,6 +207,7 @@ const RemovePositionModal: React.FC<Props> = ({ selectedPositions, close, onSubm
             <div className="button-wrapper">
               <Button
                 text={t("RemovePosition:confRemoveModal.title")}
+                disabled={disabled}
                 style={{
                   hierarchy: ButtonHierarchy.Primary,
                   fullWidth: true,

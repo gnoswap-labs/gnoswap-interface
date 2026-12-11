@@ -7,7 +7,7 @@ import { DEFAULT_GAS_FEE } from "@common/values";
 import { GnoProvider } from "@gnolang/gno-js-client";
 import { TokenModel } from "@models/token/token-model";
 import { makeQueryParameter } from "@utils/network.utils";
-import { withTransactionGuard, generateSendTransactionParams } from "@utils/transaction-utils";
+import { sendGuardedTransaction } from "@utils/transaction-utils";
 import { LaunchpadRepository } from "./launchpad-repository";
 import {
   makeCollectRewardWithDepositBydepositIDMessage,
@@ -29,7 +29,6 @@ import {
   LaunchpadProjectDetailsInfo,
   nullLaunchpadProjectDetailsInfo,
   LaunchpadParticipationInfo,
-  nullLaunchpadParticipationInfo,
   nullLaunchpadSummaryInfo,
 } from "./model";
 import { LaunchpadProjectSummaryModel } from "@models/launchpad";
@@ -129,22 +128,21 @@ export class LaunchpadRepositoryImpl implements LaunchpadRepository {
 
     const encodedProjectId = encodeURIComponent(projectID);
 
-    const response = await this.networkClient
-      .get<APIResponse<GetLaunchpadParticipationInfosResponse>>({
-        url: `launchpad/projects/${encodedProjectId}/participation/${address}`,
-      })
-      .catch(e => {
-        console.error("Launchpad: Failed to fetch GetLaunchpadParticipationInfos", e);
-        return null;
-      });
+    // A failed request must reach the caller: an empty list means the account has no deposits.
+    const response = await this.networkClient.get<APIResponse<GetLaunchpadParticipationInfosResponse>>({
+      url: `launchpad/projects/${encodedProjectId}/participation/${address}`,
+    });
 
-    if (!response?.data?.data) {
-      return nullLaunchpadParticipationInfo;
+    const data = response?.data?.data;
+    if (!data || typeof data !== "object") {
+      throw new Error("Invalid launchpad participation response");
+    }
+    // Normalize empty participation entries without masking a request failure.
+    if (data.participationInfos != null && !Array.isArray(data.participationInfos)) {
+      throw new Error("Invalid launchpad participation response");
     }
 
-    const data: LaunchpadParticipationInfo = response.data.data;
-
-    return data;
+    return { participationInfos: data.participationInfos ?? [] };
   };
 
   async depositLaunchpadPoolBy(
@@ -167,11 +165,7 @@ export class LaunchpadRepositoryImpl implements LaunchpadRepository {
       (tokenKey, owner, spender) => getGRC20Allowance(this.gnoProvider!, tokenKey, owner, spender),
     );
 
-    const sendTransactionParams = generateSendTransactionParams({ messages, gasFee: DEFAULT_GAS_FEE, memo: "" });
-
-    return withTransactionGuard(this.walletClient, sendTransactionParams, updatedSendTransactionParams => {
-      return this.walletClient!.sendTransaction(updatedSendTransactionParams || sendTransactionParams);
-    });
+    return sendGuardedTransaction(this.walletClient, { messages, gasFee: DEFAULT_GAS_FEE });
   }
 
   async collectRewardBydepositId(depositID: string, caller: string): Promise<WalletResponse<{ hash: string }>> {
@@ -179,11 +173,7 @@ export class LaunchpadRepositoryImpl implements LaunchpadRepository {
       throw new CommonError("FAILED_INITIALIZE_WALLET");
     }
     const messages = makeCollectRewardBydepositIdMessage({ depositID, caller });
-    const sendTransactionParams = generateSendTransactionParams({ messages, gasFee: DEFAULT_GAS_FEE, memo: "" });
-
-    return withTransactionGuard(this.walletClient, sendTransactionParams, updatedSendTransactionParams => {
-      return this.walletClient!.sendTransaction(updatedSendTransactionParams || sendTransactionParams);
-    });
+    return sendGuardedTransaction(this.walletClient, { messages, gasFee: DEFAULT_GAS_FEE });
   }
 
   async collectRewardByDepositIds(depositIDs: string[], caller: string): Promise<WalletResponse<{ hash: string }>> {
@@ -193,11 +183,7 @@ export class LaunchpadRepositoryImpl implements LaunchpadRepository {
 
     const messages = makeCollectRewardByDepositIdsMessage({ depositIDs, caller });
 
-    const sendTransactionParams = generateSendTransactionParams({ messages, gasFee: DEFAULT_GAS_FEE, memo: "" });
-
-    return withTransactionGuard(this.walletClient, sendTransactionParams, updatedSendTransactionParams => {
-      return this.walletClient!.sendTransaction(updatedSendTransactionParams || sendTransactionParams);
-    });
+    return sendGuardedTransaction(this.walletClient, { messages, gasFee: DEFAULT_GAS_FEE });
   }
 
   collectRewardWithDepositBydepositId(depositID: string, caller: string): Promise<WalletResponse<{ hash: string }>> {
@@ -207,11 +193,7 @@ export class LaunchpadRepositoryImpl implements LaunchpadRepository {
 
     const messages = makeCollectRewardWithDepositBydepositIDMessage({ depositID, caller });
 
-    const sendTransactionParams = generateSendTransactionParams({ messages, gasFee: DEFAULT_GAS_FEE, memo: "" });
-
-    return withTransactionGuard(this.walletClient, sendTransactionParams, updatedSendTransactionParams => {
-      return this.walletClient!.sendTransaction(updatedSendTransactionParams || sendTransactionParams);
-    });
+    return sendGuardedTransaction(this.walletClient, { messages, gasFee: DEFAULT_GAS_FEE });
   }
 
   collectRewardWithDepositByDepositIds(
@@ -235,10 +217,6 @@ export class LaunchpadRepositoryImpl implements LaunchpadRepository {
 
     const messages = [...endedPoolRewardMessages, ...activePoolRewardMessages];
 
-    const sendTransactionParams = generateSendTransactionParams({ messages, gasFee: DEFAULT_GAS_FEE, memo: "" });
-
-    return withTransactionGuard(this.walletClient, sendTransactionParams, updatedSendTransactionParams => {
-      return this.walletClient!.sendTransaction(updatedSendTransactionParams || sendTransactionParams);
-    });
+    return sendGuardedTransaction(this.walletClient, { messages, gasFee: DEFAULT_GAS_FEE });
   }
 }

@@ -2,7 +2,8 @@ import { PriceImpactStatus, SwapRateAction } from "@hooks/swap/data/use-swap-han
 import { SwapTokenInfo } from "@models/swap/swap-token-info";
 import GnoswapThemeProvider from "@providers/gnoswap-theme-provider/GnoswapThemeProvider";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { Provider as JotaiProvider } from "jotai";
+import { createStore, Provider as JotaiProvider } from "jotai";
+import { CommonState } from "@states/index";
 import SwapCardContent from "./SwapCardContent";
 
 jest.mock("@hooks/common/use-gnoswap-context", () => ({
@@ -181,5 +182,23 @@ describe("SwapCardContent Component", () => {
         </GnoswapThemeProvider>
       </JotaiProvider>,
     );
+  });
+
+  it.each([
+    ["first", ".first-section"],
+    ["second", ".second-section"],
+  ])("opens a selector of tradable tokens only from the %s token picker", (_side, section) => {
+    const store = createStore();
+    const { container } = render(
+      <JotaiProvider store={store}>
+        <GnoswapThemeProvider>
+          <SwapCardContent {...baseProps} />
+        </GnoswapThemeProvider>
+      </JotaiProvider>,
+    );
+
+    fireEvent.click(container.querySelector(`${section} .token-selector > div`)!);
+
+    expect(store.get(CommonState.modalContent)?.props).toMatchObject({ tradableOnly: true });
   });
 });

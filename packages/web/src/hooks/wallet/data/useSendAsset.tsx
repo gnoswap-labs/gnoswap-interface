@@ -29,7 +29,7 @@ const useSendAsset = () => {
   const { updateBalances, refetchGrc20Balances } = useTokenData(true);
 
   // ---------- broadcast helpers ----------
-  const { broadcastLoading, broadcastSuccess, broadcastError, broadcastRejected } = useBroadcastHandler();
+  const { beginBroadcast } = useBroadcastHandler();
   const { getMessage } = useMessage();
 
   // ---------- local ui state ----------
@@ -66,6 +66,7 @@ const useSendAsset = () => {
   );
 
   const onSubmit = async (request: Request, type: "Native" | "GRC20") => {
+    const { broadcastLoading, broadcastSuccess, broadcastError, broadcastRejected } = beginBroadcast();
     setLoading(true);
 
     const walletType = walletClient?.getWalletType();
@@ -92,7 +93,6 @@ const useSendAsset = () => {
             tokenAAmount: tokenAmount,
           }),
           onUpdate: async () => {
-            await refetchGrc20Balances();
             await updateBalances();
           },
           onEmit: async () => {

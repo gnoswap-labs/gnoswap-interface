@@ -52,16 +52,12 @@ const TrendingCardListContainer: React.FC = () => {
   );
 
   const trendingCryptoList = useMemo(() => {
-    return (trending ?? [])
-      ?.map((item: ITrending) => {
+    return trending
+      .map((item: ITrending) => {
         const tempToken =
           (tokens.find((token: TokenModel) => token.path === item.tokenPath) as TokenModel) ?? defaultToken;
         const priceChange = item.tokenPrice24hChange || 0;
-        const status = (() => {
-          if (priceChange === "" || Number(priceChange) >= 0) return "up";
-
-          return "down";
-        })();
+        const status = Number(priceChange) >= 0 ? "up" : "down";
         return {
           token: {
             ...tempToken,

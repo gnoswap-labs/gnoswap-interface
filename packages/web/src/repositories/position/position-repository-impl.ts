@@ -44,10 +44,10 @@ import {
   RepositionLiquiditySuccessResponse,
 } from "./response";
 import { ClaimRequest } from "./request/claim-request";
-import { withTransactionGuard, generateSendTransactionParams } from "@utils/transaction-utils";
+import { sendGuardedTransaction } from "@utils/transaction-utils";
 
 const ALL_POSITIONS_PAGE_SIZE = 50;
-const ALL_POSITIONS_MAX_PAGES = 100;
+const ALL_POSITIONS_SCAN_ATTEMPTS = 2;
 
 export class PositionRepositoryImpl implements PositionRepository {
   private networkClient: NetworkClient | null;
@@ -96,6 +96,9 @@ export class PositionRepositoryImpl implements PositionRepository {
     if (!this.networkClient) {
       throw new CommonError("FAILED_INITIALIZE_PROVIDER");
     }
+    if (options?.staked !== undefined && options?.stakedOnly !== undefined) {
+      throw new Error("staked and stakedOnly cannot be combined");
+    }
     const queries = [
       options?.poolPath !== undefined ? `poolPath=${options.poolPath}` : "",
       options?.page !== undefined ? `page=${options.page}` : "",
@@ -103,6 +106,7 @@ export class PositionRepositoryImpl implements PositionRepository {
       options?.withClosed !== undefined ? `withClosed=${options.withClosed}` : "",
       options?.withAvailableStake !== undefined ? `withAvailableStake=${options.withAvailableStake}` : "",
       options?.stakedOnly !== undefined ? `stakedOnly=${options.stakedOnly}` : "",
+      options?.staked !== undefined ? `staked=${options.staked}` : "",
     ];
     const queryString = queries.filter(item => !!item).join("&");
 
@@ -127,41 +131,52 @@ export class PositionRepositoryImpl implements PositionRepository {
     address: string,
     options?: Omit<GetPositionsByAddressOptions, "page" | "limit">,
   ): Promise<GetPositionsByAddressResult> => {
-    const positions: PositionModel[] = [];
-    let totalCount = 0;
+    let driftError = "Position list total changed during pagination";
+    for (let attempt = 0; attempt < ALL_POSITIONS_SCAN_ATTEMPTS; attempt++) {
+      const positions: PositionModel[] = [];
+      const seen = new Set<string>();
+      let totalCount: number | undefined;
 
-    for (let page = 1; page <= ALL_POSITIONS_MAX_PAGES; page++) {
-      const result = await this.getPositionsByAddress(address, {
-        ...options,
-        page,
-        limit: ALL_POSITIONS_PAGE_SIZE,
-      });
-      positions.push(...result.positions);
-      totalCount = result.totalCount;
+      for (let page = 1; ; page++) {
+        const result = await this.getPositionsByAddress(address, {
+          ...options,
+          page,
+          limit: ALL_POSITIONS_PAGE_SIZE,
+        });
+        if (totalCount === undefined) {
+          totalCount = result.totalCount;
+        } else if (result.totalCount !== totalCount) {
+          driftError = "Position list total changed during pagination";
+          break;
+        }
 
-      if (result.positions.length < ALL_POSITIONS_PAGE_SIZE || positions.length >= totalCount) {
-        break;
+        let duplicate = false;
+        for (const position of result.positions) {
+          if (seen.has(position.lpTokenId)) {
+            duplicate = true;
+            break;
+          }
+          seen.add(position.lpTokenId);
+        }
+        if (duplicate) {
+          driftError = "Position list contains duplicate entries";
+          break;
+        }
+        positions.push(...result.positions);
+
+        // Same-count offset churn without duplicates can still omit a position.
+        if (positions.length === totalCount) return { positions, totalCount };
+        if (
+          positions.length > totalCount ||
+          result.positions.length < ALL_POSITIONS_PAGE_SIZE ||
+          page >= Math.max(1, Math.ceil(totalCount / ALL_POSITIONS_PAGE_SIZE))
+        ) {
+          throw new Error("Incomplete position list response");
+        }
       }
     }
 
-    return { positions, totalCount };
-  };
-
-  getPositionRewardsByAddress = async (address: string, poolPath?: string): Promise<PositionRewardsResponse> => {
-    if (!this.networkClient) {
-      throw new CommonError("FAILED_INITIALIZE_PROVIDER");
-    }
-
-    const response = await this.networkClient.get<{
-      data: PositionRewardsResponse;
-    }>({
-      url: "/users/" + address + "/position/reward" + (poolPath ? `?poolPath=${encodeURIComponent(poolPath)}` : ""),
-    });
-
-    if (!response?.data?.data) {
-      throw new Error("Missing position rewards response");
-    }
-    return response.data.data;
+    throw new Error(driftError);
   };
 
   getPositionRewardsByAddressAndId = async (
@@ -228,15 +243,10 @@ export class PositionRepositoryImpl implements PositionRepository {
 
     const gasWanted = Number(gasUsed) || DEFAULT_GAS_WANTED;
 
-    const sendTransactionParams = generateSendTransactionParams({
+    return sendGuardedTransaction(this.walletClient, {
       messages,
       gasFee: Number(gasFee) || DEFAULT_GAS_FEE,
       gasWanted: Number(gasWanted.toFixed()),
-      memo: "",
-    });
-
-    return withTransactionGuard(this.walletClient, sendTransactionParams, updatedSendTransactionParams => {
-      return this.walletClient!.sendTransaction(updatedSendTransactionParams || sendTransactionParams);
     });
   };
 
@@ -274,15 +284,10 @@ export class PositionRepositoryImpl implements PositionRepository {
 
     const gasWanted = Number(gasUsed) || DEFAULT_GAS_WANTED;
 
-    const sendTransactionParams = generateSendTransactionParams({
+    return sendGuardedTransaction(this.walletClient, {
       messages,
       gasFee: Number(gasFee) || DEFAULT_GAS_FEE,
       gasWanted: Number(gasWanted.toFixed()),
-      memo: "",
-    });
-
-    return withTransactionGuard(this.walletClient, sendTransactionParams, updatedSendTransactionParams => {
-      return this.walletClient!.sendTransaction(updatedSendTransactionParams || sendTransactionParams);
     });
   };
 
@@ -298,14 +303,10 @@ export class PositionRepositoryImpl implements PositionRepository {
 
     const gasWanted = Number(gasUsed) || DEFAULT_GAS_WANTED;
 
-    const sendTransactionParams = generateSendTransactionParams({
+    return sendGuardedTransaction(this.walletClient, {
       messages,
       gasFee: Number(gasFee) || DEFAULT_GAS_FEE,
       gasWanted: Number(gasWanted.toFixed()),
-    });
-
-    return withTransactionGuard(this.walletClient, sendTransactionParams, updatedSendTransactionParams => {
-      return this.walletClient!.sendTransaction(updatedSendTransactionParams || sendTransactionParams);
     });
   };
 
@@ -328,14 +329,10 @@ export class PositionRepositoryImpl implements PositionRepository {
 
     const gasWanted = Number(gasUsed) || DEFAULT_GAS_WANTED;
 
-    const sendTransactionParams = generateSendTransactionParams({
+    return sendGuardedTransaction(this.walletClient, {
       messages,
       gasFee: Number(gasFee) || DEFAULT_GAS_FEE,
       gasWanted: Number(gasWanted.toFixed()),
-    });
-
-    return withTransactionGuard(this.walletClient, sendTransactionParams, updatedSendTransactionParams => {
-      return this.walletClient!.sendTransaction(updatedSendTransactionParams || sendTransactionParams);
     });
   };
 
@@ -362,14 +359,10 @@ export class PositionRepositoryImpl implements PositionRepository {
 
     const gasWanted = Number(gasUsed) || DEFAULT_GAS_WANTED;
 
-    const sendTransactionParams = generateSendTransactionParams({
+    return sendGuardedTransaction(this.walletClient, {
       messages,
       gasFee: Number(gasFee) || DEFAULT_GAS_FEE,
       gasWanted: Number(gasWanted.toFixed()),
-    });
-
-    return withTransactionGuard(this.walletClient, sendTransactionParams, updatedSendTransactionParams => {
-      return this.walletClient!.sendTransaction(updatedSendTransactionParams || sendTransactionParams);
     });
   };
 
@@ -392,14 +385,10 @@ export class PositionRepositoryImpl implements PositionRepository {
 
     const gasWanted = Number(gasUsed) || DEFAULT_GAS_WANTED;
 
-    const sendTransactionParams = generateSendTransactionParams({
+    return sendGuardedTransaction(this.walletClient, {
       messages,
       gasFee: Number(gasFee) || DEFAULT_GAS_FEE,
       gasWanted: Number(gasWanted.toFixed()),
-    });
-
-    return withTransactionGuard(this.walletClient, sendTransactionParams, updatedSendTransactionParams => {
-      return this.walletClient!.sendTransaction(updatedSendTransactionParams || sendTransactionParams);
     });
   };
 
@@ -422,14 +411,10 @@ export class PositionRepositoryImpl implements PositionRepository {
 
     const gasWanted = Number(gasUsed) || DEFAULT_GAS_WANTED;
 
-    const sendTransactionParams = generateSendTransactionParams({
+    return sendGuardedTransaction(this.walletClient, {
       messages,
       gasFee: Number(gasFee) || DEFAULT_GAS_FEE,
       gasWanted: Number(gasWanted.toFixed()),
-    });
-
-    return withTransactionGuard(this.walletClient, sendTransactionParams, updatedSendTransactionParams => {
-      return this.walletClient!.sendTransaction(updatedSendTransactionParams || sendTransactionParams);
     });
   };
 
@@ -452,14 +437,10 @@ export class PositionRepositoryImpl implements PositionRepository {
 
     const gasWanted = Number(gasUsed) || DEFAULT_GAS_WANTED;
 
-    const sendTransactionParams = generateSendTransactionParams({
+    return sendGuardedTransaction(this.walletClient, {
       messages,
       gasFee: Number(gasFee) || DEFAULT_GAS_FEE,
       gasWanted: Number(gasWanted.toFixed()),
-    });
-
-    return withTransactionGuard(this.walletClient, sendTransactionParams, updatedSendTransactionParams => {
-      return this.walletClient!.sendTransaction(updatedSendTransactionParams || sendTransactionParams);
     });
   };
 

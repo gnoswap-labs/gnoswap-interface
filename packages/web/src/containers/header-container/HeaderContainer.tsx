@@ -111,7 +111,6 @@ const HeaderContainer: React.FC = () => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     return storageData.map((item: any) => {
       if (!item.isLiquid) {
-        const currentToken = listTokens.find((token: TokenModel) => token.path === item?.token?.path);
         const temp: TokenPriceModel = tokenPrices[item?.token?.path] ?? {};
         const isGnot = item?.token?.path === "ugnot";
         const tempWuGnot: TokenPriceModel = tokenPrices[wugnotPath] ?? {};
@@ -124,11 +123,6 @@ const HeaderContainer: React.FC = () => {
         const price = formatPrice(transferData.usd);
         return {
           ...item,
-          token: currentToken
-            ? {
-                ...item.token,
-              }
-            : item.token,
           price: price,
           priceOf1d: {
             status: dataToday.status,
@@ -150,7 +144,7 @@ const HeaderContainer: React.FC = () => {
         };
       }
     });
-  }, [recentsData, poolList, listTokens, tokenPrices]);
+  }, [recentsData, poolList, tokenPrices]);
 
   const mostLiquidity: Token[] = useMemo(() => {
     let temp = poolList;

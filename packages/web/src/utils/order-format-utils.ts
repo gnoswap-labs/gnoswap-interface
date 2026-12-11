@@ -7,7 +7,6 @@ import { formatPrice, formatTokenAmount } from "./new-number-utils";
 import { subscriptFormat } from "./number-utils";
 
 const ORDER_DATE_TIME_FORMAT = "YYYY-MM-DD HH:mm:ss";
-const ORDER_DATE_FORMAT = "YYYY-MM-DD";
 
 /** Drops trailing fraction zeros while keeping any K/M/B suffix: `1.50K` → `1.5K`, `12.00` → `12`. */
 export function trimFractionZeros(value: string): string {
@@ -107,12 +106,6 @@ export function formatOrderMarketPrice(price: BigNumber.Value | null | undefined
 export function formatOrderDateTime(unixSeconds: number | null | undefined): string {
   if (!unixSeconds) return "-";
   return dayjs(unixSeconds * 1000).format(ORDER_DATE_TIME_FORMAT);
-}
-
-/** Unix seconds as local `YYYY-MM-DD`. */
-export function formatOrderDate(unixSeconds: number | null | undefined): string {
-  if (!unixSeconds) return "-";
-  return dayjs(unixSeconds * 1000).format(ORDER_DATE_FORMAT);
 }
 
 /** Basis points as a percentage: `15` → `0.15%`. */

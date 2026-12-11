@@ -1,7 +1,9 @@
 import React from "react";
 import { useTranslation } from "react-i18next";
 
-import { useGetLeaderboard, useGetLeaderboardByAddress, useNextUpdateTime } from "@query/leaderboard";
+import { useQueryClient } from "@tanstack/react-query";
+import { QUERY_KEY } from "@query/query-keys";
+import { useGetLeaderboardByAddress, useNextUpdateTime } from "@query/leaderboard";
 import { getTimeDiffInMilliseconds, getTimeDiffInSeconds, secondsToTime } from "@common/utils/date-util";
 import { useAddress } from "@hooks/common/use-address";
 
@@ -11,10 +13,10 @@ import { Height24, TextWrapper } from "./NextUpdate.styles";
 import Tooltip from "@components/common/tooltip/Tooltip";
 
 interface NextUpdateProps {
-  readonly page: number;
+  readonly roundId?: number;
 }
 
-export default function NextUpdate({ page }: NextUpdateProps) {
+export default function NextUpdate({ roundId }: NextUpdateProps) {
   const { t } = useTranslation();
 
   const { address } = useAddress();
@@ -22,13 +24,13 @@ export default function NextUpdate({ page }: NextUpdateProps) {
   const [seconds, setSeconds] = React.useState<number | null>(null);
   const timeoutRef = React.useRef<NodeJS.Timeout | null>(null);
 
-  const { refetch: refetchLeaderboard } = useGetLeaderboard({ limit: 100, page });
-  const { refetch: refetchLeaderboardByAddress } = useGetLeaderboardByAddress(address || "");
+  const queryClient = useQueryClient();
+  const { refetch: refetchLeaderboardByAddress } = useGetLeaderboardByAddress(address || "", roundId);
 
   // Functions to run when it's time to update
   const handleUpdate = () => {
     // Refetch leaderboard data
-    refetchLeaderboard();
+    void queryClient.invalidateQueries({ queryKey: [QUERY_KEY.leaderboardList] });
 
     // If an address exists, refetch the leaderboard data for that address too
     if (address) {
@@ -66,7 +68,7 @@ export default function NextUpdate({ page }: NextUpdateProps) {
         clearTimeout(timeoutRef.current);
       }
     };
-  }, [data, address]);
+  }, [data, address, roundId]);
 
   // Update remaining time every 1 second
   React.useEffect(() => {

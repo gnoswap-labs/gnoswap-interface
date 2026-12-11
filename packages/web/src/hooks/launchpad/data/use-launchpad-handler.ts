@@ -29,7 +29,6 @@ type DepositButtonStateType =
   | "ENTER_AMOUNT"
   | "AMOUNT_TOO_LOW"
   | "INSUFFICIENT_BALANCE"
-  | "SELECT_POOL"
   | "IS_NOT_DEPOSIT_ALLOWED"
   | "DEPOSIT";
 
@@ -56,10 +55,9 @@ export const useLaunchpadHandler = () => {
 
   const depositConditions = useAtomValue(LaunchpadState.depositConditions);
   const [, setIsShowConditionTooltip] = useAtom(LaunchpadState.isShowConditionTooltip);
-  const selectPoolId = useAtomValue(LaunchpadState.selectLaunchpadPool);
 
   const { connected: connectedWallet, account, isSwitchNetwork, switchNetwork } = useWallet();
-  const { displayBalanceMap, tokens, isFetched: isFetchedTokens } = useTokenData(true);
+  const { displayBalanceStringMap, tokens, isFetched: isFetchedTokens } = useTokenData(true);
   const gnsToken = useMemo(() => tokens.find(token => token.path === GNS_TOKEN.path) ?? GNS_TOKEN, [tokens]);
 
   const { launchpadRepository } = useGnoswapContext();
@@ -97,8 +95,11 @@ export const useLaunchpadHandler = () => {
       return displayXGnsBalance.isGreaterThanOrEqualTo(conditionAmount);
     } else {
       const token = getLaunchpadConditionToken(condition, tokens);
+      // Exact balances from the connected wallet's own balance queries; the number map rounds large balances.
       const balance =
-        displayBalanceMap[token?.priceID ?? condition.tokenPath] ?? displayBalanceMap[condition.tokenPath] ?? 0;
+        displayBalanceStringMap[token?.priceID ?? condition.tokenPath] ??
+        displayBalanceStringMap[condition.tokenPath] ??
+        0;
       return BigNumber(balance).isGreaterThanOrEqualTo(conditionAmount);
     }
   });
@@ -137,16 +138,7 @@ export const useLaunchpadHandler = () => {
         ),
       DexEvent.LAUNCHPAD_DEPOSIT,
       messageData,
-      response => {
-        if (!response) {
-          return messageData;
-        }
-        return {
-          ...messageData,
-        };
-      },
       emitCallback,
-      undefined,
       removeReferrerFromLocalStorage,
     );
   };
@@ -191,14 +183,6 @@ export const useLaunchpadHandler = () => {
       },
       DexEvent.LAUNCHPAD_COLLECT_REWARD,
       messageData,
-      response => {
-        if (!response) {
-          return messageData;
-        }
-        return {
-          ...messageData,
-        };
-      },
       emitCallback,
     );
   };
@@ -269,14 +253,6 @@ export const useLaunchpadHandler = () => {
       },
       DexEvent.LAUNCHPAD_COLLECT_REWARD,
       messageData,
-      response => {
-        if (!response) {
-          return messageData;
-        }
-        return {
-          ...messageData,
-        };
-      },
       emitCallback,
     );
   };
@@ -296,9 +272,6 @@ export const useLaunchpadHandler = () => {
     if (compareAmountFn(gnsAmountInput.amount, gnsAmountInput.balance) > 0) {
       return "INSUFFICIENT_BALANCE";
     }
-    if (selectPoolId === null) {
-      return "SELECT_POOL";
-    }
     if (Number(gnsAmountInput.amount) < DEPOSIT_MIN_AMOUNT) {
       return "AMOUNT_TOO_LOW";
     }
@@ -306,7 +279,7 @@ export const useLaunchpadHandler = () => {
       return "IS_NOT_DEPOSIT_ALLOWED";
     }
     return "DEPOSIT";
-  }, [selectPoolId, connectedWallet, gnsAmountInput.amount, gnsAmountInput.balance, isSwitchNetwork, isDepositAllowed]);
+  }, [connectedWallet, gnsAmountInput.amount, gnsAmountInput.balance, isSwitchNetwork, isDepositAllowed]);
 
   const depositButtonText = useMemo(() => {
     switch (depositButtonState) {
@@ -320,8 +293,6 @@ export const useLaunchpadHandler = () => {
         return t("Launchpad:common.button.amountTooLow");
       case "INSUFFICIENT_BALANCE":
         return t("Launchpad:common.button.insufficientBalance");
-      case "SELECT_POOL":
-        return t("Launchpad:common.button.selectPool");
       case "IS_NOT_DEPOSIT_ALLOWED":
         return t("Launchpad:common.button.conditionsArentMet");
       case "DEPOSIT":

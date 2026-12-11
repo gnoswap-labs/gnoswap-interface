@@ -1,3 +1,5 @@
+import type { GnoProvider } from "@gnolang/gno-js-client";
+import { AdenaClient } from "@common/clients/wallet-client/adena/adena-client";
 import { NetworkClient } from "@common/clients/network-client";
 import {
   HttpDeleteRequestParam,
@@ -7,6 +9,11 @@ import {
   HttpResponse,
 } from "@common/clients/network-client/protocols";
 import { PoolListResponse, PoolRepository, PoolRepositoryImpl, PoolRepositoryMock } from ".";
+
+jest.mock("@constants/environment.constant", () => ({
+  ...jest.requireActual("@constants/environment.constant"),
+  PACKAGE_POOL_PATH: "gno.land/r/test/pool",
+}));
 
 class MockNetworkClient implements NetworkClient {
   public getCalls: HttpGetRequestParam[] = [];
@@ -89,6 +96,15 @@ describe("getPools", () => {
   });
 });
 
+describe("getCreationFee", () => {
+  it("preserves raw integer digits above 2^53 and rejects an invalid RPC response", async () => {
+    const evaluateExpression = jest.fn().mockResolvedValueOnce("(9007199254740993 uint64)").mockResolvedValueOnce("invalid");
+    const repository = new PoolRepositoryImpl(null, { evaluateExpression } as unknown as GnoProvider, null);
+    await expect(repository.getCreationFee()).resolves.toBe("9007199254740993");
+    await expect(repository.getCreationFee()).rejects.toThrow("Invalid pool creation fee");
+  });
+});
+
 describe("getPoolDetail", () => {
   it("success", async () => {
     const pools = await poolRepository.getPoolDetailByPoolPath("");
@@ -165,5 +181,35 @@ describe("getLiquidityTicksOfPoolByPath", () => {
     ]);
     expect(ticks).toEqual([{ tick: 1, liquidityNet }]);
     expect(typeof ticks[0].liquidityNet).toBe("string");
+  });
+});
+
+describe.each(["removeExternalIncentive", "collectExternalIncentivePenalty"] as const)("%s", method => {
+  const request = { poolPath: "pool", incentiveID: "1" };
+  const setup = () => {
+    const wallet = new AdenaClient();
+    wallet.getAddress = jest.fn().mockResolvedValue("caller");
+    wallet.getWalletType = jest.fn().mockReturnValue("ADENA");
+    wallet.addEstablishedSite = jest.fn().mockResolvedValue({ code: 0 });
+    wallet.sendTransaction = jest.fn().mockResolvedValue({ code: 0, data: { hash: "hash" } });
+    const repository = new PoolRepositoryImpl(null, {} as GnoProvider, wallet);
+    return { wallet, submit: () => repository[method](request) };
+  };
+
+  it("returns the wallet rejection", async () => {
+    const { wallet, submit } = setup();
+    wallet.sendTransaction = jest.fn().mockResolvedValue({ code: 4000, data: null });
+    await expect(submit()).resolves.toEqual(expect.objectContaining({ code: 4000 }));
+  });
+
+  it("returns a guard failure when establishing the site fails", async () => {
+    const { wallet, submit } = setup();
+    wallet.addEstablishedSite = jest.fn().mockRejectedValue(new Error("wallet locked"));
+    await expect(submit()).resolves.toEqual(expect.objectContaining({ code: 5000 }));
+  });
+
+  it("returns the success code and transaction hash", async () => {
+    const { submit } = setup();
+    await expect(submit()).resolves.toEqual(expect.objectContaining({ code: 0, data: { hash: "hash" } }));
   });
 });

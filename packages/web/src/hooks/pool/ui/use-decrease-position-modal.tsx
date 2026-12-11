@@ -1,28 +1,26 @@
+import { useQueryClient } from "@tanstack/react-query";
 import BigNumber from "bignumber.js";
-import { useAtom } from "jotai";
-import { useCallback, useMemo } from "react";
+import { useAtom, useStore } from "jotai";
+import { useRef } from "react";
 
-import { ERROR_VALUE } from "@common/errors/adena";
-import { GNOT_TOKEN, WUGNOT_TOKEN } from "@common/values/token-constant";
+import { toTxOutcome, type TxOutcome } from "@utils/tx-outcome";
+import { toReceivedToken } from "@utils/common";
 import { RANGE_STATUS_OPTION, SwapFeeTierInfoMap, SwapFeeTierType } from "@constants/option.constant";
-import { useAddress } from "@hooks/common/use-address";
-import { useBroadcastHandler } from "@hooks/common/use-broadcast-handler";
+import { useTxOutcomeFeedback } from "@hooks/common/use-tx-outcome-feedback";
 import { useClearModal } from "@hooks/common/use-clear-modal";
 import useRouter from "@hooks/common/use-custom-router";
 import { useGnoswapContext } from "@hooks/common/use-gnoswap-context";
-import { useInvalidateQueries } from "@hooks/common/use-invalidate-queries";
-import { useMessage } from "@hooks/common/use-message";
-import { useTransactionConfirmModal } from "@hooks/common/use-transaction-confirm-modal";
 import { useTransactionEventStore } from "@hooks/common/use-transaction-event-store";
 import { useWallet } from "@hooks/wallet/data/use-wallet";
+import { isCurrentWallet } from "@hooks/wallet/data/use-wallet.util";
 import { TokenModel } from "@models/token/token-model";
-import { QUERY_KEY } from "@query/query-keys";
 import { DexEvent } from "@repositories/common";
 import { CommonState } from "@states/index";
-import { delay } from "@utils/common";
-import { makeDisplayTokenAmount } from "@utils/token-utils";
+import { createPoolMutationRefresh } from "@utils/pool-cache";
+import { makeDisplayTokenAmountString } from "@utils/token-utils";
+import { getAmountsForLiquidity } from "@utils/liquidity-utils";
+import { tickToSqrtPriceX96 } from "@utils/math.utils";
 
-import { BROADCAST_ERROR_VALUE } from "@common/errors/broadcast/broadcast-error";
 import { useTokenData } from "@hooks/token/data/use-token-data";
 import { DecreaseLiquidityRequest } from "@repositories/position/request";
 import { makePoolPath } from "@utils/pool-utils";
@@ -59,21 +57,21 @@ export const useDecreasePositionModal = ({
   calculatedLiquidity,
   pooledTokenInfos,
 }: DecreasePositionModal): Props => {
-  const { walletClient, currentChainId } = useWallet();
+  const { account, walletClient, currentChainId, availNetwork } = useWallet();
+  const store = useStore();
   const router = useRouter();
-  const { address } = useAddress();
+  const address = account?.address;
   const clearModal = useClearModal();
 
-  const { positionRepository } = useGnoswapContext();
-  const { invalidateQueryKey } = useInvalidateQueries();
+  const { positionRepository, poolRepository } = useGnoswapContext();
+  const queryClient = useQueryClient();
 
-  const onSuccessClose = useCallback(() => {
+  const onSuccessClose = () => {
     clearModal();
     router.back();
-  }, [clearModal, router]);
+  };
 
-  const { broadcastRejected, broadcastSuccess, broadcastLoading, broadcastError } = useBroadcastHandler();
-  const { openModal: openTransactionConfirmModal } = useTransactionConfirmModal();
+  const beginFeedback = useTxOutcomeFeedback({ event: DexEvent.REMOVE, onSuccessClose });
   const { enqueueEvent } = useTransactionEventStore();
 
   const poolPath = makePoolPath(tokenA, tokenB, swapFeeTier);
@@ -84,172 +82,108 @@ export const useDecreasePositionModal = ({
   const [, setOpenedModal] = useAtom(CommonState.openedModal);
   const [, setModalContent] = useAtom(CommonState.modalContent);
 
-  const handleRefreshData = useCallback(async () => {
-    invalidateQueryKey("DecreasePosition", [
-      [QUERY_KEY.pools],
-      [QUERY_KEY.positions, currentChainId, address],
-      [QUERY_KEY.positionSummary, currentChainId, address],
-      [QUERY_KEY.positionRewards, currentChainId, address],
-      [QUERY_KEY.poolDetail, poolPath],
-      [QUERY_KEY.poolLiquidityTicks],
-    ]);
-  }, [invalidateQueryKey, poolPath, currentChainId, address]);
+  const confirmationInFlightRef = useRef(false);
 
-  const { getMessage } = useMessage();
-
-  const tokenTransform = useCallback((token: TokenModel) => {
-    if (token.path === GNOT_TOKEN.path) {
-      return WUGNOT_TOKEN;
-    }
-
-    return token;
-  }, []);
-
-  const amountInfo = useMemo(() => {
-    if (!tokenA || !tokenB || !swapFeeTier) {
-      return null;
-    }
-    return {
-      tokenA,
-      tokenB,
-      feeRate: SwapFeeTierInfoMap[swapFeeTier].rateStr,
-    };
-  }, [swapFeeTier, tokenA, tokenB]);
-
-  const buildWalletAction = async (request: DecreaseLiquidityRequest) => {
-    return await positionRepository.decreaseLiquidity(request).catch(() => null);
-  };
-
-  const decreaseLiquidity = useCallback(async () => {
-    if (!address || !tokenA || !tokenB) {
-      return false;
+  const decreaseLiquidity = async (isActive: () => boolean): Promise<void> => {
+    const { showResult, showPending } = beginFeedback();
+    if (!address || !tokenA || !tokenB || !availNetwork || !isCurrentWallet(store, account, walletClient)) {
+      return;
     }
 
     const deadline = (Math.floor(Date.now() / 1000) + 60 * 5).toString();
 
-    const poolAmountA = BigNumber(pooledTokenInfos?.poolAmountA ?? 0).toNumber();
-    const poolAmountB = BigNumber(pooledTokenInfos?.poolAmountB ?? 0).toNumber();
-
-    const walletType = walletClient?.getWalletType();
-
-    if (walletType === "ADENA") {
-      broadcastLoading(
-        getMessage(DexEvent.REMOVE, "pending", {
-          tokenASymbol: tokenTransform(tokenA).symbol,
-          tokenBSymbol: tokenTransform(tokenB).symbol,
-          tokenAAmount: Number(pooledTokenInfos?.poolAmountA).toLocaleString("en-US", {
-            maximumFractionDigits: tokenTransform(tokenA).decimals,
-          }),
-          tokenBAmount: Number(pooledTokenInfos?.poolAmountB).toLocaleString("en-US", {
-            maximumFractionDigits: tokenTransform(tokenB).decimals,
-          }),
-        }),
-      );
+    // The slippage minimums need the exact amounts the contract pays out, so read the on-chain price now.
+    const sqrtPriceX96 = pooledTokenInfos ? await poolRepository.getPoolSqrtPriceX96(poolPath).catch(() => null) : null;
+    if (!isActive() || !isCurrentWallet(store, account, walletClient)) return;
+    if (!pooledTokenInfos || !sqrtPriceX96) {
+      showResult({ kind: "error" });
+      return;
     }
+    const expectedAmounts = getAmountsForLiquidity(
+      sqrtPriceX96,
+      tickToSqrtPriceX96(pooledTokenInfos.tickLower),
+      tickToSqrtPriceX96(pooledTokenInfos.tickUpper),
+      BigInt(calculatedLiquidity),
+    );
 
-    const defaultMessageData = {
-      tokenASymbol: tokenTransform(tokenA).symbol,
-      tokenBSymbol: tokenTransform(tokenB).symbol,
-      tokenAAmount: Number(poolAmountA).toLocaleString("en-US", {
-        maximumFractionDigits: tokenA.decimals,
-      }),
-      tokenBAmount: Number(poolAmountB).toLocaleString("en-US", {
-        maximumFractionDigits: tokenB.decimals,
-      }),
+    const poolAmountA = pooledTokenInfos.poolAmountA ?? "0";
+    const poolAmountB = pooledTokenInfos.poolAmountB ?? "0";
+
+    const receivedTokenA = toReceivedToken(tokenA);
+    const receivedTokenB = toReceivedToken(tokenB);
+    const messageData = {
+      tokenASymbol: receivedTokenA.symbol,
+      tokenBSymbol: receivedTokenB.symbol,
+      tokenAAmount: BigNumber(poolAmountA).decimalPlaces(tokenA.decimals).toFormat(),
+      tokenBAmount: BigNumber(poolAmountB).decimalPlaces(tokenB.decimals).toFormat(),
     };
+
+    showPending(messageData);
 
     const request: DecreaseLiquidityRequest = {
       lpTokenId: positionId,
       calculatedLiquidity,
       tokenA,
       tokenB,
-      tokenAAmount: poolAmountA,
-      tokenBAmount: poolAmountB,
+      tokenAAmountRaw: expectedAmounts.amount0.toString(),
+      tokenBAmountRaw: expectedAmounts.amount1.toString(),
       slippage,
       caller: address,
       deadline,
     };
 
-    const result = await buildWalletAction(request);
-
-    if (result) {
-      if (result.code === 0 || result.code === ERROR_VALUE.TRANSACTION_FAILED.status) {
-        enqueueEvent({
-          txHash: result.data?.hash,
-          action: DexEvent.REMOVE,
-          visibleEmitResult: true,
-          checkWugnotTransfer: true,
-          formatData: response => {
-            if (!response) {
-              return defaultMessageData;
-            }
-            return {
-              ...defaultMessageData,
-              tokenAAmount: Number(makeDisplayTokenAmount(tokenTransform(tokenA), response[4])).toLocaleString(
-                "en-US",
-                {
-                  maximumFractionDigits: tokenTransform(tokenA).decimals,
-                },
-              ),
-              tokenBAmount: Number(makeDisplayTokenAmount(tokenTransform(tokenB), response[5])).toLocaleString(
-                "en-US",
-                {
-                  maximumFractionDigits: tokenTransform(tokenB).decimals,
-                },
-              ),
-            };
-          },
-          onUpdate: async () => {
-            updateBalances();
-          },
-          onEmit: async () => {
-            await delay(1000);
-            handleRefreshData();
-          },
-          onSuccess: handleRefreshData,
-        });
-      }
-
-      if (result.code === 0 && result?.data) {
-        openTransactionConfirmModal();
-        broadcastSuccess(getMessage(DexEvent.REMOVE, "success", defaultMessageData, result.data.hash), onSuccessClose);
-      } else if (
-        result.code === ERROR_VALUE.TRANSACTION_REJECTED.status // 4000
-      ) {
-        broadcastRejected(getMessage(DexEvent.REMOVE, "error", defaultMessageData));
-      } else {
-        broadcastError(BROADCAST_ERROR_VALUE.DEFAULT);
-      }
+    let outcome: TxOutcome;
+    try {
+      outcome = toTxOutcome(await positionRepository.decreaseLiquidity(request));
+    } catch {
+      outcome = { kind: "error" };
     }
-    return true;
-  }, [
-    address,
-    tokenA,
-    tokenB,
-    pooledTokenInfos,
-    walletClient,
-    positionId,
-    calculatedLiquidity,
-    slippage,
-    getMessage,
-    tokenTransform,
-    enqueueEvent,
-    updateBalances,
-    handleRefreshData,
-    onSuccessClose,
-    openTransactionConfirmModal,
-    broadcastLoading,
-    broadcastSuccess,
-    broadcastRejected,
-    broadcastError,
-  ]);
+    showResult(outcome, messageData);
+    if (outcome.kind === "success" || outcome.kind === "failed") {
+      enqueueEvent({
+        txHash: outcome.txHash,
+        action: DexEvent.REMOVE,
+        visibleEmitResult: true,
+        checkWugnotTransfer: true,
+        formatData: response => {
+          if (!response) {
+            return messageData;
+          }
+          return {
+            ...messageData,
+            tokenAAmount: BigNumber(makeDisplayTokenAmountString(receivedTokenA, response[4]) ?? "0").toFormat(),
+            tokenBAmount: BigNumber(makeDisplayTokenAmountString(receivedTokenB, response[5]) ?? "0").toFormat(),
+          };
+        },
+        ...createPoolMutationRefresh(queryClient, {
+          poolPaths: [poolPath],
+          chainId: currentChainId,
+          address,
+          updateBalances,
+        }),
+      });
+    }
+  };
 
-  const openModal = useCallback(() => {
-    if (!amountInfo) {
+  const confirmDecreaseLiquidity = async (isActive: () => boolean): Promise<void> => {
+    if (confirmationInFlightRef.current || !isActive()) return;
+    confirmationInFlightRef.current = true;
+    return decreaseLiquidity(isActive).finally(() => {
+      confirmationInFlightRef.current = false;
+    });
+  };
+
+  const openModal = () => {
+    if (!tokenA || !tokenB || !swapFeeTier) {
       return;
     }
-    setOpenedModal(true);
-    setModalContent(
+    const amountInfo = {
+      tokenA,
+      tokenB,
+      feeRate: SwapFeeTierInfoMap[swapFeeTier].rateStr,
+    };
+    const isActive = (): boolean => store.get(CommonState.openedModal) && store.get(CommonState.modalContent) === modal;
+    const modal = (
       <DecreasePositionModalContainer
         amountInfo={amountInfo}
         minPriceStr={minPriceStr}
@@ -257,10 +191,12 @@ export const useDecreasePositionModal = ({
         rangeStatus={rangeStatus}
         calculateLiquidity={calculatedLiquidity}
         pooledTokenInfos={pooledTokenInfos}
-        confirm={decreaseLiquidity}
-      />,
+        confirm={() => confirmDecreaseLiquidity(isActive)}
+      />
     );
-  }, [setModalContent, setOpenedModal, decreaseLiquidity, amountInfo, pooledTokenInfos]);
+    setOpenedModal(true);
+    setModalContent(modal);
+  };
 
   return {
     openModal,

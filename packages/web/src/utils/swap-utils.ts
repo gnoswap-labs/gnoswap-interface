@@ -5,7 +5,6 @@ import { SwapSummaryInfo } from "@models/swap/swap-summary-info";
 import {
   getAmount0ForLiquidity,
   getAmount1ForLiquidity,
-  getAmountsForLiquidity,
   getLiquidityForAmount0,
   getLiquidityForAmount1,
 } from "./liquidity-utils";
@@ -13,7 +12,52 @@ import { tickToSqrtPriceX96 } from "./math.utils";
 import { toNumberFormat } from "./number-utils";
 import { convertToKMB } from "./stake-position-utils";
 
-const LOG10001 = Math.log(1.0001);
+const Q192 = Q96 * Q96;
+const Q192_DECIMAL_INVERSE = BigNumber(5).pow(192).shiftedBy(-192);
+
+function decimalPriceFraction(price: string | number | bigint): [bigint, bigint] | null {
+  const value = BigNumber(price.toString());
+  if (!value.isFinite() || !value.isGreaterThan(0)) {
+    return null;
+  }
+  const [whole, fraction = ""] = value.toFixed().split(".");
+  return [BigInt(`${whole}${fraction}`), 10n ** BigInt(fraction.length)];
+}
+
+function integerSqrt(value: bigint): bigint {
+  if (value < 2n) return value;
+  let result = 1n << BigInt(Math.ceil(value.toString(2).length / 2));
+  let next = (result + value / result) >> 1n;
+  while (next < result) {
+    result = next;
+    next = (result + value / result) >> 1n;
+  }
+  return result;
+}
+
+function nearestTickForFraction(numerator: bigint, denominator: bigint, tickSpacing: number): number {
+  if (!Number.isInteger(tickSpacing) || tickSpacing <= 0) return NaN;
+  const scaledPrice = numerator * Q192;
+  const maxTick = MAX_TICK - (MAX_TICK % tickSpacing);
+  let low = -maxTick / tickSpacing;
+  let high = maxTick / tickSpacing;
+  while (low < high) {
+    const middle = Math.floor((low + high + 1) / 2);
+    const sqrt = tickToSqrtPriceX96(middle * tickSpacing);
+    if (sqrt * sqrt * denominator <= scaledPrice) low = middle;
+    else high = middle - 1;
+  }
+  if (low === maxTick / tickSpacing) return low * tickSpacing;
+
+  const lowerSqrt = tickToSqrtPriceX96(low * tickSpacing);
+  const upperSqrt = tickToSqrtPriceX96((low + 1) * tickSpacing);
+  return (scaledPrice >= lowerSqrt * upperSqrt * denominator ? low + 1 : low) * tickSpacing;
+}
+
+function nearestTickForPrice(price: string | number | bigint, tickSpacing: number): number {
+  const fraction = decimalPriceFraction(price);
+  return fraction ? nearestTickForFraction(fraction[0], fraction[1], tickSpacing) : NaN;
+}
 
 export function makeSwapFeeTier(value: string | number): SwapFeeTierType {
   for (const swapFeeTierInfo of Object.values(SwapFeeTierInfoMap)) {
@@ -33,24 +77,17 @@ export function makeSwapFeeTierByTickSpacing(tickSpacing: number): SwapFeeTierTy
   return "NONE";
 }
 
-export function priceToTick(price: number | bigint) {
-  const logPrice = Math.log(Number(price));
-  return Math.round(BigNumber(logPrice).dividedBy(LOG10001).toNumber());
+export function priceToTick(price: number | bigint | string) {
+  return nearestTickForPrice(price, 1);
 }
 
-export function priceToBoundedTick(price: number | bigint, feeTier: SwapFeeTierType) {
+export function priceToBoundedTick(price: number | bigint | string, feeTier: SwapFeeTierType) {
   const { minTick, minPrice, maxTick, maxPrice } = SwapFeeTierMaxPriceRangeMap[feeTier];
-  const currentPrice = Number(price);
+  const currentPrice = BigNumber(price.toString());
 
-  if (currentPrice <= minPrice) {
-    return minTick;
-  }
-
-  if (currentPrice >= maxPrice) {
-    return maxTick;
-  }
-
-  return Math.max(minTick, Math.min(maxTick, priceToTick(currentPrice)));
+  if (currentPrice.isLessThanOrEqualTo(minPrice)) return minTick;
+  if (currentPrice.isGreaterThanOrEqualTo(maxPrice)) return maxTick;
+  return Math.max(minTick, Math.min(maxTick, priceToTick(price)));
 }
 
 export function findNearPrice(price: number, tickSpacing: number) {
@@ -79,45 +116,23 @@ export function findNearPrice(price: number, tickSpacing: number) {
   return previousPrice;
 }
 
-export function priceToNearTick(price: number, tickSpacing: number) {
-  const tickRaw = priceToTick(price);
-  const tickAbs = Math.abs(tickRaw);
-  const mod = tickAbs % tickSpacing;
-  const sign = Math.sign(tickRaw);
-
-  if (mod === 0) {
-    return tickAbs * sign;
-  }
-
-  const maxTick = MAX_TICK - (MAX_TICK % tickSpacing);
-  if (tickAbs > maxTick) {
-    return maxTick * sign;
-  }
-
-  const nearTickAmount = sign > 0 ? tickAbs - mod : tickAbs - mod - tickSpacing;
-  const nearTick = mod > tickSpacing / 2 ? (nearTickAmount + tickSpacing) * sign : nearTickAmount * sign;
-  if (sign > 0) {
-    return nearTick;
-  }
-
-  const minTick = maxTick * -1;
-  return nearTick - tickSpacing > minTick ? nearTick - tickSpacing : minTick;
+export function priceToNearTick(price: number | bigint | string, tickSpacing: number) {
+  return nearestTickForPrice(price, tickSpacing);
 }
 
-export function priceToSqrtX96(price: number): bigint {
-  if (Number.isNaN(price)) {
-    return 0n;
-  }
-  return BigInt(BigNumber(Math.sqrt(price)).multipliedBy(Q96.toString()).toFixed(0));
+export function priceToSqrtX96(price: number | bigint | string): bigint {
+  const fraction = decimalPriceFraction(price);
+  if (!fraction) return 0n;
+  return integerSqrt((fraction[0] * Q192) / fraction[1]);
 }
 
 export function rawBySqrtX96(value: number | bigint | string) {
-  return BigNumber(value.toString()).dividedBy(Q96.toString()).pow(2).toNumber();
+  return BigNumber(value.toString()).pow(2).multipliedBy(Q192_DECIMAL_INVERSE).toNumber();
 }
 
-export function priceX96ToNearTick(priceX96: number | bigint, tickSpacing: number) {
-  const price = rawBySqrtX96(priceX96);
-  return priceToNearTick(price, tickSpacing);
+export function priceX96ToNearTick(priceX96: bigint | string, tickSpacing: number) {
+  const sqrtPrice = BigInt(priceX96);
+  return nearestTickForFraction(sqrtPrice * sqrtPrice, Q192, tickSpacing);
 }
 
 export function tickToPrice(tick: number) {
@@ -177,9 +192,16 @@ export function feeBoostRateByPrices(minPrice: number | null, maxPrice: number |
   return BigNumber(feeBoost).toFixed(2);
 }
 
-export function sqrtPriceX96ToTick(priceX96: number | bigint) {
-  const price = rawBySqrtX96(priceX96.toString());
-  return priceToTick(price);
+export function sqrtPriceX96ToTick(priceX96: bigint | string) {
+  const price = BigInt(priceX96);
+  let low: number = MIN_TICK;
+  let high: number = MAX_TICK;
+  while (low < high) {
+    const middle = Math.floor((low + high + 1) / 2);
+    if (tickToSqrtPriceX96(middle) <= price) low = middle;
+    else high = middle - 1;
+  }
+  return low;
 }
 
 /**
@@ -203,30 +225,22 @@ export function isEndTickBy(tick: number, fee: string): boolean {
 }
 
 export function getDepositAmountsByAmountA(
-  currentPrice: number,
+  _currentPrice: number,
   sqrtPriceX96: bigint,
   minPrice: number,
   maxPrice: number,
   amount: bigint,
 ) {
-  if (maxPrice < currentPrice) {
-    return {
-      amountA: 0,
-      amountB: 0,
-    };
-  }
-  if (minPrice > currentPrice) {
-    return {
-      amountA: amount,
-      amountB: 0,
-    };
-  }
-
   const minPriceX96 = tickToSqrtPriceX96(priceToTick(minPrice));
   const maxPriceX96 = tickToSqrtPriceX96(priceToTick(maxPrice));
+  if (sqrtPriceX96 >= maxPriceX96) {
+    return { amountA: 0n, amountB: 0n };
+  }
+  if (sqrtPriceX96 <= minPriceX96) {
+    return { amountA: amount, amountB: 0n };
+  }
 
   const liquidity = getLiquidityForAmount0(sqrtPriceX96, maxPriceX96, amount);
-
   const amountB = getAmount1ForLiquidity(sqrtPriceX96, minPriceX96, liquidity);
 
   return {
@@ -236,30 +250,22 @@ export function getDepositAmountsByAmountA(
 }
 
 export function getDepositAmountsByAmountB(
-  currentPrice: number,
+  _currentPrice: number,
   sqrtPriceX96: bigint,
   minPrice: number,
   maxPrice: number,
   amount: bigint,
 ) {
-  if (maxPrice < currentPrice) {
-    return {
-      amountA: 0,
-      amountB: amount,
-    };
-  }
-  if (minPrice > currentPrice) {
-    return {
-      amountA: 0,
-      amountB: 0,
-    };
-  }
-
   const minPriceX96 = tickToSqrtPriceX96(priceToTick(minPrice));
   const maxPriceX96 = tickToSqrtPriceX96(priceToTick(maxPrice));
+  if (sqrtPriceX96 >= maxPriceX96) {
+    return { amountA: 0n, amountB: amount };
+  }
+  if (sqrtPriceX96 <= minPriceX96) {
+    return { amountA: 0n, amountB: 0n };
+  }
 
   const liquidity = getLiquidityForAmount1(sqrtPriceX96, minPriceX96, amount);
-
   const amountA = getAmount0ForLiquidity(sqrtPriceX96, maxPriceX96, liquidity);
 
   return {
@@ -268,23 +274,6 @@ export function getDepositAmountsByAmountB(
   };
 }
 
-export function getDepositAmountsByLiquidity(
-  currentPrice: number,
-  minPrice: number,
-  maxPrice: number,
-  liquidity: bigint,
-) {
-  const currentPriceX96 = priceToSqrtX96(currentPrice);
-  const minPriceX96 = priceToSqrtX96(minPrice);
-  const maxPriceX96 = priceToSqrtX96(maxPrice);
-
-  const { amount0, amount1 } = getAmountsForLiquidity(currentPriceX96, minPriceX96, maxPriceX96, liquidity);
-
-  return {
-    amountA: amount0,
-    amountB: amount1,
-  };
-}
 
 type RouterFeeSummary = Pick<SwapSummaryInfo, "tokenB" | "routerFeeAmountRaw" | "tokenBPriceUSD">;
 
@@ -315,39 +304,6 @@ export function formatRouterFeeStr(swapSummaryInfo: RouterFeeSummary | null): st
   return feeUSD.isLessThan(MIN_DISPLAYED_FEE_USD) ? "<$0.01" : `$${toNumberFormat(feeUSD, 2)}`;
 }
 
-export type BroadcastMessageData = {
-  tokenASymbol: string;
-  tokenBSymbol: string;
-  tokenAAmount: string;
-  tokenBAmount: string;
-};
-
-export type SwapResponse = string[];
-
-/**
- * Determines the correct token symbols and amounts based on swap direction.
- *
- * @param broadcastMessage - The original broadcast message containing token symbols
- * @param isExactIn - Whether the swap is exact input (true) or exact output (false)
- * @param response - Array containing the swap response amounts [amount0, amount1]
- * @returns Object with swapped token symbols and amounts based on swap direction
- */
-export function getSwappedTokenData(
-  broadcastMessage: BroadcastMessageData,
-  isExactIn: boolean,
-  response: SwapResponse,
-) {
-  const { tokenASymbol: originalTokenASymbol, tokenBSymbol: originalTokenBSymbol } = broadcastMessage;
-  const [amount0 = "0", amount1 = "0"] = response || [];
-
-  return {
-    token0Symbol: isExactIn ? originalTokenASymbol : originalTokenBSymbol,
-    token1Symbol: isExactIn ? originalTokenBSymbol : originalTokenASymbol,
-    token0Amount: isExactIn ? amount0 : amount1,
-    token1Amount: isExactIn ? amount1 : amount0,
-  };
-}
-
 /**
  * Applies the slippage tolerance to an estimated amount and returns the limit as a decimal string.
  *
@@ -368,9 +324,9 @@ export function calculateSlippageLimitAmount(
     return "0";
   }
 
-  const slippageMultiplier = direction === "EXACT_IN" ? 100 - slippage : 100 + slippage;
+  const slippageMultiplier = direction === "EXACT_IN" ? BigNumber(100).minus(slippage) : BigNumber(100).plus(slippage);
   const roundingMode = direction === "EXACT_IN" ? BigNumber.ROUND_DOWN : BigNumber.ROUND_UP;
-  const limit = estimated.multipliedBy(slippageMultiplier).dividedBy(100).decimalPlaces(decimals, roundingMode);
+  const limit = estimated.multipliedBy(slippageMultiplier).shiftedBy(-2).decimalPlaces(decimals, roundingMode);
 
   if (limit.isLessThanOrEqualTo(0)) {
     return "0";

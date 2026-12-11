@@ -12,12 +12,13 @@ const REFETCH_INTERVAL = 5_000;
 export const useGetSwapExtensionBalances = (
   extensions: SwapExtension[],
   address: string | null,
+  chainId: string | undefined,
   options?: { enabled?: boolean },
 ) => {
   const { rpcProvider } = useGnoswapContext();
   const queries = useQueries({
     queries: extensions.map(extension => ({
-      queryKey: [QUERY_KEY.swapExtensionBalance, extension.originTokenPath, address || ""],
+      queryKey: [QUERY_KEY.swapExtensionBalance, extension.originTokenPath, address || "", chainId],
       queryFn: async () => {
         if (!address || !rpcProvider) {
           throw new Error("Swap extension balance query is unavailable");
@@ -40,6 +41,7 @@ export const useGetSwapExtensionBalances = (
         return balance;
       },
       refetchInterval: REFETCH_INTERVAL,
+      keepPreviousData: false,
       enabled: !!address && !!rpcProvider && options?.enabled !== false,
     })),
   });

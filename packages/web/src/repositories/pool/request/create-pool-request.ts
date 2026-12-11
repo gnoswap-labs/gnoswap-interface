@@ -8,12 +8,12 @@ export interface CreatePoolRequest {
   feeTier: SwapFeeTierType;
   tokenAAmount: string;
   tokenBAmount: string;
-  startPrice: string;
+  startTick: number;
   minTick: number;
   maxTick: number;
   slippage: number;
   caller: string;
-  createPoolFee: number; // fee is Raw Amount
+  createPoolFee: string; // fee is Raw Amount
   referrerAddress: string | null;
   gasFee?: string;
   gasUsed?: string;

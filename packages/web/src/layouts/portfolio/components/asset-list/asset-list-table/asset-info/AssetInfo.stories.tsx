@@ -2,6 +2,7 @@ import { css, Theme } from "@emotion/react";
 import type { Meta, StoryObj } from "@storybook/nextjs";
 import { fn } from "@storybook/test";
 
+import { XGNS_TOKEN } from "@common/values/token-constant";
 import { DEVICE_TYPE } from "@styles/media";
 
 import AssetInfo from "./AssetInfo";
@@ -46,6 +47,13 @@ export const Default: Story = {
     deposit: fn(),
     withdraw: fn(),
     breakpoint: DEVICE_TYPE.WEB,
+  },
+};
+
+export const XGnsDisabledActions: Story = {
+  args: {
+    ...Default.args,
+    asset: { ...XGNS_TOKEN, balance: "1500.5", price: "$0", transfersDisabled: true },
   },
 };
 

@@ -30,6 +30,8 @@ export interface GetPositionsByAddressOptions {
   withAvailableStake?: boolean;
   /** API option: when true, only include staked positions. */
   stakedOnly?: boolean;
+  /** API option: true selects staked positions; false selects unstaked positions. */
+  staked?: boolean;
 }
 
 export interface PositionRepository {
@@ -43,8 +45,6 @@ export interface PositionRepository {
     address: string,
     options?: Omit<GetPositionsByAddressOptions, "page" | "limit">,
   ) => Promise<GetPositionsByAddressResult>;
-
-  getPositionRewardsByAddress: (address: string, poolPath?: string) => Promise<PositionRewardsResponse | null>;
 
   getPositionRewardsByAddressAndId: (address: string, positionId: string) => Promise<PositionRewardsResponse>;
 

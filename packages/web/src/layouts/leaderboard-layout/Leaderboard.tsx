@@ -1,4 +1,5 @@
 import React from "react";
+import { useRouter } from "next/router";
 
 import { useVideoGuide } from "@hooks/common/use-video-guide";
 import { VIDEO_GUIDE_TYPES } from "@constants/video-guide.constant";
@@ -14,6 +15,8 @@ import LeaderboardLayout from "./LeaderboardLayout";
 import VideoGuideModal from "@components/common/video-guide-modal/VideoGuideModal";
 
 const Leaderboard: React.FC = () => {
+  const { query, isReady } = useRouter();
+  const roundId = typeof query.roundId === "string" && /^\d+$/.test(query.roundId) ? Number(query.roundId) : undefined;
   const {
     currentGuide,
     isOpen: isOpenVideoGuide,
@@ -26,7 +29,7 @@ const Leaderboard: React.FC = () => {
         header={<HeaderContainer />}
         subheader={<LeaderboardSubHeaderContainer onOpenVideoGuide={openVideoGuide} />}
         banner={<LeaderboardBannerContainer />}
-        list={<LeaderboardList />}
+        list={isReady && <LeaderboardList key={roundId ?? "current"} roundId={roundId} />}
         footer={<Footer />}
       />
       {isOpenVideoGuide && isValidVideoGuideType(currentGuide) && (

@@ -15,18 +15,22 @@ import Tooltip from "@components/common/tooltip/Tooltip";
 import { RewardType, DisplayRewardType } from "@constants/option.constant";
 import { pulseSkeletonStyle } from "@constants/skeleton.constant";
 import { useGnotToGnot } from "@hooks/token/data/use-gnot-wugnot";
+import { PortfolioRewardSectionModel, PortfolioRewardsModel } from "@models/portfolio/portfolio-rewards-model";
 import { PoolPositionModel } from "@models/position/pool-position-model";
 import { TokenModel } from "@models/token/token-model";
 import { TokenPriceModel } from "@models/token/token-price-model";
-import { PositionRewardsResponse } from "@repositories/position/response";
 import { DEVICE_TYPE } from "@styles/media";
 import { isGNOTPath } from "@utils/common";
 import { formatOtherPrice, formatPoolPairAmount } from "@utils/new-number-utils";
 import { makeDisplayTokenAmount } from "@utils/token-utils";
-import { buildClaimedRewardInfo } from "@utils/position-reward-utils";
+import { makeFallbackRewardToken, makeRewardTokenMap } from "@utils/position-reward-utils";
 import { mapToDisplayRewardType } from "@utils/reward-utils";
 import { calculateTokenDepositRatio, sortDisplayRewards, sortTokensByPoolOrder } from "@utils/pool-utils";
 
+import ClaimedRewardTooltipContent, {
+  ClaimedRewardGroup,
+  ClaimedRewardRow,
+} from "./claimed-reward-tooltip-content/ClaimedRewardTooltipContent";
 import {
   AmountDisplayWrapper,
   MyLiquidityContentWrapper,
@@ -45,7 +49,7 @@ interface MyLiquidityContentProps {
   tokenPrices: Record<string, TokenPriceModel>;
   isSwitchNetwork: boolean;
   tokens: TokenModel[];
-  positionRewards: PositionRewardsResponse | null;
+  positionRewards: PortfolioRewardsModel | null;
   isLoadingPositionRewards: boolean;
 }
 
@@ -200,8 +204,16 @@ const MyLiquidityContent: React.FC<MyLiquidityContentProps> = ({
     };
   }, [canShowData, positionData, positions, tokenPrices]);
 
-  const claimedRewardInfo = useMemo(() => {
+  // A historical section the API could not provide stays unavailable, never zero.
+  const claimedRewards = useMemo(() => {
     if (!canShowData || !positionRewards) {
+      return null;
+    }
+
+    const { sections } = positionRewards.claimed;
+    const swapFees = sections.find(section => section.section === "SWAP_FEES");
+    const stakingRewards = sections.find(section => section.section === "POSITION_STAKING_REWARDS");
+    if (!swapFees && !stakingRewards) {
       return null;
     }
 
@@ -211,38 +223,51 @@ const MyLiquidityContent: React.FC<MyLiquidityContentProps> = ({
       ...position.pool.rewardTokens,
       ...position.claimedRewards.map(reward => reward.rewardToken),
     ]);
-    const rewardInfo = buildClaimedRewardInfo(positionRewards.claimed, [...positionTokens, ...tokens]);
-    if (!positionData?.tokenA?.path || !positionData?.tokenB?.path) {
-      return rewardInfo;
-    }
+    const tokenByPath = makeRewardTokenMap([...positionTokens, ...tokens]);
+    const toClaimedRewards = (section: PortfolioRewardSectionModel | undefined) => {
+      if (!section) {
+        return null;
+      }
 
-    return {
-      SWAP_FEE: sortTokensByPoolOrder(rewardInfo.SWAP_FEE, positionData.tokenA.path, positionData.tokenB.path),
-      INTERNAL_REWARD: sortTokensByPoolOrder(
-        rewardInfo.INTERNAL_REWARD,
-        positionData.tokenA.path,
-        positionData.tokenB.path,
-      ),
-      EXTERNAL_REWARD: sortTokensByPoolOrder(
-        rewardInfo.EXTERNAL_REWARD,
-        positionData.tokenA.path,
-        positionData.tokenB.path,
-      ),
-      NONE: sortTokensByPoolOrder(rewardInfo.NONE, positionData.tokenA.path, positionData.tokenB.path),
+      const rows: ClaimedRewardRow[] = section.tokens.map(reward => ({
+        token: tokenByPath.get(reward.tokenPath) ?? makeFallbackRewardToken(reward.tokenPath),
+        reward,
+      }));
+
+      return {
+        usdValue: section.usdValue,
+        rows:
+          positionData?.tokenA?.path && positionData?.tokenB?.path
+            ? sortTokensByPoolOrder(rows, positionData.tokenA.path, positionData.tokenB.path)
+            : rows,
+      };
     };
+
+    return { swapFees: toClaimedRewards(swapFees), stakingRewards: toClaimedRewards(stakingRewards) };
   }, [canShowData, positionData, positionRewards, positions, tokens]);
 
-  const isShowClaimedRewardInfoTooltip = useMemo(() => {
-    return (
-      claimedRewardInfo !== null &&
-      (claimedRewardInfo?.EXTERNAL_REWARD.length !== 0 ||
-        claimedRewardInfo?.INTERNAL_REWARD.length !== 0 ||
-        claimedRewardInfo?.SWAP_FEE.length !== 0)
-    );
-  }, [claimedRewardInfo]);
+  // A breakdown only accompanies a total, so it needs both historical sections.
+  const claimedRewardGroups: ClaimedRewardGroup[] =
+    claimedRewards?.swapFees && claimedRewards.stakingRewards
+      ? [
+          { key: "SWAP_FEES", title: t("business:rewardType.swap_fee"), ...claimedRewards.swapFees },
+          // Internal and external staking rewards are reported together, so neither provenance is implied.
+          { key: "POSITION_STAKING_REWARDS", title: t("Pool:position.card.reward"), ...claimedRewards.stakingRewards },
+        ].filter(group => group.rows.length > 0)
+      : [];
 
-  const claimedRewardsUSD =
-    canShowData && positionRewards ? formatOtherPrice(positionRewards.totalUsd.claimed.total, { isKMB: false }) : "-";
+  const isShowClaimedRewardInfoTooltip = claimedRewardGroups.length > 0;
+
+  const claimedRewardsUSD = useMemo(() => {
+    const swapFees = claimedRewards?.swapFees;
+    const stakingRewards = claimedRewards?.stakingRewards;
+    // One section alone is only part of the total, so an unavailable section leaves the total unavailable.
+    if (!swapFees || !stakingRewards || swapFees.usdValue === null || stakingRewards.usdValue === null) {
+      return "-";
+    }
+
+    return formatOtherPrice(BigNumber(swapFees.usdValue).plus(stakingRewards.usdValue), { isKMB: false });
+  }, [claimedRewards]);
 
   const unclaimedRewardInfo = useMemo((): PositionRewardForTooltip[] | null => {
     if (!canShowData) {
@@ -446,8 +471,9 @@ const MyLiquidityContent: React.FC<MyLiquidityContentProps> = ({
     return `(${depositStr})`;
   }, [depositRatio]);
 
-  const feeClaimed =
-    canShowData && positionRewards ? formatOtherPrice(positionRewards.totalUsd.claimed.swapFee, { isKMB: false }) : "-";
+  const feeClaimed = claimedRewards?.swapFees
+    ? formatOtherPrice(claimedRewards.swapFees.usdValue, { isKMB: false })
+    : "-";
 
   const feeClaim = useMemo(() => {
     const swapFeeReward = claimableRewardInfo?.SWAP_FEE;
@@ -471,20 +497,10 @@ const MyLiquidityContent: React.FC<MyLiquidityContentProps> = ({
     return formatOtherPrice(sumUsd, { isKMB: false });
   }, [claimableRewardInfo?.SWAP_FEE, canShowData, isDisplayPrice]);
 
-  const logoClaimedFee = useMemo(() => {
-    const swapFee = claimedRewardInfo?.SWAP_FEE;
-    return (
-      swapFee
-        ?.flatMap(item => item.token)
-        .reduce<TokenModel[]>((acc: TokenModel[], current) => {
-          const token = acc.find(item => item.path === current.path);
-          if (!token) {
-            acc.push({ ...current, ...getGnotPath(current) });
-          }
-          return acc;
-        }, []) ?? []
-    );
-  }, [claimedRewardInfo?.SWAP_FEE, getGnotPath]);
+  const logoClaimedFee = useMemo(
+    () => claimedRewards?.swapFees?.rows.map(({ token }) => ({ ...token, ...getGnotPath(token) })) ?? [],
+    [claimedRewards?.swapFees, getGnotPath],
+  );
 
   const logoDaily = useMemo(() => {
     const swapFee = claimableRewardInfo?.SWAP_FEE;
@@ -501,23 +517,10 @@ const MyLiquidityContent: React.FC<MyLiquidityContentProps> = ({
     );
   }, [claimableRewardInfo?.SWAP_FEE, getGnotPath]);
 
-  const logoClaimedReward = useMemo(() => {
-    const internalRewardToken = claimedRewardInfo?.INTERNAL_REWARD.map(item => item.token) ?? [];
-    const externalRewardToken = claimedRewardInfo?.EXTERNAL_REWARD.map(item => item.token) ?? [];
-    const tokenList = [...internalRewardToken, ...externalRewardToken];
-    const currentRewardTokens = tokenList.reduce<TokenModel[]>((acc: TokenModel[], current) => {
-      const token = acc.find(item => item.path === current.path);
-      if (!token) {
-        acc.push(current);
-      }
-      return acc;
-    }, []);
-
-    return currentRewardTokens.map(token => ({
-      ...token,
-      ...getGnotPath(token),
-    }));
-  }, [claimedRewardInfo?.EXTERNAL_REWARD, claimedRewardInfo?.INTERNAL_REWARD, getGnotPath]);
+  const logoClaimedReward = useMemo(
+    () => claimedRewards?.stakingRewards?.rows.map(({ token }) => ({ ...token, ...getGnotPath(token) })) ?? [],
+    [claimedRewards?.stakingRewards, getGnotPath],
+  );
 
   const logoReward = useMemo(() => {
     const internalRewardToken = claimableRewardInfo?.INTERNAL_REWARD.map(item => item.token) ?? [];
@@ -537,15 +540,9 @@ const MyLiquidityContent: React.FC<MyLiquidityContentProps> = ({
     }));
   }, [claimableRewardInfo?.INTERNAL_REWARD, getGnotPath, positionData?.rewardTokens]);
 
-  const rewardClaimed =
-    canShowData && positionRewards
-      ? formatOtherPrice(
-          BigNumber(positionRewards.totalUsd.claimed.internalReward).plus(
-            positionRewards.totalUsd.claimed.externalReward,
-          ),
-          { isKMB: false },
-        )
-      : "-";
+  const rewardClaimed = claimedRewards?.stakingRewards
+    ? formatOtherPrice(claimedRewards.stakingRewards.usdValue, { isKMB: false })
+    : "-";
 
   const rewardClaim = useMemo(() => {
     const rewards = [...(claimableRewardInfo?.EXTERNAL_REWARD ?? []), ...(claimableRewardInfo?.INTERNAL_REWARD ?? [])];
@@ -690,10 +687,7 @@ const MyLiquidityContent: React.FC<MyLiquidityContentProps> = ({
           })}
         </h4>
         {!isLoadingPositionRewards && isShowClaimedRewardInfoTooltip ? (
-          <Tooltip
-            placement="top"
-            FloatingContent={<RewardTooltipContent rewardInfo={claimedRewardInfo} sortByUsd={false} />}
-          >
+          <Tooltip placement="top" FloatingContent={<ClaimedRewardTooltipContent groups={claimedRewardGroups} />}>
             <span className="content-value">{claimedRewardsUSD}</span>
           </Tooltip>
         ) : (
@@ -711,7 +705,7 @@ const MyLiquidityContent: React.FC<MyLiquidityContentProps> = ({
             />
           </PulseSkeletonWrapper>
         )}
-        {!isLoadingPositionRewards && positionRewards && canShowData && (
+        {!isLoadingPositionRewards && claimedRewards && (
           <div className="total-daily">
             <div className="content-wrap">
               <span>{t("Pool:position.card.fee")}</span>

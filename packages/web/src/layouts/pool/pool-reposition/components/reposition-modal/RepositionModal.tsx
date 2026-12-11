@@ -1,5 +1,6 @@
 import React, { useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
+import BigNumber from "bignumber.js";
 
 import { WalletResponse } from "@common/clients/wallet-client/protocols";
 import Button, { ButtonHierarchy } from "@components/common/button/Button";
@@ -7,13 +8,9 @@ import IconClose from "@components/common/icons/IconCancel";
 import { RANGE_STATUS_OPTION } from "@constants/option.constant";
 import { TokenModel } from "@models/token/token-model";
 import { RepositionLiquidityFailedResponse, RepositionLiquiditySuccessResponse } from "@repositories/position/response";
-import {
-  SwapRouteFailedResponse,
-  SwapRouteSuccessResponse,
-} from "@repositories/swap-router/response/swap-route-response";
 
 import IncreaseMaxMin from "../../../common/components/increase-max-min/IncreaseMaxMin";
-import { IPriceRange } from "@hooks/pool/data/use-reposition-handle";
+import { IPriceRange, RepositionSwapResponse } from "@hooks/pool/data/use-reposition-handle";
 import BalanceChange from "../balance-change/BalanceChange";
 import RepositionBroadcastProgress from "../reposition-broadcast-progress/RepositionBroadcastProgress";
 import RepositionInfo from "../reposition-info/RepositionInfo";
@@ -43,13 +40,12 @@ interface Props {
   currentAmounts: { amountA: string; amountB: string } | null;
   repositionAmounts: { amountA: string | null; amountB: string | null } | null;
   removePosition: () => Promise<WalletResponse | null>;
-  swapRemainToken: () => Promise<WalletResponse<SwapRouteSuccessResponse | SwapRouteFailedResponse> | null>;
+  swapRemainToken: () => Promise<RepositionSwapResponse | null>;
   reposition: (
     swapToken: TokenModel | null,
     swapAmount: string | null,
   ) => Promise<WalletResponse<RepositionLiquiditySuccessResponse | RepositionLiquidityFailedResponse> | null>;
   isSkipSwap: boolean;
-  refetchPositions: () => Promise<void>;
 }
 
 const RepositionModal: React.FC<Props> = ({
@@ -65,7 +61,6 @@ const RepositionModal: React.FC<Props> = ({
   removePosition,
   swapRemainToken,
   reposition,
-  refetchPositions,
   isSkipSwap,
 }) => {
   const { t } = useTranslation();
@@ -117,11 +112,10 @@ const RepositionModal: React.FC<Props> = ({
                 removePosition={removePosition}
                 swapRemainToken={swapRemainToken}
                 reposition={reposition}
-                refetchPositions={refetchPositions}
                 closeModal={close}
                 tokenA={amountInfo.tokenA.info}
                 tokenB={amountInfo.tokenB.info}
-                swapAtoB={Number(currentAmounts?.amountA) - Number(repositionAmounts?.amountA) > 0}
+                swapAtoB={BigNumber(currentAmounts?.amountA ?? "0").isGreaterThan(repositionAmounts?.amountA ?? "0")}
                 isSkipSwap={isSkipSwap}
               />
             </React.Fragment>

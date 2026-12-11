@@ -11,17 +11,34 @@ import { wrapper } from "./RemoveLiquidity.styles";
 
 interface RemoveLiquidityProps {
   stakedPositions: PoolPositionModel[];
+  stakedLoading: boolean;
+  stakedError: boolean;
+  stakedFetchingNextPage: boolean;
+  hasMoreStaked: boolean;
+  loadMoreStaked: () => void;
+  retryStaked: () => void;
+  retryEligible: () => void;
+  retryingEligible: boolean;
   unstakedPositions: PoolPositionModel[];
-  checkedList: number[];
-  onCheckedItem: (checked: boolean, id: number) => void;
+  checkedList: string[];
+  onCheckedItem: (checked: boolean, id: string) => void;
   onCheckedAll: (checked: boolean) => void;
   checkedAll: boolean;
   removeLiquidity: () => void;
   isLoading: boolean;
+  isError: boolean;
 }
 
 const RemoveLiquidity: React.FC<RemoveLiquidityProps> = ({
   stakedPositions,
+  stakedLoading,
+  stakedError,
+  stakedFetchingNextPage,
+  hasMoreStaked,
+  loadMoreStaked,
+  retryStaked,
+  retryEligible,
+  retryingEligible,
   unstakedPositions,
   checkedList,
   onCheckedItem,
@@ -29,28 +46,37 @@ const RemoveLiquidity: React.FC<RemoveLiquidityProps> = ({
   checkedAll,
   removeLiquidity,
   isLoading,
+  isError,
 }) => {
   const { t } = useTranslation();
-
-  const disabledRemoveLiquidity = useMemo(() => {
-    return checkedList.length === 0;
-  }, [checkedList.length]);
+  const checkedIds = useMemo(() => new Set(checkedList), [checkedList]);
 
   const selectedPositions = useMemo(() => {
-    return unstakedPositions.filter(position => checkedList.includes(position.id));
-  }, [checkedList, unstakedPositions]);
+    return unstakedPositions.filter(position => checkedIds.has(position.lpTokenId));
+  }, [checkedIds, unstakedPositions]);
+
+  const disabledRemoveLiquidity = isLoading || isError || selectedPositions.length === 0;
 
   return (
     <div css={wrapper}>
       <h3 className="title">{t("RemovePosition:title")}</h3>
       <RemoveLiquiditySelectList
         stakedPositions={stakedPositions}
+        stakedLoading={stakedLoading}
+        stakedError={stakedError}
+        stakedFetchingNextPage={stakedFetchingNextPage}
+        hasMoreStaked={hasMoreStaked}
+        loadMoreStaked={loadMoreStaked}
+        retryStaked={retryStaked}
+        retryEligible={retryEligible}
+        retryingEligible={retryingEligible}
         unstakedPositions={unstakedPositions}
-        checkedList={checkedList}
+        checkedIds={checkedIds}
         onCheckedItem={onCheckedItem}
         onCheckedAll={onCheckedAll}
         checkedAll={checkedAll}
         isLoading={isLoading}
+        isError={isError}
       />
       <RemoveLiquiditySelectResult positions={selectedPositions} />
       <Button

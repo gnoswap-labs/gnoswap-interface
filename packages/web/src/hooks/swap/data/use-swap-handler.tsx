@@ -14,7 +14,6 @@ import { useMessage } from "@hooks/common/use-message";
 import { usePreventScroll } from "@hooks/common/use-prevent-scroll";
 import { useReferral } from "@hooks/common/use-referral";
 import { useSlippage } from "@hooks/common/use-slippage";
-import { useTransactionConfirmModal } from "@hooks/common/use-transaction-confirm-modal";
 import { useTokenData } from "@hooks/token/data/use-token-data";
 import { useWallet } from "@hooks/wallet/data/use-wallet";
 import { useConnectWalletModal } from "@hooks/wallet/ui/use-connect-wallet-modal";
@@ -37,10 +36,11 @@ import { checkGnotPath, isGNOTPath, toNativePath } from "@utils/common";
 import { formatPrice } from "@utils/new-number-utils";
 import { nullish } from "@utils/nullish-utils";
 import { matchInputNumber } from "@utils/number-utils";
+import { invalidatePoolQueries } from "@utils/pool-cache";
 import { isAmountLessThanTokenMinimum, makeDisplayTokenAmount } from "@utils/token-utils";
 import { isEmptyObject } from "@utils/validation-utils";
 
-import { handleAmount, invalidateSwapPools } from "./use-swap-handler.utils";
+import { handleAmount } from "./use-swap-handler.utils";
 import { BROADCAST_ERROR_VALUE } from "@common/errors/broadcast/broadcast-error";
 import { useTransactionEventStore } from "@hooks/common/use-transaction-event-store";
 import { TOKEN_PRICE_GRADE_TYPE } from "@models/token/token-price-grade";
@@ -133,9 +133,10 @@ function compareAmountFn(amountA: string | number | bigint, amountB: string | nu
 interface UseSwapHandlerOptions {
   /** The Swap page resets slippage once on entry instead, so switching its tabs keeps the selection. */
   resetSlippageOnMount?: boolean;
+  selectionTokens?: TokenModel[];
 }
 
-export const useSwapHandler = ({ resetSlippageOnMount = true }: UseSwapHandlerOptions = {}) => {
+export const useSwapHandler = ({ resetSlippageOnMount = true, selectionTokens }: UseSwapHandlerOptions = {}) => {
   const router = useRouter();
   const queryClient = useQueryClient();
   const [, setOpenedModal] = useAtom(CommonState.openedModal);
@@ -172,7 +173,7 @@ export const useSwapHandler = ({ resetSlippageOnMount = true }: UseSwapHandlerOp
   const [isLoading, setIsLoading] = useState(false);
   const { connected: connectedWallet, isSwitchNetwork, switchNetwork } = useWallet();
   const {
-    tokens,
+    tokens: walletTokens,
     tokenPrices,
     displayBalanceStringMap,
     updateBalances,
@@ -182,6 +183,7 @@ export const useSwapHandler = ({ resetSlippageOnMount = true }: UseSwapHandlerOp
     refetchGrc20Balances,
     refetchSwapExtensionBalances,
   } = useTokenData(true);
+  const tokens = selectionTokens ?? walletTokens;
   const { slippage, changeSlippage } = useSlippage({ resetOnMount: resetSlippageOnMount });
   const { openModal } = useConnectWalletModal();
   const { data: swapFee } = useGetSwapFee();
@@ -211,8 +213,7 @@ export const useSwapHandler = ({ resetSlippageOnMount = true }: UseSwapHandlerOp
     swapFee,
   });
 
-  const { openModal: openTransactionConfirmModal } = useTransactionConfirmModal();
-  const { broadcastSuccess, broadcastLoading, broadcastError, broadcastRejected } = useBroadcastHandler();
+  const { beginBroadcast } = useBroadcastHandler();
 
   usePreventScroll(openedConfirmModal);
 
@@ -734,23 +735,22 @@ export const useSwapHandler = ({ resetSlippageOnMount = true }: UseSwapHandlerOp
     setTokenAAmount("0");
     setTokenBAmount("0");
     resetSwapAmount();
-    refetchGrc20Balances();
     updateBalances();
     refetchSwapExtensionBalances();
     queryClient.removeQueries({
       queryKey: [QUERY_KEY.router],
     });
-  }, [queryClient, refetchGrc20Balances, refetchSwapExtensionBalances, resetSwapAmount, updateBalances]);
+  }, [queryClient, refetchSwapExtensionBalances, resetSwapAmount, updateBalances]);
 
   useEffect(() => {
-    if (!tokens.length) {
+    if (!walletTokens.length) {
       return;
     }
     const interval = setInterval(() => {
       updateBalances();
     }, 10000);
     return () => clearInterval(interval);
-  }, [tokens.length, updateBalances]);
+  }, [walletTokens.length, updateBalances]);
 
   const changeTokenAAmount = useCallback(
     (changed: string, none?: boolean) => {
@@ -1024,6 +1024,7 @@ export const useSwapHandler = ({ resetSlippageOnMount = true }: UseSwapHandlerOp
   };
 
   const handleWrapAndUnwrap = () => {
+    const { broadcastSuccess, broadcastLoading, broadcastError, broadcastRejected } = beginBroadcast();
     if (!tokenA || !tokenB) {
       return;
     }
@@ -1041,7 +1042,6 @@ export const useSwapHandler = ({ resetSlippageOnMount = true }: UseSwapHandlerOp
     const isWrap = swapExtensionOperation === "wrap" || (swapExtensionOperation === null && isNativeToken(tokenA));
     if (isWrap) {
       broadcastLoading(getMessage(DexEvent.WRAP, "pending", messageData));
-      openTransactionConfirmModal();
 
       wrap(swapAmount)
         .then(response => {
@@ -1061,7 +1061,6 @@ export const useSwapHandler = ({ resetSlippageOnMount = true }: UseSwapHandlerOp
                 };
               },
               onUpdate: async () => {
-                await refetchGrc20Balances();
                 await refetchSwapExtensionBalances();
                 await updateBalances();
               },
@@ -1073,7 +1072,6 @@ export const useSwapHandler = ({ resetSlippageOnMount = true }: UseSwapHandlerOp
           }
 
           if (response?.code === 0) {
-            openTransactionConfirmModal();
             const tokenAAmountStr = tokenAAmount;
             const tokenBAmountStr = tokenBAmount;
             broadcastSuccess(
@@ -1093,10 +1091,8 @@ export const useSwapHandler = ({ resetSlippageOnMount = true }: UseSwapHandlerOp
             response?.code === ERROR_VALUE.TRANSACTION_REJECTED.status // 4000
           ) {
             broadcastRejected(getMessage(DexEvent.WRAP, "error", messageData));
-            openTransactionConfirmModal();
           } else {
             broadcastError(BROADCAST_ERROR_VALUE.DEFAULT);
-            openTransactionConfirmModal();
           }
         })
         .catch(() => {
@@ -1107,7 +1103,6 @@ export const useSwapHandler = ({ resetSlippageOnMount = true }: UseSwapHandlerOp
         });
     } else {
       broadcastLoading(getMessage(DexEvent.UNWRAP, "pending", messageData));
-      openTransactionConfirmModal();
 
       unwrap(swapAmount)
         .then(response => {
@@ -1117,7 +1112,6 @@ export const useSwapHandler = ({ resetSlippageOnMount = true }: UseSwapHandlerOp
               action: DexEvent.UNWRAP,
               formatData: () => messageData,
               onUpdate: async () => {
-                await refetchGrc20Balances();
                 await refetchSwapExtensionBalances();
                 await updateBalances();
               },
@@ -1131,7 +1125,6 @@ export const useSwapHandler = ({ resetSlippageOnMount = true }: UseSwapHandlerOp
           if (response?.status === "success") {
             const tokenAAmountStr = tokenAAmount;
             const tokenBAmountStr = tokenBAmount;
-            openTransactionConfirmModal();
             broadcastSuccess(
               getMessage(
                 DexEvent.UNWRAP,
@@ -1149,9 +1142,7 @@ export const useSwapHandler = ({ resetSlippageOnMount = true }: UseSwapHandlerOp
             response?.code === ERROR_VALUE.TRANSACTION_REJECTED.status // 4000
           ) {
             broadcastRejected(getMessage(DexEvent.UNWRAP, "error", messageData));
-            openTransactionConfirmModal();
           } else {
-            openTransactionConfirmModal();
             broadcastError(BROADCAST_ERROR_VALUE.DEFAULT);
           }
         })
@@ -1166,6 +1157,7 @@ export const useSwapHandler = ({ resetSlippageOnMount = true }: UseSwapHandlerOp
   };
 
   function executeSwap(swapTokenInfo: SwapTokenInfo, estimatedAmount: string | null) {
+    const { broadcastSuccess, broadcastLoading, broadcastError, broadcastRejected } = beginBroadcast();
     if (!tokenA || !tokenB || isIdenticalToken) {
       return;
     }
@@ -1193,7 +1185,6 @@ export const useSwapHandler = ({ resetSlippageOnMount = true }: UseSwapHandlerOp
     }
 
     broadcastLoading(getMessage(DexEvent.SWAP, "pending", broadcastMessage));
-    openTransactionConfirmModal();
 
     // Snapshot the submitted paths before later quotes can change the route.
     const swappedPoolPaths = estimatedRoutes.flatMap(route => route.pools.map(pool => pool.poolPath));
@@ -1221,34 +1212,30 @@ export const useSwapHandler = ({ resetSlippageOnMount = true }: UseSwapHandlerOp
               },
               onUpdate: async status => {
                 await Promise.all([
-                  refetchGrc20Balances(),
                   updateBalances(),
-                  status === "SUCCESS" && invalidateSwapPools(queryClient, swappedPoolPaths),
+                  status === "SUCCESS" && invalidatePoolQueries(queryClient, swappedPoolPaths),
                 ]);
               },
               onEmit: async status => {
                 await Promise.all([
                   refetchGrc20Balances(),
-                  status === "SUCCESS" && invalidateSwapPools(queryClient, swappedPoolPaths),
+                  status === "SUCCESS" && invalidatePoolQueries(queryClient, swappedPoolPaths),
                 ]);
               },
             });
           }
 
           if (response.code === 0) {
-            void invalidateSwapPools(queryClient, swappedPoolPaths);
+            void invalidatePoolQueries(queryClient, swappedPoolPaths);
             const responseData = response?.data as SwapRouteSuccessResponse;
-            openTransactionConfirmModal();
             broadcastSuccess(getMessage(DexEvent.SWAP, "success", broadcastMessage, responseData.hash), onFinishSwap);
             removeReferrerFromLocalStorage();
           } else if (
             response.code === ERROR_VALUE.TRANSACTION_REJECTED.status // 4000
           ) {
             broadcastRejected(getMessage(DexEvent.SWAP, "error", broadcastMessage, response.data?.hash));
-            openTransactionConfirmModal();
           } else {
             broadcastError(BROADCAST_ERROR_VALUE.DEFAULT);
-            openTransactionConfirmModal();
           }
         }
 

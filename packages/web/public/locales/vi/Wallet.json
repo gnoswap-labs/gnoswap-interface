@@ -57,15 +57,35 @@
       "tooltip": "Tổng số tiền thưởng chưa có người nhận."
     },
     "claimAll": {
-      "btn": "Nhận tất cả"
+      "btn": "Nhận tất cả",
+      "limit": "Nhận tất cả vượt quá giới hạn giao dịch. Vui lòng nhận phần thưởng riêng lẻ bên dưới.",
+      "limitIcon": "Vượt quá giới hạn giao dịch"
+    },
+    "rewardBreakdown": {
+      "claim": "Nhận",
+      "itemLimit": "Vượt quá giới hạn giao dịch",
+      "section": {
+        "gnsDelegation": "Phần thưởng ủy quyền GNS",
+        "launchpad": "Phần thưởng Launchpad",
+        "positionStaking": "Phần thưởng đặt cọc vị thế LP",
+        "swapFees": "Phí Swap"
+      },
+      "target": {
+        "deposit": "Tiền gửi #{{id}}",
+        "emission": "Phát hành",
+        "position": "Vị trí #{{id}}",
+        "protocolFee": "Phí giao thức {{token}}"
+      }
     },
     "stakedPosi": {
       "dataTooltip": {
         "date": "Ngày đặt cọc",
         "totalValue": "Tổng giá trị"
       },
-      "label": "Các vị thế đã đặt cược",
-      "tooltip": "Tổng giá trị các vị thế đã đặt cược."
+      "label": "Số dư đã đặt cược",
+      "lpLabel": "Vị thế LP đã đặt cược",
+      "gnsLabel": "GNS được ủy quyền",
+      "tooltip": "Bao gồm các vị thế LP bạn đã đặt cọc và số dư xGNS của bạn. xGNS của bạn được định giá theo giá GNS. Sau khi bạn hủy ủy quyền, số tiền sẽ vẫn nằm trong số dư của bạn cho đến khi bạn nhận GNS."
     },
     "totalBal": "Số dư tổng cộng",
     "totalClaimed": {

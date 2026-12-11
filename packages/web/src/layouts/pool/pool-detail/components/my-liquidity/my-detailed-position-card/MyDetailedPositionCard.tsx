@@ -548,7 +548,7 @@ const MyDetailedPositionCard: React.FC<MyDetailedPositionCardProps> = ({
                   <MissingLogo
                     url={position.tokenUri}
                     fallback={<IconLpToken />}
-                    symbol={`ID #${position.id}`}
+                    symbol={`ID #${position.lpTokenId}`}
                     width={36}
                     mobileWidth={24}
                   />
@@ -556,7 +556,7 @@ const MyDetailedPositionCard: React.FC<MyDetailedPositionCardProps> = ({
               )}
               {!loading && (
                 <div className="link-page">
-                  <span className="product-id">ID #{position.id}</span>
+                  <span className="product-id">ID #{position.lpTokenId}</span>
                   <div onClick={copyPositionLink}>
                     <IconLinkPage className="icon-link" />
                     {copied && (
@@ -583,7 +583,7 @@ const MyDetailedPositionCard: React.FC<MyDetailedPositionCardProps> = ({
                   <MissingLogo
                     url={position.tokenUri}
                     fallback={<IconLpToken />}
-                    symbol={`ID #${position.id}`}
+                    symbol={`ID #${position.lpTokenId}`}
                     width={36}
                     mobileWidth={24}
                   />
@@ -591,7 +591,7 @@ const MyDetailedPositionCard: React.FC<MyDetailedPositionCardProps> = ({
               )}
               {!loading && (
                 <div className="link-page">
-                  <span className="product-id">ID #{position.id}</span>
+                  <span className="product-id">ID #{position.lpTokenId}</span>
                   <div onClick={copyPositionLink}>
                     <IconLinkPage className="icon-link" />
                     {copied && (
@@ -888,7 +888,7 @@ const MyDetailedPositionCard: React.FC<MyDetailedPositionCardProps> = ({
 
   return (
     <>
-      <PositionCardAnchor id={`${position.id}`} />
+      <PositionCardAnchor id={position.lpTokenId} />
       <MyPositionCardWrapper type={isClosed ? "closed" : "none"}>
         {cardHeader}
         {cardStat}

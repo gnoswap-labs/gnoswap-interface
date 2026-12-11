@@ -8,9 +8,10 @@ import { Divider } from "@components/common/divider/divider";
 
 interface IncentivizePoolHistoryProps {
   stakingList: ExtendedPoolStakingModel[];
+  isClaiming: boolean;
 }
 
-const IncentivizePoolHistory = ({ stakingList }: IncentivizePoolHistoryProps) => {
+const IncentivizePoolHistory = ({ stakingList, isClaiming }: IncentivizePoolHistoryProps) => {
   return (
     <IncentivizePoolHistoryWrapper>
       <div className="box-header">
@@ -20,7 +21,7 @@ const IncentivizePoolHistory = ({ stakingList }: IncentivizePoolHistoryProps) =>
         {stakingList.map((item, idx) => {
           return (
             <React.Fragment key={idx}>
-              <IncentivizePoolHistoryBox stakingData={item} poolPath={item.poolPath} />
+              <IncentivizePoolHistoryBox stakingData={item} poolPath={item.poolPath} isClaiming={isClaiming} />
               {idx < stakingList.length - 1 && <Divider />}
             </React.Fragment>
           );
