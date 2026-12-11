@@ -171,9 +171,10 @@ export const useRepositionHandle = () => {
 
   const resetRange = useCallback(() => {
     selectPool.resetRange();
+    selectPool.setCompareToken(tokenA);
     selectPool.setMinPosition(defaultPositionMinPrice);
     selectPool.setMaxPosition(defaultPositionMaxPrice);
-  }, [defaultPositionMaxPrice, defaultPositionMinPrice, selectPool]);
+  }, [defaultPositionMaxPrice, defaultPositionMinPrice, selectPool, tokenA]);
 
   useEffect(() => {
     if (!selectedPosition || initializedPosition === positionKey || selectPool.isLoading || !selectPool.poolPath) {

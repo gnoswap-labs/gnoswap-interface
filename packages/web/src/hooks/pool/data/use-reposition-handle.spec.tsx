@@ -20,12 +20,14 @@ import { TokenModel } from "@models/token/token-model";
 import { useGetRoutes } from "@query/router";
 import { QUERY_KEY } from "@query/query-keys";
 import { CommonState, WalletState } from "@states/index";
+import { encryptId } from "@utils/common";
 import { tickToPrice } from "@utils/swap-utils";
 import { useRepositionHandle } from "./use-reposition-handle";
 
 jest.mock("@states/index", () => {
   return {
     CommonState: jest.requireActual("@states/common"),
+    EarnState: jest.requireActual("@states/earn"),
     WalletState: jest.requireActual("@states/wallet"),
   };
 });
@@ -52,6 +54,11 @@ jest.mock("@hooks/common/use-transaction-event-store", () => ({
 }));
 jest.mock("@hooks/pool/data/use-managed-position", () => ({ useManagedPosition: jest.fn() }));
 jest.mock("@hooks/pool/data/use-select-pool", () => ({ useSelectPool: jest.fn() }));
+jest.mock("next/router", () => ({ useRouter: () => ({ pathname: "/earn/pool/position/reposition" }) }));
+jest.mock("@hooks/common/use-loading", () => ({ useLoading: () => ({ isLoading: false }) }));
+jest.mock("./use-pool-liquidity-segments-by-path", () => ({
+  usePoolLiquiditySegmentsByPath: () => ({ liquiditySegments: [], isLoading: false }),
+}));
 jest.mock("@hooks/token/data/use-gnot-wugnot", () => ({
   useGnotToGnot: () => ({ getGnotPath: (token: TokenModel) => token }),
 }));
@@ -210,7 +217,7 @@ describe("useRepositionHandle raw position units", () => {
     (useManagedPosition as jest.Mock).mockReset().mockReturnValue({
       selectedPosition: position, status: "ready", refetch: jest.fn(),
     });
-    (useSelectPool as jest.Mock).mockReturnValue(poolState);
+    (useSelectPool as jest.Mock).mockReset().mockReturnValue(poolState);
     (useTokenData as jest.Mock).mockReturnValue({ tokens: [], isFetched: true, updateBalances: mockUpdateBalances });
     (useWallet as jest.Mock).mockReturnValue({
       connected: true,
@@ -497,5 +504,43 @@ describe("useRepositionHandle raw position units", () => {
       maxTick: 250,
       slippage: 1.25,
     }));
+  });
+
+  it("submits the original ticks after switching the price base and resetting the range", async () => {
+    const original = { ...position, tickLower: -120, tickUpper: 240 };
+    (useManagedPosition as jest.Mock).mockReturnValue({
+      selectedPosition: original,
+      status: "ready",
+      refetch: jest.fn(),
+    });
+    (useGnoswapContext as jest.Mock).mockReturnValue({
+      currentChainId: "chain-1",
+      positionRepository: { repositionLiquidity: mockRepositionLiquidity },
+    });
+    (useGetRoutes as jest.Mock).mockReturnValue({
+      data: { amount: "1000000", estimatedRoutes: [{ pools: [{ poolPath }] }] },
+      isLoading: false,
+      isError: false,
+    });
+    queryClient.setDefaultOptions({ queries: { staleTime: Infinity, retry: false } });
+    queryClient.setQueryData([QUERY_KEY.poolFromDb, encryptId(poolPath)], original.pool);
+    queryClient.setQueryData([QUERY_KEY.poolLiquidity, poolPath, "chain-1"], original.liquidity);
+    queryClient.setQueryData([QUERY_KEY.poolSqrtPriceX96, poolPath, "chain-1"], poolState.sqrtPriceX96);
+    (useSelectPool as jest.Mock).mockImplementation(jest.requireActual("./use-select-pool").useSelectPool);
+
+    const { result } = renderReposition();
+    await waitFor(() => expect(result.current.isLoadingPosition).toBe(false));
+    act(() => {
+      const range = result.current.selectPool;
+      range.setCompareToken(tokenB);
+      range.setMinPosition(tickToPrice(-original.tickUpper));
+      range.setMaxPosition(tickToPrice(-original.tickLower));
+    });
+    expect(result.current.selectPool.compareToken?.path).toBe(tokenB.path);
+    await act(async () => result.current.resetRange());
+    await act(async () => { await result.current.reposition(null, null); });
+
+    expect(mockRepositionLiquidity).toHaveBeenCalledWith(expect.objectContaining({ minTick: -120, maxTick: 240 }));
+    expect(result.current.selectPool.compareToken?.path).toBe(tokenA.path);
   });
 });
