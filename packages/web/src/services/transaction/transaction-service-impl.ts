@@ -50,6 +50,7 @@ export class TransactionServiceImpl implements TransactionService {
         return makeMsgRunMessage({
           ...message,
           max_deposit: message.max_deposit ?? "",
+          max_send: "",
         });
       }
       return makeMsgSendMessage(message);

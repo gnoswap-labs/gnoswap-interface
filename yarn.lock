@@ -5,20 +5,21 @@ __metadata:
   version: 10
   cacheKey: 10
 
-"@adena-wallet/sdk@npm:^0.1.3":
-  version: 0.1.3
-  resolution: "@adena-wallet/sdk@npm:0.1.3"
+"@adena-wallet/sdk@npm:^0.2.0":
+  version: 0.2.0
+  resolution: "@adena-wallet/sdk@npm:0.2.0"
   dependencies:
-    "@babel/runtime": "npm:7.29.14"
-    "@bufbuild/protobuf": "npm:2.15.0"
+    "@babel/runtime": "npm:7.29.17"
+    "@bufbuild/protobuf": "npm:2.17.0"
     "@cosmjs/amino": "npm:0.39.0"
-    "@cosmjs/crypto": "npm:0.39.0"
     "@cosmjs/encoding": "npm:0.39.0"
-    "@gnolang/gno-js-client": "npm:3.1.0"
-    "@gnolang/tm2-js-client": "npm:3.3.0"
+    "@gnolang/gno-js-client": "npm:4.0.0"
+    "@gnolang/tm2-js-client": "npm:4.0.0"
+    "@noble/curves": "npm:2.4.0"
+    "@noble/hashes": "npm:2.4.0"
     "@web3auth/no-modal": "npm:11.4.3"
-    viem: "npm:2.57.19"
-  checksum: 10/1dfbcdbce4875698eab4ee470c1d30bc6fbd9b1f12d0119f55926d0eefe9c7ef57692b25b4c71de395f606ae81c8c40ee59be161f5f43078a9c945341fbf2a0f
+    viem: "npm:2.58.8"
+  checksum: 10/93f7ff4bc6ca4006a73920d24c14be9329284dc65e906fd020e9fe81640e45f4c97b5f2a634f2afb553d152d76b8dacb5456bf5f8708522ea11ac9fe53f2669c
   languageName: node
   linkType: hard
 
@@ -2757,13 +2758,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@babel/runtime@npm:7.29.14, @babel/runtime@npm:^7.28.6":
-  version: 7.29.14
-  resolution: "@babel/runtime@npm:7.29.14"
-  checksum: 10/c6d6407e2e2ce042a9f64881b15364d509bc9a1865adfb2cff74b91a5cc22e3a088bdd75d6369e0443095aff04fb00a66ea13d8adbc16c304be2468b37b1f13d
-  languageName: node
-  linkType: hard
-
 "@babel/runtime@npm:7.29.17":
   version: 7.29.17
   resolution: "@babel/runtime@npm:7.29.17"
@@ -2775,6 +2769,13 @@ __metadata:
   version: 7.28.4
   resolution: "@babel/runtime@npm:7.28.4"
   checksum: 10/6c9a70452322ea80b3c9b2a412bcf60771819213a67576c8cec41e88a95bb7bf01fc983754cda35dc19603eef52df22203ccbf7777b9d6316932f9fb77c25163
+  languageName: node
+  linkType: hard
+
+"@babel/runtime@npm:^7.28.6":
+  version: 7.29.14
+  resolution: "@babel/runtime@npm:7.29.14"
+  checksum: 10/c6d6407e2e2ce042a9f64881b15364d509bc9a1865adfb2cff74b91a5cc22e3a088bdd75d6369e0443095aff04fb00a66ea13d8adbc16c304be2468b37b1f13d
   languageName: node
   linkType: hard
 
@@ -2925,10 +2926,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@bufbuild/protobuf@npm:2.15.0":
-  version: 2.15.0
-  resolution: "@bufbuild/protobuf@npm:2.15.0"
-  checksum: 10/de67f3407da612265b7e597676754aa148655601eb3fb2ba7ad39b80efb3c5006810f59602277937c4e9f8c589997d08082c29e213cafdb79c0f42d85e7a9f58
+"@bufbuild/protobuf@npm:2.17.0, @bufbuild/protobuf@npm:^2.17.0":
+  version: 2.17.0
+  resolution: "@bufbuild/protobuf@npm:2.17.0"
+  checksum: 10/dcd113bb90ecc15a1c03600b21e0c46ba141dbded6fa1ec86e1505e68e4b9ad1e59c86a29ba57f6b19b7e51bbcef8ad06f0bcdb1c31842a6e64af3a0192f5b7e
   languageName: node
   linkType: hard
 
@@ -3638,6 +3639,21 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@gnolang/gno-js-client@npm:4.0.0":
+  version: 4.0.0
+  resolution: "@gnolang/gno-js-client@npm:4.0.0"
+  dependencies:
+    "@bufbuild/protobuf": "npm:^2.17.0"
+    "@cosmjs/ledger-amino": "npm:0.39.0"
+    "@gnolang/tm2-js-client": "npm:^4.0.0"
+    protobufjs: "npm:^8.8.0"
+    yargs: "npm:^18.2.0"
+  bin:
+    gno-gen-module: ./dist/generate-module.cjs
+  checksum: 10/46aaf388cae47ce45ce5908ea0cebd78b01db42197a24403192f0dcf94ed9be64d401783818e561e7d9d51b9b9142b4a3d4b38c94adb9c871713e3c754b17148
+  languageName: node
+  linkType: hard
+
 "@gnolang/tm2-js-client@npm:3.3.0, @gnolang/tm2-js-client@npm:^3.3.0":
   version: 3.3.0
   resolution: "@gnolang/tm2-js-client@npm:3.3.0"
@@ -3653,6 +3669,24 @@ __metadata:
     uuid: "npm:^14.0.2"
     ws: "npm:^8.21.3"
   checksum: 10/406724891965b83953a308f36a1cc88f83716d6e16c1b927c44442126f0890ec625ed7ae46ce6d335304d8c158f461464bf9a6361a6b6018742c38002be9c2c0
+  languageName: node
+  linkType: hard
+
+"@gnolang/tm2-js-client@npm:4.0.0, @gnolang/tm2-js-client@npm:^4.0.0":
+  version: 4.0.0
+  resolution: "@gnolang/tm2-js-client@npm:4.0.0"
+  dependencies:
+    "@bufbuild/protobuf": "npm:^2.17.0"
+    "@cosmjs/amino": "npm:0.39.0"
+    "@cosmjs/crypto": "npm:0.39.0"
+    "@cosmjs/ledger-amino": "npm:0.39.0"
+    "@gnolang/tm2-rpc": "npm:^2.0.2"
+    "@noble/hashes": "npm:^2.4.0"
+    axios: "npm:^1.21.1"
+    protobufjs: "npm:^8.8.0"
+    uuid: "npm:^14.0.2"
+    ws: "npm:^8.23.0"
+  checksum: 10/2547cfc7a34e993e829769f5cbd7b62b87ff448414d6ea109cecb24a5bf49ece52aeff9a8b55fa1e183198e9fc93f8d71ee0ec49d18e741a9bd61dbb7b14b23d
   languageName: node
   linkType: hard
 
@@ -3678,7 +3712,7 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "@gnoswap-labs/web@workspace:packages/web"
   dependencies:
-    "@adena-wallet/sdk": "npm:^0.1.3"
+    "@adena-wallet/sdk": "npm:^0.2.0"
     "@babel/core": "npm:^7.22.0"
     "@babel/preset-env": "npm:7.29.17"
     "@babel/preset-typescript": "npm:7.29.17"
@@ -4980,7 +5014,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@noble/curves@npm:^2.0.1":
+"@noble/curves@npm:2.4.0, @noble/curves@npm:^2.0.1":
   version: 2.4.0
   resolution: "@noble/curves@npm:2.4.0"
   dependencies:
@@ -10504,7 +10538,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"axios@npm:1.22.0":
+"axios@npm:1.22.0, axios@npm:^1.21.1":
   version: 1.22.0
   resolution: "axios@npm:1.22.0"
   dependencies:
@@ -19017,27 +19051,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"ox@npm:0.14.65":
-  version: 0.14.65
-  resolution: "ox@npm:0.14.65"
-  dependencies:
-    "@adraffy/ens-normalize": "npm:^1.11.0"
-    "@noble/ciphers": "npm:^1.3.0"
-    "@noble/curves": "npm:1.9.1"
-    "@noble/hashes": "npm:^1.8.0"
-    "@scure/bip32": "npm:^1.7.0"
-    "@scure/bip39": "npm:^1.6.0"
-    abitype: "npm:^1.2.3"
-    eventemitter3: "npm:5.0.1"
-  peerDependencies:
-    typescript: ">=5.4.0"
-  peerDependenciesMeta:
-    typescript:
-      optional: true
-  checksum: 10/aca81c3bd3b317164803e46aa7324efe94e9cf6136c34a64e69293cb2b4519cfdaadef2f671eace4733772b2c40912d5c585aec0901d2762ad8bfa8a48e585ba
-  languageName: node
-  linkType: hard
-
 "ox@npm:0.14.67":
   version: 0.14.67
   resolution: "ox@npm:0.14.67"
@@ -23316,9 +23329,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"viem@npm:2.57.19":
-  version: 2.57.19
-  resolution: "viem@npm:2.57.19"
+"viem@npm:2.58.8":
+  version: 2.58.8
+  resolution: "viem@npm:2.58.8"
   dependencies:
     "@noble/curves": "npm:1.9.1"
     "@noble/hashes": "npm:1.8.0"
@@ -23326,7 +23339,7 @@ __metadata:
     "@scure/bip39": "npm:1.6.0"
     abitype: "npm:1.2.3"
     isows: "npm:1.0.7"
-    ox: "npm:0.14.65"
+    ox: "npm:0.14.67"
     ws: "npm:8.21.0"
   peerDependencies:
     mppx: ">=0.17.0"
@@ -23336,7 +23349,7 @@ __metadata:
       optional: true
     typescript:
       optional: true
-  checksum: 10/4eb9d67bbb637ee0b329739a1e51847a9297bf7321a324252739597115cabdc68cfb5c011c2998d0ab2e42cb7da508309490a95f5e6fc40f3ad3e7a827a3f83f
+  checksum: 10/24cc4b213844f7c9b6d48a5446b9b29d91d542c2237283007cccc22d482b8d2aa9c0a9d56d1e82142c1f75df1eab7f58cc3dfc21052bec04ece64f29a324295b
   languageName: node
   linkType: hard
 
@@ -23800,6 +23813,21 @@ __metadata:
     utf-8-validate:
       optional: true
   checksum: 10/b9e8e16346288769bc945595e4dbb79e94f921e944e798ff7319e422efa05b10f670b2724b34729223689f4b9678e3089998392d236f10cbeccd5465a1b32c0a
+  languageName: node
+  linkType: hard
+
+"ws@npm:^8.23.0":
+  version: 8.23.2
+  resolution: "ws@npm:8.23.2"
+  peerDependencies:
+    bufferutil: ^4.0.1
+    utf-8-validate: ">=5.0.2"
+  peerDependenciesMeta:
+    bufferutil:
+      optional: true
+    utf-8-validate:
+      optional: true
+  checksum: 10/e18478a4d09a1d8a273dd28ee71919ac7385ca9868bd82a34d804d43717362664ea9f62031f1b4d2e7d02713f73e90b6a72bab74e896b8519a193a24bc3d1c5a
   languageName: node
   linkType: hard
 
