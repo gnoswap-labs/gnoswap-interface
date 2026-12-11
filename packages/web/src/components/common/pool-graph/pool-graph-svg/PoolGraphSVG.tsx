@@ -3,6 +3,7 @@ import { select } from "d3-selection";
 
 import { ThemeKeys } from "@styles/ThemeTypes";
 
+import { drawLiquidityBar, getLiquidityBarColors } from "../LiquidityBar";
 import { ReservedBin } from "../PoolGraph.types";
 import { PoolGraphSVGContainer } from "./PoolGraphSVG.styles";
 import { useTheme } from "@emotion/react";
@@ -110,24 +111,15 @@ const PoolGraphSVG = forwardRef<SVGSVGElement, PoolGraphSVGProps>(
 
     /** Update Chart by data */
     function updateChart() {
-      // Retrieves the colour of the chart bar at the current tick.
-      function fillByBin(bin: ReservedBin) {
-        if (hasCurrentTick && currentTickRelative !== null) {
-          if (bin.minTick < currentTickRelative) {
-            return `url(#gradient-bar-green-${graphId})`;
-          }
-          return `url(#gradient-bar-red-${graphId})`;
-        }
-        return `url(#gradient-bar-red-${graphId})`;
-      }
+      const fills = getLiquidityBarColors(theme.color);
+      const showPosition = isPosition && !disableBlackBars;
 
       // Create a chart bar.
       const rects = select(chartRef.current);
-      rects.attr("clip-path", `url(#clip-${graphId})`);
 
       // D3 - Draw reservedBins as bars
-      rects.selectAll("g").remove();
-      if (!disabled && rects.selectAll("g").size() === 0 && reservedBins.length > 0) {
+      rects.selectAll(".bin-wrapper").remove();
+      if (!disabled && reservedBins.length > 0) {
         rects
           .selectAll("rects")
           .data(reservedBins)
@@ -138,6 +130,8 @@ const PoolGraphSVG = forwardRef<SVGSVGElement, PoolGraphSVGProps>(
           .each(function (this: SVGGElement, bin: ReservedBin) {
             const binX = scaleX(bin.minTick);
             const binWidth = Math.max(0.5, scaleX(bin.maxTick) - binX);
+            const barWidth = Math.max(0, binWidth - 0.5);
+            const { y, height } = getVisibleBarDimensions(scaleY(bin.reserveTokenMap), boundsHeight);
 
             select(this)
               .append("rect")
@@ -146,49 +140,32 @@ const PoolGraphSVG = forwardRef<SVGSVGElement, PoolGraphSVGProps>(
               .style("stroke-width", "0")
               .attr("x", binX)
               .attr("width", binWidth)
-              .attr("y", () => {
-                const scaleYComputation = scaleY(bin.reserveTokenMap) ?? 0;
-                return getVisibleBarDimensions(scaleYComputation, boundsHeight).y;
-              })
-              .attr("height", () => {
-                const scaleYComputation = scaleY(bin.reserveTokenMap) ?? 0;
-                return getVisibleBarDimensions(scaleYComputation, boundsHeight).height;
-              });
+              .attr("y", y)
+              .attr("height", height);
 
-            const poolFill = isPosition && !disableBlackBars ? (themeKey === "dark" ? "#1C2230" : "#E0E8F4") : fillByBin(bin);
+            drawLiquidityBar(
+              this,
+              binX + 1,
+              barWidth,
+              y,
+              height,
+              showPosition ? undefined : bin.tokenAValueShare,
+              fills,
+              "bin-inner",
+            );
 
-            select(this)
-              .append("rect")
-              .style("fill", poolFill)
-              .attr("class", "bin-inner")
-              .style("stroke-width", "0")
-              .attr("x", binX + 1)
-              .attr("width", Math.max(0, binWidth - 0.5))
-              .attr("y", () => {
-                const scaleYComputation = scaleY(bin.reserveTokenMap) ?? 0;
-                return getVisibleBarDimensions(scaleYComputation, boundsHeight).y;
-              })
-              .attr("height", () => {
-                const scaleYComputation = scaleY(bin.reserveTokenMap) ?? 0;
-                return getVisibleBarDimensions(scaleYComputation, boundsHeight).height;
-              });
-
-            if (isPosition && !disableBlackBars && bin.isPositionActive && bin.positionReserveTokenMap > 0) {
-              select(this)
-                .append("rect")
-                .style("fill", fillByBin(bin))
-                .attr("class", "bin-position-overlay")
-                .style("stroke-width", "0")
-                .attr("x", binX + 1)
-                .attr("width", Math.max(0, binWidth - 0.5))
-                .attr("y", () => {
-                  const scaleYComputation = scaleY(bin.positionReserveTokenMap) ?? 0;
-                  return getVisibleBarDimensions(scaleYComputation, boundsHeight).y;
-                })
-                .attr("height", () => {
-                  const scaleYComputation = scaleY(bin.positionReserveTokenMap) ?? 0;
-                  return getVisibleBarDimensions(scaleYComputation, boundsHeight).height;
-                });
+            if (showPosition && bin.isPositionActive && bin.positionReserveTokenMap > 0) {
+              const position = getVisibleBarDimensions(scaleY(bin.positionReserveTokenMap), boundsHeight);
+              drawLiquidityBar(
+                this,
+                binX + 1,
+                barWidth,
+                position.y,
+                position.height,
+                bin.positionTokenAValueShare,
+                fills,
+                "bin-position-overlay",
+              );
             }
           });
       }
@@ -251,6 +228,7 @@ const PoolGraphSVG = forwardRef<SVGSVGElement, PoolGraphSVGProps>(
       scaleY,
       currentTickPosition,
       disableBlackBars,
+      disabled,
       isPosition,
       minX,
       maxX,
@@ -265,17 +243,6 @@ const PoolGraphSVG = forwardRef<SVGSVGElement, PoolGraphSVGProps>(
         onMouseLeave={onMouseLeave}
         onTouchStart={onTouchStart}
       >
-        <defs>
-          <linearGradient id={`gradient-bar-green-${graphId}`} x1="0" x2="0" y1="0" y2="1">
-            <stop offset="0%" stopColor={theme.color.chartCandleUp} stopOpacity={themeKey === "dark" ? 0.7 : 1} />
-            <stop offset="100%" stopColor={theme.color.chartCandleUp} stopOpacity={themeKey === "dark" ? 0.14 : 0.2} />
-          </linearGradient>
-          <linearGradient id={`gradient-bar-red-${graphId}`} x1="0" x2="0" y1="0" y2="1">
-            <stop offset="0%" stopColor={theme.color.chartCandleDown} stopOpacity={themeKey === "dark" ? 0.7 : 1} />
-            <stop offset="100%" stopColor={theme.color.chartCandleDown} stopOpacity={themeKey === "dark" ? 0.14 : 0.2} />
-          </linearGradient>
-        </defs>
-
         <g
           ref={chartRef}
           width={boundsWidth}

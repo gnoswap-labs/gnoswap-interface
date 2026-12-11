@@ -325,6 +325,20 @@ const getCurrentTokenBPerTokenA = (options: PoolLiquiditySegmentBuildOptions): B
   return price.isFinite() && price.isGreaterThan(0) ? price : BigNumber(0);
 };
 
+export const getLiquidityTokenAValueShare = (
+  amounts: PoolLiquidityDerivedTokenAmounts,
+  tokenBPerTokenA: BigNumber,
+): number | undefined => {
+  if (amounts.tokenAAmount.rawAmount === "0") {
+    return amounts.tokenBAmount.rawAmount === "0" ? undefined : 0;
+  }
+  if (amounts.tokenBAmount.rawAmount === "0") return 1;
+  if (!tokenBPerTokenA.isGreaterThan(0)) return undefined;
+
+  const tokenAValue = BigNumber(amounts.tokenAAmount.displayAmount).times(tokenBPerTokenA);
+  return tokenAValue.dividedBy(tokenAValue.plus(amounts.tokenBAmount.displayAmount)).toNumber();
+};
+
 const formatRatio = (value: BigNumber, maxValue: BigNumber): string => {
   if (!value.isFinite() || !maxValue.isFinite() || value.isLessThanOrEqualTo(0) || maxValue.isLessThanOrEqualTo(0)) {
     return "0";
@@ -430,6 +444,7 @@ export function buildPoolLiquiditySegments(
     options?.binCount,
   );
 
+  const tokenBPerTokenA = getCurrentTokenBPerTokenA(options ?? {});
   const segments = draftedSegments.map(segment => {
     const currentTickRelation = getCurrentTickRelation(segment, options?.currentTick, firstTick, lastTick);
     const tokenAmounts = options?.includeTokenAmounts ? getSegmentDisplayAmounts(segment, options) : null;
@@ -446,10 +461,10 @@ export function buildPoolLiquiditySegments(
       currentTickRelation,
       isDisplayInverted: inverted,
       ...(tokenAmounts ?? {}),
+      tokenAValueShare: tokenAmounts ? getLiquidityTokenAValueShare(tokenAmounts, tokenBPerTokenA) : undefined,
     };
   });
 
-  const tokenBPerTokenA = getCurrentTokenBPerTokenA(options ?? {});
   const segmentHeights = draftedSegments.map(segment => getSegmentHeight(segment, options, tokenBPerTokenA));
   const maxHeight = segmentHeights.reduce((currentMax, segmentHeight) => {
     return BigNumber.max(currentMax, segmentHeight);

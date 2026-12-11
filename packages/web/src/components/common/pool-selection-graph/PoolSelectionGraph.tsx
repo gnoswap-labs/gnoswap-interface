@@ -2,7 +2,6 @@ import { useTheme } from "@emotion/react";
 import BigNumber from "bignumber.js";
 import * as d3 from "d3";
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import * as uuid from "uuid";
 import { EventBlocker, PoolSelectionGraphTooltipWrapper, PoolSelectionGraphWrapper } from "./PoolSelectionGraph.styles";
 
 import { LIQUIDITY_GRAPH_VISIBLE_TICK_RANGES } from "@constants/graph.constant";
@@ -15,6 +14,7 @@ import { convertToKMB, formatTokenExchangeRate } from "@utils/stake-position-uti
 import { displayTickNumber } from "@utils/string-utils";
 import { priceToTick, tickToPrice } from "@utils/swap-utils";
 
+import { drawLiquidityBar, getLiquidityBarColors, LiquidityBarLegend } from "../pool-graph/LiquidityBar";
 import FloatingTooltip from "../tooltip/FloatingTooltip";
 import { PoolSelectionGraphBinTooptip, TooltipInfo } from "./PoolSelectionGraphBinTooltip";
 import {
@@ -55,6 +55,7 @@ interface ResolveBinModel {
   maxTick: number;
   reserveTokenA: number;
   reserveTokenB: number;
+  tokenAValueShare?: number;
 }
 
 export interface PoolSelectionGraphProps {
@@ -114,8 +115,6 @@ const PoolSelectionGraph: React.FC<PoolSelectionGraphProps> = ({
   onFinishMove,
 }) => {
   const { themeKey, color } = useTheme();
-  const graphIdRef = useRef(uuid.v4());
-  const graphId = graphIdRef.current.toString();
   const svgRef = useRef<SVGSVGElement>(null);
   const chartRef = useRef(null);
   const brushRef = useRef<SVGGElement | null>(null);
@@ -249,6 +248,7 @@ const PoolSelectionGraph: React.FC<PoolSelectionGraphProps> = ({
         maxTick: bin.maxTick,
         reserveTokenA: bin.reserveTokenA || 0,
         reserveTokenB: bin.reserveTokenB || 0,
+        tokenAValueShare: bin.tokenAValueShare,
       };
     });
   }, [graphBins, graphMinTick]);
@@ -532,16 +532,7 @@ const PoolSelectionGraph: React.FC<PoolSelectionGraphProps> = ({
   function updateChart() {
     const currentLinePosition = scaleX(currentTick - graphMinTick) - 0.5;
 
-    // Retrieves the colour of the chart bar at the current tick.
-    function fillByBin(bin: ResolveBinModel) {
-      if (bin.height === 0) {
-        return themeKey === "dark" ? "#1C2230" : "#E0E8F4";
-      }
-      if (Number(bin.maxTick) - 5 < currentTick) {
-        return `url(#gradient-bar-green-${graphId})`;
-      }
-      return `url(#gradient-bar-red-${graphId})`;
-    }
+    const fills = getLiquidityBarColors(color);
 
     // Clean child elements.
     d3.select(chartRef.current).selectChildren().remove();
@@ -550,6 +541,22 @@ const PoolSelectionGraph: React.FC<PoolSelectionGraphProps> = ({
     const rects = d3.select(chartRef.current);
 
     rects.attr("clip-path", "url(#clip)");
+
+    if (maxLiquidity > 0) {
+      rects
+        .selectAll("rects")
+        .data(resolvedDisplayBins)
+        .enter()
+        .append("g")
+        .style("stroke-width", "0")
+        .style("opacity", bin => (bin.index === hoverBarIndex ? "0.4" : "1"))
+        .each(function (bin) {
+          const x = scaleX(bin.positionX) + 0.5;
+          const width = scaleX(bin.maxTick - graphMinTick) - x;
+          const { y, height } = getVisibleBarDimensions(scaleY(bin.height), boundsHeight);
+          drawLiquidityBar(this, x, width, y, height, bin.tokenAValueShare, fills, "bin-inner");
+        });
+    }
 
     // D3 - Draw Current tick (middle line)
     if (currentTick !== null && currentLinePosition >= 0 && currentLinePosition <= boundsWidth) {
@@ -562,47 +569,6 @@ const PoolSelectionGraph: React.FC<PoolSelectionGraphProps> = ({
         .attr("stroke-dasharray", 3)
         .attr("stroke", `${themeKey === "dark" ? "#E0E8F4" : "#596782"}`)
         .attr("stroke-width", 1);
-    }
-
-    if (maxLiquidity > 0) {
-      rects
-        .selectAll("rects")
-        .data(resolvedDisplayBins)
-        .enter()
-        .append("g")
-        .style("fill", bin => fillByBin(bin))
-        .style("stroke-width", "0")
-        .style("opacity", bin => (bin.index === hoverBarIndex ? "0.4" : "1"))
-        .each(function (bin) {
-          d3.select(this)
-            .append("rect")
-            .style("stroke-width", "0")
-            .style("fill", "transparent")
-            .attr("x", () => scaleX(bin.positionX))
-            .attr("y", () => {
-              const scaleYComputation = scaleY(bin.height) ?? 0;
-              return getVisibleBarDimensions(scaleYComputation, boundsHeight).y;
-            })
-            .attr("width", () => Math.max(scaleX(bin.maxTick - graphMinTick) - scaleX(bin.positionX), 0))
-            .attr("height", () => {
-              const scaleYComputation = scaleY(bin.height) ?? 0;
-              return getVisibleBarDimensions(scaleYComputation, boundsHeight).height;
-            });
-          d3.select(this)
-            .append("rect")
-            .style("stroke-width", "0")
-            .style("fill", () => fillByBin(bin))
-            .attr("x", () => scaleX(bin.positionX) + 0.5)
-            .attr("y", () => {
-              const scaleYComputation = scaleY(bin.height) ?? 0;
-              return getVisibleBarDimensions(scaleYComputation, boundsHeight).y;
-            })
-            .attr("width", () => Math.max(scaleX(bin.maxTick - graphMinTick) - scaleX(bin.positionX) - 0.5, 0))
-            .attr("height", () => {
-              const scaleYComputation = scaleY(bin.height) ?? 0;
-              return getVisibleBarDimensions(scaleYComputation, boundsHeight).height;
-            });
-        });
     }
 
     if (displayLabels > 0) {
@@ -777,6 +743,13 @@ const PoolSelectionGraph: React.FC<PoolSelectionGraphProps> = ({
 
   return (
     <PoolSelectionGraphWrapper>
+      {graphBins.some(bin => bin.tokenAValueShare !== undefined) && (
+        <LiquidityBarLegend
+          tokenA={tokenA.displaySymbol}
+          tokenB={tokenB.displaySymbol}
+          colors={getLiquidityBarColors(color)}
+        />
+      )}
       <FloatingTooltip
         className="chart-tooltip"
         isHiddenArrow
@@ -792,14 +765,6 @@ const PoolSelectionGraph: React.FC<PoolSelectionGraphProps> = ({
       >
         <svg ref={svgRef}>
           <defs>
-            <linearGradient id={`gradient-bar-green-${graphId}`} x1="0" x2="0" y1="0" y2="1">
-              <stop offset="0%" stopColor={color.chartCandleUp} stopOpacity={themeKey === "dark" ? 0.7 : 1} />
-              <stop offset="100%" stopColor={color.chartCandleUp} stopOpacity={themeKey === "dark" ? 0.14 : 0.2} />
-            </linearGradient>
-            <linearGradient id={`gradient-bar-red-${graphId}`} x1="0" x2="0" y1="0" y2="1">
-              <stop offset="0%" stopColor={color.chartCandleDown} stopOpacity={themeKey === "dark" ? 0.7 : 1} />
-              <stop offset="100%" stopColor={color.chartCandleDown} stopOpacity={themeKey === "dark" ? 0.14 : 0.2} />
-            </linearGradient>
             <linearGradient id="gradient-selection-area" gradientTransform="rotate(0)">
               <stop offset="0%" stopColor={selectionColor.start} />
               <stop offset="100%" stopColor={selectionColor.end} />

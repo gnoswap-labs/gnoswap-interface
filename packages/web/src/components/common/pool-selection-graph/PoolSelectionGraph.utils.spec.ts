@@ -39,6 +39,7 @@ const segment = (minTick: number, maxTick: number): PoolLiquiditySegmentModel =>
   isDisplayInverted: false,
   tokenAAmount: { rawAmount: "1000000", displayAmount: "1" },
   tokenBAmount: { rawAmount: "2000000000000000000", displayAmount: "2" },
+  tokenAValueShare: 0.25,
 });
 
 describe("createPoolSelectionGraphBins", () => {
@@ -89,6 +90,13 @@ describe("createPoolSelectionGraphBins", () => {
       [-20, -10, 2, 1],
       [-10, 0, 2, 1],
     ]);
+  });
+
+  it("keeps the value share tied to the pool token when the price axis is flipped", () => {
+    const segments = [segment(0, 10), { ...segment(10, 20), tokenAValueShare: 1 }];
+
+    expect(createPoolSelectionGraphBins(segments).map(bin => bin.tokenAValueShare)).toEqual([0.25, 1]);
+    expect(createPoolSelectionGraphBins(segments, true).map(bin => bin.tokenAValueShare)).toEqual([1, 0.25]);
   });
 });
 
