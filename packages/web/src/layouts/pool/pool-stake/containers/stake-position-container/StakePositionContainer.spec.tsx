@@ -552,6 +552,35 @@ it("retries a failed pool detail for an off-page position link", async () => {
   error.mockRestore();
 });
 
+it("retries a missing linked pool explicitly, preserving manual selection across rejection and recovery", async () => {
+  const error = jest.spyOn(console, "error").mockImplementation(() => {});
+  mockId = "22";
+  mockLinked = mockPositions[21];
+  const missing = Object.assign(new Error("not found"), { isAxiosError: true, response: { status: 404 } });
+  mockGetPool.mockRejectedValue(missing);
+  render(page());
+  fireEvent.click(screen.getByLabelText("position 1"));
+  expect(await screen.findByRole("alert")).toBeVisible();
+  expect(screen.getByTestId("selected")).toHaveTextContent("1");
+  expect(mockGetPool).toHaveBeenCalledTimes(1);
+
+  fireEvent.click(screen.getByText("Retry"));
+  await waitFor(() => expect(mockGetPool).toHaveBeenCalledTimes(2));
+  expect(await screen.findByRole("alert")).toBeVisible();
+  expect(screen.getByTestId("selected")).toHaveTextContent("1");
+
+  mockGetPool.mockResolvedValue(mockPools[1]);
+  fireEvent.click(screen.getByText("Retry"));
+  await waitFor(() => expect(screen.getByTestId("selected")).toHaveTextContent("1,22"));
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  expect(mockGetAll).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByText("Page 2"));
+  fireEvent.click(screen.getByLabelText("position 22"));
+  expect(screen.getByTestId("selected")).toHaveTextContent("1");
+  expect(screen.getByLabelText("position 22")).not.toBeChecked();
+  error.mockRestore();
+});
+
 it("discards Select All while its off-page pool details are loading on another network", async () => {
   const { promise, resolve } = Promise.withResolvers<typeof mockPools[number]>();
   mockGetPool.mockImplementation(async (path: string) => path === "other" ? promise : mockPools[0]);

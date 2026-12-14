@@ -114,7 +114,10 @@ export const useMakePoolPositions = (
     query.data !== undefined || (isMissingPool(query.error) && (!retryMissing || !query.isFetching)),
   );
   const isError = queries.some(query => query.isError && (query.data !== undefined || !isMissingPool(query.error)));
+  const isMissing = queries.some(query => query.data === undefined && isMissingPool(query.error));
   const isLoading = queries.some(query => query.isLoading);
+  const queriesRef = useRef(queries);
+  queriesRef.current = queries;
 
   const data = useMemo(() => {
     if (!isFetched) return [];
@@ -131,14 +134,16 @@ export const useMakePoolPositions = (
     return joined;
   }, [isFetched, positions, pools]);
 
-  const refetch = useCallback(async () => {
-    await Promise.all(poolPaths.map(path => {
+  const refetch = useCallback(async (includeMissing = false) => {
+    await Promise.all(poolPaths.map((path, index) => {
       const queryKey = [QUERY_KEY.poolDetail, path];
       const state = queryClient.getQueryState<PoolModel, Error>(queryKey);
-      if (state?.data === undefined && isMissingPool(state?.error)) return;
+      if (state?.data === undefined && isMissingPool(state?.error)) {
+        return includeMissing ? queriesRef.current[index]?.refetch() : undefined;
+      }
       return queryClient.refetchQueries({ queryKey, exact: true });
     }));
   }, [poolPaths, queryClient]);
 
-  return { data, isFetched, isLoading, isError, refetch };
+  return { data, isFetched, isLoading, isError, isMissing, refetch };
 };

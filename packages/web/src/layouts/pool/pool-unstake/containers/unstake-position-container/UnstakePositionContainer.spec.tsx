@@ -33,7 +33,23 @@ jest.mock("@hooks/pool/ui/use-unstake-position-modal", () => ({
 jest.mock("react-i18next", () => jest.requireActual("@test/tx-flow").i18n());
 jest.mock("../../components/unstake-liquidity/select-liquidity/select-liquidity-item/SelectLiquidityItem", () => ({
   __esModule: true,
-  default: ({ position }: { position: { id: number } }) => <li>position {position.id}</li>,
+  default: ({ position, checkedList, onCheckedItem, disabled }: {
+    position: { id: number };
+    checkedList: number[];
+    onCheckedItem: (checked: boolean, id: number) => void;
+    disabled: boolean;
+  }) => (
+    <li>
+      position {position.id}
+      <button
+        type="button"
+        aria-label={`select position ${position.id}`}
+        aria-pressed={checkedList.includes(position.id)}
+        disabled={disabled}
+        onClick={() => onCheckedItem(!checkedList.includes(position.id), position.id)}
+      />
+    </li>
+  ),
 }));
 jest.mock("../../components/unstake-liquidity/select-unstake-result/SelectUnstakeResult", () => ({
   __esModule: true,
@@ -157,7 +173,7 @@ it("clears the selection when account and pool change, and disables select-all w
   expect(openModal).not.toHaveBeenCalled();
 });
 
-it("does not allow a partial selection after a selected position disappears on refresh", async () => {
+it("removes a disappeared position from the selection while retaining eligible selections", async () => {
   mockPositionId = null;
   getPositions.mockResolvedValue({ positions: [position, { ...position, id: 43, lpTokenId: "43" }], totalCount: 2 });
   const { client } = mount();
@@ -168,6 +184,49 @@ it("does not allow a partial selection after a selected position disappears on r
   getPositions.mockResolvedValue({ positions: [position], totalCount: 1 });
   await act(async () => { await client.refetchQueries({ queryKey: [QUERY_KEY.positions] }); });
   await waitFor(() => expect(screen.queryByText("position 43")).not.toBeInTheDocument());
+  expect(screen.getByRole("button", { name: "select position 42" })).toHaveAttribute("aria-pressed", "true");
+  fireEvent.click(screen.getByRole("button", { name: "UnstakePosition:title" }));
+  expect(openModal).toHaveBeenCalledTimes(1);
+});
+
+it("discards an ineligible link ID so another position can be selected", async () => {
+  mockPositionId = "999";
+  mount();
+  expect(await screen.findByText("position 42")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "select position 42" }));
+  fireEvent.click(screen.getByRole("button", { name: "UnstakePosition:title" }));
+  expect(openModal).toHaveBeenCalledTimes(1);
+});
+
+it("clears a selected ID after a successful empty refresh even if the position later returns", async () => {
+  const { client } = mount();
+  expect(await screen.findByText("position 42")).toBeVisible();
+  getPositions.mockResolvedValueOnce({ positions: [], totalCount: 0 });
+  await act(async () => { await client.refetchQueries({ queryKey: [QUERY_KEY.positions] }); });
+  expect(await screen.findByText("business:noPosition")).toBeVisible();
+  await act(async () => { await client.refetchQueries({ queryKey: [QUERY_KEY.positions] }); });
+  expect(await screen.findByText("position 42")).toBeVisible();
+  expect(screen.getByRole("button", { name: "select position 42" })).toHaveAttribute("aria-pressed", "false");
   expect(screen.getByRole("button", { name: "UnstakePosition:btn.selectPosi" })).toBeDisabled();
-  expect(openModal).not.toHaveBeenCalled();
+});
+
+it("preserves a selection during a pending and failed refresh and restores it on recovery", async () => {
+  const consoleError = jest.spyOn(console, "error").mockImplementation(() => {});
+  const { client } = mount();
+  expect(await screen.findByText("position 42")).toBeVisible();
+  const refresh = Promise.withResolvers<{ positions: typeof position[]; totalCount: number }>();
+  getPositions.mockReturnValueOnce(refresh.promise);
+  let request: Promise<unknown>;
+  act(() => { request = client.refetchQueries({ queryKey: [QUERY_KEY.positions] }); });
+  await waitFor(() => expect(screen.getByRole("button", { name: "select position 42" })).toBeDisabled());
+  expect(screen.getByRole("button", { name: "select position 42" })).toHaveAttribute("aria-pressed", "true");
+  await act(async () => { refresh.reject(new Error("refresh failed")); await request; });
+  expect(await screen.findByRole("alert")).toHaveTextContent("Error:issues");
+  expect(screen.getByRole("button", { name: "select position 42" })).toHaveAttribute("aria-pressed", "true");
+  fireEvent.click(screen.getByRole("button", { name: "Modal:connectWallet.tryAgain" }));
+  await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
+  expect(screen.getByRole("button", { name: "select position 42" })).toHaveAttribute("aria-pressed", "true");
+  fireEvent.click(screen.getByRole("button", { name: "UnstakePosition:title" }));
+  expect(openModal).toHaveBeenCalledTimes(1);
+  consoleError.mockRestore();
 });

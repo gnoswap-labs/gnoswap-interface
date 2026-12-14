@@ -44,6 +44,14 @@ const UnstakeLiquiditySelection: React.FC<UnstakeLiquiditySelectionProps> = ({ p
     [positionList, poolPath],
   );
   const canSelect = connected && !isError && isFetchedPosition && !isPositionsLoading && !isFetchingPosition;
+  useEffect(() => {
+    if (!canSelect) return;
+    setCheckedList(previous => {
+      const eligibleIds = new Set(stakedPositions.map(position => position.id));
+      const next = previous.filter(id => eligibleIds.has(id));
+      return next.length === previous.length ? previous : next;
+    });
+  }, [canSelect, stakedPositions]);
   const currentSelection = useRef({ canSelect, stakedPositions });
   currentSelection.current = { canSelect, stakedPositions };
   const mounted = useRef(false);

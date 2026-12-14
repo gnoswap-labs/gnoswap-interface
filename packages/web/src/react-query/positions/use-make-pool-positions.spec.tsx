@@ -93,6 +93,15 @@ it("omits only missing pools and does not poll their permanent 404s", async () =
     rerender({ retryMissing: false });
     await act(async () => { await jest.advanceTimersByTimeAsync(121_000); });
     expect(mockGetPoolDetail.mock.calls.filter(([path]) => path === "missing")).toHaveLength(2);
+    expect(result.current.isMissing).toBe(true);
+    await act(async () => { await result.current.refetch(true); });
+    expect(mockGetPoolDetail.mock.calls.filter(([path]) => path === "missing")).toHaveLength(3);
+    await act(async () => { await jest.advanceTimersByTimeAsync(121_000); });
+    expect(mockGetPoolDetail.mock.calls.filter(([path]) => path === "missing")).toHaveLength(3);
+    mockGetPoolDetail.mockImplementation(async (path: string) => makePool(path));
+    await act(async () => { await result.current.refetch(true); });
+    await waitFor(() => expect(result.current.isMissing).toBe(false));
+    expect(result.current.data.map(position => position.poolPath)).toEqual(["missing", "healthy"]);
   } finally {
     unmount();
     jest.useRealTimers();

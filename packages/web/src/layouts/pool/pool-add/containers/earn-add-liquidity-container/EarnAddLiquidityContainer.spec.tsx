@@ -23,7 +23,9 @@ const makeToken = (path: string, symbol: string): TokenModel =>
 
 const tokenA = makeToken("gno.land/r/test/aaa", "AAA");
 const tokenB = makeToken("gno.land/r/test/bbb", "BBB");
+const tokenC = makeToken("gno.land/r/test/ccc", "CCC");
 let existingPools = [{ fee: 3000, price: 1, liquidity: "1" }] as unknown as PoolModel[];
+let mockIsFetchedPools = true;
 
 const mockRouter = {
   query: { tokenA: tokenA.path, tokenB: tokenB.path, fee_tier: "3000" },
@@ -35,7 +37,7 @@ const mockTokenData = {
   refetchGrc20Balances: jest.fn(),
   updateBalances: jest.fn(),
   updateTokenPrices: jest.fn(),
-  tokens: [tokenA, tokenB],
+  tokens: [tokenA, tokenB, tokenC],
   loading: false,
   displayBalanceMap: {},
   displayBalanceStringMap: {},
@@ -102,7 +104,7 @@ jest.mock("@hooks/pool/data/use-pool", () => ({
     feetierOfLiquidityMap: {},
     createPool: jest.fn(),
     addLiquidity: jest.fn(),
-    isFetchedPools: true,
+    isFetchedPools: mockIsFetchedPools,
     isFetchingPools: false,
   }),
 }));
@@ -117,16 +119,32 @@ jest.mock("../../components/pool-add-liquidity/PoolAddLiquidity", () => ({
     tokenBInput,
     changeTokenAAmount,
     changeTokenBAmount,
+    feeTier,
+    selectFeeTier,
+    createOption,
+    changeStartingPrice,
+    changeTokenB,
   }: {
     tokenAInput: { amount: string };
     defaultPrice: number | null;
     tokenBInput: { amount: string };
     changeTokenAAmount: (amount: string) => void;
     changeTokenBAmount: (amount: string) => void;
+    feeTier: string | null;
+    selectFeeTier: (tier: string) => void;
+    createOption: { isCreate: boolean; startPrice: number | null };
+    changeStartingPrice: (price: string) => void;
+    changeTokenB: (token: TokenModel) => void;
   }) => (
     <div data-testid="liquidity-form" data-default-price={defaultPrice ?? ""}>
       <input aria-label="token-a-amount" value={tokenAInput.amount} onChange={e => changeTokenAAmount(e.target.value)} />
       <input aria-label="token-b-amount" value={tokenBInput.amount} onChange={e => changeTokenBAmount(e.target.value)} />
+      <div data-testid="fee-selection" data-tier={feeTier ?? ""} data-create={String(createOption.isCreate)}
+        data-start-price={createOption.startPrice ?? ""} />
+      <button onClick={() => selectFeeTier("FEE_500")}>Select 0.05%</button>
+      <button onClick={() => changeStartingPrice("2")}>Set starting price</button>
+      <button onClick={() => changeTokenB(tokenC)}>Change pair</button>
+      <button onClick={() => changeTokenB(tokenB)}>Restore pair</button>
     </div>
   ),
 }));
@@ -222,4 +240,78 @@ it("uses the most liquid pool price without mutating the shared pair result", ()
   } finally {
     existingPools = previousPools;
   }
+});
+
+describe("fee tier selection while pair pools load", () => {
+  beforeEach(() => {
+    mockIsFetchedPools = false;
+    existingPools = [];
+    mockRouter.query.fee_tier = "3000";
+  });
+
+  afterEach(() => {
+    mockIsFetchedPools = true;
+    existingPools = [{ fee: 3000, price: 1, liquidity: "1" }] as unknown as PoolModel[];
+    mockRouter.query.fee_tier = "3000";
+  });
+
+  it.each([
+    [500, "false"],
+    [3000, "true"],
+  ])("preserves the chosen tier and starting price when fee %i arrives", (fee, isCreate) => {
+    const { rerender } = render(<EarnAddLiquidityContainer />);
+    fireEvent.click(screen.getByText("Select 0.05%"));
+    fireEvent.click(screen.getByText("Set starting price"));
+    const selection = screen.getByTestId("fee-selection");
+    const startingPrice = selection.getAttribute("data-start-price");
+    expect(Number(startingPrice)).toBeGreaterThan(0);
+
+    existingPools = [{ fee, price: 1, liquidity: "1" }] as unknown as PoolModel[];
+    mockIsFetchedPools = true;
+    rerender(<EarnAddLiquidityContainer />);
+    expect(selection).toHaveAttribute("data-tier", "FEE_500");
+    expect(selection).toHaveAttribute("data-create", isCreate);
+    expect(selection).toHaveAttribute("data-start-price", startingPrice);
+  });
+
+  it.each([["500", "FEE_500"], ["", "FEE_3000"]])(
+    "initializes URL tier %s or the default when nothing was selected",
+    (urlTier, expectedTier) => {
+      mockRouter.query.fee_tier = urlTier;
+      const { rerender } = render(<EarnAddLiquidityContainer />);
+      existingPools = [{ fee: 500, price: 1, liquidity: "1" }] as unknown as PoolModel[];
+      mockIsFetchedPools = true;
+      rerender(<EarnAddLiquidityContainer />);
+      expect(screen.getByTestId("fee-selection")).toHaveAttribute("data-tier", expectedTier);
+      expect(screen.getByTestId("fee-selection")).toHaveAttribute("data-create", String(expectedTier !== "FEE_500"));
+    },
+  );
+
+  it("does not carry a selection or starting price to a different pair", () => {
+    const { rerender } = render(<EarnAddLiquidityContainer />);
+    fireEvent.click(screen.getByText("Select 0.05%"));
+    fireEvent.click(screen.getByText("Set starting price"));
+    fireEvent.click(screen.getByText("Change pair"));
+    existingPools = [{ fee: 3000, price: 1, liquidity: "1" }] as unknown as PoolModel[];
+    mockIsFetchedPools = true;
+    rerender(<EarnAddLiquidityContainer />);
+    const selection = screen.getByTestId("fee-selection");
+    expect(selection).toHaveAttribute("data-tier", "FEE_3000");
+    expect(selection).toHaveAttribute("data-create", "false");
+    expect(selection).toHaveAttribute("data-start-price", "");
+  });
+
+  it("reinitializes a previously loaded pair after changing away and back", () => {
+    mockIsFetchedPools = true;
+    existingPools = [{ fee: 3000, price: 1, liquidity: "1" }] as unknown as PoolModel[];
+    const { rerender } = render(<EarnAddLiquidityContainer />);
+    fireEvent.click(screen.getByText("Select 0.05%"));
+    mockIsFetchedPools = false;
+    fireEvent.click(screen.getByText("Change pair"));
+    mockIsFetchedPools = true;
+    fireEvent.click(screen.getByText("Restore pair"));
+    rerender(<EarnAddLiquidityContainer />);
+    expect(screen.getByTestId("fee-selection")).toHaveAttribute("data-tier", "FEE_3000");
+    expect(screen.getByTestId("fee-selection")).toHaveAttribute("data-create", "false");
+  });
 });

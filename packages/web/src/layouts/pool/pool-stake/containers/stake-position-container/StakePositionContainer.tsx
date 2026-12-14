@@ -295,17 +295,23 @@ const ScopedStakePositionContainer: React.FC<StakePositionContainerProps> = ({ o
     openModal();
   }, [address, connected, connectAccount, openModal, pagePositions, positionRepository, refetchPositions, selectedPositions]);
 
-  const linkedError = !!positionId && !entry.current.handled && (linkedQuery.isError || linkedPools.isError);
+  const linkedEligible = linkedQuery.data && address &&
+    linkedQuery.data.lpTokenId === positionId &&
+    linkedQuery.data.owner.toLowerCase() === address.toLowerCase() &&
+    !linkedQuery.data.closed && !linkedQuery.data.staked &&
+    (!poolPath || linkedQuery.data.poolPath === poolPath);
+  const linkedError = !!positionId && !entry.current.handled &&
+    (linkedQuery.isError || linkedPools.isError || (!!linkedEligible && linkedPools.isMissing));
   const onRetry = useCallback(() => {
     if (isError) void refetchPositions();
     if (linkedQuery.isError) void linkedQuery.refetch();
-    if (linkedPools.isError) void linkedPools.refetch();
+    if (linkedError && (linkedPools.isError || linkedPools.isMissing)) void linkedPools.refetch(true);
     if (selectionError === "select-all") void onCheckedAll(true, true);
     if (selectionError === "validation") {
       setSelectionError(null);
       void submitPosition();
     }
-  }, [isError, linkedPools, linkedQuery, onCheckedAll, refetchPositions, selectionError, submitPosition]);
+  }, [isError, linkedError, linkedPools, linkedQuery, onCheckedAll, refetchPositions, selectionError, submitPosition]);
 
   return (
     <StakePosition
