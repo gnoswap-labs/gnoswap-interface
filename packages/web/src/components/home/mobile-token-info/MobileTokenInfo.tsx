@@ -30,7 +30,7 @@ const renderToNegativeType = (status: MATH_NEGATIVE_TYPE, value: string) => (
   </>
 );
 
-const MobileTokenInfo: React.FC<TokenInfoProps> = ({ item }) => {
+const MobileTokenInfo: React.FC<TokenInfoProps> = ({ item, idx }) => {
   const { token, price, priceOf1d, priceGradeType } = item;
   const router = useCustomRouter();
 
@@ -48,6 +48,7 @@ const MobileTokenInfo: React.FC<TokenInfoProps> = ({ item }) => {
     <TokenInfoWrapper>
       <HoverSection onClick={() => onClickItem(token.path)}>
         <TableColumn className="name-col left" tdWidth={MOBILE_TOKEN_TD_WIDTH[1]}>
+          <span className="token-index">{idx}</span>
           <TokenInfoCell token={token} isNative={item.isNative} breakpoint={DEVICE_TYPE.MOBILE} truncateName />
         </TableColumn>
         <TableColumn className={cx("price-col", priceStyle.className)} tdWidth={MOBILE_TOKEN_TD_WIDTH[2]}>

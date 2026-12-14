@@ -168,3 +168,10 @@ export const noDataText = (theme: Theme) => css`
     width: calc(100vw - 34px);
   }
 `;
+
+export const errorContent = css`
+  flex-direction: column;
+  gap: 16px;
+  text-align: center;
+  white-space: pre-line;
+`;
