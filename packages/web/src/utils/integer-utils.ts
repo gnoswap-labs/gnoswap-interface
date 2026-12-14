@@ -18,3 +18,9 @@ export function toSafeInteger(value: string | number | bigint, name: string): nu
   }
   return Number(integer);
 }
+
+export function toPositiveSafeInteger(value: string | number | bigint | undefined, name: string): number {
+  const integer = value === undefined || value === "" ? 0 : toSafeInteger(value, name);
+  if (integer === 0) throw new RangeError(`${name} must be a positive amount`);
+  return integer;
+}

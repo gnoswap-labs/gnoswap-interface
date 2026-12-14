@@ -24,7 +24,7 @@ import { Any, MsgAddPackage, MsgCall, MsgEndpoint, MsgRun, MsgSend } from "@gnol
 import { Tx, TxFee } from "@gnolang/tm2-js-client";
 import { createDocument } from "./messages.utils";
 import { isNativeTokenPath, makeRawTokenAmount } from "./token-utils";
-import { toIntegerString, toSafeInteger } from "./integer-utils";
+import { toIntegerString, toPositiveSafeInteger, toSafeInteger } from "./integer-utils";
 
 export const TX_EVENTS = {
   SHOW_MODAL: "show-approve-modal",
@@ -250,7 +250,7 @@ export const sendGuardedTransaction = async (
       const fee = await estimateSocialWalletFee(walletClient, document);
       // The social SDK's transaction builder takes numbers for both fields.
       toSafeInteger(fee.gasWanted, "gas wanted");
-      toSafeInteger(fee.gasFee, "gas fee");
+      toPositiveSafeInteger(fee.gasFee, "Transaction fee");
 
       const approvedDocument = await showTransactionApprovalModal(withGasFee(document, fee.gasWanted, fee.gasFee));
 

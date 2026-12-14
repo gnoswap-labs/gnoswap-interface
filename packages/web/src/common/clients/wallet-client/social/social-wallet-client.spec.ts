@@ -53,41 +53,63 @@ describe("documentToSDKTx", () => {
     ).not.toThrow();
   });
 
-  it("rejects an explicit zero fee instead of substituting a positive amount", () => {
-    expect(() =>
-      documentToSDKTx({ ...document, fee: { ...document.fee, amount: [{ denom: "ugnot", amount: "0" }] } }),
-    ).toThrow("Transaction fee must be a positive amount");
-  });
+  it.each([[], [{ denom: "ugnot", amount: "" }], [{ denom: "ugnot", amount: "0" }]].map(amount => ({ amount })))(
+    "rejects a document without a positive fee ($amount)",
+    ({ amount }) => {
+      expect(() => documentToSDKTx({ ...document, fee: { ...document.fee, amount } })).toThrow(
+        "Transaction fee must be a positive amount",
+      );
+    },
+  );
 });
 
 describe("SocialWalletClient", () => {
-  it("gets account number and sequence from the unrounded account response", async () => {
+  const setupAccount = () => {
     const client = new SocialWalletClient();
-    const account = {
-      address: "g1user",
-      status: "ACTIVE",
-      coins: "",
-      chainId: "test",
-      publicKey: { "@type": "/tm.PubKeySecp256k1", value: "key" },
-      accountNumber: "9007199254740992",
-      sequence: "9007199254740992",
-    };
+    const getAccount = jest.fn();
+    const sdkGetAccount = jest.fn().mockRejectedValue(new Error("Unexpected SDK account read"));
     Object.assign(client, {
       sdk: { getSocialUserProfile: jest.fn().mockResolvedValue({ email: "user@example.com" }) },
       provider: {
-        getAccount: jest.fn().mockResolvedValue({ code: 0, status: "success", type: "GET_ACCOUNT", message: "", data: account }),
+        getAccount: sdkGetAccount,
         getWallet: () => ({
-          getProvider: () => ({
-            getAccount: jest.fn().mockResolvedValue({
-              BaseAccount: { account_number: "9007199254740993", sequence: "9007199254740995" },
-            }),
-          }),
+          getAddress: async () => "g1user",
+          getProvider: () => ({ getAccount, getStatus: async () => ({ node_info: { network: "test" } }) }),
+          getSigner: () => ({ getPublicKey: async () => new Uint8Array([1, 2, 3]) }),
         }),
       },
     });
-    const result = await client.getAccount();
-    expect(result.data?.accountNumber).toBe("9007199254740993");
-    expect(result.data?.sequence).toBe("9007199254740995");
+    return { client, getAccount, sdkGetAccount };
+  };
+
+  it("reads the exact account data in one call and uses the wallet signing key", async () => {
+    const { client, getAccount, sdkGetAccount } = setupAccount();
+    getAccount.mockResolvedValueOnce({
+      BaseAccount: { coins: "7ugnot", account_number: "9007199254740993", sequence: "9007199254740995" },
+    });
+    await expect(client.getAccount()).resolves.toMatchObject({
+      status: "success",
+      data: {
+        address: "g1user", coins: "7ugnot", chainId: "test", email: "user@example.com",
+        accountNumber: "9007199254740993", sequence: "9007199254740995",
+        publicKey: { "@type": "/tm.PubKeySecp256k1", value: "AQID" },
+      },
+    });
+    expect(getAccount).toHaveBeenCalledWith("g1user");
+    expect(getAccount).toHaveBeenCalledTimes(1);
+    expect(sdkGetAccount).not.toHaveBeenCalled();
+  });
+
+  it("preserves an unfunded wallet but does not treat an RPC failure as an empty account", async () => {
+    const { client, getAccount } = setupAccount();
+    getAccount.mockRejectedValueOnce(Object.assign(new Error("account is not initialized"), {
+      name: "AccountNotInitializedError",
+    }));
+    await expect(client.getAccount()).resolves.toMatchObject({
+      status: "success", data: { address: "g1user", status: "IN_ACTIVE", accountNumber: "0", sequence: "0" },
+    });
+    getAccount.mockRejectedValueOnce(new Error("RPC timeout"));
+    await expect(client.getAccount()).rejects.toThrow("RPC timeout");
   });
 
   it("does not sign or broadcast a rounded SDK fee", async () => {
@@ -101,6 +123,16 @@ describe("SocialWalletClient", () => {
     ).rejects.toThrow("safe integer");
     await expect(client.sendTransaction({ messages: [], gasFee: unsafe })).rejects.toThrow("safe integer");
     expect(signTransaction).not.toHaveBeenCalled();
+    expect(broadcastTransaction).not.toHaveBeenCalled();
+  });
+
+  it.each(["0", ""])("does not broadcast an invalid fee (%j)", async gasFee => {
+    const broadcastTransaction = jest.fn();
+    const client = new SocialWalletClient();
+    Object.assign(client, { sdk: { broadcastTransaction } });
+    await expect(client.sendTransaction({ messages: [], gasFee })).rejects.toThrow(
+      "Transaction fee must be a positive amount",
+    );
     expect(broadcastTransaction).not.toHaveBeenCalled();
   });
 });

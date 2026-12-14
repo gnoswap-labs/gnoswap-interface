@@ -199,11 +199,10 @@ export class OrderRepositoryImpl implements OrderRepository {
     messages: TransactionMessage[],
     { gasFee, gasUsed }: OrderGasRequest,
   ): Promise<WalletResponse<{ hash: string }>> {
-    const gasWanted = gasUsed && Number(gasUsed) > 0 ? Number(gasUsed) : DEFAULT_GAS_WANTED;
     return sendGuardedTransaction(this.walletClient, {
       messages,
-      gasWanted,
-      gasFee: Number(gasFee) || DEFAULT_GAS_FEE,
+      gasWanted: gasUsed || DEFAULT_GAS_WANTED,
+      gasFee: gasFee || DEFAULT_GAS_FEE,
     });
   }
 
