@@ -21,7 +21,8 @@ function decimalPriceFraction(price: string | number | bigint): [bigint, bigint]
     return null;
   }
   const [whole, fraction = ""] = value.toFixed().split(".");
-  return [BigInt(`${whole}${fraction}`), 10n ** BigInt(fraction.length)];
+  // Use decimal digits so the browser build cannot lower bigint exponentiation to Math.pow.
+  return [BigInt(`${whole}${fraction}`), BigInt(`1${"0".repeat(fraction.length)}`)];
 }
 
 function integerSqrt(value: bigint): bigint {
