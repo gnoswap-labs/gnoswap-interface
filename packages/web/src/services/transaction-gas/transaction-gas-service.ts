@@ -25,7 +25,7 @@ export interface MaxNativeAmountRequest {
    */
   gasFee?: string;
   /** Execution ceiling the transaction will carry. */
-  gasWanted?: number;
+  gasWanted?: string;
 }
 
 export interface MaxNativeAmount {
@@ -39,7 +39,7 @@ export interface MaxNativeAmount {
 /** What a transaction costs its signer, measured by simulation. Every amount is an integer ugnot string. */
 export interface TransactionFeeEstimate {
   /** Gas the simulation burned. */
-  gasUsed: number;
+  gasUsed: string;
   /** Gas used priced at the current gas price. */
   gasFee: string;
   /** Storage deposit the transaction locks. */
@@ -51,7 +51,7 @@ export interface TransactionFeeEstimate {
 export interface TransactionGasService {
   getGasPrices: () => Promise<number | null>;
 
-  estimateGas(tx: Tx): Promise<number>;
+  estimateGas(tx: Tx): Promise<string>;
 
   /**
    * Largest native amount an action can spend while still covering its own gas

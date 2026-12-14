@@ -3,8 +3,10 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { createStore, Provider } from "jotai";
 import React from "react";
 
+import { GNOT_TOKEN } from "@common/values/token-constant";
 import { WalletClient } from "@common/clients/wallet-client";
 import { SUPPORT_CHAIN_IDS } from "@constants/environment.constant";
+import { useTokenData } from "@hooks/token/data/use-token-data";
 import { AccountModel } from "@models/account/account-model";
 import { QUERY_KEY } from "@query/query-keys";
 import { WalletState } from "@states/index";
@@ -29,6 +31,9 @@ const walletClient = {
   switchNetwork: jest.Mock;
 };
 const mockCreateAdenaClient = jest.fn(() => walletClient);
+const mockNativeTokenQuery = { data: { tokens: [GNOT_TOKEN] }, isFetched: true, isLoading: false };
+const mockGrc20BalancesQuery = { data: { data: [] }, isLoading: false, refetch: jest.fn() };
+const mockSwapExtensionBalancesQuery = { data: {}, errors: {}, loading: {}, refetch: jest.fn() };
 
 jest.mock("@hooks/common/use-gnoswap-context", () => ({
   useGnoswapContext: () => ({ accountRepository: { getBalanceByKey, setConnectedWallet: jest.fn() } }),
@@ -38,6 +43,12 @@ jest.mock("@hooks/common/use-social-wallet-context", () => ({
 }));
 jest.mock("@common/clients/wallet-client/adena", () => ({
   AdenaClient: { createAdenaClient: () => mockCreateAdenaClient() },
+}));
+jest.mock("@query/token", () => ({
+  useGetTokens: () => mockNativeTokenQuery,
+  useGetAllTokenPrices: () => ({ data: {}, isFetched: true }),
+  useGetGrc20Balances: () => mockGrc20BalancesQuery,
+  useGetSwapExtensionBalances: () => mockSwapExtensionBalancesQuery,
 }));
 
 describe("native balance wallet events", () => {
@@ -51,6 +62,22 @@ describe("native balance wallet events", () => {
     getBalanceByKey.mockReset().mockReturnValue(new Promise(() => {}));
   });
 
+  it("keeps a large native balance exact through token data readiness and display", async () => {
+    const chain = SUPPORT_CHAIN_IDS[0];
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+    const store = createStore();
+    store.set(WalletState.account, { address: "g1first", chainId: chain } as AccountModel);
+    getBalanceByKey.mockResolvedValue("9007199254740993");
+    const wrapper = ({ children }: { children: React.ReactNode }) => (
+      <Provider store={store}><QueryClientProvider client={client}>{children}</QueryClientProvider></Provider>
+    );
+
+    const { result } = renderHook(() => useTokenData(), { wrapper });
+    await waitFor(() => expect(result.current.hasBalanceData).toBe(true));
+    expect(result.current.walletBalances[GNOT_TOKEN.path]).toBe("9007199254740993");
+    expect(result.current.displayBalanceStringMap[GNOT_TOKEN.priceID]).toBe("9007199254.740993");
+  });
+
   it.each(["account", "network"])("hides balances on %s change until a new balance is fetched", async event => {
     const chain = SUPPORT_CHAIN_IDS[0];
     const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
@@ -61,8 +88,8 @@ describe("native balance wallet events", () => {
     const extensionKey = [QUERY_KEY.swapExtensionBalance, "extension", "g1first", chain];
     client.setQueryData(tokenKey, 40);
     client.setQueryData(extensionKey, 50);
-    client.setQueryData(firstKey, 10);
-    client.setQueryData(secondKey, 20);
+    client.setQueryData(firstKey, "10");
+    client.setQueryData(secondKey, "20");
     client.setQueryData(unrelatedKey, 30);
     const store = createStore();
     store.set(WalletState.account, { address: "g1first", chainId: chain } as AccountModel);
@@ -72,22 +99,22 @@ describe("native balance wallet events", () => {
       <Provider store={store}><QueryClientProvider client={client}>{children}</QueryClientProvider></Provider>
     );
     const { result } = renderHook(() => useWallet(), { wrapper });
-    expect(result.current.gnotBalance).toBe(10);
+    expect(result.current.gnotBalanceRaw).toBe("10");
     const callback = event === "account"
       ? walletClient.addEventChangedAccount.mock.calls[0][0]
       : walletClient.addEventChangedNetwork.mock.calls[0][0];
     act(() => callback());
     expect(result.current.account).toBeNull();
-    expect(result.current.gnotBalance).toBeUndefined();
+    expect(result.current.gnotBalanceRaw).toBeUndefined();
     expect(client.getQueryData(secondKey)).toBeUndefined();
     expect(client.getQueryData(tokenKey)).toBeUndefined();
     expect(client.getQueryData(extensionKey)).toBeUndefined();
     expect(client.getQueryData(unrelatedKey)).toBe(30);
 
-    getBalanceByKey.mockResolvedValue(21);
+    getBalanceByKey.mockResolvedValue("21");
     act(() => store.set(WalletState.account, { address: "g1second", chainId: chain } as AccountModel));
     await waitFor(() => expect(getBalanceByKey).toHaveBeenCalledWith("g1second", "ugnot"));
-    await waitFor(() => expect(result.current.gnotBalance).toBe(21));
+    await waitFor(() => expect(result.current.gnotBalanceRaw).toBe("21"));
   });
 
   it.each(["account", "network"] as const)(
@@ -152,12 +179,12 @@ describe("native balance wallet events", () => {
     const address = "g1first";
     store.set(WalletState.account, { address, chainId } as AccountModel);
     store.set(WalletState.client, walletClient);
-    queryClient.setQueryData([QUERY_KEY.accountGnotTokenBalance, chainId, address, "ugnot"], 10);
+    queryClient.setQueryData([QUERY_KEY.accountGnotTokenBalance, chainId, address, "ugnot"], "10");
     const wrapper = ({ children }: { children: React.ReactNode }) => (
       <Provider store={store}><QueryClientProvider client={queryClient}>{children}</QueryClientProvider></Provider>
     );
     const { result } = renderHook(() => useWallet(), { wrapper });
-    expect(result.current.gnotBalance).toBe(10);
+    expect(result.current.gnotBalanceRaw).toBe("10");
 
     const approval = createDeferred<{ code: number }>();
     walletClient.switchNetwork.mockReturnValue(approval.promise);
@@ -167,18 +194,18 @@ describe("native balance wallet events", () => {
       switching = result.current.switchNetwork();
     });
     expect(result.current.isSwitchNetwork).toBe(true);
-    expect(result.current.gnotBalance).toBeUndefined();
+    expect(result.current.gnotBalanceRaw).toBeUndefined();
 
-    const balance = createDeferred<number>();
+    const balance = createDeferred<string>();
     getBalanceByKey.mockReturnValue(balance.promise);
     await act(async () => {
       approval.resolve({ code: 0 });
       await switching;
     });
     expect(result.current.account?.address).toBe(address);
-    expect(result.current.gnotBalance).toBeUndefined();
-    await act(async () => { balance.resolve(12); });
-    await waitFor(() => expect(result.current.gnotBalance).toBe(12));
+    expect(result.current.gnotBalanceRaw).toBeUndefined();
+    await act(async () => { balance.resolve("12"); });
+    await waitFor(() => expect(result.current.gnotBalanceRaw).toBe("12"));
   });
 
   it("discards an old pending account lookup and completes the queued resync", async () => {

@@ -10,11 +10,10 @@ import { AccountModel } from "@models/account/account-model";
 const defaultAccountInfo: AccountModel = {
   status: "ACTIVE",
   address: "g1ffzxha57dh0qgv9ma5v393ur0zexfvp6lsjpae",
-  balances: [],
   publicKeyType: "",
   publicKeyValue: "",
-  accountNumber: 1,
-  sequence: 1,
+  accountNumber: "1",
+  sequence: "1",
   chainId: "test3",
   email: "",
 };

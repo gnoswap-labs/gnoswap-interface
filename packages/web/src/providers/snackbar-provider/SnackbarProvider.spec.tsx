@@ -14,11 +14,10 @@ jest.mock("react-i18next", () => ({
 const accountA: AccountModel = {
   status: "ACTIVE",
   address: "g1accountA",
-  balances: [],
   publicKeyType: "",
   publicKeyValue: "",
-  accountNumber: 0,
-  sequence: 0,
+  accountNumber: "0",
+  sequence: "0",
   chainId: "test-chain",
   email: "",
 };

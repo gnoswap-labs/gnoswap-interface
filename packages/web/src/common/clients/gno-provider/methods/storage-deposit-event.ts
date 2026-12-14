@@ -104,16 +104,16 @@ export function readStorageDepositEventFee(value: Uint8Array, denom: string = Ga
  * several events. Undecodable events are skipped rather than failing the whole
  * estimate, since an under-reported deposit is caught by the verification pass.
  */
-export function sumStorageDeposit(events: Any[] | undefined): number {
-  if (!events?.length) return 0;
+export function sumStorageDeposit(events: Any[] | undefined): bigint {
+  if (!events?.length) return 0n;
 
   return events.reduce((total, event) => {
     if (event.type_url !== STORAGE_DEPOSIT_EVENT_TYPE_URL) return total;
 
     try {
-      return total + Number(readStorageDepositEventFee(event.value));
+      return total + readStorageDepositEventFee(event.value);
     } catch {
       return total;
     }
-  }, 0);
+  }, 0n);
 }

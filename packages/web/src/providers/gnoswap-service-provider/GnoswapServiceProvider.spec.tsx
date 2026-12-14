@@ -58,11 +58,10 @@ const createFakeProvider = (verifyDeferred: Deferred<void> = createDeferred<void
 const createAccount = (chainId: string): AccountModel => ({
   status: "ACTIVE",
   address: "g1testaddress",
-  balances: [],
   publicKeyType: "",
   publicKeyValue: "",
-  accountNumber: 1,
-  sequence: 1,
+  accountNumber: "1",
+  sequence: "1",
   chainId,
   email: "",
 });

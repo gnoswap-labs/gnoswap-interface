@@ -37,8 +37,8 @@ interface AccountInfo {
     "@type": string;
     value: string;
   };
-  accountNumber: number;
-  sequence: number;
+  accountNumber: number | string;
+  sequence: number | string;
   chainId: string;
 }
 

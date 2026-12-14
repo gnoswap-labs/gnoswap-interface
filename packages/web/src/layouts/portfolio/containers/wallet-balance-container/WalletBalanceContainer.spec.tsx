@@ -193,11 +193,10 @@ const renderBalance = () => {
       status: "ACTIVE",
       address: wallet.account.address,
       chainId: wallet.currentChainId,
-      balances: [],
       publicKeyType: "",
       publicKeyValue: "",
-      accountNumber: 0,
-      sequence: 0,
+      accountNumber: "0",
+      sequence: "0",
       email: "",
     });
   syncAccount();

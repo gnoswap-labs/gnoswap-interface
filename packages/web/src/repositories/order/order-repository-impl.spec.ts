@@ -1,4 +1,5 @@
 import { NetworkClient } from "@common/clients/network-client";
+import type { WalletClient } from "@common/clients/wallet-client";
 
 import { OrderRepositoryImpl } from "./order-repository-impl";
 
@@ -50,4 +51,21 @@ describe("OrderRepositoryImpl DCA pair settings", () => {
       `orders/dca/pair?inputToken=${encodeURIComponent(gnot)}&outputToken=${encodeURIComponent(gns)}`,
     ]);
   });
+});
+
+it("passes exact gas and fee quantities through to the wallet", async () => {
+  const sendTransaction = jest.fn().mockResolvedValue({ status: "success", data: { hash: "tx" } });
+  const wallet = {
+    getAddress: async () => "g1owner",
+    getWalletType: () => "ADENA",
+    addEstablishedSite: jest.fn(),
+    sendTransaction,
+  } as unknown as WalletClient;
+  const repository = new OrderRepositoryImpl(null, wallet, null);
+  const gasUsed = "9007199254740993";
+  const gasFee = "9007199254.740995";
+
+  await repository.sendCancelDcaOrder({ orderId: "7", packagePath: EARLIER_DCA, gasUsed, gasFee });
+
+  expect(sendTransaction).toHaveBeenCalledWith(expect.objectContaining({ gasWanted: gasUsed, gasFee: "9007199254740995" }));
 });

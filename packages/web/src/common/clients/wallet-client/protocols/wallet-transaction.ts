@@ -17,8 +17,8 @@ export interface WalletTransactionMethod {
 
 export interface SendTransactionRequestParam {
   messages: Array<TransactionMessage>;
-  gasFee: number;
-  gasWanted?: number;
+  gasFee: string;
+  gasWanted?: string;
   memo?: string;
   /** Adena-only desktop notification; other wallet clients may ignore this option. */
   withNotification?: boolean;
