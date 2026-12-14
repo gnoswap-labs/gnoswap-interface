@@ -4,6 +4,7 @@ export interface HttpPostRequestParam<T> {
   url: string;
   body?: T;
   auth?: boolean;
+  responseParser?: (body: string) => unknown;
 }
 
 export interface HttpPostRequest {
