@@ -1,4 +1,5 @@
 import { useTheme } from "@emotion/react";
+import BigNumber from "bignumber.js";
 import React, { Dispatch, SetStateAction, useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -33,14 +34,13 @@ import {
   MyDelWarningContentWrapper,
   ToolTipContentWrapper,
 } from "./MyDelegationModals.styles";
-import { rawToDisplayAmount } from "@utils/number-utils";
 
 import { formatXgnsApr, useXgnsAprCopy } from "../../../xgns-apr/xgns-apr";
 import GovernanceAPRTooltip from "../../governance-summary/GovernanceAPRTooltip";
 
 interface MyDelegationDelegateModalProps {
-  currentDelegatedDisplayAmount: number;
-  totalDelegatedDisplayAmount: number;
+  currentDelegatedDisplayAmount: string;
+  totalDelegatedDisplayAmount: string;
   apy?: string;
   protocolFeeApr?: string;
   emissionApr?: string;
@@ -77,16 +77,6 @@ const MyDelegationDelegateModal: React.FC<MyDelegationDelegateModalProps> = ({
   const [delegatee, setDelegatee] = useState<VerifiedDelegateInfo>(defaultDelegateeInfo);
   const [tmpDelegatee, setTmpDelegatee] = useState<VerifiedDelegateInfo>(defaultDelegateeInfo);
   const [selfAddress, setSelfAddress] = useState("");
-
-  const toSafeDisplayAmountNumber = (displayValue: string | number): number => {
-    const result = Number(displayValue);
-    return isNaN(result) ? 0 : result;
-  };
-
-  const toDisplayVotingPowerFromRaw = (rawValue: string | number): number => {
-    const result = rawToDisplayAmount(rawValue, XGNS_TOKEN.decimals);
-    return isNaN(result) ? 0 : result;
-  };
 
   const isValidSelfAddress = useMemo(() => {
     return isValidAddress(selfAddress);
@@ -139,15 +129,14 @@ const MyDelegationDelegateModal: React.FC<MyDelegationDelegateModalProps> = ({
 
   // Verified delegates carry aggregate voting power in the list; other addresses use
   // their received voting weight, which stays 0 until that address's summary loads.
-  const selectedDelegateVotingPowerRaw =
-    selectedVerifiedDelegate?.votingPower ?? selectedDelegateDelegationInfo?.votingPower ?? "0";
+  const selectedDelegateVotingPower = BigNumber(
+    selectedVerifiedDelegate?.votingPower ?? selectedDelegateDelegationInfo?.votingPower ?? "0",
+  ).shiftedBy(-XGNS_TOKEN.decimals);
 
-  const votingPowerPercentage = useMemo(() => {
-    const displayVotingPower = toDisplayVotingPowerFromRaw(selectedDelegateVotingPowerRaw);
-    const displayTotalDelegated = toSafeDisplayAmountNumber(totalDelegatedDisplayAmount);
-
-    return displayTotalDelegated ? (displayVotingPower * 100) / displayTotalDelegated : 0;
-  }, [selectedDelegateVotingPowerRaw, totalDelegatedDisplayAmount]);
+  const displayTotalDelegated = BigNumber(totalDelegatedDisplayAmount);
+  const votingPowerPercentage = displayTotalDelegated.isGreaterThan(0)
+    ? selectedDelegateVotingPower.times(100).dividedBy(displayTotalDelegated)
+    : 0;
 
   const handleClickSelfDelegateeAddress = useCallback((address: string) => setSelfAddress(address), [delegatees]);
 
@@ -207,23 +196,17 @@ const MyDelegationDelegateModal: React.FC<MyDelegationDelegateModalProps> = ({
   );
 
   const delegationCalculations = useMemo(() => {
-    const displayTotalDelegated = toSafeDisplayAmountNumber(totalDelegatedDisplayAmount);
-    const displayCurrentDelegated = toSafeDisplayAmountNumber(currentDelegatedDisplayAmount);
-    const inputAmount = Number(gnsAmountInput.amount) || 0;
-
-    const currentPercentage = displayTotalDelegated ? (displayCurrentDelegated / displayTotalDelegated) * 100 : 0;
-
-    const newPercentage =
-      displayTotalDelegated + inputAmount
-        ? Math.min(((displayCurrentDelegated + inputAmount) / displayTotalDelegated) * 100, 100)
+    const total = BigNumber(totalDelegatedDisplayAmount);
+    const current = BigNumber(currentDelegatedDisplayAmount);
+    const input = BigNumber(gnsAmountInput.amount || "0");
+    const currentPercentage = total.isGreaterThan(0) ? current.times(100).dividedBy(total) : 0;
+    const newPercentage = total.isGreaterThan(0)
+      ? BigNumber.minimum(current.plus(input).times(100).dividedBy(total), 100)
+      : input.isGreaterThan(0)
+        ? 100
         : 0;
 
-    return {
-      displayCurrentDelegated,
-      displayTotalDelegated,
-      currentPercentage,
-      newPercentage,
-    };
+    return { currentPercentage, newPercentage };
   }, [currentDelegatedDisplayAmount, totalDelegatedDisplayAmount, gnsAmountInput.amount]);
 
   const showDelegateInfo = () => (
@@ -289,7 +272,7 @@ const MyDelegationDelegateModal: React.FC<MyDelegationDelegateModalProps> = ({
           <div className="label">{t("Governance:myDel.delModal.step3.currentlyDel")}</div>
           <div className="value">
             <MissingLogo symbol={XGNS_TOKEN.symbol} url={XGNS_TOKEN.logoURI} width={24} />
-            {formatOtherPrice(toSafeDisplayAmountNumber(currentDelegatedDisplayAmount), {
+            {formatOtherPrice(currentDelegatedDisplayAmount, {
               isKMB: false,
               usd: false,
             })}
@@ -456,7 +439,7 @@ const MyDelegationDelegateModal: React.FC<MyDelegationDelegateModalProps> = ({
           <div className="label">{t("Governance:myDel.delModal.selectDel.votingPower")}</div>
           <div className="value no-wrap">
             <MissingLogo symbol={XGNS_TOKEN.symbol} url={XGNS_TOKEN.logoURI} width={24} />
-            {formatOtherPrice(toDisplayVotingPowerFromRaw(selectedDelegateVotingPowerRaw), {
+            {formatOtherPrice(selectedDelegateVotingPower, {
               isKMB: false,
               usd: false,
             })}{" "}

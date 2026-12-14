@@ -189,8 +189,8 @@ const StakingContentCard: React.FC<StakingContentCardProps> = ({
         anyEmptyValue = true;
       }
 
-      return Number(current.positionUsdValue) + accum;
-    }, 0);
+      return accum.plus(current.positionUsdValue);
+    }, BigNumber(0));
 
     if (anyEmptyValue) return "-";
 
@@ -214,9 +214,9 @@ const StakingContentCard: React.FC<StakingContentCardProps> = ({
           return accum;
         }
         const tokenUSD = tokenPrices[current.rewardToken.priceID]?.usd || 0;
-        return Number(current.totalAmount) * Number(tokenUSD) + accum;
-      }, 0);
-    return toUnitFormat(tempTotalStakedRewardUSD / 10 ** 6, true, true);
+        return accum.plus(BigNumber(current.totalAmount || 0).multipliedBy(tokenUSD));
+      }, BigNumber(0));
+    return toUnitFormat(tempTotalStakedRewardUSD.shiftedBy(-6), true, true);
   }, [positionRewards, tokenPrices]);
 
   const aprNumber = useMemo(
@@ -371,8 +371,8 @@ export const SummuryApr: React.FC<SummuryAprProps> = ({
     const usdValue = positions.reduce((accum, current) => {
       if (!current.positionUsdValue) anyEmptyValue = true;
 
-      return Number(current.positionUsdValue) + accum;
-    }, 0);
+      return accum.plus(current.positionUsdValue);
+    }, BigNumber(0));
 
     if (anyEmptyValue) return "-";
 
@@ -386,9 +386,9 @@ export const SummuryApr: React.FC<SummuryAprProps> = ({
         return accum;
       }
       const tokenUSD = tokenPrices[current.rewardToken.priceID]?.usd || 0;
-      return Number(current.totalAmount) * Number(tokenUSD) + accum;
-    }, 0);
-    return toUnitFormat(tempTotalStakedRewardUSD / 10 ** 6, true, true);
+      return accum.plus(BigNumber(current.totalAmount || 0).multipliedBy(tokenUSD));
+    }, BigNumber(0));
+    return toUnitFormat(tempTotalStakedRewardUSD.shiftedBy(-6), true, true);
   }, [positionRewards, tokenPrices]);
 
   const aprNumber = useMemo(

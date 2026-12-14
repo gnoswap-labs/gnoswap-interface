@@ -35,10 +35,7 @@ export class AmountConverter {
       const rawDecimals = token.decimals;
       const normalizedDecimals = Number.isFinite(rawDecimals) ? Math.abs(Math.floor(rawDecimals)) : 0;
 
-      const divisor = new BigNumber(10).pow(normalizedDecimals);
-      const result = amount.dividedBy(divisor);
-
-      return result.toFixed();
+      return amount.shiftedBy(-normalizedDecimals).toFixed();
     } catch (error) {
       console.warn("AmountConverter: Failed to convert token amount", {
         tokenSymbol: token?.displaySymbol,

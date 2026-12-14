@@ -21,8 +21,8 @@ interface RemoveLiquiditySelectListProps {
   retryEligible: () => void;
   retryingEligible: boolean;
   unstakedPositions: PoolPositionModel[];
-  checkedIds: ReadonlySet<number>;
-  onCheckedItem: (checked: boolean, id: number) => void;
+  checkedIds: ReadonlySet<string>;
+  onCheckedItem: (checked: boolean, id: string) => void;
   onCheckedAll: (checked: boolean) => void;
   checkedAll: boolean;
   isLoading: boolean;
@@ -87,7 +87,7 @@ const RemoveLiquiditySelectList: React.FC<RemoveLiquiditySelectListProps> = ({
               position={position}
               checkedIds={checkedIds}
               onCheckedItem={onCheckedItem}
-              key={position.id}
+              key={position.lpTokenId}
             />
           ))}
         {!isError && !isLoading &&
@@ -96,7 +96,7 @@ const RemoveLiquiditySelectList: React.FC<RemoveLiquiditySelectListProps> = ({
               position={position}
               checkedIds={checkedIds}
               onCheckedItem={onCheckedItem}
-              key={position.id}
+              key={position.lpTokenId}
               disabled
             />
           ))}

@@ -6,8 +6,8 @@ export interface AccountInfoResponse {
     "@type": string;
     value: string;
   };
-  accountNumber: number;
-  sequence: number;
+  accountNumber: string;
+  sequence: string;
   chainId: string;
   email?: string;
 }

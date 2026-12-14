@@ -17,7 +17,7 @@ jest.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) =>
 jest.mock("@hooks/common/use-custom-router", () => ({ __esModule: true, default: () => ({ getPoolPath: () => mockPath }) }));
 jest.mock("@hooks/token/data/use-gnot-wugnot", () => ({ useGnotToGnot: () => ({ getGnotPath: identity }) }));
 jest.mock("@hooks/token/data/use-token-amount-input", () => ({ useTokenAmountInput: () => ({ amount: "1", balance: "100" }) }));
-jest.mock("@hooks/token/data/use-token-data", () => ({ useTokenData: () => ({ updateTokenPrices: jest.fn(), balances: {} }) }));
+jest.mock("@hooks/token/data/use-token-data", () => ({ useTokenData: () => ({ updateTokenPrices: jest.fn(), walletBalances: {} }) }));
 jest.mock("@hooks/wallet/data/use-wallet", () => ({ useWallet: () => ({ connected: true, isSwitchNetwork: false }) }));
 jest.mock("@hooks/pool/ui/use-incentivize-pool-modal", () => ({ useIncentivizePoolModal: () => ({ openModal: mockOpen }) }));
 jest.mock("@query/pools", () => ({

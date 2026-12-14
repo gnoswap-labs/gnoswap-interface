@@ -50,11 +50,13 @@ export const useBroadcastHandler = () => {
   const beginBroadcast = useCallback(() => {
     const { openModal, update: setTransactionModalData } = begin();
     const broadcastLoading = (content?: SnackbarContent) => {
-      setTransactionModalData({
-        status: "loading",
+      const modal = {
+        status: "loading" as const,
         description: content?.description || "",
-      });
+      };
+      setTransactionModalData(modal);
       openModal();
+      return modal;
     };
 
     const broadcastSuccess = (content: SnackbarContent, callback?: () => void) => {

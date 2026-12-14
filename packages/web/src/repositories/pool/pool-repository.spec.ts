@@ -10,6 +10,11 @@ import {
 } from "@common/clients/network-client/protocols";
 import { PoolRepository, PoolRepositoryImpl, PoolRepositoryMock } from ".";
 
+jest.mock("@constants/environment.constant", () => ({
+  ...jest.requireActual("@constants/environment.constant"),
+  PACKAGE_POOL_PATH: "gno.land/r/test/pool",
+}));
+
 class MockNetworkClient implements NetworkClient {
   public getCalls: HttpGetRequestParam[] = [];
 
@@ -75,6 +80,15 @@ jest.mock("@adena-wallet/sdk", () => ({
 
 beforeEach(() => {
   poolRepository = new PoolRepositoryMock();
+});
+
+describe("getCreationFee", () => {
+  it("preserves raw integer digits above 2^53 and rejects an invalid RPC response", async () => {
+    const evaluateExpression = jest.fn().mockResolvedValueOnce("(9007199254740993 uint64)").mockResolvedValueOnce("invalid");
+    const repository = new PoolRepositoryImpl(null, { evaluateExpression } as unknown as GnoProvider, null);
+    await expect(repository.getCreationFee()).resolves.toBe("9007199254740993");
+    await expect(repository.getCreationFee()).rejects.toThrow("Invalid pool creation fee");
+  });
 });
 
 describe("getPoolDetail", () => {

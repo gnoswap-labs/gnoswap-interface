@@ -15,18 +15,22 @@ import Tooltip from "@components/common/tooltip/Tooltip";
 import { RewardType, DisplayRewardType } from "@constants/option.constant";
 import { pulseSkeletonStyle } from "@constants/skeleton.constant";
 import { useGnotToGnot } from "@hooks/token/data/use-gnot-wugnot";
+import { PortfolioRewardSectionModel, PortfolioRewardsModel } from "@models/portfolio/portfolio-rewards-model";
 import { PoolPositionModel } from "@models/position/pool-position-model";
 import { TokenModel } from "@models/token/token-model";
 import { TokenPriceModel } from "@models/token/token-price-model";
-import { PositionRewardsResponse } from "@repositories/position/response";
 import { DEVICE_TYPE } from "@styles/media";
 import { isGNOTPath } from "@utils/common";
 import { formatOtherPrice, formatPoolPairAmount } from "@utils/new-number-utils";
 import { makeDisplayTokenAmount } from "@utils/token-utils";
-import { buildClaimedRewardInfo } from "@utils/position-reward-utils";
+import { makeFallbackRewardToken, makeRewardTokenMap } from "@utils/position-reward-utils";
 import { mapToDisplayRewardType } from "@utils/reward-utils";
 import { calculateTokenDepositRatio, sortDisplayRewards, sortTokensByPoolOrder } from "@utils/pool-utils";
 
+import ClaimedRewardTooltipContent, {
+  ClaimedRewardGroup,
+  ClaimedRewardRow,
+} from "./claimed-reward-tooltip-content/ClaimedRewardTooltipContent";
 import {
   AmountDisplayWrapper,
   MyLiquidityContentWrapper,
@@ -45,9 +49,21 @@ interface MyLiquidityContentProps {
   tokenPrices: Record<string, TokenPriceModel>;
   isSwitchNetwork: boolean;
   tokens: TokenModel[];
-  positionRewards: PositionRewardsResponse | null;
+  positionRewards: PortfolioRewardsModel | null;
   isLoadingPositionRewards: boolean;
 }
+
+const addNullableAmounts = (left: string | null, right: string | null): string | null => {
+  if (left === null) return right;
+  if (right === null) return left;
+  return BigNumber(left).plus(right).toFixed();
+};
+
+const sumRewardUsd = (rewards: PositionRewardForTooltip[]): BigNumber | null =>
+  rewards.reduce<BigNumber | null>((sum, reward) => {
+    const usd = reward.usdExact ?? reward.usd;
+    return usd === null ? sum : (sum ?? BigNumber(0)).plus(usd);
+  }, null);
 
 const MyLiquidityContent: React.FC<MyLiquidityContentProps> = ({
   connected,
@@ -96,9 +112,7 @@ const MyLiquidityContent: React.FC<MyLiquidityContentProps> = ({
     if (!canShowData || !isDisplayPrice) {
       return "-";
     }
-    const balance = positions.reduce((current, next) => {
-      return current + Number(next.usdValue);
-    }, 0);
+    const balance = positions.reduce((sum, position) => sum.plus(position.positionUsdValue || 0), BigNumber(0));
 
     return formatOtherPrice(balance, { isKMB: false });
   }, [canShowData, isDisplayPrice, positions]);
@@ -116,79 +130,26 @@ const MyLiquidityContent: React.FC<MyLiquidityContentProps> = ({
       NONE: {},
     };
 
-    positions
-      .flatMap(position => position.rewards)
-      .map(reward => ({
-        token: reward.rewardToken,
-        rewardType: reward.rewardToken.rewardType as RewardType,
-        balance: reward.totalAmount || 0,
-        balanceUSD:
-          makeDisplayTokenAmount(
-            reward.rewardToken,
-            Number(reward.totalAmount) * Number(tokenPrices[reward.rewardToken.priceID]?.usd),
-          ) || 0,
-        amount: reward.claimableAmount ? Number(reward.claimableAmount) : null,
-        usd: reward.claimableUsd ? Number(reward.claimableUsd) : null,
-        accumulatedRewardOf1d: null,
-        claimableUsdValue: reward.claimableUsd ? Number(reward.claimableUsd) : null,
-      }))
-      .forEach(rewardInfo => {
-        const mappedRewardType = mapToDisplayRewardType(rewardInfo.rewardType);
+    positions.forEach(position => {
+      position.rewards.forEach(reward => {
+        const rewardType = reward.rewardToken.rewardType as RewardType;
+        const mappedRewardType = mapToDisplayRewardType(rewardType);
+        const existing = infoMap[mappedRewardType][reward.rewardToken.priceID];
+        const amountExact = addNullableAmounts(existing?.amountExact ?? null, reward.claimableAmount || null);
+        const usdExact = addNullableAmounts(existing?.usdExact ?? null, reward.claimableUsd || null);
 
-        const existReward = infoMap[mappedRewardType]?.[rewardInfo.token.priceID];
-        const tokenPrice = tokenPrices[rewardInfo.token.priceID]?.usd
-          ? Number(tokenPrices[rewardInfo.token.priceID]?.usd)
-          : null;
-        if (existReward) {
-          const accumulatedRewardOf1d = (() => {
-            if (existReward.accumulatedRewardOf1d === null && rewardInfo.accumulatedRewardOf1d === null) {
-              return null;
-            }
-
-            if (existReward.accumulatedRewardOf1d === null) {
-              return rewardInfo.accumulatedRewardOf1d;
-            }
-
-            if (rewardInfo.accumulatedRewardOf1d === null) {
-              return existReward.accumulatedRewardOf1d;
-            }
-
-            return existReward.accumulatedRewardOf1d + rewardInfo.accumulatedRewardOf1d;
-          })();
-          const accumulatedRewardOf1dUsd =
-            accumulatedRewardOf1d !== null && tokenPrice !== null ? accumulatedRewardOf1d * tokenPrice : null;
-
-          infoMap[mappedRewardType][rewardInfo.token.priceID] = {
-            ...existReward,
-            usd: (() => {
-              if (existReward.usd === null && rewardInfo.usd === null) {
-                return null;
-              }
-
-              if (existReward.usd === null) {
-                return rewardInfo.usd;
-              }
-
-              if (rewardInfo.usd === null) {
-                return existReward.usd;
-              }
-
-              return existReward.usd + rewardInfo.usd;
-            })(),
-            amount: Number(existReward.amount || 0) + Number(rewardInfo.amount),
-            accumulatedRewardOf1d: accumulatedRewardOf1d,
-            accumulatedRewardOf1dUsd: accumulatedRewardOf1dUsd,
-          };
-        } else {
-          infoMap[mappedRewardType][rewardInfo.token.priceID] = {
-            ...rewardInfo,
-            accumulatedRewardOf1dUsd:
-              rewardInfo.accumulatedRewardOf1d !== null && tokenPrice !== null
-                ? tokenPrice * rewardInfo.accumulatedRewardOf1d
-                : null,
-          };
-        }
+        infoMap[mappedRewardType][reward.rewardToken.priceID] = {
+          rewardType: existing?.rewardType ?? rewardType,
+          token: existing?.token ?? reward.rewardToken,
+          amount: amountExact === null ? null : Number(amountExact),
+          usd: usdExact === null ? null : Number(usdExact),
+          amountExact,
+          usdExact,
+          accumulatedRewardOf1d: null,
+          accumulatedRewardOf1dUsd: null,
+        };
       });
+    });
 
     const sortedInfoMap = sortDisplayRewards(infoMap, positionData);
 
@@ -198,10 +159,18 @@ const MyLiquidityContent: React.FC<MyLiquidityContentProps> = ({
       EXTERNAL_REWARD: Object.values(sortedInfoMap["EXTERNAL_REWARD"]),
       NONE: Object.values(sortedInfoMap["NONE"]),
     };
-  }, [canShowData, positionData, positions, tokenPrices]);
+  }, [canShowData, positionData, positions]);
 
-  const claimedRewardInfo = useMemo(() => {
+  // A historical section the API could not provide stays unavailable, never zero.
+  const claimedRewards = useMemo(() => {
     if (!canShowData || !positionRewards) {
+      return null;
+    }
+
+    const { sections } = positionRewards.claimed;
+    const swapFees = sections.find(section => section.section === "SWAP_FEES");
+    const stakingRewards = sections.find(section => section.section === "POSITION_STAKING_REWARDS");
+    if (!swapFees && !stakingRewards) {
       return null;
     }
 
@@ -211,142 +180,62 @@ const MyLiquidityContent: React.FC<MyLiquidityContentProps> = ({
       ...position.pool.rewardTokens,
       ...position.claimedRewards.map(reward => reward.rewardToken),
     ]);
-    const rewardInfo = buildClaimedRewardInfo(positionRewards.claimed, [...positionTokens, ...tokens]);
-    if (!positionData?.tokenA?.path || !positionData?.tokenB?.path) {
-      return rewardInfo;
-    }
+    const tokenByPath = makeRewardTokenMap([...positionTokens, ...tokens]);
+    const toClaimedRewards = (section: PortfolioRewardSectionModel | undefined) => {
+      if (!section) {
+        return null;
+      }
 
-    return {
-      SWAP_FEE: sortTokensByPoolOrder(rewardInfo.SWAP_FEE, positionData.tokenA.path, positionData.tokenB.path),
-      INTERNAL_REWARD: sortTokensByPoolOrder(
-        rewardInfo.INTERNAL_REWARD,
-        positionData.tokenA.path,
-        positionData.tokenB.path,
-      ),
-      EXTERNAL_REWARD: sortTokensByPoolOrder(
-        rewardInfo.EXTERNAL_REWARD,
-        positionData.tokenA.path,
-        positionData.tokenB.path,
-      ),
-      NONE: sortTokensByPoolOrder(rewardInfo.NONE, positionData.tokenA.path, positionData.tokenB.path),
+      const rows: ClaimedRewardRow[] = section.tokens.map(reward => ({
+        token: tokenByPath.get(reward.tokenPath) ?? makeFallbackRewardToken(reward.tokenPath),
+        reward,
+      }));
+
+      return {
+        usdValue: section.usdValue,
+        rows:
+          positionData?.tokenA?.path && positionData?.tokenB?.path
+            ? sortTokensByPoolOrder(rows, positionData.tokenA.path, positionData.tokenB.path)
+            : rows,
+      };
     };
+
+    return { swapFees: toClaimedRewards(swapFees), stakingRewards: toClaimedRewards(stakingRewards) };
   }, [canShowData, positionData, positionRewards, positions, tokens]);
 
-  const isShowClaimedRewardInfoTooltip = useMemo(() => {
-    return (
-      claimedRewardInfo !== null &&
-      (claimedRewardInfo?.EXTERNAL_REWARD.length !== 0 ||
-        claimedRewardInfo?.INTERNAL_REWARD.length !== 0 ||
-        claimedRewardInfo?.SWAP_FEE.length !== 0)
-    );
-  }, [claimedRewardInfo]);
+  // A breakdown only accompanies a total, so it needs both historical sections.
+  const claimedRewardGroups: ClaimedRewardGroup[] =
+    claimedRewards?.swapFees && claimedRewards.stakingRewards
+      ? [
+          { key: "SWAP_FEES", title: t("business:rewardType.swap_fee"), ...claimedRewards.swapFees },
+          // Internal and external staking rewards are reported together, so neither provenance is implied.
+          { key: "POSITION_STAKING_REWARDS", title: t("Pool:position.card.reward"), ...claimedRewards.stakingRewards },
+        ].filter(group => group.rows.length > 0)
+      : [];
 
-  const claimedRewardsUSD =
-    canShowData && positionRewards ? formatOtherPrice(positionRewards.totalUsd.claimed.total, { isKMB: false }) : "-";
+  const isShowClaimedRewardInfoTooltip = claimedRewardGroups.length > 0;
 
-  const unclaimedRewardInfo = useMemo((): PositionRewardForTooltip[] | null => {
-    if (!canShowData) {
-      return null;
+  const claimedRewardsUSD = useMemo(() => {
+    const swapFees = claimedRewards?.swapFees;
+    const stakingRewards = claimedRewards?.stakingRewards;
+    // One section alone is only part of the total, so an unavailable section leaves the total unavailable.
+    if (!swapFees || !stakingRewards || swapFees.usdValue === null || stakingRewards.usdValue === null) {
+      return "-";
     }
-    const infoMap: { [key in string]: PositionRewardForTooltip } = {};
-    positions
-      .flatMap(position => position.rewards)
-      .map(reward => ({
-        token: reward.rewardToken,
-        rewardType: reward.rewardToken.rewardType as RewardType,
-        amount: reward.claimableAmount ? makeDisplayTokenAmount(reward.rewardToken, reward.claimableAmount) : null,
-        usd: reward.claimableUsd ? Number(reward.claimableUsd) : null,
-        accumulatedRewardOf1d: null,
-      }))
-      .forEach(rewardInfo => {
-        if (rewardInfo.amount) {
-          const existReward = infoMap[rewardInfo.token.priceID];
-          const tokenPrice = tokenPrices[rewardInfo.token.priceID]?.usd
-            ? Number(tokenPrices[rewardInfo.token.priceID]?.usd)
-            : null;
 
-          if (existReward) {
-            const accumulatedRewardOf1d = (() => {
-              if (existReward.accumulatedRewardOf1d === null && rewardInfo.accumulatedRewardOf1d === null) {
-                return null;
-              }
+    return formatOtherPrice(BigNumber(swapFees.usdValue).plus(stakingRewards.usdValue), { isKMB: false });
+  }, [claimedRewards]);
 
-              if (existReward.accumulatedRewardOf1d === null) {
-                return rewardInfo.accumulatedRewardOf1d;
-              }
-
-              if (rewardInfo.accumulatedRewardOf1d === null) {
-                return existReward.accumulatedRewardOf1d;
-              }
-
-              return existReward.accumulatedRewardOf1d + rewardInfo.accumulatedRewardOf1d;
-            })();
-            const accumulatedRewardOf1dUsd =
-              accumulatedRewardOf1d !== null && tokenPrice !== null ? accumulatedRewardOf1d * tokenPrice : null;
-
-            infoMap[rewardInfo.token.priceID] = {
-              ...existReward,
-              amount: (() => {
-                if (existReward.amount === null && rewardInfo.amount === null) {
-                  return null;
-                }
-
-                if (existReward.amount === null) {
-                  return rewardInfo.amount;
-                }
-
-                if (rewardInfo.amount === null) {
-                  return existReward.amount;
-                }
-
-                return existReward.amount + rewardInfo.amount;
-              })(),
-              usd: (() => {
-                if (existReward.usd === null && rewardInfo.usd === null) {
-                  return null;
-                }
-
-                if (existReward.usd === null) {
-                  return rewardInfo.usd;
-                }
-
-                if (rewardInfo.usd === null) {
-                  return existReward.usd;
-                }
-
-                return existReward.usd + rewardInfo.usd;
-              })(),
-              accumulatedRewardOf1d: (() => {
-                if (existReward.accumulatedRewardOf1d === null && rewardInfo.accumulatedRewardOf1d === null) {
-                  return null;
-                }
-
-                if (existReward.accumulatedRewardOf1d === null) {
-                  return rewardInfo.accumulatedRewardOf1d;
-                }
-
-                if (rewardInfo.accumulatedRewardOf1d === null) {
-                  return existReward.accumulatedRewardOf1d;
-                }
-
-                return existReward.accumulatedRewardOf1d + rewardInfo.accumulatedRewardOf1d;
-              })(),
-
-              accumulatedRewardOf1dUsd: accumulatedRewardOf1dUsd,
-            };
-          } else {
-            infoMap[rewardInfo.token.priceID] = {
-              ...rewardInfo,
-              accumulatedRewardOf1dUsd:
-                rewardInfo.accumulatedRewardOf1d !== null && tokenPrice !== null
-                  ? rewardInfo.accumulatedRewardOf1d * Number(tokenPrice)
-                  : null,
-            };
-          }
-        }
-      });
-    return Object.values(infoMap);
-  }, [canShowData, positions, tokenPrices]);
+  const hasUnclaimedReward = useMemo(
+    () =>
+      canShowData &&
+      positions.some(position =>
+        position.rewards.some(
+          reward => reward.claimableAmount && makeDisplayTokenAmount(reward.rewardToken, reward.claimableAmount),
+        ),
+      ),
+    [canShowData, positions],
+  );
 
   const isShowClaimableRewardInfo = useMemo(() => {
     return (
@@ -356,10 +245,6 @@ const MyLiquidityContent: React.FC<MyLiquidityContentProps> = ({
         claimableRewardInfo?.SWAP_FEE.length !== 0)
     );
   }, [claimableRewardInfo]);
-
-  const isShowUnclaimableRewardInfo = useMemo(() => {
-    return unclaimedRewardInfo && unclaimedRewardInfo.length > 0;
-  }, [unclaimedRewardInfo]);
 
   const usd = useMemo(() => {
     const isEmpty = positions
@@ -371,55 +256,25 @@ const MyLiquidityContent: React.FC<MyLiquidityContentProps> = ({
       return "-";
     }
 
-    const claimableUsdValue = claimableRewardInfo
-      ? Object.values(claimableRewardInfo)
-          .flatMap(item => item)
-          .reduce(
-            (accum: null | number, current) => {
-              if ((accum === null || accum === undefined) && current.usd === null) {
-                return null;
-              }
-
-              if (accum === null || accum === undefined) {
-                return current.usd;
-              }
-
-              if (current.usd === null) {
-                return accum;
-              }
-
-              return accum + current.usd;
-            },
-            null as number | null,
-          )
-      : null;
+    const claimableUsdValue = claimableRewardInfo ? sumRewardUsd(Object.values(claimableRewardInfo).flat()) : null;
 
     return formatOtherPrice(claimableUsdValue, { isKMB: false });
   }, [claimableRewardInfo, canShowData, isDisplayPrice, positions]);
 
-  const canClaimAll = useMemo(() => {
-    if (!canShowData || unclaimedRewardInfo === null) {
-      return false;
-    }
+  const canClaimAll = hasUnclaimedReward;
 
-    return unclaimedRewardInfo.some(item => item.amount);
-  }, [canShowData, unclaimedRewardInfo]);
+  const tokenABalance = useMemo(
+    () => positions.reduce((sum, position) => sum.plus(position.tokenABalance || 0), BigNumber(0)),
+    [positions],
+  );
 
-  const tokenABalance = useMemo(() => {
-    if (!positionData) return 0;
-    const sum = positions?.reduce((accumulator, currentValue) => accumulator + Number(currentValue.tokenABalance), 0);
-    return sum || 0;
-  }, [positionData, positions]);
-
-  const tokenBBalance = useMemo(() => {
-    if (!positionData) return 0;
-    const sum = positions?.reduce((accumulator, currentValue) => accumulator + Number(currentValue.tokenBBalance), 0);
-    return sum || 0;
-  }, [positionData, positions]);
+  const tokenBBalance = useMemo(
+    () => positions.reduce((sum, position) => sum.plus(position.tokenBBalance || 0), BigNumber(0)),
+    [positions],
+  );
 
   const depositRatio = useMemo(() => {
-    const sumOfBalances = tokenABalance + tokenBBalance;
-    if (sumOfBalances === 0) {
+    if (tokenABalance.plus(tokenBBalance).isEqualTo(0)) {
       return 0.5;
     }
 
@@ -428,8 +283,8 @@ const MyLiquidityContent: React.FC<MyLiquidityContentProps> = ({
     }
 
     return calculateTokenDepositRatio(
-      tokenABalance,
-      tokenBBalance,
+      tokenABalance.toNumber(),
+      tokenBBalance.toNumber(),
       positionData.price,
       positionData.tokenA,
       positionData.tokenB,
@@ -446,45 +301,24 @@ const MyLiquidityContent: React.FC<MyLiquidityContentProps> = ({
     return `(${depositStr})`;
   }, [depositRatio]);
 
-  const feeClaimed =
-    canShowData && positionRewards ? formatOtherPrice(positionRewards.totalUsd.claimed.swapFee, { isKMB: false }) : "-";
+  const feeClaimed = claimedRewards?.swapFees
+    ? formatOtherPrice(claimedRewards.swapFees.usdValue, { isKMB: false })
+    : "-";
 
   const feeClaim = useMemo(() => {
     const swapFeeReward = claimableRewardInfo?.SWAP_FEE;
 
-    const sumUsd = swapFeeReward?.reduce((accum: number | null, current) => {
-      if (accum === null || accum === undefined) {
-        if (current.usd === null) return null;
-
-        return current.usd;
-      }
-
-      if (current.usd === null) {
-        return accum;
-      }
-
-      return accum + current.usd;
-    }, null);
+    const sumUsd = swapFeeReward ? sumRewardUsd(swapFeeReward) : null;
 
     if (!canShowData || !isDisplayPrice) return "-";
 
     return formatOtherPrice(sumUsd, { isKMB: false });
   }, [claimableRewardInfo?.SWAP_FEE, canShowData, isDisplayPrice]);
 
-  const logoClaimedFee = useMemo(() => {
-    const swapFee = claimedRewardInfo?.SWAP_FEE;
-    return (
-      swapFee
-        ?.flatMap(item => item.token)
-        .reduce<TokenModel[]>((acc: TokenModel[], current) => {
-          const token = acc.find(item => item.path === current.path);
-          if (!token) {
-            acc.push({ ...current, ...getGnotPath(current) });
-          }
-          return acc;
-        }, []) ?? []
-    );
-  }, [claimedRewardInfo?.SWAP_FEE, getGnotPath]);
+  const logoClaimedFee = useMemo(
+    () => claimedRewards?.swapFees?.rows.map(({ token }) => ({ ...token, ...getGnotPath(token) })) ?? [],
+    [claimedRewards?.swapFees, getGnotPath],
+  );
 
   const logoDaily = useMemo(() => {
     const swapFee = claimableRewardInfo?.SWAP_FEE;
@@ -501,23 +335,10 @@ const MyLiquidityContent: React.FC<MyLiquidityContentProps> = ({
     );
   }, [claimableRewardInfo?.SWAP_FEE, getGnotPath]);
 
-  const logoClaimedReward = useMemo(() => {
-    const internalRewardToken = claimedRewardInfo?.INTERNAL_REWARD.map(item => item.token) ?? [];
-    const externalRewardToken = claimedRewardInfo?.EXTERNAL_REWARD.map(item => item.token) ?? [];
-    const tokenList = [...internalRewardToken, ...externalRewardToken];
-    const currentRewardTokens = tokenList.reduce<TokenModel[]>((acc: TokenModel[], current) => {
-      const token = acc.find(item => item.path === current.path);
-      if (!token) {
-        acc.push(current);
-      }
-      return acc;
-    }, []);
-
-    return currentRewardTokens.map(token => ({
-      ...token,
-      ...getGnotPath(token),
-    }));
-  }, [claimedRewardInfo?.EXTERNAL_REWARD, claimedRewardInfo?.INTERNAL_REWARD, getGnotPath]);
+  const logoClaimedReward = useMemo(
+    () => claimedRewards?.stakingRewards?.rows.map(({ token }) => ({ ...token, ...getGnotPath(token) })) ?? [],
+    [claimedRewards?.stakingRewards, getGnotPath],
+  );
 
   const logoReward = useMemo(() => {
     const internalRewardToken = claimableRewardInfo?.INTERNAL_REWARD.map(item => item.token) ?? [];
@@ -537,34 +358,15 @@ const MyLiquidityContent: React.FC<MyLiquidityContentProps> = ({
     }));
   }, [claimableRewardInfo?.INTERNAL_REWARD, getGnotPath, positionData?.rewardTokens]);
 
-  const rewardClaimed =
-    canShowData && positionRewards
-      ? formatOtherPrice(
-          BigNumber(positionRewards.totalUsd.claimed.internalReward).plus(
-            positionRewards.totalUsd.claimed.externalReward,
-          ),
-          { isKMB: false },
-        )
-      : "-";
+  const rewardClaimed = claimedRewards?.stakingRewards
+    ? formatOtherPrice(claimedRewards.stakingRewards.usdValue, { isKMB: false })
+    : "-";
 
   const rewardClaim = useMemo(() => {
     const rewards = [...(claimableRewardInfo?.EXTERNAL_REWARD ?? []), ...(claimableRewardInfo?.INTERNAL_REWARD ?? [])];
 
-    const sumUSD = rewards?.reduce((accum: number | null, current) => {
-      if (accum === null && current.usd === null) return null;
-
-      if (accum === null) {
-        return current.usd;
-      }
-
-      if (current.usd === null) {
-        return accum;
-      }
-
-      return accum + current.usd;
-    }, null);
-
-    const isEmpty = sumUSD === 0;
+    const sumUSD = sumRewardUsd(rewards);
+    const isEmpty = sumUSD?.isEqualTo(0);
 
     if (!canShowData || !isDisplayPrice || isEmpty) return "-";
 
@@ -690,10 +492,7 @@ const MyLiquidityContent: React.FC<MyLiquidityContentProps> = ({
           })}
         </h4>
         {!isLoadingPositionRewards && isShowClaimedRewardInfoTooltip ? (
-          <Tooltip
-            placement="top"
-            FloatingContent={<RewardTooltipContent rewardInfo={claimedRewardInfo} sortByUsd={false} />}
-          >
+          <Tooltip placement="top" FloatingContent={<ClaimedRewardTooltipContent groups={claimedRewardGroups} />}>
             <span className="content-value">{claimedRewardsUSD}</span>
           </Tooltip>
         ) : (
@@ -711,7 +510,7 @@ const MyLiquidityContent: React.FC<MyLiquidityContentProps> = ({
             />
           </PulseSkeletonWrapper>
         )}
-        {!isLoadingPositionRewards && positionRewards && canShowData && (
+        {!isLoadingPositionRewards && claimedRewards && (
           <div className="total-daily">
             <div className="content-wrap">
               <span>{t("Pool:position.card.fee")}</span>
@@ -742,7 +541,7 @@ const MyLiquidityContent: React.FC<MyLiquidityContentProps> = ({
     );
 
     const claimableUsdComp =
-      isShowClaimableRewardInfo || isShowUnclaimableRewardInfo ? (
+      isShowClaimableRewardInfo || hasUnclaimedReward ? (
         <Tooltip
           placement="top"
           FloatingContent={<RewardTooltipContent rewardInfo={claimableRewardInfo} sortByUsd={false} />}

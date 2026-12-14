@@ -57,7 +57,25 @@
       "tooltip": "청구 가능한 보상의 총합입니다."
     },
     "claimAll": {
-      "btn": "전체 청구"
+      "btn": "전체 청구",
+      "limit": "전체 청구가 거래 한도를 초과합니다. 아래에서 보상을 개별적으로 청구하세요.",
+      "limitIcon": "거래 한도 초과"
+    },
+    "rewardBreakdown": {
+      "claim": "청구",
+      "itemLimit": "거래 한도를 초과합니다",
+      "section": {
+        "gnsDelegation": "GNS 위임 보상",
+        "launchpad": "런치패드 보상",
+        "positionStaking": "포지션 스테이킹 보상",
+        "swapFees": "스왑 수수료"
+      },
+      "target": {
+        "deposit": "예치 #{{id}}",
+        "emission": "에미션",
+        "position": "포지션 #{{id}}",
+        "protocolFee": "{{token}} 프로토콜 수수료"
+      }
     },
     "stakedPosi": {
       "dataTooltip": {

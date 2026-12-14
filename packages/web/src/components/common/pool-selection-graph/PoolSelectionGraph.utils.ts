@@ -7,6 +7,7 @@ export interface PoolSelectionGraphBin {
   maxTick: number;
   reserveTokenA: number;
   reserveTokenB: number;
+  tokenAValueShare?: number;
 }
 
 export interface PoolSelectionGraphTickWindow {
@@ -41,6 +42,7 @@ export const createPoolSelectionGraphBins = (
     maxTick: segment.maxTick,
     reserveTokenA: toFiniteNumber(segment.tokenAAmount?.displayAmount),
     reserveTokenB: toFiniteNumber(segment.tokenBAmount?.displayAmount),
+    tokenAValueShare: segment.tokenAValueShare,
   }));
 
   if (!flip) {

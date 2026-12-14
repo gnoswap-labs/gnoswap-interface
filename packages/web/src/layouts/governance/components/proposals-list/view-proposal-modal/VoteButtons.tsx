@@ -12,15 +12,15 @@ import { ProposalDetailsItemInfo } from "@repositories/governance";
 interface VoteButtonInfo {
   type: ProposalDetailsItemInfo["userVotingInfo"]["voteType"];
   label: string;
-  count: number;
+  count: string;
 }
 
 interface VoteButtonsWrapper {
   isClickable: boolean;
   votedType: string;
   isVoted: boolean;
-  yesCount: number;
-  noCount: number;
+  yesCount: string;
+  noCount: string;
   breakpoint?: DEVICE_TYPE;
   selectedVote: string;
   setSelectedVote: Dispatch<SetStateAction<"YES" | "NO">>;
@@ -66,7 +66,7 @@ const VoteButtons: React.FC<VoteButtonsWrapper> = ({
           onClick={() => !votedType && setSelectedVote(type)}
         >
           <span>{label}</span>
-          <div>{count.toLocaleString("en", { maximumFractionDigits: 0 })}</div>
+          <div>{count}</div>
           {isVoted && votedType === type && votedBadge}
         </div>
       ))}

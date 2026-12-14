@@ -10,7 +10,7 @@ import { BalanceTooltipContentWrapper } from "./BalanceTooltipContent.styles";
 
 export interface PositionBalanceInfo {
   token: TokenModel;
-  balance: number;
+  balance: string;
   percent: string;
 }
 

@@ -17,7 +17,7 @@ import { TokenModel } from "@models/token/token-model";
 import { DexEvent } from "@repositories/common";
 import { CommonState } from "@states/index";
 import { createPoolMutationRefresh } from "@utils/pool-cache";
-import { makeDisplayTokenAmount } from "@utils/token-utils";
+import { makeDisplayTokenAmountString } from "@utils/token-utils";
 import { getAmountsForLiquidity } from "@utils/liquidity-utils";
 import { tickToSqrtPriceX96 } from "@utils/math.utils";
 
@@ -106,20 +106,16 @@ export const useDecreasePositionModal = ({
       BigInt(calculatedLiquidity),
     );
 
-    const poolAmountA = BigNumber(pooledTokenInfos?.poolAmountA ?? 0).toNumber();
-    const poolAmountB = BigNumber(pooledTokenInfos?.poolAmountB ?? 0).toNumber();
+    const poolAmountA = pooledTokenInfos.poolAmountA ?? "0";
+    const poolAmountB = pooledTokenInfos.poolAmountB ?? "0";
 
     const receivedTokenA = toReceivedToken(tokenA);
     const receivedTokenB = toReceivedToken(tokenB);
     const messageData = {
       tokenASymbol: receivedTokenA.symbol,
       tokenBSymbol: receivedTokenB.symbol,
-      tokenAAmount: Number(poolAmountA).toLocaleString("en-US", {
-        maximumFractionDigits: tokenA.decimals,
-      }),
-      tokenBAmount: Number(poolAmountB).toLocaleString("en-US", {
-        maximumFractionDigits: tokenB.decimals,
-      }),
+      tokenAAmount: BigNumber(poolAmountA).decimalPlaces(tokenA.decimals).toFormat(),
+      tokenBAmount: BigNumber(poolAmountB).decimalPlaces(tokenB.decimals).toFormat(),
     };
 
     showPending(messageData);
@@ -155,12 +151,8 @@ export const useDecreasePositionModal = ({
           }
           return {
             ...messageData,
-            tokenAAmount: Number(makeDisplayTokenAmount(receivedTokenA, response[4])).toLocaleString("en-US", {
-              maximumFractionDigits: receivedTokenA.decimals,
-            }),
-            tokenBAmount: Number(makeDisplayTokenAmount(receivedTokenB, response[5])).toLocaleString("en-US", {
-              maximumFractionDigits: receivedTokenB.decimals,
-            }),
+            tokenAAmount: BigNumber(makeDisplayTokenAmountString(receivedTokenA, response[4]) ?? "0").toFormat(),
+            tokenBAmount: BigNumber(makeDisplayTokenAmountString(receivedTokenB, response[5]) ?? "0").toFormat(),
           };
         },
         ...createPoolMutationRefresh(queryClient, {

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Provider as JotaiProvider } from "jotai";
 
 import { TokenModel } from "@models/token/token-model";
@@ -34,8 +34,20 @@ jest.mock("@hooks/wallet/data/use-wallet", () => ({
 
 jest.mock("@components/common/select-pair-button/SelectPairButton", () => ({
   __esModule: true,
-  default: ({ token }: { token: TokenModel | null }) => <span>{token?.displaySymbol ?? "Select"}</span>,
+  default: ({
+    token,
+    changeToken,
+  }: {
+    token: TokenModel | null;
+    changeToken: (token: TokenModel) => void;
+  }) => (
+    <>
+      <span>{token?.displaySymbol ?? "Select"}</span>
+      <button onClick={() => changeToken(mockPickedToken)}>pick</button>
+    </>
+  ),
 }));
+let mockPickedToken!: TokenModel;
 
 const { useTokenData } = jest.requireMock("@hooks/token/data/use-token-data") as {
   useTokenData: jest.Mock;
@@ -61,13 +73,25 @@ const token: TokenModel = {
 };
 
 describe("AssetSendModal", () => {
-  const renderModal = ({ amount, handleSubmit = jest.fn() }: { amount: string; handleSubmit?: jest.Mock }) => {
+  const renderModal = ({
+    amount,
+    balance = "10",
+    handleSubmit = jest.fn(),
+    withdrawInfo = token,
+    changeToken = jest.fn(),
+  }: {
+    amount: string;
+    balance?: string | null;
+    handleSubmit?: jest.Mock;
+    withdrawInfo?: TokenModel;
+    changeToken?: jest.Mock;
+  }) => {
     const setAmount = jest.fn();
 
     useTokenData.mockReturnValue({
       tokenPrices: {},
       displayBalanceStringMap: {
-        [token.path]: "10",
+        [withdrawInfo.path]: balance,
       },
     });
     useWallet.mockReturnValue({
@@ -84,11 +108,11 @@ describe("AssetSendModal", () => {
             setAmount={setAmount}
             isConfirm={false}
             breakpoint={DEVICE_TYPE.WEB}
-            withdrawInfo={token}
+            withdrawInfo={withdrawInfo}
             avgBlockTime={2.2}
             connected={true}
             close={jest.fn()}
-            changeToken={jest.fn()}
+            changeToken={changeToken}
             handleSubmit={handleSubmit}
             setIsConfirm={jest.fn()}
           />
@@ -149,6 +173,61 @@ describe("AssetSendModal", () => {
     expect(handleSubmit).toHaveBeenCalledWith("2", validAddress);
   });
 
+  it.each([
+    ["unsupported network", { account: { address: validAddress }, isSwitchNetwork: true }],
+    ["disconnected account", { account: null, isSwitchNetwork: true }],
+  ])("hides the balance and disables sending for %s", (_description, wallet) => {
+    const { handleSubmit, rerender } = renderModal({ amount: "2" });
+    expect(screen.getByRole("button", { name: "common:max" })).toBeInTheDocument();
+
+    useWallet.mockReturnValue(wallet);
+    rerender();
+
+    expect(screen.queryByRole("button", { name: "common:max" })).not.toBeInTheDocument();
+    const button = screen.getByRole("button", { name: "Wallet:assets.col.assetSend" });
+    expect(button).toBeDisabled();
+    fireEvent.click(button);
+    expect(handleSubmit).not.toHaveBeenCalled();
+  });
+
+  it("does not use an alias balance when the selected token's balance is unavailable", () => {
+    const selectedToken = { ...token, path: "selected", priceID: "shared" };
+    const { handleSubmit, rerender } = renderModal({ amount: "2", withdrawInfo: selectedToken });
+    useTokenData.mockReturnValue({
+      tokenPrices: {},
+      displayBalanceStringMap: { [selectedToken.path]: null, [selectedToken.priceID]: "100" },
+    });
+    rerender();
+
+    expect(screen.queryByRole("button", { name: "common:max" })).not.toBeInTheDocument();
+    const button = screen.getByRole("button", { name: "Wallet:assets.col.assetSend" });
+    expect(button).toBeDisabled();
+    fireEvent.click(button);
+    expect(handleSubmit).not.toHaveBeenCalled();
+  });
+
+  it.each(["0", "0.000"])("shows a known zero balance (%s) without a MAX button", balance => {
+    const { handleSubmit } = renderModal({ amount: "2", balance });
+
+    expect(screen.getByText("0", { selector: ".balance-text" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "common:max" })).not.toBeInTheDocument();
+    const button = screen.getByRole("button", { name: "common:btn.insuffiBal" });
+    expect(button).toBeDisabled();
+    fireEvent.click(button);
+    expect(handleSubmit).not.toHaveBeenCalled();
+  });
+
+  it("keeps an unavailable balance hidden without a MAX button", () => {
+    const { handleSubmit } = renderModal({ amount: "2", balance: null });
+
+    expect(screen.getByText("-", { selector: ".balance-text" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "common:max" })).not.toBeInTheDocument();
+    const button = screen.getByRole("button", { name: "Wallet:assets.col.assetSend" });
+    expect(button).toBeDisabled();
+    fireEvent.click(button);
+    expect(handleSubmit).not.toHaveBeenCalled();
+  });
+
   it("does not round a large balance up when validating a send", () => {
     const { rerender } = renderModal({ amount: "900719925474.0994" });
     useTokenData.mockReturnValue({
@@ -157,5 +236,58 @@ describe("AssetSendModal", () => {
     });
     rerender();
     expect(screen.getByRole("button", { name: "common:btn.insuffiBal" })).toBeDisabled();
+  });
+
+  describe("token tradability", () => {
+    const xgns: TokenModel = {
+      ...token,
+      path: "gno.land/r/gnoswap/gov/xgns.xGNS",
+      symbol: "xGNS",
+      displaySymbol: "xGNS",
+      tradable: false,
+    };
+    const otherNonTradable: TokenModel = { ...token, path: "gno.land/r/test/ntd", tradable: false };
+
+    it.each([xgns, otherNonTradable])("rejects a preselected non-tradable token ($path)", restrictedToken => {
+      const { handleSubmit } = renderModal({ amount: "1", withdrawInfo: restrictedToken });
+
+      expect(screen.getByText("Select")).toBeInTheDocument();
+      const button = screen.getByRole("button", { name: "Wallet:assetSendModal.btn.selectToken" });
+      expect(button).toBeDisabled();
+      fireEvent.click(button);
+      expect(handleSubmit).not.toHaveBeenCalled();
+    });
+
+    it("ignores stale non-tradable choices and accepts a tradable choice", () => {
+      const changeToken = jest.fn();
+      renderModal({ amount: "1", changeToken });
+
+      mockPickedToken = xgns;
+      fireEvent.click(screen.getByText("pick"));
+      expect(changeToken).not.toHaveBeenCalled();
+
+      mockPickedToken = otherNonTradable;
+      fireEvent.click(screen.getByText("pick"));
+      expect(changeToken).not.toHaveBeenCalled();
+
+      mockPickedToken = { ...token, tradable: true };
+      fireEvent.click(screen.getByText("pick"));
+      expect(changeToken).toHaveBeenCalledWith(mockPickedToken);
+    });
+
+    it("still accepts tokens whose metadata does not specify tradability", () => {
+      const { handleSubmit } = renderModal({ amount: "1", withdrawInfo: token });
+
+      fireEvent.click(screen.getByRole("button", { name: "Wallet:assets.col.assetSend" }));
+      expect(handleSubmit).toHaveBeenCalledWith("1", validAddress);
+    });
+  });
+
+  it("compares and fills MAX using the exact available balance", async () => {
+    const balance = "900719925474.0993";
+    const { setAmount } = renderModal({ amount: "900719925474.0994", balance });
+    expect(screen.getByRole("button", { name: "common:btn.insuffiBal" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "common:max" }));
+    await waitFor(() => expect(setAmount).toHaveBeenCalledWith(balance));
   });
 });

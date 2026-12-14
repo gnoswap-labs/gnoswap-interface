@@ -107,8 +107,8 @@ export class PoolRepositoryMock implements PoolRepository {
     return "";
   };
 
-  getCreationFee = async (): Promise<number> => {
-    return 0;
+  getCreationFee = async (): Promise<string> => {
+    return "0";
   };
 
   getIncentiveCreationDeposit = async (): Promise<string> => {

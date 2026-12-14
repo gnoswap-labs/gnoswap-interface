@@ -2,13 +2,16 @@ import type { ContractOptions } from "@common/clients/wallet-client/adena/adena"
 import { GNOT_TOKEN } from "@common/values/token-constant";
 import { WRAPPED_GNOT_PATH } from "@constants/environment.constant";
 import { useGnoswapContext } from "@hooks/common/use-gnoswap-context";
+import { isCurrentWallet } from "@hooks/wallet/data/use-wallet.util";
 import { useWallet } from "@hooks/wallet/data/use-wallet";
+import { useStore } from "jotai";
 import BigNumber from "bignumber.js";
 import { useCallback, useRef } from "react";
 
 export const useWrap = () => {
-  const { swapRouterRepository, tokenRepository } = useGnoswapContext();
+  const { currentChainId, swapRouterRepository, tokenRepository } = useGnoswapContext();
   const { account, walletClient } = useWallet();
+  const store = useStore();
   const currentAddressRef = useRef(account?.address);
   currentAddressRef.current = account?.address;
 
@@ -34,19 +37,23 @@ export const useWrap = () => {
   const unwrapAll = useCallback(
     async (txHash: string) => {
       const address = account?.address;
-      if (!txHash || !address || currentAddressRef.current !== address) return null;
+      const chainId = account?.chainId;
+      if (!txHash || !address || !chainId || chainId !== currentChainId ||
+          currentAddressRef.current !== address || !isCurrentWallet(store, account, walletClient)) return null;
 
       const balances = await tokenRepository.getGrc20BalanceReceiptByAddress(address, txHash);
-      if (currentAddressRef.current !== address || balances.accountBalanceApplied !== true) return null;
+      if (currentAddressRef.current !== address || !isCurrentWallet(store, account, walletClient) ||
+          balances.accountBalanceApplied !== true) return null;
 
       const wugnotBalance = balances.data.find(balance => balance.path === WRAPPED_GNOT_PATH);
       if (!wugnotBalance) return null;
-      // Notifications outlive this hook, so its render-updated ref alone cannot identify the signer.
-      const signerAddress = await walletClient?.getAddress();
-      if (signerAddress !== address || currentAddressRef.current !== address) return null;
+      // Notifications outlive this hook; verify the actual wallet and chain after the receipt request.
+      const signer = await walletClient?.getAccount();
+      if (signer?.status !== "success" || signer.data?.address !== address || signer.data.chainId !== chainId ||
+          currentAddressRef.current !== address || !isCurrentWallet(store, account, walletClient)) return null;
       return sendUnwrap(wugnotBalance.amount, { withNotification: true, isVisibleResult: true });
     },
-    [account?.address, tokenRepository, sendUnwrap, walletClient],
+    [account, currentChainId, store, tokenRepository, sendUnwrap, walletClient],
   );
 
   return {

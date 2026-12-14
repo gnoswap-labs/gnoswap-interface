@@ -2,11 +2,12 @@ import { SwapRouteRequest } from "@repositories/swap-router/request/swap-route-r
 import { TokenModel } from "@models/token/token-model";
 import BigNumber from "bignumber.js";
 
+import { getAmountsForLiquidity } from "./liquidity-utils";
+import { Q96, tickToSqrtPriceX96 } from "./math.utils";
 import { toShiftBitInt } from "./number-utils";
-import { calculateSlippageLimitAmount, getDepositAmountsByAmountA, getDepositAmountsByAmountB } from "./swap-utils";
-import { makeDisplayTokenAmountString } from "./token-utils";
+import { calculateSlippageLimitAmount, getDepositAmountsByAmountA, getDepositAmountsByAmountB, priceToTick } from "./swap-utils";
+import { makeDisplayTokenAmountString, makeRawTokenAmount } from "./token-utils";
 
-const DEPOSIT_AMOUNT_10_POW_8 = 100_000_000n;
 
 /** Decimal-string pair of token amounts. Amounts stay strings so values above 2^53 raw units are exact. */
 export interface RepositionAmounts {
@@ -20,7 +21,7 @@ function rawToDisplayString(amount: bigint | number | string, decimals: number):
 }
 
 export function getRepositionAmountsByPriceRange(
-  currentPrice: number,
+  _currentPrice: number,
   sqrtPriceX96: bigint,
   repositionMinPrice: number,
   repositionMaxPrice: number,
@@ -28,62 +29,32 @@ export function getRepositionAmountsByPriceRange(
   originMaxPrice: number,
   originToken0Balance: string,
   originToken1Balance: string,
+  tokenA: TokenModel,
+  tokenB: TokenModel,
 ): RepositionAmounts {
-  const originDepositAmounts =
-    currentPrice <= originMaxPrice
-      ? getDepositAmountsByAmountA(currentPrice, sqrtPriceX96, originMinPrice, originMaxPrice, DEPOSIT_AMOUNT_10_POW_8)
-      : getDepositAmountsByAmountB(currentPrice, sqrtPriceX96, originMinPrice, originMaxPrice, DEPOSIT_AMOUNT_10_POW_8);
-
-  const newDepositAmounts =
-    currentPrice <= repositionMaxPrice
-      ? getDepositAmountsByAmountA(
-          currentPrice,
-          sqrtPriceX96,
-          repositionMinPrice,
-          repositionMaxPrice,
-          DEPOSIT_AMOUNT_10_POW_8,
-        )
-      : getDepositAmountsByAmountB(
-          currentPrice,
-          sqrtPriceX96,
-          repositionMinPrice,
-          repositionMaxPrice,
-          DEPOSIT_AMOUNT_10_POW_8,
-        );
-
-  const originAmountA = BigNumber(originDepositAmounts.amountA.toString());
-  const originAmountB = BigNumber(originDepositAmounts.amountB.toString());
-  const newAmountA = BigNumber(newDepositAmounts.amountA.toString());
-  const newAmountB = BigNumber(newDepositAmounts.amountB.toString());
-
-  const originDepositRatioBN = originAmountA.dividedBy(originAmountA.plus(originAmountB));
-  const newDepositRatioBN = newAmountA.dividedBy(newAmountA.plus(newAmountB));
-
-  const amountARatioBN = newDepositRatioBN.dividedBy(originDepositRatioBN);
-  const amountBRatioBN = BigNumber(1).minus(newDepositRatioBN).dividedBy(BigNumber(1).minus(originDepositRatioBN));
-
-  if (originDepositRatioBN.isEqualTo(0)) {
-    const amountBBN = BigNumber(originToken1Balance).multipliedBy(amountBRatioBN);
-    const amountABN = amountBBN.multipliedBy(newAmountA).div(newAmountB);
-
-    return {
-      amountA: newAmountB.isZero() ? "Infinity" : amountABN.decimalPlaces(6).toFixed(),
-      amountB: amountBBN.decimalPlaces(6).toFixed(),
-    };
+  const lowerTick = priceToTick(repositionMinPrice);
+  const upperTick = priceToTick(repositionMaxPrice);
+  if (lowerTick === priceToTick(originMinPrice) && upperTick === priceToTick(originMaxPrice)) {
+    return { amountA: originToken0Balance, amountB: originToken1Balance };
   }
-  if (originDepositRatioBN.isEqualTo(1)) {
-    const amountABN = BigNumber(originToken0Balance).multipliedBy(amountARatioBN);
-    const amountBBN = amountABN.multipliedBy(newAmountB).div(newAmountA);
 
-    return {
-      amountA: amountABN.decimalPlaces(6).toFixed(),
-      amountB: newAmountA.isZero() ? "Infinity" : amountBBN.decimalPlaces(6).toFixed(),
-    };
-  }
+  const amount0 = BigInt(makeRawTokenAmount(tokenA, originToken0Balance) ?? "0");
+  const amount1 = BigInt(makeRawTokenAmount(tokenB, originToken1Balance) ?? "0");
+  const { amount0: sample0, amount1: sample1 } = getAmountsForLiquidity(
+    sqrtPriceX96,
+    tickToSqrtPriceX96(lowerTick),
+    tickToSqrtPriceX96(upperTick),
+    1n << 128n,
+  );
+  const priceNumerator = sqrtPriceX96 * sqrtPriceX96;
+  const priceDenominator = Q96 * Q96;
+  const totalValue = amount0 * priceNumerator + amount1 * priceDenominator;
+  const sampleValue = sample0 * priceNumerator + sample1 * priceDenominator;
+  if (sampleValue === 0n) return { amountA: "0", amountB: "0" };
 
   return {
-    amountA: BigNumber(originToken0Balance).multipliedBy(amountARatioBN).toFixed(),
-    amountB: BigNumber(originToken1Balance).multipliedBy(amountBRatioBN).toFixed(),
+    amountA: makeDisplayTokenAmountString(tokenA, (totalValue * sample0) / sampleValue) ?? "0",
+    amountB: makeDisplayTokenAmountString(tokenB, (totalValue * sample1) / sampleValue) ?? "0",
   };
 }
 
@@ -205,21 +176,14 @@ export function makeRepositionSwapEstimateRequest(
   const { amountA, amountB } = currentAmounts;
   const { amountA: repositionAmountA, amountB: repositionAmountB } = initialEstimatedRepositionAmounts;
 
-  const toRequestAmount = (amount: BigNumber) => (amount.isFinite() && !amount.isZero() ? amount.toFixed() : null);
-
   const isSwapAtoB = BigNumber(amountA).isGreaterThan(repositionAmountA);
-  if (isSwapAtoB) {
-    return {
-      inputToken: tokenA,
-      outputToken: tokenB,
-      tokenAmount: toRequestAmount(BigNumber(amountA).minus(repositionAmountA)),
-      exactType: "EXACT_IN",
-    };
-  }
+  const amount = isSwapAtoB
+    ? BigNumber(amountA).minus(repositionAmountA)
+    : BigNumber(amountB).minus(repositionAmountB);
   return {
-    inputToken: tokenB,
-    outputToken: tokenA,
-    tokenAmount: toRequestAmount(BigNumber(amountB).minus(repositionAmountB)),
+    inputToken: isSwapAtoB ? tokenA : tokenB,
+    outputToken: isSwapAtoB ? tokenB : tokenA,
+    tokenAmount: amount.isFinite() && amount.isGreaterThan(0) ? amount.toFixed() : null,
     exactType: "EXACT_IN",
   };
 }

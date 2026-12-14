@@ -40,7 +40,7 @@ export interface PoolDetailRequestOptions {
 export interface PoolRepository {
   getPoolPage: (params: PoolPageParams) => Promise<PoolPage>;
 
-  getCreationFee: () => Promise<number>;
+  getCreationFee: () => Promise<string>;
 
   getIncentiveCreationDeposit: () => Promise<string>;
 

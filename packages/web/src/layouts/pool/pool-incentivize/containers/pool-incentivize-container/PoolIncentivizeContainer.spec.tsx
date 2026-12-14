@@ -38,7 +38,7 @@ const mockRetry = jest.fn();
 jest.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 jest.mock("@hooks/token/data/use-gnot-wugnot", () => ({ useGnotToGnot: () => ({ getGnotPath: (value: unknown) => value }) }));
 jest.mock("@hooks/token/data/use-token-amount-input", () => ({ useTokenAmountInput: () => ({ amount: "0", balance: "0" }) }));
-jest.mock("@hooks/token/data/use-token-data", () => ({ useTokenData: () => ({ updateTokenPrices: jest.fn(), balances: {} }) }));
+jest.mock("@hooks/token/data/use-token-data", () => ({ useTokenData: () => ({ updateTokenPrices: jest.fn(), walletBalances: {} }) }));
 jest.mock("@hooks/wallet/data/use-wallet", () => ({ useWallet: () => ({ connected: false, isSwitchNetwork: false }) }));
 jest.mock("@hooks/wallet/ui/use-connect-wallet-modal", () => ({ useConnectWalletModal: () => ({ openModal: jest.fn() }) }));
 jest.mock("@hooks/pool/ui/use-incentivize-pool-modal", () => ({ useIncentivizePoolModal: () => ({ openModal: jest.fn() }) }));

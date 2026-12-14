@@ -18,8 +18,8 @@ interface RemoveLiquiditySelectionProps {
 }
 
 const RemoveLiquiditySelection: React.FC<RemoveLiquiditySelectionProps> = ({ poolPath, positionId, connected }) => {
-  const [checkedList, setCheckedList] = useState<number[]>(positionId ? [Number(positionId)] : []);
-  const [pendingPositionId, setPendingPositionId] = useState<number | null>(positionId ? Number(positionId) : null);
+  const [checkedList, setCheckedList] = useState<string[]>(positionId ? [positionId] : []);
+  const [pendingPositionId, setPendingPositionId] = useState<string | null>(positionId);
   const [retryingEligible, setRetryingEligible] = useState(false);
   const {
     positions: eligiblePositions,
@@ -72,13 +72,13 @@ const RemoveLiquiditySelection: React.FC<RemoveLiquiditySelectionProps> = ({ poo
   );
   const stakedPositions = useMemo(() => {
     if (!connected) return [];
-    const eligibleIds = new Set(unstakedPositions.map(position => position.id));
-    return PositionConverter.convertPositions(mappedStakedPositions).filter(position => !eligibleIds.has(position.id));
+    const eligibleIds = new Set(unstakedPositions.map(position => position.lpTokenId));
+    return PositionConverter.convertPositions(mappedStakedPositions).filter(position => !eligibleIds.has(position.lpTokenId));
   }, [connected, mappedStakedPositions, unstakedPositions]);
 
   useEffect(() => {
     if (!isPositionDataAvailable || isLoadingPositions || isError) return;
-    const eligibleIds = new Set(unstakedPositions.map(position => position.id));
+    const eligibleIds = new Set(unstakedPositions.map(position => position.lpTokenId));
     setCheckedList(previous => {
       const next = previous.filter(id => eligibleIds.has(id) || id === pendingPositionId);
       return next.length === previous.length ? previous : next;
@@ -90,7 +90,7 @@ const RemoveLiquiditySelection: React.FC<RemoveLiquiditySelectionProps> = ({ poo
 
   const checkedIds = useMemo(() => new Set(checkedList), [checkedList]);
   const selectedIds = useMemo(
-    () => unstakedPositions.filter(position => checkedIds.has(position.id)).map(position => position.id),
+    () => unstakedPositions.filter(position => checkedIds.has(position.lpTokenId)).map(position => position.lpTokenId),
     [checkedIds, unstakedPositions],
   );
 
@@ -98,7 +98,7 @@ const RemoveLiquiditySelection: React.FC<RemoveLiquiditySelectionProps> = ({ poo
 
   const checkedAll = unstakedPositions.length > 0 && selectedIds.length === unstakedPositions.length;
 
-  const onCheckedItem = useCallback((isChecked: boolean, id: number) => {
+  const onCheckedItem = useCallback((isChecked: boolean, id: string) => {
     setCheckedList(previous =>
       isChecked ? (previous.includes(id) ? previous : [...previous, id]) : previous.filter(item => item !== id),
     );
@@ -106,7 +106,7 @@ const RemoveLiquiditySelection: React.FC<RemoveLiquiditySelectionProps> = ({ poo
 
   const onCheckedAll = useCallback(
     (isChecked: boolean) => {
-      setCheckedList(isChecked ? unstakedPositions.map(position => position.id) : []);
+      setCheckedList(isChecked ? unstakedPositions.map(position => position.lpTokenId) : []);
     },
     [unstakedPositions],
   );

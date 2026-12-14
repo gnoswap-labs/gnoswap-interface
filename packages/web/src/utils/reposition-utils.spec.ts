@@ -41,10 +41,18 @@ describe("reposition amounts precision", () => {
   });
 
   it("getRepositionAmountsByPriceRange keeps a large balance exact when the range is unchanged", () => {
-    const amounts = getRepositionAmountsByPriceRange(currentPrice, sqrtPriceX96, 0.5, 2, 0.5, 2, LARGE_BALANCE, "10");
+    const amounts = getRepositionAmountsByPriceRange(currentPrice, sqrtPriceX96, 0.5, 2, 0.5, 2, LARGE_BALANCE, "10", tokenA, tokenB);
 
     expect(amounts.amountA).toBe(LARGE_BALANCE);
     expect(amounts.amountB).toBe("10");
+  });
+
+  it("values raw token units correctly when repositioning to a single-sided range", () => {
+    const token18 = createToken("ATOM", 18);
+    const amounts = getRepositionAmountsByPriceRange(
+      currentPrice, sqrtPriceX96, 0.5, 0.9, 0.5, 2, "1", "2", tokenA, token18,
+    );
+    expect(amounts).toEqual({ amountA: "0", amountB: "2.000000000001" });
   });
 
   it("route request carries the exact remainder of a large balance", () => {

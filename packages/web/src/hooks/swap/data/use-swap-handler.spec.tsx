@@ -117,12 +117,13 @@ jest.mock("@hooks/token/data/use-token-data", () => ({
     isFetched: true,
     updateBalances: mockUpdateBalances,
     refetchGrc20Balances: jest.fn(),
+    refetchSwapExtensionBalances: jest.fn(),
     getTokenUSDPrice: () => 1,
   }),
 }));
 
 const oldQuote = {
-  estimatedRoutes: [{ quote: 100, amountIn: 0n, amountOut: 0n, pools: [] }],
+  estimatedRoutes: [{ quote: 100, amountIn: "0", amountOut: "0", pools: [] }],
   amount: "1898308",
   feeAmount: "2851",
   status: "SUCCESS",
@@ -317,7 +318,22 @@ describe("useSwapHandler quote consistency", () => {
     act(() => jest.advanceTimersByTime(1_000));
 
     expect(result.current.swapTokenInfo.tokenBAmount).toBe("200.158845");
-    expect(result.current.swapSummaryInfo?.guaranteedAmount.amount).toBeCloseTo(199.15805, 5);
+    expect(result.current.swapSummaryInfo?.guaranteedAmount.amount).toBe("199.15805");
+    unmount();
+  });
+
+  it("keeps every digit of the displayed guaranteed amount for a large route quote", () => {
+    mockGetRoutes.mockReturnValue({
+      data: { ...oldQuote, amount: "62667447936264477" },
+      error: null,
+      isLoading: false,
+      isRefetching: false,
+    });
+    const { result, unmount } = renderSwapHandler();
+    act(() => result.current.changeTokenAAmount("1"));
+    act(() => jest.advanceTimersByTime(1_000));
+
+    expect(result.current.swapSummaryInfo?.guaranteedAmount.amount).toBe("62354110696.583154");
     unmount();
   });
 
@@ -480,12 +496,10 @@ describe("useSwapHandler pool cache lifecycle", () => {
         tokenB: mockTokenB.path,
         fee: 3000,
         price: 1,
-        tokenABalance: 100,
-        tokenBBalance: 100,
       });
       const routes = [
-        { quote: 50, amountIn: 1000000n, amountOut: 1000000n, pools: paths.slice(0, 2).map(pool) },
-        { quote: 50, amountIn: 1000000n, amountOut: 1000000n, pools: [pool(paths[2]), pool(paths[0])] },
+        { quote: 50, amountIn: "1000000", amountOut: "1000000", pools: paths.slice(0, 2).map(pool) },
+        { quote: 50, amountIn: "1000000", amountOut: "1000000", pools: [pool(paths[2]), pool(paths[0])] },
       ];
       mockGetRoutes.mockReturnValue({
         data: { ...oldQuote, estimatedRoutes: routes },
@@ -515,6 +529,10 @@ describe("useSwapHandler pool cache lifecycle", () => {
         expect(mockQueryClient.getQueryState([QUERY_KEY.poolSqrtPriceX96, unusedPath])?.isInvalidated).toBe(false);
 
         const event = mockEnqueueEvent.mock.calls[0][0];
+        expect(event.formatData(["-62667447936264477", "62667447936264479"])).toMatchObject({
+          tokenAAmount: "62667447936.264477",
+          tokenBAmount: "62667447936.264479",
+        });
         paths.forEach(path => mockQueryClient.setQueryData([QUERY_KEY.poolSqrtPriceX96, path], 110n));
         await act(async () => event.onEmit("SUCCESS"));
         paths.forEach(path =>
@@ -534,8 +552,8 @@ describe("useSwapHandler pool cache lifecycle", () => {
         estimatedRoutes: [
           {
             quote: 100,
-            amountIn: 1000000n,
-            amountOut: 1000000n,
+            amountIn: "1000000",
+            amountOut: "1000000",
             pools: [{ poolPath: path, tokenA: mockTokenA.path, tokenB: mockTokenB.path, fee: 3000, price: 1 }],
           },
         ],

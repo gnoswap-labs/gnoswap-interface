@@ -30,7 +30,7 @@ interface WalletConnectProps {
   switchNetwork: () => void;
   isSwitchNetwork: boolean;
   loadingConnect: string;
-  gnotBalance?: number | null;
+  gnotBalance?: string | null;
   isLoadingGnotBalance?: boolean;
   gnotToken?: ITokenResponse;
   walletType: WalletTypeState;

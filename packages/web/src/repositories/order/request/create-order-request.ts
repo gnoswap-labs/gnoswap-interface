@@ -1,8 +1,8 @@
 import { TokenModel } from "@models/token/token-model";
 
 export interface OrderGasRequest {
-  gasFee?: number;
-  gasUsed?: number;
+  gasFee?: string | number;
+  gasUsed?: string | number;
 }
 
 export interface CreateDcaOrderRequest extends OrderGasRequest {

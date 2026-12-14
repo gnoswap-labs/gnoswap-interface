@@ -12,6 +12,8 @@ import enSwap from "../public/locales/en/Swap.json";
 import koSwap from "../public/locales/ko/Swap.json";
 import enModal from "../public/locales/en/Modal.json";
 import koModal from "../public/locales/ko/Modal.json";
+import enWallet from "../public/locales/en/Wallet.json";
+import koWallet from "../public/locales/ko/Wallet.json";
 
 export const initialGlobals = { locale: "en" };
 
@@ -49,8 +51,8 @@ export const decorators = [
         initAsync: false,
         interpolation: { escapeValue: false },
         resources: {
-          en: { Governance: enGovernance, common: enCommon, Swap: enSwap, Modal: enModal },
-          ko: { Governance: koGovernance, common: koCommon, Swap: koSwap, Modal: koModal },
+          en: { Governance: enGovernance, common: enCommon, Swap: enSwap, Modal: enModal, Wallet: enWallet },
+          ko: { Governance: koGovernance, common: koCommon, Swap: koSwap, Modal: koModal, Wallet: koWallet },
         },
       });
       return instance;

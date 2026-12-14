@@ -57,7 +57,25 @@
       "tooltip": "Tổng số tiền thưởng chưa có người nhận."
     },
     "claimAll": {
-      "btn": "Nhận tất cả"
+      "btn": "Nhận tất cả",
+      "limit": "Nhận tất cả vượt quá giới hạn giao dịch. Vui lòng nhận phần thưởng riêng lẻ bên dưới.",
+      "limitIcon": "Vượt quá giới hạn giao dịch"
+    },
+    "rewardBreakdown": {
+      "claim": "Nhận",
+      "itemLimit": "Vượt quá giới hạn giao dịch",
+      "section": {
+        "gnsDelegation": "Phần thưởng ủy quyền GNS",
+        "launchpad": "Phần thưởng Launchpad",
+        "positionStaking": "Phần thưởng đặt cọc vị thế LP",
+        "swapFees": "Phí Swap"
+      },
+      "target": {
+        "deposit": "Tiền gửi #{{id}}",
+        "emission": "Phát hành",
+        "position": "Vị trí #{{id}}",
+        "protocolFee": "Phí giao thức {{token}}"
+      }
     },
     "stakedPosi": {
       "dataTooltip": {

@@ -19,12 +19,14 @@ const SelectPair: React.FC<SelectPairProps> = ({ tokenA, tokenB, changeTokenA, c
         disabled={disabled}
         token={tokenA}
         changeToken={changeTokenA}
+        tradableOnly
       />
       <SelectPairButton
         className={tokenB ? "change-select-pair-B" : ""}
         disabled={disabled}
         token={tokenB}
         changeToken={changeTokenB}
+        tradableOnly
       />
     </SelectPairWrapper>
   );

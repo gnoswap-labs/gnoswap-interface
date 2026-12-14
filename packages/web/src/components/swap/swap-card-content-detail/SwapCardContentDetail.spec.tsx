@@ -54,7 +54,7 @@ const swapSummaryInfo: SwapSummaryInfo = {
   swapRate1USD: 1.14,
   priceImpact: 0.3,
   guaranteedAmount: {
-    amount: 45124,
+    amount: "45124",
     currency: "GNOT",
   },
   protocolFee: "0.15%",

@@ -34,7 +34,7 @@ const SelectTokenContainer: React.FC<SelectTokenContainerProps> = ({
   tradableOnly = false,
 }) => {
   const { breakpoint } = useWindowSize();
-  const { tokens: allTokens, displayBalanceStringMap, getTokenUSDPrice } = useTokenData(true);
+  const { tokens: allTokens, displayBalanceStringMap, tokenPrices } = useTokenData(true);
   // Its own query, so selectors that do not ask for it never request the tradable list.
   const { data: { tokens: tradableTokens = EMPTY_TOKENS } = {}, isFetched: isFetchedTradableTokens } =
     useGetTradableTokens(true, { enabled: tradableOnly });
@@ -88,13 +88,13 @@ const SelectTokenContainer: React.FC<SelectTokenContainerProps> = ({
       const tokenBalance = displayBalanceStringMap[item.path] ?? displayBalanceStringMap[item.priceID];
       const balance = BigNumber(tokenBalance ?? "");
       if (balance.isNaN() || balance.isLessThanOrEqualTo(0)) {
-        return { ...item, usdValue: 0, balance: 0 };
+        return { ...item, usdValue: "0", balance: "0" };
       }
-      const usdValue = getTokenUSDPrice(item.priceID, balance.toString());
-      return { ...item, usdValue: usdValue || 0, balance: balance.toNumber() };
+      const usdValue = balance.multipliedBy(tokenPrices[item.priceID]?.usd ?? "0");
+      return { ...item, usdValue: usdValue.toFixed(), balance: balance.toFixed() };
     });
     return temp.sort(compareSelectTokens);
-  }, [visibleTokens, displayBalanceStringMap, getTokenUSDPrice]);
+  }, [visibleTokens, displayBalanceStringMap, tokenPrices]);
 
   // Sorting is kept separate so typing a keyword only filters.
   const filteredTokens = useMemo(() => {

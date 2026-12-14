@@ -22,7 +22,7 @@ import { useTokenData } from "@hooks/token/data/use-token-data";
 import { useWallet } from "@hooks/wallet/data/use-wallet";
 import { IncreaseLiquidityRequest } from "@repositories/position/request";
 import { createPoolMutationRefresh } from "@utils/pool-cache";
-import { makeDisplayTokenAmount, withTokenRouteMetadata } from "@utils/token-utils";
+import { makeDisplayTokenAmountString, withTokenRouteMetadata } from "@utils/token-utils";
 import { getReadyPoolState, isSamePoolState, ReadyPoolState, refreshReadyPoolState } from "@utils/pool-state-utils";
 import { toTxOutcome, type TxOutcome } from "@utils/tx-outcome";
 import IncreasePositionModalContainer from "../../../layouts/pool/pool-increase-liquidity/containers/increase-position-modal-container/IncreasePositionModalContainer";
@@ -128,16 +128,15 @@ export const useIncreasePositionModal = ({
     if (latest.balanceQuerySnapshot.some((value, index) => value !== latestBalanceQuerySnapshot[index])) return;
     const hasBalance = (token: TokenModel, amount: string) => {
       const required = BigNumber(amount);
-      const submitted = BigNumber(Number(amount));
-      if (!required.isFinite() || !submitted.isFinite() || required.isNegative()) return false;
+      if (!required.isFinite() || required.isNegative()) return false;
       if (required.isZero()) return true;
       const balance = latest.displayBalanceStringMap[token.path] ?? latest.displayBalanceStringMap[token.priceID];
-      return balance != null && required.isLessThanOrEqualTo(balance) && submitted.isLessThanOrEqualTo(balance);
+      return balance != null && required.isLessThanOrEqualTo(balance);
     };
     if (!hasBalance(tokenA, tokenAAmountInput.amount) || !hasBalance(tokenB, tokenBAmountInput.amount)) return;
 
-    const formatAmount = (token: TokenModel, amount: string | number | null) =>
-      Number(amount).toLocaleString("en-US", { maximumFractionDigits: token.decimals });
+    const formatAmount = (token: TokenModel, amount: string | null) =>
+      BigNumber(amount ?? "0").decimalPlaces(token.decimals).toFormat();
     const messageData = {
       tokenASymbol: tokenA.symbol,
       tokenBSymbol: tokenB.symbol,
@@ -152,8 +151,8 @@ export const useIncreasePositionModal = ({
       lpTokenId: selectedPosition.lpTokenId,
       tokenA: withTokenRouteMetadata(tokenA, tokens),
       tokenB: withTokenRouteMetadata(tokenB, tokens),
-      tokenAAmount: Number(tokenAAmountInput.amount),
-      tokenBAmount: Number(tokenBAmountInput.amount),
+      tokenAAmount: tokenAAmountInput.amount,
+      tokenBAmount: tokenBAmountInput.amount,
       slippage: slippage,
       caller: address,
       deadline,
@@ -178,8 +177,8 @@ export const useIncreasePositionModal = ({
           response
             ? {
                 ...messageData,
-                tokenAAmount: formatAmount(tokenA, makeDisplayTokenAmount(tokenA, response[2])),
-                tokenBAmount: formatAmount(tokenB, makeDisplayTokenAmount(tokenB, response[3])),
+                tokenAAmount: formatAmount(tokenA, makeDisplayTokenAmountString(tokenA, response[2])),
+                tokenBAmount: formatAmount(tokenB, makeDisplayTokenAmountString(tokenB, response[3])),
               }
             : messageData,
         ...createPoolMutationRefresh(queryClient, {

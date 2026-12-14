@@ -57,7 +57,25 @@
       "tooltip": "未請求の報奨金の総額。"
     },
     "claimAll": {
-      "btn": "すべて請求する"
+      "btn": "すべて請求する",
+      "limit": "「すべて請求する」は取引制限を超えています。以下で報酬を個別に請求してください。",
+      "limitIcon": "取引制限を超えました"
+    },
+    "rewardBreakdown": {
+      "claim": "請求",
+      "itemLimit": "取引制限を超えています",
+      "section": {
+        "gnsDelegation": "GNS委任報酬",
+        "launchpad": "ローンチパッド報酬",
+        "positionStaking": "ポジションのステーキング報酬",
+        "swapFees": "スワップ手数料"
+      },
+      "target": {
+        "deposit": "預け入れ #{{id}}",
+        "emission": "エミッション",
+        "position": "ポジション #{{id}}",
+        "protocolFee": "{{token}}プロトコル手数料"
+      }
     },
     "stakedPosi": {
       "dataTooltip": {

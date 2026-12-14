@@ -1,5 +1,5 @@
 import BigNumber from "bignumber.js";
-import { rawToDisplayAmount, toNumberFormat, toUnitFormat } from "./number-utils";
+import { rawToDisplayAmount, toKMBFormat, toNumberFormat, toUnitFormat } from "./number-utils";
 
 describe("bignumber.js convert to format string", () => {
   test("123123123.123123123 to 123,123,123.123123123", () => {
@@ -63,5 +63,16 @@ describe("rawToDisplayAmount", () => {
 
   it("should handle very large amounts", () => {
     expect(rawToDisplayAmount("1000000000000", 6)).toBe(1000000);
+  });
+});
+
+describe("toKMBFormat", () => {
+  it.each([
+    ["999990000000", true, "$999.99B"],
+    ["999990000000.01", true, ">$999.99B"],
+    ["1343010052697.75", true, ">$999.99B"],
+    ["1343010052697.75", false, ">999.99B"],
+  ] as const)("formats %s (USD: %s) as %s", (value, usd, expected) => {
+    expect(toKMBFormat(value, { usd })).toBe(expected);
   });
 });

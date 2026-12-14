@@ -15,7 +15,7 @@ import {
 describe("launchpad.message.ts", () => {
   it("approves launchpad deposits with the exact deposit amount", async () => {
     const caller = "caller";
-    const fetchAllowance = jest.fn(async () => 0);
+    const fetchAllowance = jest.fn(async () => 0n);
     const gnsToken: TokenModel = {
       ...GNS_TOKEN,
       path: "gns_token_path",

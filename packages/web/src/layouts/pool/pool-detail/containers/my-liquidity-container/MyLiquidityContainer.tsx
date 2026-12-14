@@ -1,3 +1,4 @@
+import BigNumber from "bignumber.js";
 import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 
 import { ERROR_VALUE } from "@common/errors/adena";
@@ -12,7 +13,8 @@ import { PoolDetailPositionContext, usePoolDetailRoute } from "@hooks/pool/ui/us
 import { useTokenData } from "@hooks/token/data/use-token-data";
 import { useWallet } from "@hooks/wallet/data/use-wallet";
 import { useGetUsernameByAddress } from "@query/address";
-import { useGetPositionRewards, useMakePoolPositions } from "@query/positions";
+import { useGetPositionRewardSections } from "@query/portfolio";
+import { useMakePoolPositions } from "@query/positions";
 import { QUERY_KEY } from "@query/query-keys";
 import { DexEvent } from "@repositories/common";
 import { delay } from "@utils/common";
@@ -81,7 +83,7 @@ const MyLiquidityContainer: React.FC<MyLiquidityContainerProps> = ({ isStakable,
     },
   });
 
-  const { data: positionRewards, isInitialLoading: isLoadingPositionRewards } = useGetPositionRewards(
+  const { data: positionRewards, isInitialLoading: isLoadingPositionRewards } = useGetPositionRewardSections(
     { address, poolPath: poolPath || undefined },
     { enabled: !!address && !!poolPath },
   );
@@ -143,6 +145,7 @@ const MyLiquidityContainer: React.FC<MyLiquidityContainerProps> = ({ isStakable,
       [QUERY_KEY.positions, currentChainId, address],
       [QUERY_KEY.positionSummary, currentChainId, address],
       [QUERY_KEY.positionRewards, currentChainId, address],
+      [QUERY_KEY.portfolioRewards, currentChainId, address],
       [QUERY_KEY.poolLiquidityTicks],
     ]);
   }, [invalidateQueryKey, currentChainId, address]);
@@ -223,7 +226,7 @@ const MyLiquidityContainer: React.FC<MyLiquidityContainerProps> = ({ isStakable,
         .filter(item => !item.closed)
         .sort((a, b) =>
           (positionPageNumbers.get(a.lpTokenId) ?? 1) - (positionPageNumbers.get(b.lpTokenId) ?? 1) ||
-          Number(b.positionUsdValue) - Number(a.positionUsdValue),
+          (BigNumber(b.positionUsdValue || 0).comparedTo(a.positionUsdValue || 0) ?? 0),
         ) ?? []
     );
   }, [address, accountPositions, positionPageNumbers]);
@@ -233,7 +236,7 @@ const MyLiquidityContainer: React.FC<MyLiquidityContainerProps> = ({ isStakable,
       const { broadcastSuccess, broadcastError, broadcastRejected, broadcastLoading } = beginBroadcast();
       if (!position) return;
 
-      const amount = position.rewards.reduce((acc, item) => acc + Number(item.claimableUsd || 0), 0);
+      const amount = position.rewards.reduce((acc, item) => acc.plus(item.claimableUsd || 0), BigNumber(0));
 
       const messageData = {
         tokenAAmount: formatOtherPrice(amount, { isKMB: false }),
@@ -285,7 +288,7 @@ const MyLiquidityContainer: React.FC<MyLiquidityContainerProps> = ({ isStakable,
     const amount = openedPosition
       .filter(item => !item.closed)
       .flatMap(item => item.rewards)
-      .reduce((acc, item) => acc + Number(item.claimableUsd), 0);
+      .reduce((acc, item) => acc.plus(item.claimableUsd || 0), BigNumber(0));
 
     const messageData = {
       tokenAAmount: formatOtherPrice(amount, { isKMB: false }),

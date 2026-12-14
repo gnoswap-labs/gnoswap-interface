@@ -1,6 +1,7 @@
+import { useEffect, useMemo, useRef } from "react";
+
 import { useClearModal } from "@hooks/common/use-clear-modal";
 import { type PrimitiveAtom, useAtomValue } from "jotai";
-import { useMemo } from "react";
 import useRouter from "@hooks/common/use-custom-router";
 import { useGnoswapContext } from "@hooks/common/use-gnoswap-context";
 import { useInvalidateQueries } from "@hooks/common/use-invalidate-queries";
@@ -44,6 +45,17 @@ const UnstakePositionModalContainer = ({
 }: UnstakePositionModalContainerProps) => {
   const selectionEligible = useAtomValue(eligibilityAtom);
   const { account, connected, currentChainId } = useWallet();
+  const initialScope = useRef({ address: account?.address, chainId: currentChainId });
+  const currentScope = useRef(initialScope.current);
+  const mounted = useRef(true);
+  const submitting = useRef(false);
+  currentScope.current = { address: account?.address, chainId: currentChainId };
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const { positionRepository } = useGnoswapContext();
   const { invalidateQueryKey } = useInvalidateQueries();
 
@@ -73,14 +85,33 @@ const UnstakePositionModalContainer = ({
   });
 
   const unstakeOnSubmit = async (): Promise<void> => {
-    const address = account?.address;
-    if (!address || !scopeMatches) return;
+    const { address } = currentScope.current;
+    if (!mounted.current || !address || !scopeMatches || submitting.current) return;
     if (!isSelectionEligible(selectedIds)) {
       clearModal();
       return;
     }
 
+    submitting.current = true;
+    try {
+      await submitUnstake(address);
+    } finally {
+      submitting.current = false;
+    }
+  };
+
+  const submitUnstake = async (address: string): Promise<void> => {
     const { showResult, showPending } = beginFeedback();
+    if (
+      address !== initialScope.current.address ||
+      currentScope.current.chainId !== initialScope.current.chainId ||
+      !positions.length ||
+      positions.some(position => position.owner.toLowerCase() !== address.toLowerCase())
+    ) {
+      showResult({ kind: "error" });
+      return;
+    }
+
     const messageData = toPoolPairMessageData(pooledTokenInfos);
     if (!messageData) {
       showResult({ kind: "error" });

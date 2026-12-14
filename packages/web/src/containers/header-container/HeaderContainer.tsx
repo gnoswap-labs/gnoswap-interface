@@ -44,7 +44,7 @@ const HeaderContainer: React.FC = () => {
     isSwitchNetwork,
     loadingConnect,
     isLoadingGnotBalance,
-    gnotBalance,
+    gnotBalanceRaw,
     walletType,
     resetWeb3authSession,
   } = useWallet();
@@ -327,7 +327,7 @@ const HeaderContainer: React.FC = () => {
       recents={recents}
       moveTokenPage={moveTokenPage}
       movePoolPage={movePoolPage}
-      gnotBalance={gnotBalance}
+      gnotBalance={gnotBalanceRaw}
       isLoadingGnotBalance={isLoadingGnotBalance}
       gnotToken={gnot}
       avgBlockTime={blockTimeData?.AvgBlockTime || 2.2}

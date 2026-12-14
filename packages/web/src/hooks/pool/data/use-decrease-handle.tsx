@@ -3,18 +3,21 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { PriceRangeMeta, RANGE_STATUS_OPTION, SwapFeeTierType } from "@constants/option.constant";
 import useCustomRouter from "@hooks/common/use-custom-router";
-import { useManagedPosition } from "@hooks/pool/data/use-managed-position";
+import { type ManagedPositionStatus, useManagedPosition } from "@hooks/pool/data/use-managed-position";
 import { useSelectPool } from "@hooks/pool/data/use-select-pool";
 import { useGnotToGnot } from "@hooks/token/data/use-gnot-wugnot";
 import { useTokenAmountInput } from "@hooks/token/data/use-token-amount-input";
 import { useTokenData } from "@hooks/token/data/use-token-data";
 import { useWallet } from "@hooks/wallet/data/use-wallet";
 import { TokenModel } from "@models/token/token-model";
+import { useGetPoolSqrtPriceX96 } from "@query/pools";
 import { checkGnotPath } from "@utils/common";
+import { getAmountsForLiquidity } from "@utils/liquidity-utils";
+import { tickToSqrtPriceX96 } from "@utils/math.utils";
 import { formatOtherPrice } from "@utils/new-number-utils";
 import { makeDisplayPrice } from "@utils/pool-utils";
-import { getDepositAmountsByLiquidity, isEndTickBy, tickToPrice, tickToPriceStr } from "@utils/swap-utils";
-import { makeDisplayTokenAmount } from "@utils/token-utils";
+import { isEndTickBy, tickToPrice, tickToPriceStr } from "@utils/swap-utils";
+import { makeDisplayTokenAmountString } from "@utils/token-utils";
 
 export interface IPriceRange {
   tokenARatioStr: string;
@@ -54,13 +57,29 @@ export const useDecreaseHandle = () => {
   const { tokenPrices } = useTokenData(true);
 
   const { connected, account, loadingConnect } = useWallet();
-  const { selectedPosition, status: positionStatus, refetch: refetchPositions } = useManagedPosition(
+  const { selectedPosition, status: managedPositionStatus, refetch: refetchManagedPosition } = useManagedPosition(
     positionId,
     poolPath,
     account?.address,
     router.isReady !== false,
   );
+  const sqrtPriceQuery = useGetPoolSqrtPriceX96(poolPath, {
+    enabled: !!poolPath && !!account?.address && router.isReady !== false,
+    refetchInterval: 5_000,
+  });
+  const sqrtPriceX96 = sqrtPriceQuery.data;
+  const positionStatus: ManagedPositionStatus =
+    managedPositionStatus !== "ready"
+      ? managedPositionStatus
+      : sqrtPriceX96 != null && sqrtPriceX96 > 0n
+        ? "ready"
+        : sqrtPriceQuery.isError || sqrtPriceQuery.isSuccess
+          ? "error"
+          : "loading";
   const loading = positionStatus === "loading";
+  const refetchPositions = async () => {
+    await Promise.all([refetchManagedPosition(), sqrtPriceQuery.refetch()]);
+  };
   useEffect(() => {
     setPercent(50);
   }, [account?.address, poolPath, positionId]);
@@ -183,7 +202,7 @@ export const useDecreaseHandle = () => {
   }, []);
 
   const pooledTokenInfos: IPooledTokenInfo | null = useMemo(() => {
-    if (!selectedPosition) {
+    if (positionStatus !== "ready" || !selectedPosition || !sqrtPriceX96) {
       return null;
     }
 
@@ -194,61 +213,50 @@ export const useDecreaseHandle = () => {
     const unClaimTokenA = selectedPosition.unclaimedFeeAAmount;
     const unClaimTokenB = selectedPosition.unclaimedFeeBAmount;
 
-    const currentPrice = tickToPrice(selectedPosition.pool.currentTick);
-    const minTick = tickToPrice(selectedPosition.tickLower);
-    const maxTick = tickToPrice(selectedPosition.tickUpper);
-    const liquidityAmounts = getDepositAmountsByLiquidity(currentPrice, minTick, maxTick, selectedPosition.liquidity);
+    const withdrawnLiquidity = BigInt(
+      BigNumber(selectedPosition.liquidity.toString()).multipliedBy(percent).dividedBy(100).toFixed(0, BigNumber.ROUND_DOWN),
+    );
+    const liquidityAmounts = getAmountsForLiquidity(
+      sqrtPriceX96,
+      tickToSqrtPriceX96(selectedPosition.tickLower),
+      tickToSqrtPriceX96(selectedPosition.tickUpper),
+      withdrawnLiquidity,
+    );
 
-    const { amountA: tokenALiquidity, amountB: tokenBLiquidity } = liquidityAmounts;
+    const { amount0: tokenALiquidity, amount1: tokenBLiquidity } = liquidityAmounts;
 
     const tokenAPrice = tokenPrices[checkGnotPath(tokenA.priceID)]?.usd || 0;
     const tokenBPrice = tokenPrices[checkGnotPath(tokenB.priceID)]?.usd || 0;
 
-    const tokenAAmount = makeDisplayTokenAmount(tokenA, pooledTokenAAmount) || 0;
-    const tokenBAmount = makeDisplayTokenAmount(tokenB, pooledTokenBAmount) || 0;
-    const unClaimTokenAAmount = makeDisplayTokenAmount(tokenA, unClaimTokenA) || 0;
-    const unClaimTokenBAmount = makeDisplayTokenAmount(tokenB, unClaimTokenB) || 0;
+    const tokenAAmount = makeDisplayTokenAmountString(tokenA, pooledTokenAAmount) ?? "0";
+    const tokenBAmount = makeDisplayTokenAmountString(tokenB, pooledTokenBAmount) ?? "0";
+    const poolAmountA = makeDisplayTokenAmountString(tokenA, tokenALiquidity) ?? "0";
+    const poolAmountB = makeDisplayTokenAmountString(tokenB, tokenBLiquidity) ?? "0";
+    const unClaimTokenAAmount = makeDisplayTokenAmountString(tokenA, unClaimTokenA) ?? "0";
+    const unClaimTokenBAmount = makeDisplayTokenAmountString(tokenB, unClaimTokenB) ?? "0";
 
     return {
-      poolAmountA: BigNumber(makeDisplayTokenAmount(tokenA, tokenALiquidity.toString()) || 0)
-        .multipliedBy(percent)
-        .dividedBy(100)
-        .toString(),
+      poolAmountA,
       poolAmountUSDA: tokenAPrice
-        ? formatOtherPrice((tokenAAmount * Number(tokenAPrice) * percent) / 100, {
-            isKMB: false,
-          })
+        ? formatOtherPrice(BigNumber(poolAmountA).multipliedBy(tokenAPrice), { isKMB: false })
         : "-",
-      tokenABalance: tokenAAmount.toString(),
-      tokenBBalance: tokenBAmount.toString(),
-      tokenARemainingAmount: BigNumber(tokenAAmount)
-        .multipliedBy(100 - percent)
-        .dividedBy(100)
-        .toNumber()
-        .toString(),
-      tokenBRemainingAmount: BigNumber(tokenBAmount)
-        .multipliedBy(100 - percent)
-        .dividedBy(100)
-        .toNumber()
-        .toString(),
-      poolAmountB: BigNumber(makeDisplayTokenAmount(tokenB, tokenBLiquidity.toString()) || 0)
-        .multipliedBy(percent)
-        .dividedBy(100)
-        .toString(),
+      tokenABalance: tokenAAmount,
+      tokenBBalance: tokenBAmount,
+      tokenARemainingAmount: BigNumber(tokenAAmount).multipliedBy(100 - percent).dividedBy(100).toFixed(),
+      tokenBRemainingAmount: BigNumber(tokenBAmount).multipliedBy(100 - percent).dividedBy(100).toFixed(),
+      poolAmountB,
       poolAmountUSDB: tokenBPrice
-        ? formatOtherPrice((tokenBAmount * Number(tokenBPrice) * percent) / 100, {
-            isKMB: false,
-          })
+        ? formatOtherPrice(BigNumber(poolAmountB).multipliedBy(tokenBPrice), { isKMB: false })
         : "-",
       unClaimTokenAAmount: BigNumber(unClaimTokenAAmount || 0).toString(),
       unClaimTokenBAmount: BigNumber(unClaimTokenBAmount || 0).toString(),
       unClaimTokenAAmountUSD: tokenAPrice
-        ? formatOtherPrice(unClaimTokenAAmount * Number(tokenAPrice), {
+        ? formatOtherPrice(BigNumber(unClaimTokenAAmount).multipliedBy(tokenAPrice).toNumber(), {
             isKMB: false,
           })
         : "-",
       unClaimTokenBAmountUSD: tokenBPrice
-        ? formatOtherPrice(unClaimTokenBAmount * Number(tokenBPrice), {
+        ? formatOtherPrice(BigNumber(unClaimTokenBAmount).multipliedBy(tokenBPrice).toNumber(), {
             isKMB: false,
           })
         : "-",
@@ -256,7 +264,7 @@ export const useDecreaseHandle = () => {
       tickLower: selectedPosition.tickLower,
       tickUpper: selectedPosition.tickUpper,
     };
-  }, [selectedPosition, tokenPrices, percent]);
+  }, [positionStatus, selectedPosition, tokenPrices, percent, sqrtPriceX96]);
 
   useEffect(() => {
     if (!["done", "error", "failure"].includes(loadingConnect)) {

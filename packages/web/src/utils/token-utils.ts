@@ -44,8 +44,10 @@ export function formatDisplayTokenName(name: string): string {
 }
 
 export function makeRawTokenAmount(token: TokenModel, amount: string | number) {
+  if (typeof amount === "number" && Math.abs(amount) > Number.MAX_SAFE_INTEGER) return null;
+  if (!Number.isSafeInteger(token.decimals) || token.decimals < 0) return null;
   const number = BigNumber(amount.toString());
-  if (number.isNaN()) {
+  if (!number.isFinite()) {
     return null;
   }
   return number.shiftedBy(token.decimals).toFixed(0, BigNumber.ROUND_FLOOR);
@@ -82,9 +84,11 @@ export function makeDisplayTokenAmountString(
   if (amount === null || amount === undefined || amount === "") {
     return null;
   }
+  if (typeof amount === "number" && !Number.isSafeInteger(amount)) return null;
+  if (!Number.isSafeInteger(token.decimals) || token.decimals < 0) return null;
 
   const number = BigNumber(amount.toString());
-  if (number.isNaN()) {
+  if (!number.isInteger()) {
     return null;
   }
 

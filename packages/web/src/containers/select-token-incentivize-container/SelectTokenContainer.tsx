@@ -19,7 +19,7 @@ const SelectTokenIncentivizeContainer: React.FC<SelectTokenIncentivizeContainerP
   callback,
   poolTokens,
 }) => {
-  const { tokens, balances, updateTokens, updateBalances } = useTokenData(true);
+  const { tokens, walletBalances, updateTokens, updateBalances } = useTokenData(true);
   const { data: allowedTokenPaths = [] } = useGetAllowedExternalRewardTokenPaths();
   const [keyword, setKeyword] = useState("");
   const clearModal = useClearModal();
@@ -72,7 +72,7 @@ const SelectTokenIncentivizeContainer: React.FC<SelectTokenIncentivizeContainerP
       keyword={keyword}
       defaultTokens={defaultTokens}
       tokens={filteredTokens}
-      tokenPrices={balances}
+      tokenPrices={walletBalances}
       changeKeyword={changeKeyword}
       changeToken={selectToken}
       close={close}

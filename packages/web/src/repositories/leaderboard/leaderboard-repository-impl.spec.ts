@@ -18,7 +18,12 @@ const PROOF: SignedArbitraryData = {
     account_number: "0",
     sequence: "0",
     fee: { amount: [], gas: "0" },
-    msgs: [{ type: "sign/MsgSignData", value: { signer: ADDRESS, data: "e30=" } }],
+    msgs: [
+      {
+        type: "sign/MsgSignData",
+        value: { signer: ADDRESS, data: "{}", origin: "https://gnoswap.io", purpose: "leaderboard.setHidden" },
+      },
+    ],
     memo: "",
   },
   signature: {
@@ -65,7 +70,7 @@ describe("LeaderboardRepositoryImpl.updateLeaderboardHiddenState", () => {
     jest.useRealTimers();
   });
 
-  it("signs the hidden-state payload and sends only the proof", async () => {
+  it("signs the hidden-state payload for the leaderboard purpose and sends only the proof", async () => {
     const { networkClient, walletClient, repository } = setup();
     walletClient.signArbitrary.mockResolvedValue(signResponse());
     networkClient.put.mockResolvedValue({ data: { data: { success: true } } } as never);
@@ -75,6 +80,7 @@ describe("LeaderboardRepositoryImpl.updateLeaderboardHiddenState", () => {
     expect(walletClient.signArbitrary).toHaveBeenCalledWith({
       signer: ADDRESS,
       data: makeLeaderboardHiddenStateMessage(ADDRESS, true, new Date(1760518800000)),
+      purpose: LEADERBOARD_SET_HIDDEN_ACTION,
     });
     expect(networkClient.put).toHaveBeenCalledWith({
       url: `/leaderboard/${ADDRESS}`,
