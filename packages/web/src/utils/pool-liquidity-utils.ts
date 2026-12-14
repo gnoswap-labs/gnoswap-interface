@@ -504,9 +504,9 @@ export function createPoolLiquiditySegmentMemo(
       return previousResult;
     }
 
+    previousResult = transform(ticks, options);
     previousTickSignature = tickSignature;
     previousOptionSignature = optionSignature;
-    previousResult = transform(ticks, options);
     return previousResult;
   };
 }

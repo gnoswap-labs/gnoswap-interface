@@ -27,6 +27,7 @@ declare function expect(
   toBeLessThan(expected: number): void;
   toBeLessThanOrEqual(expected: number): void;
   toBeGreaterThan(expected: number): void;
+  toThrow(expected: string): void;
 };
 
 const makeToken = (symbol: string, decimals: number, pathSuffix = symbol.toLowerCase()): TokenModel => ({
@@ -753,6 +754,29 @@ describe("buildPoolLiquiditySegments", () => {
 });
 
 describe("createPoolLiquiditySegmentMemo", () => {
+  it("retries a failed input without discarding the last successful result", () => {
+    const ticks = [
+      { tick: 0, liquidityNet: "100" },
+      { tick: 100, liquidityNet: "-100" },
+    ];
+    const initialOptions = { currentTick: 50 };
+    const nextOptions = { currentTick: 0 };
+    const transform = jest
+      .fn(buildPoolLiquiditySegments)
+      .mockImplementationOnce(buildPoolLiquiditySegments)
+      .mockImplementationOnce(() => {
+        throw new Error("Liquidity transform failed");
+      });
+    const memo = createPoolLiquiditySegmentMemo(transform);
+
+    const initial = memo(ticks, initialOptions);
+    expect(() => memo(ticks, nextOptions)).toThrow("Liquidity transform failed");
+    expect(memo(ticks, initialOptions)).toBe(initial);
+    expect(memo(ticks, nextOptions)).toEqual([
+      segment(0, 100, "100", { currentTickRelation: "at-lower-boundary" }),
+    ]);
+  });
+
   it("runs the expensive transform once per tick/options input change, not per hover or render", () => {
     const ticks: PoolLiquidityTickModel[] = Array.from({ length: 1_000 }, (_, index) => ({
       tick: index,
