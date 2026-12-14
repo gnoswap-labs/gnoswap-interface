@@ -38,7 +38,8 @@ export class PoolRepositoryMock implements PoolRepository {
       }
       if (params.incentivized !== undefined && pool.incentivized !== params.incentivized) return false;
       if (params.minTvl !== undefined && Number(pool.tvl) <= params.minTvl) return false;
-      if (params.tokenPath && pool.tokenA.path !== params.tokenPath && pool.tokenB.path !== params.tokenPath) return false;
+      if (params.tokenPath && pool.tokenA.path !== params.tokenPath && pool.tokenB.path !== params.tokenPath)
+        return false;
       if (
         params.tokenPathB &&
         !(

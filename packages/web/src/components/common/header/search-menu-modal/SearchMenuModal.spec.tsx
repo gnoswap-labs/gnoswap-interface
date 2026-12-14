@@ -144,6 +144,32 @@ describe("SearchMenuModal Component", () => {
     expect(screen.queryByText("common:noDataFound")).not.toBeInTheDocument();
   });
 
+  it.each([DEVICE_TYPE.WEB, DEVICE_TYPE.MOBILE])("shows cached pools without a blocking error on %s", breakpoint => {
+    const pool: Token = {
+      ...originToken,
+      path: "gno.land/r/a:gno.land/r/b:3000",
+      isLiquid: true,
+      fee: "0.3%",
+      tokenB: { path: "gno.land/r/b", name: "Other", symbol: "XYZ", displaySymbol: "XYZ", logoURI: "" },
+    };
+    render(
+      <JotaiProvider>
+        <GnoswapThemeProvider>
+          <SearchMenuModal
+            {...mockProps}
+            keyword="bubble"
+            breakpoint={breakpoint}
+            mostLiquidity={[pool]}
+            isPoolFetched
+            isPoolError={false}
+          />
+        </GnoswapThemeProvider>
+      </JotaiProvider>,
+    );
+    expect(screen.getByText(`${pool.token.displaySymbol}/XYZ`)).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
   it.each([DEVICE_TYPE.WEB, DEVICE_TYPE.MOBILE])("shows pool retry without hiding tokens on %s", breakpoint => {
     const retry = jest.fn();
     const { rerender } = render(

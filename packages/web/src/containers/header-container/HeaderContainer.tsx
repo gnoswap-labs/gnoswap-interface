@@ -311,8 +311,8 @@ const HeaderContainer: React.FC = () => {
       onSearchMenuToggle={onSearchMenuToggle}
       tokens={tokens}
       isFetched={isFetched}
-      isPoolFetched={!searchPending && poolPage.isFetched && !poolPage.isError}
-      isPoolError={!searchPending && poolPage.isError}
+      isPoolFetched={!searchPending && poolPage.isFetched && (!poolPage.isError || !!poolPage.data)}
+      isPoolError={!searchPending && poolPage.isError && !poolPage.data}
       onRetryPools={() => void poolPage.refetch()}
       error={error}
       search={search}

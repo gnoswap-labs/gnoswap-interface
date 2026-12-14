@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { createStore, Provider } from "jotai";
 import React from "react";
 
@@ -15,6 +15,7 @@ import HeaderContainer from "./HeaderContainer";
 const mockGetPoolPage = jest.fn();
 const mockGetPoolDetail = jest.fn();
 const mockGetGnotPath = (token: PoolModel["tokenA"]) => token;
+let mockBreakpoint = "WEB";
 
 jest.mock("@components/common/header/Header", () => ({
   __esModule: true,
@@ -47,7 +48,7 @@ jest.mock("@hooks/common/use-custom-router", () => ({
 }));
 jest.mock("@hooks/common/use-esc-close-modal", () => ({ __esModule: true, default: () => undefined }));
 jest.mock("@hooks/common/use-prevent-scroll", () => ({ usePreventScroll: () => undefined }));
-jest.mock("@hooks/common/use-window-size", () => ({ useWindowSize: () => ({ breakpoint: "WEB" }) }));
+jest.mock("@hooks/common/use-window-size", () => ({ useWindowSize: () => ({ breakpoint: mockBreakpoint }) }));
 jest.mock("@hooks/token/data/use-gnot-wugnot", () => ({
   useGnotToGnot: () => ({ getGnotPath: mockGetGnotPath, wugnotPath: "wugnot" }),
 }));
@@ -153,4 +154,33 @@ it("retries the current failed search and discards the previous error when the s
   await screen.findByRole("button", { name: "retry pools" });
   fireEvent.change(screen.getByLabelText("search"), { target: { value: "needle" } });
   expect(screen.queryByRole("button", { name: "retry pools" })).not.toBeInTheDocument();
+});
+
+it.each(["WEB", "MOBILE"])("keeps cached search results after a background pool failure on %s", async breakpoint => {
+  mockBreakpoint = breakpoint;
+  mockGetPoolPage.mockReset();
+  mockGetPoolPage.mockImplementation((params: PoolPageParams) => new PoolRepositoryMock(pools).getPoolPage(params));
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, cacheTime: 0 } } });
+  const { unmount } = render(
+    <Provider store={createStore()}>
+      <QueryClientProvider client={client}>
+        <HeaderContainer />
+      </QueryClientProvider>
+    </Provider>,
+  );
+
+  fireEvent.click(screen.getByText("open search"));
+  fireEvent.change(screen.getByLabelText("search"), { target: { value: "needle" } });
+  await waitFor(() => expect(screen.getByTestId("pools")).toHaveTextContent("pool-1"));
+
+  mockGetPoolPage.mockRejectedValue(new Error("background refresh failed"));
+  await act(async () => {
+    await client.refetchQueries({ type: "active" });
+  });
+  await waitFor(() => expect(mockGetPoolPage).toHaveBeenLastCalledWith(expect.objectContaining({ search: "needle" })));
+  expect(screen.getByTestId("pools")).toHaveTextContent("pool-1");
+  expect(screen.getByTestId("pool-loading")).toHaveTextContent("true");
+  expect(screen.queryByRole("button", { name: "retry pools" })).not.toBeInTheDocument();
+  unmount();
+  mockBreakpoint = "WEB";
 });

@@ -230,3 +230,87 @@ it("preserves a selection during a pending and failed refresh and restores it on
   expect(openModal).toHaveBeenCalledTimes(1);
   consoleError.mockRestore();
 });
+
+it("retains the deep-linked selection when a missing pool detail becomes available", async () => {
+  getPoolDetail.mockRejectedValueOnce(
+    Object.assign(new Error("not found"), { isAxiosError: true, response: { status: 404 } }),
+  );
+  mount();
+
+  expect(await screen.findByRole("alert")).toHaveTextContent("Error:issues");
+  expect(screen.queryByRole("button", { name: "UnstakePosition:title" })).not.toBeInTheDocument();
+  expect(openModal).not.toHaveBeenCalled();
+
+  fireEvent.click(screen.getByRole("button", { name: "Modal:connectWallet.tryAgain" }));
+  expect(await screen.findByText("position 42")).toBeVisible();
+  expect(getPoolDetail).toHaveBeenCalledTimes(2);
+  expect(screen.getByRole("button", { name: "select position 42" })).toHaveAttribute("aria-pressed", "true");
+  fireEvent.click(screen.getByRole("button", { name: "UnstakePosition:title" }));
+  expect(openModal).toHaveBeenCalledTimes(1);
+});
+
+it("removes a genuinely absent selection while its pool detail is missing", async () => {
+  getPoolDetail.mockRejectedValueOnce(
+    Object.assign(new Error("not found"), { isAxiosError: true, response: { status: 404 } }),
+  );
+  const { client, rerender } = mount();
+  expect(await screen.findByRole("alert")).toHaveTextContent("Error:issues");
+
+  getPositions.mockResolvedValueOnce({ positions: [], totalCount: 0 });
+  await act(async () => { await client.refetchQueries({ queryKey: [QUERY_KEY.positions] }); });
+  rerender(<UnstakePositionContainer />);
+  expect(await screen.findByText("business:noPosition")).toBeVisible();
+  await act(async () => { await client.refetchQueries({ queryKey: [QUERY_KEY.positions] }); });
+  rerender(<UnstakePositionContainer />);
+
+  expect(await screen.findByText("position 42")).toBeVisible();
+  expect(screen.getByRole("button", { name: "select position 42" })).toHaveAttribute("aria-pressed", "false");
+  expect(screen.getByRole("button", { name: "UnstakePosition:btn.selectPosi" })).toBeDisabled();
+  expect(openModal).not.toHaveBeenCalled();
+});
+
+it("restores a manually selected position after its pool detail temporarily disappears", async () => {
+  mockPositionId = null;
+  const { client } = mount();
+  expect(await screen.findByText("position 42")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "select position 42" }));
+  expect(screen.getByRole("button", { name: "UnstakePosition:title" })).toBeEnabled();
+
+  getPoolDetail.mockRejectedValueOnce(
+    Object.assign(new Error("not found"), { isAxiosError: true, response: { status: 404 } }),
+  );
+  await act(async () => { await client.resetQueries({ queryKey: [QUERY_KEY.poolDetail, "pool"], exact: true }); });
+  expect(await screen.findByRole("alert")).toHaveTextContent("Error:issues");
+  expect(screen.queryByRole("button", { name: "UnstakePosition:title" })).not.toBeInTheDocument();
+  expect(openModal).not.toHaveBeenCalled();
+
+  fireEvent.click(screen.getByRole("button", { name: "Modal:connectWallet.tryAgain" }));
+  expect(await screen.findByText("position 42")).toBeVisible();
+  expect(screen.getByRole("button", { name: "select position 42" })).toHaveAttribute("aria-pressed", "true");
+  fireEvent.click(screen.getByRole("button", { name: "UnstakePosition:title" }));
+  expect(openModal).toHaveBeenCalledTimes(1);
+});
+
+it("does not carry a missing-detail selection into a different account", async () => {
+  mockPositionId = null;
+  const { client, rerender } = mount();
+  expect(await screen.findByText("position 42")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "select position 42" }));
+
+  getPoolDetail.mockRejectedValueOnce(
+    Object.assign(new Error("not found"), { isAxiosError: true, response: { status: 404 } }),
+  );
+  await act(async () => { await client.resetQueries({ queryKey: [QUERY_KEY.poolDetail, "pool"], exact: true }); });
+  expect(await screen.findByRole("alert")).toHaveTextContent("Error:issues");
+
+  const next = Promise.withResolvers<{ positions: typeof position[]; totalCount: number }>();
+  getPositions.mockReturnValueOnce(next.promise);
+  mockAddress = "other";
+  rerender(<UnstakePositionContainer />);
+  await act(async () => { next.resolve({ positions: [position], totalCount: 1 }); });
+
+  expect(await screen.findByText("position 42")).toBeVisible();
+  expect(screen.getByRole("button", { name: "select position 42" })).toHaveAttribute("aria-pressed", "false");
+  expect(screen.getByRole("button", { name: "UnstakePosition:btn.selectPosi" })).toBeDisabled();
+  expect(openModal).not.toHaveBeenCalled();
+});

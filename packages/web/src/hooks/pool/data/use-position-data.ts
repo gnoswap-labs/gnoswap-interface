@@ -20,6 +20,8 @@ export interface UsePositionDataOption {
   fetchAll?: boolean;
   /** Omit pool lookups when only the position count is needed. */
   includePoolDetails?: boolean;
+  /** Allow a missing pool detail to be retried when this view mounts. */
+  retryMissingPoolDetails?: boolean;
   queryScope?: number;
   queryOption?: Omit<UseQueryOptions<GetPositionsByAddressResult, Error>, "queryKey" | "queryFn">;
 }
@@ -61,18 +63,25 @@ export const usePositionData = (options?: UsePositionDataOption) => {
   // Never treat a completed failed request as an empty result.
   const hasPositionData = data !== undefined;
   const isPositionDataAvailable = hasPositionData;
+  const isPositionMembershipReady =
+    isFetchedPosition && !isPreviousData && hasPositionData && !isPositionError && !isFetchingPosition;
 
   const {
     data: positions,
     isFetched: arePoolDetailsFetched,
     isLoading: isLoadingPool,
     isError: isPoolError,
+    isMissing: isPoolMissing,
     refetch: refetchPools,
-  } = useMakePoolPositions(rawPositions, isPositionDataAvailable && options?.includePoolDetails !== false);
+  } = useMakePoolPositions(
+    rawPositions,
+    isPositionDataAvailable && options?.includePoolDetails !== false,
+    options?.retryMissingPoolDetails,
+  );
   const isFetchedPoolPositions = options?.includePoolDetails === false || arePoolDetailsFetched;
 
-  const refetch = useCallback(async () => {
-    const [result] = await Promise.all([refetchPositions(), refetchPools()]);
+  const refetch = useCallback(async (includeMissingPools = false) => {
+    const [result] = await Promise.all([refetchPositions(), refetchPools(includeMissingPools)]);
     return result;
   }, [refetchPositions, refetchPools]);
 
@@ -111,9 +120,12 @@ export const usePositionData = (options?: UsePositionDataOption) => {
     availableStake,
     isError: isPositionError || isPoolError,
     isPoolError,
+    isPoolMissing,
     hasPositionData,
     isFetchingWithoutData: isFetchingPosition && data === undefined,
     isFetchingPosition,
+    isPositionMembershipReady,
+    rawPositions,
     positions,
     totalPositionCount,
     refetch,

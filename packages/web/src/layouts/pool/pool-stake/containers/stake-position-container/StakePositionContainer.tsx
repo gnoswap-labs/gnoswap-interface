@@ -158,7 +158,16 @@ const ScopedStakePositionContainer: React.FC<StakePositionContainerProps> = ({ o
       setSelectingAll(false);
       setSelectionError("select-all");
     }
-  }, [address, allPools.data, allPools.isError, allPools.isFetched, currentChainId, pendingAll, queryClient, refetchPositions]);
+  }, [
+    address,
+    allPools.data,
+    allPools.isError,
+    allPools.isFetched,
+    currentChainId,
+    pendingAll,
+    queryClient,
+    refetchPositions,
+  ]);
 
   useEffect(() => {
     if (entry.current.positionId !== positionId) entry.current = { positionId, handled: false };

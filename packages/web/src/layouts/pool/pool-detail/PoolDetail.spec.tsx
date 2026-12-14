@@ -119,6 +119,8 @@ function supplyPositions(open: PoolPositionModel[], closed: PoolPositionModel[] 
   const all = [...closed, ...open];
   const result = (positions: PoolPositionModel[], totalPositionCount: number) => ({
     positions,
+    rawPositions: [],
+    isPositionMembershipReady: true,
     totalPositionCount,
     loading: false,
     isFetchedPosition: true,
@@ -127,6 +129,7 @@ function supplyPositions(open: PoolPositionModel[], closed: PoolPositionModel[] 
     availableStake: false,
     isError: false,
     isPoolError: false,
+    isPoolMissing: false,
     hasPositionData: true,
     isFetchingWithoutData: false,
     isFetchingPosition: false,

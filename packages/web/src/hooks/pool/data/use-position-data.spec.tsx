@@ -69,7 +69,7 @@ describe("usePositionData", () => {
     expect(screen.getByTestId("is-data-available")).toHaveTextContent("true");
     expect(screen.getByTestId("position-count")).toHaveTextContent("43");
     expect(screen.getByTestId("mapped-position-count")).toHaveTextContent("1");
-    expect(mockUseMakePoolPositions).toHaveBeenCalledWith(previousPositions, true);
+    expect(mockUseMakePoolPositions).toHaveBeenCalledWith(previousPositions, true, undefined);
   });
 
   it("does not mark failed initial position data as available", () => {
@@ -85,7 +85,37 @@ describe("usePositionData", () => {
 
     expect(screen.getByTestId("is-fetched")).toHaveTextContent("false");
     expect(screen.getByTestId("is-data-available")).toHaveTextContent("false");
-    expect(mockUseMakePoolPositions).toHaveBeenCalledWith([], false);
+    expect(mockUseMakePoolPositions).toHaveBeenCalledWith([], false, undefined);
+  });
+
+  it("exposes settled position membership independently of pool-detail hydration", () => {
+    mockUseGetPositionsByAddress.mockReturnValue({
+      data: { positions: previousPositions, totalCount: 43 },
+      isFetched: true, isPreviousData: false, isFetching: false, isLoading: false, isError: false, refetch: jest.fn(),
+    });
+    mockUseMakePoolPositions.mockReturnValue({
+      data: [], isFetched: false, isLoading: true, isError: false, refetch: jest.fn(),
+    });
+    const { result } = renderHook(() => usePositionData({ poolPath: "pool" }));
+    expect(result.current.rawPositions).toBe(previousPositions);
+    expect(result.current.isPositionMembershipReady).toBe(true);
+    expect(result.current.isFetchedPosition).toBe(false);
+  });
+
+  it.each([
+    ["fetching", { isFetching: true }],
+    ["failed", { isError: true }],
+    ["previous", { isPreviousData: true }],
+    ["not fetched", { isFetched: false }],
+    ["missing data", { data: undefined }],
+  ])("does not consider %s position membership authoritative", (_state, overrides) => {
+    mockUseGetPositionsByAddress.mockReturnValue({
+      data: { positions: previousPositions, totalCount: 43 },
+      isFetched: true, isPreviousData: false, isFetching: false, isLoading: false, isError: false, refetch: jest.fn(),
+      ...overrides,
+    });
+    const { result } = renderHook(() => usePositionData({ poolPath: "pool" }));
+    expect(result.current.isPositionMembershipReady).toBe(false);
   });
 
   it("retains same-scope previous rows for display without marking the current page fetched", () => {
@@ -101,6 +131,7 @@ describe("usePositionData", () => {
     rerender();
     expect(result.current.isPositionDataAvailable).toBe(true);
     expect(result.current.isFetchedPosition).toBe(false);
+    expect(result.current.isPositionMembershipReady).toBe(false);
     expect(result.current.positions).toEqual(previousPositions);
   });
 
@@ -125,6 +156,8 @@ describe("usePositionData", () => {
     });
     rerender({ poolPath: changed === "pool" ? "pool-2" : "pool-1" });
     expect(result.current.positions).toEqual([]);
+    expect(result.current.rawPositions).toEqual([]);
+    expect(result.current.isPositionMembershipReady).toBe(false);
     expect(result.current.isPositionDataAvailable).toBe(false);
     expect(result.current.isFetchedPosition).toBe(false);
     expect(result.current.isFetchingWithoutData).toBe(true);
@@ -143,6 +176,6 @@ describe("usePositionData", () => {
     const { result } = renderHook(() => usePositionData({ includePoolDetails: false }));
     expect(result.current.isPositionDataAvailable).toBe(true);
     expect(result.current.totalPositionCount).toBe(43);
-    expect(mockUseMakePoolPositions).toHaveBeenCalledWith(previousPositions, false);
+    expect(mockUseMakePoolPositions).toHaveBeenCalledWith(previousPositions, false, undefined);
   });
 });

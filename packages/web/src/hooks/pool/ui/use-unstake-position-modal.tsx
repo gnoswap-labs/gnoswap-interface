@@ -16,7 +16,13 @@ interface Props {
   isSelectionEligible: (ids: number[]) => boolean;
 }
 
-export const useUnstakePositionModal = ({ positions, selectedIds, canSelect, refetchPositions, isSelectionEligible }: Props) => {
+export const useUnstakePositionModal = ({
+  positions,
+  selectedIds,
+  canSelect,
+  refetchPositions,
+  isSelectionEligible,
+}: Props) => {
   const [, setOpenedModal] = useAtom(CommonState.openedModal);
   const [, setModalContent] = useAtom(CommonState.modalContent);
   const [eligibilityAtom] = useState(() => atom(false));
@@ -54,7 +60,19 @@ export const useUnstakePositionModal = ({ positions, selectedIds, canSelect, ref
         isSelectionEligible={isSelectionEligible}
       />,
     );
-  }, [account?.address, currentChainId, eligibilityAtom, isSelectionEligible, poolPath, positionId, refetchPositions, selectedPositions, setEligibility, setModalContent, setOpenedModal]);
+  }, [
+    account?.address,
+    currentChainId,
+    eligibilityAtom,
+    isSelectionEligible,
+    poolPath,
+    positionId,
+    refetchPositions,
+    selectedPositions,
+    setEligibility,
+    setModalContent,
+    setOpenedModal,
+  ]);
 
   return {
     openModal,

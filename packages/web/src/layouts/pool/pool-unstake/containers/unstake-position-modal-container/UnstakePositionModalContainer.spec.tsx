@@ -230,7 +230,11 @@ it("waits for the URL position before opening unstake confirmation", () => {
   expect(button).toBeDisabled();
   expect(button).toHaveAccessibleName("UnstakePosition:btn.selectPosi");
 
-  getPositionData.mockReturnValue({ loading: false, isFetchedPosition: true, positions: [{ ...position, id: 7 }] });
+  getPositionData.mockReturnValue({
+    loading: false, isFetchedPosition: true, isPositionMembershipReady: true,
+    rawPositions: [position, { ...position, id: 7, lpTokenId: "7" }],
+    positions: [{ ...position, id: 7, lpTokenId: "7" }],
+  });
   rerender(page());
   expect(button).toBeDisabled();
   fireEvent.click(button);
@@ -241,7 +245,10 @@ it("waits for the URL position before opening unstake confirmation", () => {
   expect(button).toBeDisabled();
   expect(button).toHaveAccessibleName("UnstakePosition:btn.selectPosi");
 
-  getPositionData.mockReturnValue({ loading: false, isFetchedPosition: true, positions: [position] });
+  getPositionData.mockReturnValue({
+    loading: false, isFetchedPosition: true, isPositionMembershipReady: true,
+    rawPositions: [position], positions: [position],
+  });
   rerender(page());
   expect(button).toBeEnabled();
   expect(button).toHaveAccessibleName("UnstakePosition:title");
@@ -252,7 +259,8 @@ it("waits for the URL position before opening unstake confirmation", () => {
 it("reactively disables confirmation when loaded positions become unavailable", () => {
   const page = () => <><UnstakePositionContainer /><ModalContainer /></>;
   const healthy = {
-    loading: false, isError: false, isFetchedPosition: true, positions: [selectedPosition], refetch: jest.fn(),
+    loading: false, isError: false, isFetchedPosition: true, isPositionMembershipReady: true,
+    rawPositions: [selectedPosition], positions: [selectedPosition], refetch: jest.fn(),
   };
   getPositionData.mockReturnValue(healthy);
   const { rerender } = render(page(), { wrapper: Providers });

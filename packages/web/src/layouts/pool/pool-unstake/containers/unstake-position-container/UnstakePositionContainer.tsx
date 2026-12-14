@@ -19,8 +19,11 @@ interface UnstakeLiquiditySelectionProps {
 const UnstakeLiquiditySelection: React.FC<UnstakeLiquiditySelectionProps> = ({ poolPath, positionId, connected }) => {
   const {
     positions: allPosition,
+    rawPositions,
+    isPositionMembershipReady,
     loading: isPositionsLoading,
     isError,
+    isPoolMissing,
     isFetchedPosition,
     isFetchingPosition,
     refetch: refetchPositions,
@@ -28,6 +31,7 @@ const UnstakeLiquiditySelection: React.FC<UnstakeLiquiditySelectionProps> = ({ p
     poolPath,
     staked: true,
     fetchAll: true,
+    retryMissingPoolDetails: true,
     queryOption: {
       enabled: !!poolPath && connected,
     },
@@ -43,15 +47,23 @@ const UnstakeLiquiditySelection: React.FC<UnstakeLiquiditySelectionProps> = ({ p
     () => positionList.filter(item => item.staked && item.poolPath === poolPath),
     [positionList, poolPath],
   );
-  const canSelect = connected && !isError && isFetchedPosition && !isPositionsLoading && !isFetchingPosition;
+  const hasMissingDetails = connected && isPoolMissing && rawPositions.some(position =>
+    position.staked && position.poolPath === poolPath && !stakedPositions.some(item => item.id === position.id),
+  );
+  const canSelect =
+    connected && !isError && !hasMissingDetails && isFetchedPosition && !isPositionsLoading && !isFetchingPosition;
   useEffect(() => {
-    if (!canSelect) return;
+    if (!connected || !isPositionMembershipReady) return;
     setCheckedList(previous => {
-      const eligibleIds = new Set(stakedPositions.map(position => position.id));
+      if (previous.length === 0) return previous;
+      const eligibleIds = new Set<number>();
+      for (const position of rawPositions) {
+        if (position.staked && position.poolPath === poolPath) eligibleIds.add(position.id);
+      }
       const next = previous.filter(id => eligibleIds.has(id));
       return next.length === previous.length ? previous : next;
     });
-  }, [canSelect, stakedPositions]);
+  }, [connected, isPositionMembershipReady, poolPath, rawPositions]);
   const currentSelection = useRef({ canSelect, stakedPositions });
   currentSelection.current = { canSelect, stakedPositions };
   const mounted = useRef(false);
@@ -109,13 +121,17 @@ const UnstakeLiquiditySelection: React.FC<UnstakeLiquiditySelectionProps> = ({ p
     if (isSelectionEligible(checkedList)) openModal();
   }, [checkedList, isSelectionEligible, openModal]);
 
-  if (isError && !isFetchedPosition) {
-    return <ManagedPositionError status="error" retry={async () => { await refetchPositions(); }} />;
+  const retryPositions = async () => {
+    await refetchPositions(true);
+  };
+
+  if (hasMissingDetails || (isError && !isFetchedPosition)) {
+    return <ManagedPositionError status="error" retry={retryPositions} />;
   }
 
   return (
     <>
-      {isError && <ManagedPositionError status="error" retry={async () => { await refetchPositions(); }} />}
+      {isError && <ManagedPositionError status="error" retry={retryPositions} />}
       <UnstakeLiquidity
         stakedPositions={stakedPositions}
         checkedList={checkedList}
