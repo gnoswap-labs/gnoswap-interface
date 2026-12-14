@@ -89,6 +89,7 @@ export function usePortfolioClaim() {
     let pendingModal: ReturnType<typeof feedback.broadcastLoading> | null = null;
     let stopTracking: (() => void) | undefined;
     let trackingStarted = false;
+    let walletSubmissionStarted = false;
     const canUseModal = () => store.get(CommonState.transactionModalData) === pendingModal;
     const showPendingModal = () => {
       if (canUseModal()) pendingModal = feedback.broadcastLoading(pendingMessage);
@@ -205,6 +206,7 @@ export function usePortfolioClaim() {
       };
       updateReceiptPolling();
 
+      walletSubmissionStarted = true;
       const response = await walletClient.sendTransaction({
         messages: prepared.messages,
         gasWanted: prepared.gasWanted,
@@ -216,8 +218,9 @@ export function usePortfolioClaim() {
         throw new PortfolioClaimError("rejected", response.message || "Transaction rejected");
       }
       if (outcome.kind === "error") {
-        const kind = /insufficient(?:\s|\w)*(?:funds|coins|balance)/i.test(response.message) ? "insufficient" : "wallet";
-        throw new PortfolioClaimError(kind, response.message || "Transaction was not accepted");
+        const message = response.message || "Transaction was not accepted";
+        const feeInsufficient = /insufficient[\s\w-]*fees?|fees?[\s\w-]*insufficient/i.test(message);
+        throw new PortfolioClaimError(feeInsufficient ? "fee" : "wallet", message);
       }
 
       const txHash = outcome.txHash;
@@ -303,8 +306,18 @@ export function usePortfolioClaim() {
       } else if (!(error instanceof ClaimConfirmationPending) && canShowResult()) {
         if (error instanceof PortfolioClaimError && error.kind === "rejected") {
           feedback.broadcastRejected(getMessage(event, "error", messageData));
-        } else if (error instanceof PortfolioClaimError && error.kind === "insufficient") {
-          feedback.broadcastError({ ...BROADCAST_ERROR_VALUE.DEFAULT, title: "common:btn.insuffiBal" });
+        } else if (error instanceof PortfolioClaimError && error.kind === "fee") {
+          feedback.broadcastError({
+            type: "CLAIM_FEE",
+            title: "Modal:confirm.claimError.fee.title",
+            description: "Modal:confirm.claimError.fee.desc",
+          });
+        } else if (!walletSubmissionStarted) {
+          feedback.broadcastError({
+            type: "CLAIM_PREFLIGHT",
+            title: "Modal:confirm.claimError.preflight.title",
+            description: "Modal:confirm.claimError.preflight.desc",
+          });
         } else {
           feedback.broadcastError(BROADCAST_ERROR_VALUE.DEFAULT);
         }

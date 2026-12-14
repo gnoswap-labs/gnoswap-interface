@@ -60,6 +60,16 @@
       },
       "title": "クレーム"
     },
+    "claimError": {
+      "fee": {
+        "title": "GNOTの残高不足",
+        "desc": "取引手数料の支払いに必要なGNOTが不足しています。"
+      },
+      "preflight": {
+        "title": "請求を準備できませんでした",
+        "desc": "請求を準備できませんでした。トランザクションは送信されていません。"
+      }
+    },
     "collectUndel": {
       "status": {
         "error": "<div>請求漏れ{{tokenASymbol}}</div>",

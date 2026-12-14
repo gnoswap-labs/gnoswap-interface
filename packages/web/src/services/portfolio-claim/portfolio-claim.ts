@@ -26,7 +26,7 @@ const CLAIM_MEMO = "Executed through gnoswap.io";
 const PRICE_BUFFER = 1.2;
 const SIGNATURE_LENGTH = 64;
 
-export type PortfolioClaimErrorKind = "wallet" | "rpc" | "simulation" | "insufficient" | "rejected" | "confirmation";
+export type PortfolioClaimErrorKind = "wallet" | "rpc" | "simulation" | "insufficient" | "fee" | "rejected" | "confirmation";
 
 export class PortfolioClaimError extends Error {
   constructor(public readonly kind: PortfolioClaimErrorKind, message: string) {
@@ -233,7 +233,12 @@ export async function preparePortfolioClaim({
 
   // The actual offered fee and gas ceiling can themselves fail the ante handler
   // (for example, insufficient balance); check them before opening a wallet.
-  const finalSimulation = await simulate(document, gasWanted, gasFee);
+  const finalSimulation = await simulate(document, gasWanted, gasFee).catch(error => {
+    if (gasFee !== "1" && error instanceof PortfolioClaimError && error.kind === "insufficient") {
+      throw new PortfolioClaimError("fee", error.message);
+    }
+    throw error;
+  });
   if (finalSimulation.status === "limit") return finalSimulation;
   return { status: "ready", claim: { messages, document, gasWanted, gasFee } };
 }

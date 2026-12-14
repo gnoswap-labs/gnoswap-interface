@@ -164,7 +164,7 @@ it("returns a limit without asking for approval or broadcasting", async () => {
   expect(invalidate).not.toHaveBeenCalled();
 });
 
-it.each(["rpc", "insufficient"] as const)("reports a %s preflight failure without opening the wallet", async kind => {
+it.each(["rpc", "simulation", "insufficient", "wallet", "fee"] as const)("reports a %s preflight failure without opening the wallet", async kind => {
   jest.mocked(preparePortfolioClaim).mockRejectedValue(new PortfolioClaimError(kind, "preflight failed"));
   const { result, wallet, invalidate } = setup();
   await act(async () => {
@@ -172,10 +172,39 @@ it.each(["rpc", "insufficient"] as const)("reports a %s preflight failure withou
   });
   expect(wallet.sendTransaction).not.toHaveBeenCalled();
   expect(wallet.sign).not.toHaveBeenCalled();
+  expect(showTransactionApprovalModal).not.toHaveBeenCalled();
+  const copy = kind === "fee" ? "fee" : "preflight";
   expect(mockFeedback.broadcastError).toHaveBeenCalledWith(expect.objectContaining({
-    title: kind === "insufficient" ? "common:btn.insuffiBal" : "Modal:confirm.general.failed.title",
+    title: `Modal:confirm.claimError.${copy}.title`,
+    description: `Modal:confirm.claimError.${copy}.desc`,
   }));
   expect(invalidate).not.toHaveBeenCalled();
+});
+
+it.each([
+  ["insufficient funds to pay transaction fee", "fee", "Modal:confirm.claimError.fee.title"],
+  ["insufficient funds", "wallet", "Modal:confirm.general.failed.title"],
+  ["wallet unavailable", "wallet", "Modal:confirm.general.failed.title"],
+])("routes wallet failure %s without guessing from the generic response code", async (message, kind, title) => {
+  const { result, wallet } = setup();
+  wallet.sendTransaction.mockResolvedValue({ code: 4001, status: "failure", type: "TRANSACTION_FAILED", message, data: null });
+  await act(async () => {
+    await expect(result.current.claim([target])).rejects.toMatchObject({ kind });
+  });
+  expect(mockFeedback.broadcastError).toHaveBeenCalledWith(expect.objectContaining({ title }));
+});
+
+it("uses preflight feedback when the wallet account lookup fails before submission", async () => {
+  const { result, wallet } = setup();
+  wallet.getAccount.mockRejectedValue(new Error("wallet unavailable"));
+  await act(async () => {
+    await expect(result.current.claim([target])).rejects.toThrow("wallet unavailable");
+  });
+  expect(wallet.sendTransaction).not.toHaveBeenCalled();
+  expect(mockFeedback.broadcastError).toHaveBeenCalledWith(expect.objectContaining({
+    title: "Modal:confirm.claimError.preflight.title",
+    description: "Modal:confirm.claimError.preflight.desc",
+  }));
 });
 
 it("does not ask for approval if the connected account changes during preflight", async () => {
@@ -637,4 +666,20 @@ it("remeasures an edited social-wallet memo before sending, without signing duri
   expect(wallet.sign).not.toHaveBeenCalled();
   const [, onUpdate] = mockEventStore.addEvent.mock.calls[0];
   await act(async () => { await onUpdate({ status: "SUCCESS" }); await pending; });
+});
+
+it("reports edited social-wallet memo preflight failures before submission", async () => {
+  const { result, wallet } = setup("SOCIAL_WALLET");
+  jest.mocked(preparePortfolioClaim)
+    .mockResolvedValueOnce(prepared)
+    .mockRejectedValueOnce(new PortfolioClaimError("rpc", "RPC timeout"));
+  jest.mocked(showTransactionApprovalModal).mockResolvedValueOnce({ ...document, memo: "edited" });
+  await act(async () => {
+    await expect(result.current.claim([target])).rejects.toMatchObject({ kind: "rpc" });
+  });
+  expect(wallet.sendTransaction).not.toHaveBeenCalled();
+  expect(mockFeedback.broadcastError).toHaveBeenCalledWith(expect.objectContaining({
+    title: "Modal:confirm.claimError.preflight.title",
+    description: "Modal:confirm.claimError.preflight.desc",
+  }));
 });

@@ -177,6 +177,27 @@ it("checks affordability again with the exact fee before allowing submission", a
   provider.simulateTx
     .mockResolvedValueOnce({ gasUsed: "1000", storageDeposit: "0" })
     .mockRejectedValueOnce(new Error("Failed to simulate the transaction: /std.InsufficientFundsError"));
-  await expect(prepare()).rejects.toMatchObject({ kind: "insufficient" });
+  await expect(prepare()).rejects.toMatchObject({ kind: "fee" });
   expect(provider.simulateTx).toHaveBeenCalledTimes(2);
+  const [estimate, priced] = provider.simulateTx.mock.calls.map(([tx]) => tx);
+  expect(estimate.messages).toEqual(priced.messages);
+  expect(estimate.fee.gas_fee).toBe("1ugnot");
+  expect(priced.fee.gas_fee).toBe("144ugnot");
+});
+
+it("does not call an unchanged one-ugnot final fee a fee shortage", async () => {
+  const { prepare, provider } = setup();
+  provider.getGasPriceExact.mockResolvedValue("0.00001");
+  provider.simulateTx
+    .mockResolvedValueOnce({ gasUsed: "1000", storageDeposit: "0" })
+    .mockRejectedValueOnce(new Error("Failed to simulate the transaction: /std.InsufficientFundsError"));
+  await expect(prepare()).rejects.toMatchObject({ kind: "insufficient" });
+});
+
+it("does not call a final simulation RPC failure a fee shortage", async () => {
+  const { prepare, provider } = setup();
+  provider.simulateTx
+    .mockResolvedValueOnce({ gasUsed: "1000", storageDeposit: "0" })
+    .mockRejectedValueOnce(new Error("RPC timeout"));
+  await expect(prepare()).rejects.toMatchObject({ kind: "rpc" });
 });
