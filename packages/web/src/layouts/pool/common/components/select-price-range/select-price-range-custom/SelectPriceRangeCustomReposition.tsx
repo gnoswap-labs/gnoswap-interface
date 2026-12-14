@@ -197,10 +197,6 @@ const SelectPriceRangeCustomReposition: React.FC<SelectPriceRangeCustomRepositio
   }, [selectPool]);
 
   useEffect(() => {
-    selectPool.setCompareToken(tokenA);
-  }, [tokenA]);
-
-  useEffect(() => {
     if (priceRangeType !== "Custom") onResetRange(priceRangeType);
   }, [priceRangeType]);
 
