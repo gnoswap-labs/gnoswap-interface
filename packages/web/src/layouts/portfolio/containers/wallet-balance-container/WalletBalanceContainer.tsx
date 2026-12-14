@@ -143,18 +143,13 @@ const WalletBalanceContainer: React.FC = () => {
       const path = key === "ugnot" ? WRAPPED_GNOT_PATH : key;
       const token = tokens.find(token => token.priceID === key || token.path === key || token.path === path);
       const decimals = token?.decimals ?? GNOT_TOKEN.decimals;
-      const balance =
+      return acc.plus(
         BigNumber(value || 0)
           .multipliedBy(tokenPrices?.[path]?.pricesBefore?.latestPrice || 0)
-          .shiftedBy(-decimals)
-          .toNumber() || 0;
-      return BigNumber(acc).plus(balance).toNumber();
-    }, 0);
+          .shiftedBy(-decimals),
+      );
+    }, BigNumber(0));
   }, [balancesPrice, tokenPrices, tokens]);
-
-  const availableBalanceStr = useMemo(() => {
-    return availableBalance;
-  }, [availableBalance]);
 
   const stakedBalance =
     positionSummary && stakedGnsBalance !== null
@@ -169,7 +164,7 @@ const WalletBalanceContainer: React.FC = () => {
     if (stakedBalance === undefined || unStakedBalance === undefined) {
       return "-";
     }
-    return formatOtherPrice(BigNumber(availableBalance).plus(unStakedBalance).plus(stakedBalance).plus(claimableUsd ?? 0), {
+    return formatOtherPrice(availableBalance.plus(unStakedBalance).plus(stakedBalance).plus(claimableUsd ?? 0), {
       isKMB: false,
     });
   }, [availableBalance, unStakedBalance, stakedBalance, claimableUsd]);
@@ -240,7 +235,7 @@ const WalletBalanceContainer: React.FC = () => {
       };
     }
     return {
-      availableBalance: hasAvailableBalance ? `${availableBalanceStr}` : "-",
+      availableBalance: hasAvailableBalance ? availableBalance.toFixed() : "-",
       claimableRewards: claimableUsd ?? "-",
       stakedBalance: stakedBalance?.toFixed() ?? "-",
       stakedGns: stakedGnsBalance?.toFixed() ?? "-",
@@ -254,7 +249,7 @@ const WalletBalanceContainer: React.FC = () => {
   }, [
     connected,
     isSwitchNetwork,
-    availableBalanceStr,
+    availableBalance,
     claimableUsd,
     stakedBalance,
     stakedGnsBalance,

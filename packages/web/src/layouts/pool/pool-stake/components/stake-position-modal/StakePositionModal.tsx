@@ -1,3 +1,4 @@
+import BigNumber from "bignumber.js";
 import React, { useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -9,8 +10,8 @@ import IconInfo from "@components/common/icons/IconInfo";
 import RangeBadge from "@components/common/range-badge/RangeBadge";
 import Tooltip from "@components/common/tooltip/Tooltip";
 import { PoolPositionModel } from "@models/position/pool-position-model";
-import { formatOtherPrice, formatRate } from "@utils/new-number-utils";
-import { isInRangePosition } from "@utils/stake-position-utils";
+import { formatOtherPrice } from "@utils/new-number-utils";
+import { formatWeightedStakingApr, isInRangePosition } from "@utils/stake-position-utils";
 
 import { Divider, StakePositionModalWrapper, ToolTipContentWrapper } from "./StakePositionModal.styles";
 import { useWindowSize } from "@hooks/common/use-window-size";
@@ -27,7 +28,11 @@ const StakePositionModal: React.FC<Props> = ({ positions, close, onSubmit }) => 
   const { breakpoint } = useWindowSize();
 
   const totalLiquidityUSD = useMemo(() => {
-    const totalLiquidity = positions.reduce((accum, position) => accum + Number(position.positionUsdValue), 0);
+    const totalLiquidity = positions.reduce(
+      (accum, position) =>
+        accum.plus(position.positionUsdValue === undefined ? NaN : position.positionUsdValue?.trim() || 0),
+      BigNumber(0),
+    );
     return formatOtherPrice(totalLiquidity);
   }, [positions]);
 
@@ -35,32 +40,7 @@ const StakePositionModal: React.FC<Props> = ({ positions, close, onSubmit }) => 
     close();
   }, [close]);
 
-  const stakingAPR = useMemo(() => {
-    // USD-Value-weighted average of each selected position's pool staking APR:
-    //   APR = Σ (pool_APR_i × USD_i) / Σ USD_j
-    // Mirrors SelectStakeResult so the value the user reviews before opening
-    // the confirm modal matches the value they confirm. Computed from the
-    // selection itself (not the single `pool` prop) because mixed-pool selection
-    // is allowed and the URL-bound pool may be undefined on `/earn/stake`.
-    let weightedSum = 0;
-    let totalWeight = 0;
-
-    for (const position of positions) {
-      const weight = Number(position.positionUsdValue ?? 0);
-      if (!Number.isFinite(weight) || weight <= 0) continue;
-
-      const aprValue = Number(position.pool?.stakingApr ?? 0);
-      const contribution = Number.isFinite(aprValue) && aprValue > 0 ? aprValue : 0;
-
-      weightedSum += contribution * weight;
-      totalWeight += weight;
-    }
-
-    if (totalWeight <= 0) return "-";
-    const averageApr = weightedSum / totalWeight;
-    if (averageApr === 0) return "0%";
-    return `${formatRate(averageApr * 0.3)} ~ ${formatRate(averageApr)}`;
-  }, [positions]);
+  const stakingAPR = useMemo(() => formatWeightedStakingApr(positions), [positions]);
 
   const inRange = useCallback((position: PoolPositionModel) => isInRangePosition(position), []);
 

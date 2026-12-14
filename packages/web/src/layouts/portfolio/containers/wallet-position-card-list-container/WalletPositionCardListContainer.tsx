@@ -1,3 +1,4 @@
+import BigNumber from "bignumber.js";
 import { useAtomValue } from "jotai";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -125,7 +126,7 @@ const WalletPositionCardListContainer: React.FC<WalletPositionCardListContainerP
   const openPosition = useMemo(() => {
     return poolPositions
       .filter(item => !item.closed)
-      .sort((x, y) => Number(y.positionUsdValue) - Number(x.positionUsdValue));
+      .sort((x, y) => BigNumber(y.positionUsdValue).comparedTo(x.positionUsdValue) ?? 0);
   }, [poolPositions]);
 
   const closedPosition = useMemo(() => {

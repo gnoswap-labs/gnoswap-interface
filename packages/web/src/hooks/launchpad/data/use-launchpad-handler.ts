@@ -95,12 +95,9 @@ export const useLaunchpadHandler = () => {
       return displayXGnsBalance.isGreaterThanOrEqualTo(conditionAmount);
     } else {
       const token = getLaunchpadConditionToken(condition, tokens);
-      // Exact balances from the connected wallet's own balance queries; the number map rounds large balances.
       const balance =
-        displayBalanceStringMap[token?.priceID ?? condition.tokenPath] ??
-        displayBalanceStringMap[condition.tokenPath] ??
-        0;
-      return BigNumber(balance).isGreaterThanOrEqualTo(conditionAmount);
+        displayBalanceStringMap[token?.priceID ?? condition.tokenPath] ?? displayBalanceStringMap[condition.tokenPath];
+      return balance != null && BigNumber(balance).isGreaterThanOrEqualTo(conditionAmount);
     }
   });
 
@@ -117,7 +114,7 @@ export const useLaunchpadHandler = () => {
       return;
     }
 
-    const displayAmount = Number(depositAmount).toLocaleString("en");
+    const displayAmount = BigNumber(depositAmount).toFormat();
     const unitAmount = makeRawTokenAmount(GNS_TOKEN, depositAmount) || "0";
 
     const messageData = {
@@ -266,13 +263,14 @@ export const useLaunchpadHandler = () => {
     if (isSwitchNetwork) {
       return "SWITCH_NETWORK";
     }
-    if (!Number(gnsAmountInput.amount)) {
+    const amount = BigNumber(gnsAmountInput.amount);
+    if (!amount.isGreaterThan(0)) {
       return "ENTER_AMOUNT";
     }
     if (compareAmountFn(gnsAmountInput.amount, gnsAmountInput.balance) > 0) {
       return "INSUFFICIENT_BALANCE";
     }
-    if (Number(gnsAmountInput.amount) < DEPOSIT_MIN_AMOUNT) {
+    if (amount.isLessThan(DEPOSIT_MIN_AMOUNT)) {
       return "AMOUNT_TOO_LOW";
     }
     if (!isDepositAllowed) {

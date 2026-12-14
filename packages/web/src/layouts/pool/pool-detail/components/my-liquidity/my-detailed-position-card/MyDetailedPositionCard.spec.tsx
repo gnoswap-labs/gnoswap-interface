@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { Provider as JotaiProvider } from "jotai";
 
+import type { ComponentProps, ReactNode } from "react";
 import { initialPool } from "@models/pool/pool-model";
 import { PoolPositionModel } from "@models/position/pool-position-model";
 import { TokenModel } from "@models/token/token-model";
@@ -34,6 +35,15 @@ jest.mock("@hooks/token/data/use-gnot-wugnot", () => ({
 jest.mock("@components/common/pool-graph/PoolGraph", () => ({ __esModule: true, default: () => null }));
 jest.mock("./PositionHistory", () => ({ __esModule: true, default: () => null }));
 jest.mock("./manage-button/ManageButton", () => ({ __esModule: true, default: () => null }));
+jest.mock("@components/common/tooltip/Tooltip", () => ({
+  __esModule: true,
+  default: ({ children, FloatingContent }: { children: ReactNode; FloatingContent?: ReactNode }) => (
+    <>
+      {children}
+      {FloatingContent}
+    </>
+  ),
+}));
 
 it("shows the pool spot rate rather than the quantized current-tick rate, in either direction", () => {
   const price = 0.0000794548;
@@ -115,10 +125,90 @@ it("shows the pool spot rate rather than the quantized current-tick rate, in eit
     </JotaiProvider>,
   );
 
-  expect(screen.getByText("ID #9007199254740993")).toBeInTheDocument();
+  expect(screen.getByText("ID #9007199254740993", { selector: ".product-id" })).toBeInTheDocument();
   expect(document.getElementById("9007199254740993")).toBeInTheDocument();
 
   expect(screen.getByText(/1 GNOT = 0\.0000794548 GNS/)).toBeInTheDocument();
   fireEvent.click(screen.getByText(/1 GNOT = 0\.0000794548 GNS/).parentElement!.querySelector(".icon-wrapper")!);
   expect(screen.getByText(/1 GNS = 12\.58K GNOT/)).toBeInTheDocument();
+});
+
+it("keeps balances and claimable reward totals exact, including zero and missing USD values", () => {
+  const tokenA: TokenModel = {
+    path: "a",
+    type: "GRC20",
+    chainId: "gno.land",
+    name: "Token A",
+    symbol: "A",
+    displaySymbol: "A",
+    decimals: 6,
+    logoURI: "",
+    createdAt: "",
+    priceID: "a",
+  };
+  const tokenB: TokenModel = { ...tokenA, path: "b", name: "Token B", symbol: "B", displaySymbol: "B", priceID: "b" };
+  const reward = {
+    rewardToken: { ...tokenA, rewardType: "SWAP_FEE" as const },
+    totalAmount: "700000",
+    claimableAmount: "700000",
+    claimableUsd: "0.7",
+    apr: null,
+  };
+  const position: PoolPositionModel = {
+    id: 1,
+    lpTokenId: "1",
+    poolPath: "a:b:3000",
+    staked: false,
+    owner: "",
+    tickLower: -1,
+    tickUpper: 1,
+    liquidity: 0n,
+    tokenABalance: "9007199254740993123456",
+    tokenBBalance: "0",
+    positionUsdValue: "1",
+    unclaimedFeeAAmount: "0",
+    unclaimedFeeBAmount: "0",
+    apr: "0",
+    stakedAt: "",
+    rewards: [reward, { ...reward, totalAmount: "100000", claimableAmount: "100000", claimableUsd: "0.1" }],
+    claimedRewards: [],
+    closed: false,
+    totalClaimedUsd: "0",
+    usdValue: 1,
+    tokenUri: "",
+    totalDailyRewardsUsd: "0",
+    stakedUsdValue: "0",
+    feeTier: "FEE_3000",
+    pool: { ...initialPool, poolPath: "a:b:3000", tokenA, tokenB, price: 1, currentTick: 0 },
+  };
+  const card = (value: PoolPositionModel) => (
+    <JotaiProvider>
+      <GnoswapThemeProvider>
+        <MyDetailedPositionCard
+          position={PositionConverter.convertPositions([value])[0]}
+          isStakable={false}
+          breakpoint={DEVICE_TYPE.WEB}
+          loading={false}
+          address=""
+          isHiddenAddPosition={false}
+          connected
+          tokenPrices={{ a: { usd: "1" }, b: { usd: "1" } } as unknown as ComponentProps<
+            typeof MyDetailedPositionCard
+          >["tokenPrices"]}
+          isOwnerAddress
+          claim={jest.fn()}
+        />
+      </GnoswapThemeProvider>
+    </JotaiProvider>
+  );
+
+  const { rerender } = render(card(position));
+  expect(screen.getByText(/9,007,199,254,740,993\.123456/)).toBeInTheDocument();
+  expect(screen.getByText("0.8", { exact: true })).toBeInTheDocument();
+  expect(screen.getByText("Pool:position.card.claimableReward.title").parentElement).toHaveTextContent("$0.8");
+
+  rerender(card({ ...position, rewards: [{ ...reward, claimableUsd: "" }] }));
+  expect(screen.getByText("Pool:position.card.claimableReward.title").parentElement).toHaveTextContent("-");
+  rerender(card({ ...position, rewards: [{ ...reward, claimableUsd: "0" }] }));
+  expect(screen.getByText("Pool:position.card.claimableReward.title").parentElement).toHaveTextContent("$0");
 });

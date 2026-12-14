@@ -88,16 +88,17 @@ describe("wallet balance consumers", () => {
     await waitFor(() => expect(result.current.input.balance).toBe("10"));
     act(() => result.current.input.changeAmount("2"));
     expect(result.current.input.isAvailableDelegate).toBe(true);
-    expect(result.current.data.balances[token.priceID]).toBe(10000000);
-    expect(result.current.data.displayBalanceMap[token.priceID]).toBe(10);
+    expect(result.current.data.balances[token.priceID]).toBe("10000000");
+    expect(result.current.data.displayBalanceStringMap[token.priceID]).toBe("10");
+    expect(result.current.data.displayBalanceStringMap[token.path]).toBe("10");
 
     wallet.account = { address: "g1second", chainId: "chain-a" };
     wallet.gnotBalanceRaw = undefined;
     rerender();
     expect(result.current.data.walletBalances[token.path]).toBeNull();
     expect(result.current.data.balances[token.priceID]).toBeNull();
-    expect(result.current.data.displayBalanceMap[token.priceID]).toBeNull();
     expect(result.current.data.displayBalanceStringMap[token.priceID]).toBeNull();
+    expect(result.current.data.displayBalanceStringMap[token.path]).toBeNull();
     expect(result.current.input.balance).toBe("0");
     expect(result.current.input.isAvailableDelegate).toBe(false);
     await act(async () => rejectSecond(new Error("offline")));

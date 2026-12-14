@@ -1,5 +1,5 @@
 import React from "react";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, within } from "@testing-library/react";
 import { createStore, Provider as JotaiProvider } from "jotai";
 
 import { GNOT_TOKEN_DEFAULT, GNS_TOKEN, WUGNOT_TOKEN, XGNS_TOKEN } from "@common/values/token-constant";
@@ -37,12 +37,7 @@ jest.mock("@hooks/token/data/use-token-data", () => ({
 }));
 
 jest.mock("@hooks/wallet/data/use-wallet", () => ({
-  useWallet: jest.fn(() => ({
-    connected: true,
-    account: { address: "g1tester" },
-    availNetwork: true,
-    isSwitchNetwork: false,
-  })),
+  useWallet: jest.fn(),
 }));
 
 jest.mock("@hooks/pool/data/use-position-data", () => ({
@@ -83,14 +78,18 @@ jest.mock("@hooks/common/use-prevent-scroll", () => ({
   usePreventScroll: jest.fn(),
 }));
 
+jest.mock("@hooks/common/use-prefetch-navigation", () => ({
+  usePrefetchNavigation: () => ({ prefetch: jest.fn() }),
+}));
+
 jest.mock("@layouts/portfolio/components/asset-list/asset-list-table/asset-info/AssetInfo", () => ({
   __esModule: true,
-  default: ({ asset }: { asset: { name: string; symbol: string; price: string; balance: string } }) => (
+  default: jest.fn(({ asset }: { asset: { name: string; symbol: string; price: string; balance: string } }) => (
     <div data-testid="asset-row">
       {asset.name} ({asset.symbol}) <span data-testid="asset-price">{asset.price}</span>
       <span data-testid="asset-amount">{asset.balance}</span>
     </div>
-  ),
+  )),
 }));
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -101,6 +100,8 @@ const { useTokenData } = require("@hooks/token/data/use-token-data");
 const { usePositionData } = require("@hooks/pool/data/use-position-data");
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const { useWallet } = require("@hooks/wallet/data/use-wallet");
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const { default: mockAssetInfo } = require("@layouts/portfolio/components/asset-list/asset-list-table/asset-info/AssetInfo");
 
 const makeToken = (overrides: Partial<TokenModel>): TokenModel => ({
   path: "gno.land/r/demo/token",
@@ -151,8 +152,11 @@ const unverifiedZero = makeToken({
 const ALL_TEST_TOKENS = [verifiedWithBalance, verifiedZero, unverifiedWithBalance, unverifiedZero];
 
 const displayBalanceStringMap: Record<string, string> = {
-  [verifiedWithBalance.priceID]: "100",
-  [unverifiedWithBalance.priceID]: "50",
+  [verifiedWithBalance.path]: "100",
+  [verifiedZero.path]: "0",
+  [unverifiedWithBalance.path]: "50",
+  [unverifiedZero.path]: "0",
+  [GNOT_TOKEN_DEFAULT.priceID]: "0",
 };
 
 const renderContainer = () =>
@@ -175,7 +179,7 @@ const setBalanceMap = () => {
     void showUnverified;
     return {
       displayBalanceStringMap,
-      balances: { ugnot: 1 },
+      balances: { ugnot: "1" },
       tokenPrices: {},
       hasBalanceData: true,
       hasTokenPriceData: true,
@@ -190,6 +194,12 @@ const getVisibleRows = () => screen.getAllByTestId("asset-row").map(row => row.t
 
 describe("AssetListContainer unverified token filtering", () => {
   beforeEach(() => {
+    useWallet.mockReturnValue({
+      connected: true,
+      account: { address: "g1tester" },
+      availNetwork: true,
+      isSwitchNetwork: false,
+    });
     localStorage.clear();
     setTokens(ALL_TEST_TOKENS);
     setBalanceMap();
@@ -245,8 +255,8 @@ describe("AssetListContainer unverified token filtering", () => {
   });
   it("distinguishes failed balance or price queries from known zero", () => {
     const walletData = {
-      displayBalanceStringMap: { ...displayBalanceStringMap, [GNOT_TOKEN_DEFAULT.priceID]: "0" },
-      balances: { [GNOT_TOKEN_DEFAULT.priceID]: 0, [verifiedZero.priceID]: 0, [verifiedWithBalance.priceID]: 100 },
+      displayBalanceStringMap,
+      balances: { [GNOT_TOKEN_DEFAULT.priceID]: "0", [verifiedZero.priceID]: "0", [verifiedWithBalance.priceID]: "100" },
       tokenPrices: { [verifiedWithBalance.path]: { usd: "2" } },
       isFetched: true,
       updateBalances: jest.fn(),
@@ -276,6 +286,88 @@ describe("AssetListContainer unverified token filtering", () => {
     ).toBe(true);
   });
 
+  it.each(["NaN", "Infinity"])("shows an unavailable USD value for an invalid API price %s", price => {
+    useTokenData.mockReturnValue({
+      displayBalanceStringMap,
+      balances: { [verifiedWithBalance.priceID]: "100" },
+      tokenPrices: { [verifiedWithBalance.path]: { usd: price } },
+      hasBalanceData: true,
+      hasTokenPriceData: true,
+      isFetched: true,
+      updateBalances: jest.fn(),
+    });
+
+    renderContainer();
+
+    const row = screen.getByText(/VerifiedBal/);
+    expect(within(row).getByTestId("asset-amount")).toHaveTextContent("100");
+    expect(within(row).getByTestId("asset-price")).toHaveTextContent("-");
+  });
+
+  it.each([
+    ["unsupported network", { connected: true, account: { address: "g1tester" }, isSwitchNetwork: true }],
+    ["disconnected wallet", { connected: false, account: null, isSwitchNetwork: true }],
+  ])("does not expose stale balances for %s", (_description, wallet) => {
+    useWallet.mockReturnValue(wallet);
+    useTokenData.mockReturnValue({
+      displayBalanceStringMap,
+      balances: { [verifiedWithBalance.priceID]: "100" },
+      tokenPrices: { [verifiedWithBalance.path]: { usd: "2" } },
+      hasBalanceData: true,
+      hasTokenPriceData: true,
+      isFetched: true,
+      updateBalances: jest.fn(),
+    });
+
+    renderContainer();
+
+    const row = screen.getByText(/VerifiedBal/);
+    expect(within(row).getByTestId("asset-amount")).toHaveTextContent("-");
+    expect(within(row).getByTestId("asset-price")).toHaveTextContent("-");
+  });
+
+  it("uses each token's path balance before a shared price ID", () => {
+    const first = makeToken({ name: "First", path: "first", priceID: "shared", isVerified: true });
+    const second = makeToken({ name: "Second", path: "second", priceID: "shared", isVerified: true });
+    const unavailable = makeToken({ name: "Unavailable", path: "unavailable", priceID: "shared", isVerified: true });
+    setTokens([first, second, unavailable]);
+    useTokenData.mockReturnValue({
+      displayBalanceStringMap: { first: "1", second: "2", unavailable: null, shared: "2" },
+      balances: { shared: "2" },
+      tokenPrices: {},
+      hasBalanceData: true,
+      hasTokenPriceData: true,
+      isFetched: true,
+      updateBalances: jest.fn(),
+    });
+
+    renderContainer();
+
+    expect(within(screen.getByText(/First/)).getByTestId("asset-amount")).toHaveTextContent("1");
+    expect(within(screen.getByText(/Second/)).getByTestId("asset-amount")).toHaveTextContent("2");
+    expect(within(screen.getByText(/Unavailable/)).getByTestId("asset-amount")).toHaveTextContent("-");
+  });
+
+  it("orders by unrounded USD value instead of rounded display strings", () => {
+    const smaller = makeToken({ name: "Smaller", path: "smaller", priceID: "smaller", isVerified: true });
+    const larger = makeToken({ name: "Larger", path: "larger", priceID: "larger", isVerified: true });
+    setTokens([smaller, larger]);
+    useTokenData.mockReturnValue({
+      displayBalanceStringMap: { smaller: "9007199254740992", larger: "9007199254740993" },
+      balances: { smaller: null, larger: null },
+      tokenPrices: { smaller: { usd: "1" }, larger: { usd: "1" } },
+      hasBalanceData: true,
+      hasTokenPriceData: true,
+      isFetched: true,
+      updateBalances: jest.fn(),
+    });
+    renderContainer();
+    const rows = getVisibleRows();
+    expect(rows.findIndex(row => row?.includes("Larger"))).toBeLessThan(
+      rows.findIndex(row => row?.includes("Smaller")),
+    );
+  });
+
   it("keeps type and search filters working with the toggle on", () => {
     renderContainer();
     fireEvent.click(getShowUnverifiedToggle());
@@ -294,7 +386,7 @@ describe("AssetListContainer unverified token filtering", () => {
         [GNOT_TOKEN_DEFAULT.priceID]: "0.001",
         [verifiedWithBalance.priceID]: "0.001",
       },
-      balances: { [GNOT_TOKEN_DEFAULT.priceID]: 1, [verifiedWithBalance.priceID]: 1 },
+      balances: { [GNOT_TOKEN_DEFAULT.priceID]: "1", [verifiedWithBalance.priceID]: "1" },
       tokenPrices: {
         [WUGNOT_TOKEN.path]: { usd: "1" },
         [verifiedWithBalance.path]: { usd: "1" },
@@ -324,7 +416,7 @@ describe("AssetListContainer unverified token filtering", () => {
         [nativeToken.priceID]: "1.123456789",
         [listedToken.priceID]: "1.12345678",
       },
-      balances: { [nativeToken.priceID]: 1123456789, [listedToken.priceID]: 112345678 },
+      balances: { [nativeToken.priceID]: "1123456789", [listedToken.priceID]: "112345678" },
       tokenPrices: {},
       hasBalanceData: true,
       hasTokenPriceData: true,
@@ -361,8 +453,8 @@ describe("AssetListContainer unverified token filtering", () => {
         [higherBalance.priceID]: "9007199254740993",
       },
       balances: {
-        [lowerBalance.priceID]: 1,
-        [higherBalance.priceID]: 1,
+        [lowerBalance.priceID]: "1",
+        [higherBalance.priceID]: "1",
       },
       tokenPrices: {
         [lowerBalance.path]: { usd: "1" },
@@ -405,8 +497,8 @@ describe("AssetListContainer unverified token filtering", () => {
         [tinyBalance.priceID]: "0.0000001",
       },
       balances: {
-        [zeroBalance.priceID]: 0,
-        [tinyBalance.priceID]: 1,
+        [zeroBalance.priceID]: "0",
+        [tinyBalance.priceID]: "1",
       },
       tokenPrices: {},
       hasBalanceData: true,
@@ -456,8 +548,8 @@ describe("AssetListContainer unverified token filtering", () => {
 describe("fixed xGNS asset", () => {
   const wallet = { connected: true, account: { address: "g1tester" }, availNetwork: true, isSwitchNetwork: false };
   const data = {
-    displayBalanceStringMap: { [XGNS_TOKEN.path]: "999" },
-    balances: { [XGNS_TOKEN.path]: 999 },
+    displayBalanceStringMap: {},
+    balances: {},
     rawGrc20Balances: [{ path: XGNS_TOKEN.path, amount: "9007199254740993" }],
     isLoadingGrc20Balances: false,
     tokenPrices: {
@@ -493,11 +585,15 @@ describe("fixed xGNS asset", () => {
       expect.stringContaining("xGNS (xGNS)"),
     ]);
     expect(xgnsRow()).toHaveTextContent("9,007,199,254.740993");
-    expect(xgnsRow()).not.toHaveTextContent("999");
   });
 
   it("deduplicates xGNS metadata regardless of verification visibility", () => {
     setTokens([{ ...XGNS_TOKEN, isVerified: true }, { ...XGNS_TOKEN, isVerified: false }]);
+    useTokenData.mockReturnValue({
+      ...data,
+      displayBalanceStringMap: { [XGNS_TOKEN.path]: "9007199254.740993" },
+      balances: { [XGNS_TOKEN.priceID]: "9007199254740993" },
+    });
     renderContainer();
     expect(screen.getAllByText(/\(xGNS\)/)).toHaveLength(1);
     fireEvent.click(getShowUnverifiedToggle());
@@ -561,6 +657,29 @@ describe("fixed xGNS asset", () => {
     renderContainer();
     expect(xgnsRow().querySelector("[data-testid=\"asset-amount\"]")).toHaveTextContent("-");
     expect(xgnsRow().querySelector("[data-testid=\"asset-price\"]")).toHaveTextContent("-");
+  });
+
+  it("disables transfers only for the xGNS receipt", () => {
+    const original = mockAssetInfo.getMockImplementation();
+    mockAssetInfo.mockImplementation(
+      jest.requireActual("@layouts/portfolio/components/asset-list/asset-list-table/asset-info/AssetInfo").default,
+    );
+    try {
+      renderContainer();
+      const receipt = screen.getByText("xGNS", { selector: "strong" }).closest(".name-col")?.parentElement;
+      const native = screen
+        .getByText(GNOT_TOKEN_DEFAULT.name, { selector: "strong" })
+        .closest(".name-col")?.parentElement;
+      expect(receipt).not.toBeNull();
+      expect(native).not.toBeNull();
+      for (const action of ["receive", "send"]) {
+        const name = `Wallet:assets.action.${action}`;
+        expect(within(receipt as HTMLElement).getByRole("button", { name })).toBeDisabled();
+        expect(within(native as HTMLElement).getByRole("button", { name })).toBeEnabled();
+      }
+    } finally {
+      mockAssetInfo.mockImplementation(original);
+    }
   });
 
   it("respects type and search filters", () => {

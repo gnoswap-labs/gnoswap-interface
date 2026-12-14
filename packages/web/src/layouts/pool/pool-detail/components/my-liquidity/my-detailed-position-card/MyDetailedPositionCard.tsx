@@ -1,3 +1,4 @@
+import BigNumber from "bignumber.js";
 import { useAtomValue } from "jotai";
 import React, { useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -182,11 +183,6 @@ const MyDetailedPositionCard: React.FC<MyDetailedPositionCardProps> = ({
   }, [position.tokenBBalance]);
 
   const depositRatio = useMemo(() => {
-    const sumOfBalances = tokenABalance + tokenBBalance;
-    if (sumOfBalances === 0) {
-      return 0.5;
-    }
-
     return calculateTokenDepositRatio(tokenABalance, tokenBBalance, position?.pool?.price, tokenA, tokenB);
   }, [tokenABalance, tokenBBalance, position?.pool?.price, tokenA, tokenB]);
 
@@ -204,12 +200,12 @@ const MyDetailedPositionCard: React.FC<MyDetailedPositionCardProps> = ({
     return [
       {
         token: tokenA,
-        balance: Number(position.tokenABalance),
+        balance: position.tokenABalance,
         percent: depositRatioStrOfTokenA,
       },
       {
         token: tokenB,
-        balance: Number(position.tokenBBalance),
+        balance: position.tokenBBalance,
         percent: depositRatioStrOfTokenB,
       },
     ];
@@ -243,26 +239,19 @@ const MyDetailedPositionCard: React.FC<MyDetailedPositionCardProps> = ({
 
         if (index !== -1) {
           const existReward = accum[displayRewardType][index];
-          const usd = (() => {
-            if (accum[displayRewardType][index].usd === null && !current.claimableUsd) {
-              return null;
-            }
-
-            if (accum[displayRewardType][index].usd === null) {
-              return Number(current.claimableUsd);
-            }
-
-            if (!current.claimableUsd) {
-              return accum[displayRewardType][index].usd;
-            }
-
-            return (accum[displayRewardType][index].usd || 0) + Number(current.claimableUsd);
-          })();
+          const amountExact = BigNumber(existReward.amountExact ?? 0)
+            .plus(current.claimableAmount || 0)
+            .toFixed();
+          const usdExact = current.claimableUsd
+            ? BigNumber(existReward.usdExact ?? 0).plus(current.claimableUsd).toFixed()
+            : (existReward.usdExact ?? null);
 
           accum[displayRewardType][index] = {
             ...existReward,
-            amount: (accum[displayRewardType][index].amount || 0) + Number(current.claimableAmount),
-            usd: usd,
+            amount: Number(amountExact),
+            usd: usdExact === null ? null : Number(usdExact),
+            amountExact,
+            usdExact,
             accumulatedRewardOf1d: null,
             accumulatedRewardOf1dUsd: null,
           };
@@ -272,6 +261,8 @@ const MyDetailedPositionCard: React.FC<MyDetailedPositionCardProps> = ({
             token: current.rewardToken,
             amount: Number(current.claimableAmount) || 0,
             usd: current.claimableUsd ? Number(current.claimableUsd) : null,
+            amountExact: current.claimableAmount || "0",
+            usdExact: current.claimableUsd || null,
             accumulatedRewardOf1d: null,
             accumulatedRewardOf1dUsd: null,
           });
@@ -301,20 +292,8 @@ const MyDetailedPositionCard: React.FC<MyDetailedPositionCardProps> = ({
       return "-";
     }
 
-    const usdValue = position.rewards.reduce<number | null>((acc, current) => {
-      if (acc === null && current === null) {
-        return null;
-      }
-
-      if (acc === null) {
-        return Number(current.claimableUsd);
-      }
-
-      if (!current.claimableUsd) {
-        return acc;
-      }
-
-      return acc + Number(current.claimableUsd);
+    const usdValue = position.rewards.reduce<BigNumber | null>((acc, current) => {
+      return current.claimableUsd ? (acc ?? BigNumber(0)).plus(current.claimableUsd) : acc;
     }, null);
 
     return formatOtherPrice(usdValue, { isKMB: false });

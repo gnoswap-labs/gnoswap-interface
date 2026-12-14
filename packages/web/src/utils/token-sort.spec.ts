@@ -14,8 +14,8 @@ const makeToken = (overrides: Partial<SelectTokenSortable>): SelectTokenSortable
   createdAt: "2024-01-01T00:00:00Z",
   priceID: "",
   isVerified: true,
-  usdValue: 0,
-  balance: 0,
+  usdValue: "0",
+  balance: "0",
   ...overrides,
 });
 
@@ -38,17 +38,25 @@ describe("compareSelectTokens", () => {
 
   it("orders held tokens by USD value, then by balance when there is no USD value", () => {
     const tokens = [
-      { ...gnot, usdValue: 5, balance: 100 },
-      makeToken({ name: "no-price-small", balance: 10 }),
-      makeToken({ name: "rich", usdValue: 50, balance: 1 }),
-      makeToken({ name: "no-price-big", balance: 1000 }),
+      { ...gnot, usdValue: "5", balance: "100" },
+      makeToken({ name: "no-price-small", balance: "10" }),
+      makeToken({ name: "rich", usdValue: "50", balance: "1" }),
+      makeToken({ name: "no-price-big", balance: "1000" }),
       gns,
     ];
     expect(sortNames(tokens)).toEqual(["rich", "GNOT", "no-price-big", "no-price-small", "GNS"]);
   });
 
+  it("orders adjacent balances and USD values beyond the safe integer range", () => {
+    const tokens = [
+      makeToken({ name: "smaller", balance: "9007199254740992", usdValue: "9007199254740992" }),
+      makeToken({ name: "larger", balance: "9007199254740993", usdValue: "9007199254740993" }),
+    ];
+    expect(sortNames(tokens)).toEqual(["larger", "smaller"]);
+  });
+
   it("ranks a held unverified token by its balance", () => {
-    const tokens = [makeToken({ name: "verified" }), makeToken({ name: "held", isVerified: false, balance: 1 }), gnot];
+    const tokens = [makeToken({ name: "verified" }), makeToken({ name: "held", isVerified: false, balance: "1" }), gnot];
     expect(sortNames(tokens)).toEqual(["held", "GNOT", "verified"]);
   });
 });

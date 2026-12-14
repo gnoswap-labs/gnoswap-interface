@@ -44,42 +44,42 @@ const DashboardInfoContainer: React.FC = () => {
 
   const progressBar = useMemo(() => {
     if (!convertedDashboardTokenData) return "0%";
-    const circSupply = Number(convertedDashboardTokenData?.gnsCirculatingSupply);
-    const totalSupply = Number(convertedDashboardTokenData?.gnsMaxSupply);
-    if (totalSupply === 0) return "0%";
-    const percent = Math.min((circSupply / totalSupply) * 100, 100);
-    return `${percent}%`;
+    const circSupply = BigNumber(convertedDashboardTokenData.gnsCirculatingSupply);
+    const totalSupply = BigNumber(convertedDashboardTokenData.gnsMaxSupply);
+    if (totalSupply.isZero()) return "0%";
+    const percent = BigNumber.minimum(circSupply.dividedBy(totalSupply).multipliedBy(100), 100);
+    return `${percent.toFixed()}%`;
   }, [convertedDashboardTokenData]);
   const stakingRatio = useMemo(() => {
     if (!convertedDashboardTokenData) return "-";
-    const circSupply = Number(convertedDashboardTokenData?.gnsCirculatingSupply);
-    const totalStaked = Number(convertedDashboardTokenData?.gnsTotalStaked);
+    const circSupply = BigNumber(convertedDashboardTokenData.gnsCirculatingSupply);
+    const totalStaked = BigNumber(convertedDashboardTokenData.gnsTotalStaked);
 
-    if (totalStaked === 0 || circSupply === 0) return "0%";
-    if ((totalStaked * 100) / circSupply < 0.01) return "<0.01%";
-    const ratio = ((totalStaked / circSupply) * 100).toFixed(3);
-    return `${ratio}%`;
+    if (totalStaked.isZero() || circSupply.isZero()) return "0%";
+    if (totalStaked.multipliedBy(100).lt(circSupply.multipliedBy("0.01"))) return "<0.01%";
+    const ratio = totalStaked.multipliedBy(100).dividedBy(circSupply);
+    return `${ratio.toFixed(3)}%`;
   }, [convertedDashboardTokenData]);
 
   const supplyOverviewInfo: SupplyOverviewInfo = useMemo(() => {
     const DISTRIBUTION_RATIOS = {
-      LIQUIDITY_STAKING: 0.75, // 75%
-      DEV_OPS: 0.2, // 20%
-      COMMUNITY: 0.05, // 5%
+      LIQUIDITY_STAKING: "0.75", // 75%
+      DEV_OPS: "0.2", // 20%
+      COMMUNITY: "0.05", // 5%
     };
 
     const circulatingSupply = convertedDashboardTokenData.gnsCirculatingSupply;
     const totalSupply = convertedDashboardTokenData.gnsMaxSupply;
-    const totalStaked = Number(convertedDashboardTokenData.gnsTotalStaked);
-    const dailyBlockEmissions = Number(convertedDashboardTokenData.gnsDailyBlockEmissions);
+    const totalStaked = BigNumber(convertedDashboardTokenData.gnsTotalStaked);
+    const dailyBlockEmissions = BigNumber(convertedDashboardTokenData.gnsDailyBlockEmissions);
 
     const emissionDistribution = {
-      liquidityStaking: dailyBlockEmissions * DISTRIBUTION_RATIOS.LIQUIDITY_STAKING,
-      devOps: dailyBlockEmissions * DISTRIBUTION_RATIOS.DEV_OPS,
-      community: dailyBlockEmissions * DISTRIBUTION_RATIOS.COMMUNITY,
+      liquidityStaking: dailyBlockEmissions.multipliedBy(DISTRIBUTION_RATIOS.LIQUIDITY_STAKING),
+      devOps: dailyBlockEmissions.multipliedBy(DISTRIBUTION_RATIOS.DEV_OPS),
+      community: dailyBlockEmissions.multipliedBy(DISTRIBUTION_RATIOS.COMMUNITY),
     };
 
-    const formatWithSymbol = (value: number, useKMB = true): string => {
+    const formatWithSymbol = (value: BigNumber, useKMB = true): string => {
       return formatOtherPrice(value, { isKMB: useKMB, usd: false }) + ` ${GNS_TOKEN.symbol}`;
     };
 
@@ -91,12 +91,18 @@ const DashboardInfoContainer: React.FC = () => {
       progressBar: progressBar,
       stakingRatio: stakingRatio,
       dailyBlockEmissionsInfo: {
-        liquidityStaking: formatOtherPrice(Math.floor(emissionDistribution.liquidityStaking), {
+        liquidityStaking: formatOtherPrice(emissionDistribution.liquidityStaking.integerValue(BigNumber.ROUND_FLOOR), {
           isKMB: false,
           usd: false,
         }),
-        devOps: formatOtherPrice(Math.floor(emissionDistribution.devOps), { isKMB: false, usd: false }),
-        community: formatOtherPrice(Math.floor(emissionDistribution.community), { isKMB: false, usd: false }),
+        devOps: formatOtherPrice(emissionDistribution.devOps.integerValue(BigNumber.ROUND_FLOOR), {
+          isKMB: false,
+          usd: false,
+        }),
+        community: formatOtherPrice(emissionDistribution.community.integerValue(BigNumber.ROUND_FLOOR), {
+          isKMB: false,
+          usd: false,
+        }),
       },
     };
   }, [convertedDashboardTokenData, progressBar, stakingRatio]);
@@ -107,7 +113,11 @@ const DashboardInfoContainer: React.FC = () => {
     }
 
     return {
-      totalDelegated: `${numberToFormat(convertedGovernanceOverview.xgnsTotalSupply)} ${XGNS_TOKEN.symbol}`,
+      totalDelegated: `${
+        convertedGovernanceOverview.xgnsTotalSupply === null
+          ? "-"
+          : BigNumber(convertedGovernanceOverview.xgnsTotalSupply).toFormat(0)
+      } ${XGNS_TOKEN.symbol}`,
       holders: `${numberToFormat(convertedGovernanceOverview.holders)}`,
       passedCount: `${numberToFormat(convertedGovernanceOverview.passedCount)}`,
       activeCount: `${numberToFormat(convertedGovernanceOverview.activeCount)} `,

@@ -87,7 +87,7 @@ describe("WalletBalanceDetail Component", () => {
   const sections = (
     ["SWAP_FEES", "POSITION_STAKING_REWARDS", "GNS_DELEGATION_REWARDS", "LAUNCHPAD_REWARDS"] as const
   ).map(section => ({ section, usdValue: "0", usdCoverage: "COMPLETE" as const, tokens: [] as never[] }));
-  const bucket = (tokenPath: string, amount: string, usdValue: string): PortfolioRewardBucketModel => ({
+  const bucket = (tokenPath: string, amount: string, usdValue: string, decimals = 18): PortfolioRewardBucketModel => ({
     usdValue,
     usdCoverage: "COMPLETE",
     sections: sections.map(section =>
@@ -95,7 +95,7 @@ describe("WalletBalanceDetail Component", () => {
         ? {
             ...section,
             usdValue,
-            tokens: [{ tokenPath, amount, decimals: 18, usdValue, usdCoverage: "COMPLETE", claimTargetIds: [] }],
+            tokens: [{ tokenPath, amount, decimals, usdValue, usdCoverage: "COMPLETE", claimTargetIds: [] }],
           }
         : section,
     ),
@@ -163,6 +163,16 @@ describe("WalletBalanceDetail Component", () => {
     expect(screen.getByText("1.23")).toBeInTheDocument();
     expect(screen.getAllByText("Wallet:overral.rewardBreakdown.section.launchpad")).toHaveLength(2);
     expect(screen.getByRole("button", { name: "Wallet:overral.claimAll.btn" })).toBeEnabled();
+  });
+
+  it("retains raw reward digits in claimed and claimable tooltips", () => {
+    const largeReward = bucket(usdcToken.path, "9007199254740993", "9007199254740993.01", 6);
+    renderWalletBalanceDetail({
+      tokens: [usdcToken],
+      portfolioRewards: { claimed: largeReward, claimable: largeReward, claimTargets: [] },
+    });
+    expect(screen.getAllByText("9,007,199,254.740993")).toHaveLength(2);
+    expect(screen.getAllByText("$9,007,199,254,740,993.01")).toHaveLength(2);
   });
 
   it("shows unavailable rewards as unknown, without a breakdown or Claim All", () => {

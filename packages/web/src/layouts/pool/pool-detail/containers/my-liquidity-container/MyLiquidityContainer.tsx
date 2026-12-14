@@ -1,3 +1,4 @@
+import BigNumber from "bignumber.js";
 import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 
 import { ERROR_VALUE } from "@common/errors/adena";
@@ -239,7 +240,7 @@ const MyLiquidityContainer: React.FC<MyLiquidityContainerProps> = ({ isStakable,
         .filter(item => !item.closed)
         .sort((a, b) =>
           (positionPageNumbers.get(a.lpTokenId) ?? 1) - (positionPageNumbers.get(b.lpTokenId) ?? 1) ||
-          Number(b.positionUsdValue) - Number(a.positionUsdValue),
+          (BigNumber(b.positionUsdValue || 0).comparedTo(a.positionUsdValue || 0) ?? 0),
         ) ?? []
     );
   }, [address, accountPositions, positionPageNumbers]);
@@ -249,7 +250,7 @@ const MyLiquidityContainer: React.FC<MyLiquidityContainerProps> = ({ isStakable,
       const { broadcastSuccess, broadcastError, broadcastRejected, broadcastLoading } = beginBroadcast();
       if (!position) return;
 
-      const amount = position.rewards.reduce((acc, item) => acc + Number(item.claimableUsd || 0), 0);
+      const amount = position.rewards.reduce((acc, item) => acc.plus(item.claimableUsd || 0), BigNumber(0));
 
       const messageData = {
         tokenAAmount: formatOtherPrice(amount, { isKMB: false }),
@@ -301,7 +302,7 @@ const MyLiquidityContainer: React.FC<MyLiquidityContainerProps> = ({ isStakable,
     const amount = openedPosition
       .filter(item => !item.closed)
       .flatMap(item => item.rewards)
-      .reduce((acc, item) => acc + Number(item.claimableUsd), 0);
+      .reduce((acc, item) => acc.plus(item.claimableUsd || 0), BigNumber(0));
 
     const messageData = {
       tokenAAmount: formatOtherPrice(amount, { isKMB: false }),
