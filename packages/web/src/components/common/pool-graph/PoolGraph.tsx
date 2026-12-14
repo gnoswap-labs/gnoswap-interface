@@ -29,7 +29,7 @@ export interface PoolGraphProps {
   currentSqrtPriceX96?: bigint | null;
   currentPrice?: number | null;
   mouseover?: boolean;
-  visibleLabel?: boolean;
+  showLegend?: boolean;
   width: number;
   height: number;
   margin?: {
@@ -59,6 +59,7 @@ const PoolGraph: React.FC<PoolGraphProps> = ({
   currentSqrtPriceX96 = null,
   currentPrice = null,
   mouseover,
+  showLegend = false,
   width,
   height,
   margin = {
@@ -385,7 +386,7 @@ const PoolGraph: React.FC<PoolGraphProps> = ({
 
   return (
     <PoolGraphWrapper>
-      {mouseover && !disabled && reservedBins.some(bin => bin.tokenAValueShare !== undefined) && (
+      {showLegend && !disabled && reservedBins.some(bin => bin.tokenAValueShare !== undefined) && (
         <LiquidityBarLegend
           tokenA={tokenA.displaySymbol}
           tokenB={tokenB.displaySymbol}

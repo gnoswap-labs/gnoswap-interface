@@ -814,6 +814,7 @@ const MyDetailedPositionCard: React.FC<MyDetailedPositionCardProps> = ({
           width={GRAPH_WIDTH}
           height={150}
           mouseover
+          showLegend
           themeKey={themeKey}
           position="top"
           offset={40}
