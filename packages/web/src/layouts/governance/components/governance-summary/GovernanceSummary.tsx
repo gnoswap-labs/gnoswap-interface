@@ -1,3 +1,4 @@
+import BigNumber from "bignumber.js";
 import React from "react";
 import { useTranslation } from "react-i18next";
 
@@ -16,16 +17,17 @@ import GovernanceAPRBreakdown from "./GovernanceAPRBreakdown";
 import GovernanceAPRTooltip from "./GovernanceAPRTooltip";
 import { GovernanceSummaryWrapper, GovernanceSummaryTooltipContent } from "./GovernanceSummary.styles";
 import { Divider } from "@components/common/divider/divider";
-import { rawToDisplayAmount, toNumberFormat } from "@utils/number-utils";
+import { toNumberFormat } from "@utils/number-utils";
+import { makeDisplayTokenAmountString } from "@utils/token-utils";
 import MissingLogo from "@components/common/missing-logo/MissingLogo";
 import { useGnotToGnot } from "@hooks/token/data/use-gnot-wugnot";
 import { useTokenPricing } from "@hooks/token/data/use-token-pricing";
 import { TokenModel } from "@models/token/token-model";
 import VideoGuideTrigger from "@components/common/video-guide-trigger/VideoGuideTrigger";
 
-export interface DisplayCommunityPoolBalance {
-  amount: number;
-  usdValue: number;
+interface DisplayCommunityPoolBalance {
+  amount: string;
+  usdValue: BigNumber | null;
   tokenInfo: TokenModel | null;
 }
 
@@ -55,13 +57,11 @@ const GovernanceSummary: React.FC<GovernanceSummaryProps> = ({
     return {
       ...governanceSummary,
       delegationInfo: {
-        totalDelegationAmount: String(rawToDisplayAmount(delegationInfo.totalDelegationAmount, GNS_TOKEN.decimals)),
-        governanceDelegationAmount: String(
-          rawToDisplayAmount(delegationInfo.governanceDelegationAmount, GNS_TOKEN.decimals),
-        ),
-        launchpadDelegationAmount: String(
-          rawToDisplayAmount(delegationInfo.launchpadDelegationAmount, GNS_TOKEN.decimals),
-        ),
+        totalDelegationAmount: makeDisplayTokenAmountString(GNS_TOKEN, delegationInfo.totalDelegationAmount) ?? "0",
+        governanceDelegationAmount:
+          makeDisplayTokenAmountString(GNS_TOKEN, delegationInfo.governanceDelegationAmount) ?? "0",
+        launchpadDelegationAmount:
+          makeDisplayTokenAmountString(GNS_TOKEN, delegationInfo.launchpadDelegationAmount) ?? "0",
       },
     };
   }, [governanceSummary]);
@@ -75,7 +75,7 @@ const GovernanceSummary: React.FC<GovernanceSummaryProps> = ({
    * @returns {boolean} A boolean value indicating whether to show the total delegated information.
    */
   const visibleTotalDelegateTooltip: boolean = React.useMemo(() => {
-    return Number(delegationinfo.totalDelegationAmount) > 0;
+    return BigNumber(delegationinfo.totalDelegationAmount).isGreaterThan(0);
   }, [delegationinfo]);
   /**
    * A delimiter showing community pool information.
@@ -92,8 +92,8 @@ const GovernanceSummary: React.FC<GovernanceSummaryProps> = ({
 
         if (!tokenInfo) {
           return {
-            amount: 0,
-            usdValue: 0,
+            amount: "0",
+            usdValue: null,
             tokenInfo: null,
           };
         }
@@ -104,8 +104,8 @@ const GovernanceSummary: React.FC<GovernanceSummaryProps> = ({
           ...gnotPathInfo,
         };
 
-        const displayAmount = rawToDisplayAmount(balance.amount, tokenInfo.decimals);
-        const usdValue = getTokenUSDPrice(balance.path, displayAmount) || 0;
+        const displayAmount = makeDisplayTokenAmountString(tokenInfo, balance.amount) ?? "0";
+        const usdValue = getTokenUSDPrice(balance.path, displayAmount);
 
         return {
           amount: displayAmount,
@@ -113,11 +113,11 @@ const GovernanceSummary: React.FC<GovernanceSummaryProps> = ({
           tokenInfo: unwrappedTokenInfo,
         };
       })
-      .sort((a, b) => b.usdValue - a.usdValue);
+      .sort((a, b) => (b.usdValue ?? BigNumber(0)).comparedTo(a.usdValue ?? 0) ?? 0);
   }, [getGnotPath, getTokenUSDPrice, governanceCommunityPoolBalances, tokens]);
 
   const delegatedRatioValue = React.useMemo(() => {
-    return `${formatOtherPrice(Number(governanceSummary.delegatedRatio) * 100, {
+    return `${formatOtherPrice(BigNumber(governanceSummary.delegatedRatio).times(100), {
       isKMB: false,
       usd: false,
     })}%`;
