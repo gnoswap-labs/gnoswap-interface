@@ -3,13 +3,12 @@ import DoubleLogo from "@components/common/double-logo/DoubleLogo";
 import IconTriangleArrowDown from "@components/common/icons/IconTriangleArrowDown";
 import IconTriangleArrowUp from "@components/common/icons/IconTriangleArrowUp";
 import { MATH_NEGATIVE_TYPE } from "@constants/option.constant";
-import { MostLiquidPool, type Token } from "@containers/token-list-container/TokenListContainer";
+import { MostLiquidPool, type Token } from "@components/home/token-list/token-list.types";
 import { cx } from "@emotion/css";
 import { tokenPairSymbolToOneCharacter } from "@utils/string-utils";
 import { HoverSection, PriceValueWrapper, TableColumn, TokenInfoWrapper } from "./TokenInfo.styles";
 import { TOKEN_TD_WIDTH } from "@constants/skeleton.constant";
 import SimpleLineGraph from "@components/common/simple-line-graph/SimpleLineGraph";
-import { Global, css } from "@emotion/react";
 import useCustomRouter from "@hooks/common/use-custom-router";
 import TokenInfoCell from "@components/common/token-info-cell/TokenInfoCell";
 import { useTokenPriceInfo } from "@hooks/token/data/use-token-price-info";
@@ -21,17 +20,7 @@ interface TokenInfoProps {
   item: Token;
   idx: number;
 }
-const ChartGlobalTooltip = () => {
-  return (
-    <Global
-      styles={() => css`
-        .chart-tooltip {
-          display: none !important;
-        }
-      `}
-    />
-  );
-};
+
 const renderToNegativeType = (status: MATH_NEGATIVE_TYPE, value: string) => (
   <>
     {status === MATH_NEGATIVE_TYPE.NEGATIVE ? (
@@ -70,32 +59,28 @@ const TokenInfo: React.FC<TokenInfoProps> = ({ item, idx }) => {
 
   const { priceStyle, shouldShowPriceWarning } = useTokenPriceInfo({ priceGradeType });
 
-  const onClickItem = (path: string) => {
-    router.movePageWithTokenPath("TOKEN", path);
-  };
+  const onClickPoolItem = (poolItem?: MostLiquidPool) => {
+    if (!poolItem) return;
 
-  const onClickPoolItem = (item?: MostLiquidPool) => {
-    if (!item) return;
-
-    const poolPath = `${item.tokenPair.tokenA.path}:${item.tokenPair.tokenB.path}:${
-      Number(item.feeRate.slice(0, item.feeRate.length - 1)) * 10000
+    const poolPath = `${poolItem.tokenPair.tokenA.path}:${poolItem.tokenPair.tokenB.path}:${
+      Number(poolItem.feeRate.slice(0, poolItem.feeRate.length - 1)) * 10000
     }`;
-    if (!!item.tokenPair.tokenA.path || !!item.tokenPair.tokenB.path) {
+    if (!!poolItem.tokenPair.tokenA.path || !!poolItem.tokenPair.tokenB.path) {
       router.movePageWithPoolPath("POOL", poolPath);
     }
   };
 
   const everyChartDataIsZero = useMemo(() => {
-    return last7days.every(item => item === 0);
+    return last7days.every(point => point === 0);
   }, [last7days]);
 
-  const renderPrice = (price: string | number) => {
-    return price === "--" ? <PriceValueWrapper>{price}</PriceValueWrapper> : <span>{price}</span>;
+  const renderPrice = (value: string) => {
+    return value === "--" ? <PriceValueWrapper>{value}</PriceValueWrapper> : <span>{value}</span>;
   };
 
   const handleClick = useCallback(() => {
-    onClickItem(token.path);
-  }, [onClickItem, token.path]);
+    router.movePageWithTokenPath("TOKEN", token.path);
+  }, [router, token.path]);
 
   const handleMouseEnter = useCallback(() => {
     prefetch();
@@ -160,7 +145,6 @@ const TokenInfo: React.FC<TokenInfoProps> = ({ item, idx }) => {
       </HoverSection>
       <TableColumn tdWidth={TOKEN_TD_WIDTH[10]} className="right-padding-12 last7days-graph">
         {!everyChartDataIsZero && <SimpleLineGraph width={100} height={33} datas={last7days} status={graphStatus} />}
-        <ChartGlobalTooltip />
       </TableColumn>
     </TokenInfoWrapper>
   );

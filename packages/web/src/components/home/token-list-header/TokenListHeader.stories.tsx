@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from "@storybook/nextjs";
 import { fn } from "@storybook/test";
 
 import TokenListHeader from "./TokenListHeader";
-import { TOKEN_TYPE } from "@containers/token-list-container/TokenListContainer";
+import { TOKEN_TYPE } from "@components/home/token-list/token-list.types";
 import { DEVICE_TYPE } from "@styles/media";
 
 const meta = {
@@ -21,8 +21,6 @@ export const Default: Story = {
     search: fn(),
     breakpoint: DEVICE_TYPE.WEB,
     keyword: "",
-    searchIcon: true,
-    onTogleSearch: fn(),
     showUnverifiedTokens: false,
     toggleShowUnverifiedTokens: fn(),
   },

@@ -1,15 +1,19 @@
 import React from "react";
-import { TOKEN_TYPE, type Token, TABLE_HEAD, SortOption } from "@containers/token-list-container/TokenListContainer";
+import {
+  TOKEN_TYPE,
+  type Token,
+  type SortableTableHead,
+  type SortOption,
+} from "@components/home/token-list/token-list.types";
 import TokenListHeader from "@components/home/token-list-header/TokenListHeader";
 import Pagination from "@components/common/pagination/Pagination";
 import { wrapper } from "./TokenList.styles";
 import TokenListTable from "@components/home/token-list-table/TokenListTable";
 import { DEVICE_TYPE } from "@styles/media";
 
-interface TokenItem {
+interface TokenListProps {
   tokens: Token[];
   isFetched: boolean;
-  error: Error | null;
   tokenType?: TOKEN_TYPE;
   sortOption?: SortOption;
   changeTokenType: (newType: string) => void;
@@ -18,17 +22,13 @@ interface TokenItem {
   currentPage: number;
   totalPage: number;
   movePage: (page: number) => void;
-  isSortOption: (item: TABLE_HEAD) => boolean;
-  sort: (item: TABLE_HEAD) => void;
+  sort: (item: SortableTableHead) => void;
   breakpoint: DEVICE_TYPE;
-  searchIcon: boolean;
-  onTogleSearch: () => void;
-  searchRef: React.RefObject<HTMLDivElement>;
   showUnverifiedTokens: boolean;
   toggleShowUnverifiedTokens: () => void;
 }
 
-const TokenList: React.FC<TokenItem> = ({
+const TokenList: React.FC<TokenListProps> = ({
   tokens,
   isFetched,
   tokenType = TOKEN_TYPE.ALL,
@@ -39,12 +39,8 @@ const TokenList: React.FC<TokenItem> = ({
   currentPage,
   totalPage,
   movePage,
-  isSortOption,
   sort,
   breakpoint,
-  searchIcon,
-  onTogleSearch,
-  searchRef,
   showUnverifiedTokens,
   toggleShowUnverifiedTokens,
 }) => {
@@ -56,9 +52,6 @@ const TokenList: React.FC<TokenItem> = ({
         search={search}
         keyword={keyword}
         breakpoint={breakpoint}
-        searchIcon={searchIcon}
-        onTogleSearch={onTogleSearch}
-        searchRef={searchRef}
         showUnverifiedTokens={showUnverifiedTokens}
         toggleShowUnverifiedTokens={toggleShowUnverifiedTokens}
       />
@@ -66,7 +59,6 @@ const TokenList: React.FC<TokenItem> = ({
         tokens={tokens}
         isFetched={isFetched}
         sortOption={sortOption}
-        isSortOption={isSortOption}
         sort={sort}
         breakpoint={breakpoint}
       />
