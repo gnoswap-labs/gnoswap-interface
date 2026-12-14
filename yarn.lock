@@ -3733,7 +3733,7 @@ __metadata:
     "@jest/globals": "npm:29.7.0"
     "@lobehub/i18n-cli": "npm:1.29.3"
     "@mdx-js/react": "npm:1.6.22"
-    "@noble/hashes": "npm:1.8.0"
+    "@noble/hashes": "npm:1.8.2"
     "@storybook/addon-docs": "npm:9.1.21"
     "@storybook/addon-links": "npm:9.1.21"
     "@storybook/nextjs": "npm:^9.1.10"
@@ -5048,6 +5048,13 @@ __metadata:
   version: 1.8.0
   resolution: "@noble/hashes@npm:1.8.0"
   checksum: 10/474b7f56bc6fb2d5b3a42132561e221b0ea4f91e590f4655312ca13667840896b34195e2b53b7f097ec080a1fdd3b58d902c2a8d0fbdf51d2e238b53808a177e
+  languageName: node
+  linkType: hard
+
+"@noble/hashes@npm:1.8.2":
+  version: 1.8.2
+  resolution: "@noble/hashes@npm:1.8.2"
+  checksum: 10/8ca636a15ba4d8e30110f5aabf1d4a3339502c9146f47bc068962adc826b9ca1aad8d302c758f6551cefeeb9aa7559fc3c8f5238d09c239354c801fcc528ca1e
   languageName: node
   linkType: hard
 
