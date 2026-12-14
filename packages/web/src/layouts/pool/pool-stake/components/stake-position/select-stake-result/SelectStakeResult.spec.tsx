@@ -13,10 +13,10 @@ jest.mock("@components/common/tooltip/Tooltip", () => ({
   default: ({ children }: { children: React.ReactNode }) => <>{children}</>,
 }));
 
-const position = (positionUsdValue: string | null | undefined): PoolPositionModel =>
+const position = (positionUsdValue: string | null | undefined, stakingApr = "0"): PoolPositionModel =>
   ({
     positionUsdValue,
-    pool: initialPool,
+    pool: { ...initialPool, stakingApr },
     tokenABalance: "0",
     tokenBBalance: "0",
   }) as PoolPositionModel;
@@ -43,4 +43,9 @@ it.each(["0", "", null, undefined])("keeps an unavailable or zero selection tota
 it("retains a known total when another selected position has no USD value", () => {
   renderSelection([position("1.25"), position(undefined)]);
   expect(totalAmount().getByText("$1.25")).toBeInTheDocument();
+});
+
+it("displays the exact weighted APR including a non-incentivized position", () => {
+  renderSelection([position("1", "0.7"), position("1", "0.1"), position("2")]);
+  expect(screen.getByText("0.06% ~ 0.20%")).toBeInTheDocument();
 });

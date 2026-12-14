@@ -2,6 +2,7 @@ import { STAKING_PERIOD_INFO, STAKING_PERIOS, StakingPeriodType } from "@constan
 import { PoolPositionModel } from "@models/position/pool-position-model";
 import BigNumber from "bignumber.js";
 import { buildPricePrefix } from "./common";
+import { formatRate } from "./new-number-utils";
 import { removeTrailingZeros, toKMBFormat } from "./number-utils";
 
 export const formatTokenExchangeRate = (
@@ -205,6 +206,27 @@ export function isInRangePosition(position: PoolPositionModel) {
     return false;
   }
   return true;
+}
+
+export function formatWeightedStakingApr(positions: PoolPositionModel[]): string {
+  let weightedSum = BigNumber(0);
+  let totalWeight = BigNumber(0);
+
+  for (const position of positions) {
+    const weight = BigNumber(position.positionUsdValue ?? 0);
+    if (!weight.isFinite() || !weight.isGreaterThan(0)) continue;
+
+    const apr = BigNumber(position.pool?.stakingApr ?? 0);
+    if (apr.isFinite() && apr.isGreaterThan(0)) weightedSum = weightedSum.plus(apr.multipliedBy(weight));
+    // Include non-incentivized positions in the USD weight.
+    totalWeight = totalWeight.plus(weight);
+  }
+
+  if (totalWeight.isZero()) return "-";
+  if (weightedSum.isZero()) return "0%";
+
+  const averageApr = weightedSum.dividedBy(totalWeight);
+  return `${formatRate(averageApr.multipliedBy("0.3"))} ~ ${formatRate(averageApr)}`;
 }
 
 const DAY_TIME = 24 * 60 * 60 * 1000;

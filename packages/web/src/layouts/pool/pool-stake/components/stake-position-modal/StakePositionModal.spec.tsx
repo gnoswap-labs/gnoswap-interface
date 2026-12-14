@@ -15,10 +15,10 @@ jest.mock("@components/common/tooltip/Tooltip", () => ({
   default: ({ children }: { children: React.ReactNode }) => <>{children}</>,
 }));
 
-const position = (positionUsdValue: string | null | undefined): PoolPositionModel =>
+const position = (positionUsdValue: string | null | undefined, stakingApr = "0"): PoolPositionModel =>
   ({
     positionUsdValue,
-    pool: initialPool,
+    pool: { ...initialPool, stakingApr },
     tickLower: -1,
     tickUpper: 1,
   }) as PoolPositionModel;
@@ -45,4 +45,9 @@ it.each<[PoolPositionModel[], string]>([
   expect(
     within(screen.getByText("StakePosition:overview.totalAmt").parentElement!).getByText(expected),
   ).toBeInTheDocument();
+});
+
+it("displays the exact weighted APR including a non-incentivized position", () => {
+  renderModal([position("1", "0.7"), position("1", "0.1"), position("2")]);
+  expect(screen.getByText("0.06% ~ 0.20%")).toBeInTheDocument();
 });
