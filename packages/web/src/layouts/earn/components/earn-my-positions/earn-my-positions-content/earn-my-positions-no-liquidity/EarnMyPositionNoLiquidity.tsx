@@ -34,9 +34,9 @@ const EarnMyPositionNoLiquidity: React.FC<EarnMyPositionNoLiquidityProps> = ({ h
   }, [balancesPrice, tokenPrices, tokens]);
   const converted = useMemo(() => {
     if (availableBalance.gt("999990000000")) return "$>999.99B";
-    if (availableBalance.gte("1000000000")) return `$${availableBalance.shiftedBy(-9).toFormat(2)}B`;
-    if (availableBalance.gte("1000000")) return `$${availableBalance.shiftedBy(-6).toFormat(2)}M`;
-    if (availableBalance.gte("1000")) return `$${availableBalance.shiftedBy(-3).toFormat(2)}K`;
+    if (availableBalance.gte("1000000000")) return `$${availableBalance.shiftedBy(-9).toFormat(2, BigNumber.ROUND_DOWN)}B`;
+    if (availableBalance.gte("1000000")) return `$${availableBalance.shiftedBy(-6).toFormat(2, BigNumber.ROUND_DOWN)}M`;
+    if (availableBalance.gte("1000")) return `$${availableBalance.shiftedBy(-3).toFormat(2, BigNumber.ROUND_DOWN)}K`;
     if (availableBalance.isInteger()) return `$${availableBalance.toFormat(0)}`;
     if (availableBalance.gt(0) && availableBalance.lt("0.000001")) return "$<0.000001";
     if (availableBalance.gt(0) && availableBalance.lt(1)) return `$${BigNumber(availableBalance.toFixed(5)).toFixed()}`;
