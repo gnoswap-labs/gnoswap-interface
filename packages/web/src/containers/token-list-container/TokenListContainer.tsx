@@ -1,7 +1,7 @@
 import TokenList from "@components/home/token-list/TokenList";
 import { MATH_NEGATIVE_TYPE, SwapFeeTierInfoMap, SwapFeeTierType } from "@constants/option.constant";
 import { MAIN_TOKEN_LIST_SIZE } from "@constants/table.constant";
-import useClickOutside from "@hooks/common/use-click-outside";
+import useDebounce from "@hooks/common/use-debounce";
 import { useWindowSize } from "@hooks/common/use-window-size";
 import { useGnotToGnot } from "@hooks/token/data/use-gnot-wugnot";
 import { type TokenInfo } from "@models/token/token-info";
@@ -134,7 +134,6 @@ export const createDummyTokenList = (): Token[] => [
 ];
 
 const SORT_BY: Partial<Record<TABLE_HEAD, MarketTokenSort>> = {
-  [TABLE_HEAD.INDEX]: "volume24h",
   [TABLE_HEAD.NAME]: "name",
   [TABLE_HEAD.PRICE]: "price",
   [TABLE_HEAD.PRICE_OF_1D]: "change1d",
@@ -148,57 +147,58 @@ const SORT_BY: Partial<Record<TABLE_HEAD, MarketTokenSort>> = {
 const TokenListContainer: React.FC = () => {
   const [tokenType, setTokenType] = useState<TOKEN_TYPE>(TOKEN_TYPE.ALL);
   const [keyword, setKeyword] = useState("");
+  const debouncedKeyword = useDebounce(keyword, 300);
   const [showUnverifiedTokens, setShowUnverifiedTokens] = useAtom(TokenState.showUnverifiedTokens);
   const [sortOption, setSortOption] = useState<SortOption>({
     key: TABLE_HEAD.VOLUME,
     direction: "desc",
     firstActive: false,
   });
-  const filterKey = JSON.stringify([tokenType, keyword, showUnverifiedTokens, sortOption.key, sortOption.direction]);
+  const filterKey = JSON.stringify([
+    tokenType,
+    debouncedKeyword,
+    showUnverifiedTokens,
+    sortOption.key,
+    sortOption.direction,
+  ]);
   const [pagination, setPagination] = useState({ filterKey, page: 1 });
+  const [knownPageCount, setKnownPageCount] = useState({ filterKey, totalPage: 0 });
   const page = pagination.filterKey === filterKey ? pagination.page : 1;
   const { breakpoint } = useWindowSize();
-  const [searchIcon, setSearchIcon] = useState(false);
-  const [componentRef, isClickOutside, setIsInside] = useClickOutside();
   const { getGnotPath } = useGnotToGnot();
 
   useEffect(() => {
     setPagination({ filterKey, page: 1 });
   }, [filterKey]);
 
-  useEffect(() => {
-    if (!keyword && isClickOutside) {
-      setSearchIcon(false);
-    }
-  }, [isClickOutside, keyword]);
-
-  const onTogleSearch = () => {
-    setSearchIcon(prev => !prev);
-    setIsInside(true);
-  };
-
-  const order =
-    sortOption.key === TABLE_HEAD.INDEX
-      ? sortOption.direction === "asc" ? "desc" : "asc"
-      : sortOption.direction;
-  const { data, error, isFetched: isFetchedTokens } = useGetMarketTokens({
+  const {
+    data,
+    error,
+    isFetched: isFetchedTokens,
+    isFetchedAfterMount,
+    refetch,
+  } = useGetMarketTokens({
     page,
     limit: MAIN_TOKEN_LIST_SIZE,
-    keyword,
+    keyword: debouncedKeyword,
     showUnverified: showUnverifiedTokens,
     type: tokenType === TOKEN_TYPE.GRC20 ? "grc20" : undefined,
     sortBy: SORT_BY[sortOption.key] ?? "volume24h",
-    order,
+    order: sortOption.direction,
   });
 
   useEffect(() => {
-    if (data) {
-      const lastPage = Math.max(1, Math.ceil(data.totalCount / MAIN_TOKEN_LIST_SIZE));
+    if (data && isFetchedAfterMount && !error) {
+      const totalPage = Math.ceil(data.totalCount / MAIN_TOKEN_LIST_SIZE);
+      setKnownPageCount(previous =>
+        previous.filterKey === filterKey && previous.totalPage === totalPage ? previous : { filterKey, totalPage },
+      );
+      const lastPage = Math.max(1, totalPage);
       if (page > lastPage) {
         setPagination({ filterKey, page: lastPage });
       }
     }
-  }, [data, filterKey, page]);
+  }, [data, error, filterKey, isFetchedAfterMount, page]);
 
   const changeTokenType = useCallback((newType: string) => {
     setTokenType(newType === TOKEN_TYPE.GRC20 ? TOKEN_TYPE.GRC20 : TOKEN_TYPE.ALL);
@@ -208,9 +208,12 @@ const TokenListContainer: React.FC = () => {
     setKeyword(e.target.value);
   }, []);
 
-  const movePage = useCallback((newPage: number) => {
-    setPagination({ filterKey, page: newPage });
-  }, [filterKey]);
+  const movePage = useCallback(
+    (newPage: number) => {
+      setPagination({ filterKey, page: newPage });
+    },
+    [filterKey],
+  );
 
   const toggleShowUnverifiedTokens = useCallback(() => {
     setShowUnverifiedTokens(prev => !prev);
@@ -223,87 +226,102 @@ const TokenListContainer: React.FC = () => {
   const sort = useCallback((item: TABLE_HEAD) => {
     setSortOption(prev => ({
       key: item,
-      direction: prev.key !== item ? "desc" : prev.direction === "asc" ? "desc" : "asc",
+      direction:
+        prev.key !== item ? (item === TABLE_HEAD.NAME ? "asc" : "desc") : prev.direction === "asc" ? "desc" : "asc",
       firstActive: false,
     }));
   }, []);
 
-  const rows = useMemo(() => (data?.tokens ?? []).map(({ token: item, price, poolTokens }, index): Token => {
-    const splitMostLiquidity = price.mostLiquidityPool?.split(":") || [];
-    const swapFeeType = `FEE_${splitMostLiquidity[2]}` as SwapFeeTierType;
-    const tokenA = poolTokens.find(token => token.path === splitMostLiquidity[0]);
-    const tokenB = poolTokens.find(token => token.path === splitMostLiquidity[1]);
-    const data1day = checkPositivePrice(price.pricesBefore?.latestPrice, price.pricesBefore?.price1d);
-    const data7day = checkPositivePrice(price.pricesBefore?.latestPrice, price.pricesBefore?.price7d);
-    const data30D = checkPositivePrice(price.pricesBefore?.latestPrice, price.pricesBefore?.price30d);
-    const last7days = [
-      ...[...(price.last7d || [])]
-        .sort((a, b) => new Date(a.time).getTime() - new Date(b.time).getTime())
-        .map(point => Number(point.price || 0)),
-      ...(price.pricesBefore?.latestPrice ? [Number(price.pricesBefore.latestPrice)] : []),
-    ];
+  const rows = useMemo(
+    () =>
+      (data?.tokens ?? []).map(({ token: item, price, poolTokens }, index): Token => {
+        const poolParts = price.mostLiquidityPool?.split(":") ?? [];
+        const [pathA, pathB, fee] = poolParts;
+        const feeRate = SwapFeeTierInfoMap[`FEE_${fee}` as SwapFeeTierType]?.rateStr;
+        const tokenA = poolTokens.find(token => token.path === pathA);
+        const tokenB = poolTokens.find(token => token.path === pathB);
+        const mostLiquidPool =
+          poolParts.length === 3 && pathA && pathB && pathA !== pathB && feeRate && tokenA && tokenB
+            ? {
+                tokenPair: {
+                  tokenA: { ...getGnotPath(tokenA), path: tokenA.path },
+                  tokenB: { ...getGnotPath(tokenB), path: tokenB.path },
+                },
+                feeRate,
+              }
+            : undefined;
+        const data1day = checkPositivePrice(price.pricesBefore?.latestPrice, price.pricesBefore?.price1d);
+        const data7day = checkPositivePrice(price.pricesBefore?.latestPrice, price.pricesBefore?.price7d);
+        const data30D = checkPositivePrice(price.pricesBefore?.latestPrice, price.pricesBefore?.price30d);
+        const last7days = [
+          ...[...(price.last7d || [])]
+            .sort((a, b) => new Date(a.time).getTime() - new Date(b.time).getTime())
+            .map(point => Number(point.price || 0)),
+          ...(price.pricesBefore?.latestPrice ? [Number(price.pricesBefore.latestPrice)] : []),
+        ];
 
-    return {
-      path: item.path,
-      token: {
-        path: item.path,
-        name: item.name,
-        symbol: item.symbol,
-        displaySymbol: item.displaySymbol,
-        logoURI: item.logoURI,
-      },
-      priceGradeType: price.priceGradeType,
-      mostLiquidPool: price.mostLiquidityPool
-        ? {
-            tokenPair: {
-              tokenA: { ...getGnotPath(tokenA), path: tokenA?.path || "" },
-              tokenB: { ...getGnotPath(tokenB), path: tokenB?.path || "" },
-            },
-            feeRate: splitMostLiquidity.length > 1 ? SwapFeeTierInfoMap[swapFeeType].rateStr : "0.02%",
-          }
-        : undefined,
-      last7days,
-      marketCap: price.marketCap ? `$${Math.floor(Number(price.marketCap || 0)).toLocaleString()}` : "-",
-      liquidity: formatOtherPrice(price.lockedTokensUsd, { decimals: 0, isKMB: false }),
-      volume24h: formatOtherPrice(price.volumeUsd24h, { decimals: 0, isKMB: false }),
-      price: price.usd ? formatPrice(price.usd, { isKMB: false, forcedDecimals: true }) : "--",
-      priceOf1d: {
-        status: data1day.status,
-        value: data1day.percentDisplay !== "-" ? data1day.percentDisplay.replace(/[+-]/g, "") : data1day.percentDisplay,
-      },
-      priceOf7d: {
-        status: data7day.status,
-        value: data7day.percentDisplay !== "-" ? data7day.percentDisplay.replace(/[+-]/g, "") : data7day.percentDisplay,
-      },
-      priceOf30d: {
-        status: data30D.status,
-        value: data30D.percentDisplay !== "-" ? data30D.percentDisplay.replace(/[+-]/g, "") : data30D.percentDisplay,
-      },
-      idx: (page - 1) * MAIN_TOKEN_LIST_SIZE + index + 1,
-      graphStatus: getLast7dGraphStatus(last7days),
-      isNative: isNativeToken(item),
-    };
-  }), [data, getGnotPath, page]);
+        return {
+          path: item.path,
+          token: {
+            path: item.path,
+            name: item.name,
+            symbol: item.symbol,
+            displaySymbol: item.displaySymbol,
+            logoURI: item.logoURI,
+          },
+          priceGradeType: price.priceGradeType,
+          mostLiquidPool,
+          last7days,
+          marketCap: price.marketCap ? `$${Math.floor(Number(price.marketCap || 0)).toLocaleString()}` : "-",
+          liquidity: formatOtherPrice(price.lockedTokensUsd, { decimals: 0, isKMB: false }),
+          volume24h: formatOtherPrice(price.volumeUsd24h, { decimals: 0, isKMB: false }),
+          price: price.usd ? formatPrice(price.usd, { isKMB: false, forcedDecimals: true }) : "--",
+          priceOf1d: {
+            status: data1day.status,
+            value:
+              data1day.percentDisplay !== "-" ? data1day.percentDisplay.replace(/[+-]/g, "") : data1day.percentDisplay,
+          },
+          priceOf7d: {
+            status: data7day.status,
+            value:
+              data7day.percentDisplay !== "-" ? data7day.percentDisplay.replace(/[+-]/g, "") : data7day.percentDisplay,
+          },
+          priceOf30d: {
+            status: data30D.status,
+            value:
+              data30D.percentDisplay !== "-" ? data30D.percentDisplay.replace(/[+-]/g, "") : data30D.percentDisplay,
+          },
+          idx: (page - 1) * MAIN_TOKEN_LIST_SIZE + index + 1,
+          graphStatus: getLast7dGraphStatus(last7days),
+          isNative: isNativeToken(item),
+        };
+      }),
+    [data, getGnotPath, page],
+  );
 
   return (
     <TokenList
       tokens={rows}
-      isFetched={isFetchedTokens}
+      isFetched={isFetchedTokens && isFetchedAfterMount}
       error={error}
+      onRetry={() => void refetch()}
       tokenType={tokenType}
       sortOption={sortOption}
       changeTokenType={changeTokenType}
       search={search}
       keyword={keyword}
       currentPage={page}
-      totalPage={Math.ceil((data?.totalCount ?? 0) / MAIN_TOKEN_LIST_SIZE)}
+      totalPage={
+        data && isFetchedAfterMount && !error
+          ? Math.ceil(data.totalCount / MAIN_TOKEN_LIST_SIZE)
+          : knownPageCount.filterKey === filterKey
+          ? knownPageCount.totalPage
+          : 0
+      }
       movePage={movePage}
       isSortOption={isSortOption}
       sort={sort}
       breakpoint={breakpoint}
-      searchIcon={searchIcon}
-      onTogleSearch={onTogleSearch}
-      searchRef={componentRef}
       showUnverifiedTokens={showUnverifiedTokens}
       toggleShowUnverifiedTokens={toggleShowUnverifiedTokens}
     />

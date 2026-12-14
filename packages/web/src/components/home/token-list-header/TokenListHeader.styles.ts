@@ -51,11 +51,17 @@ export const TokenTitleWrapper = styled.div`
     gap: 8px;
   }
   .icon-wrap {
-    height: 100%;
+    ${mixins.flexbox("row", "center", "center")};
+    min-width: 44px;
+    min-height: 44px;
+    &:focus-visible {
+      outline: 2px solid ${({ theme }) => theme.color.icon02};
+      outline-offset: 2px;
+    }
     .search-icon {
       width: 24px;
       height: 24px;
-      margin-right: 13px;
+      margin: 0;
       * {
         fill: ${({ theme }) => theme.color.icon08};
       }

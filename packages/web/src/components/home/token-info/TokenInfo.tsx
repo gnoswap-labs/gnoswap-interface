@@ -80,7 +80,7 @@ const TokenInfo: React.FC<TokenInfoProps> = ({ item, idx }) => {
     const poolPath = `${item.tokenPair.tokenA.path}:${item.tokenPair.tokenB.path}:${
       Number(item.feeRate.slice(0, item.feeRate.length - 1)) * 10000
     }`;
-    if (!!item.tokenPair.tokenA.path || !!item.tokenPair.tokenB.path) {
+    if (item.tokenPair.tokenA.path && item.tokenPair.tokenB.path) {
       router.movePageWithPoolPath("POOL", poolPath);
     }
   };

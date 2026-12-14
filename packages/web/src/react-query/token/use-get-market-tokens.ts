@@ -11,7 +11,7 @@ export const useGetMarketTokens = (params: MarketTokenListRequest) => {
     queryKey: [QUERY_KEY.marketTokens, params],
     queryFn: () => tokenRepository.getMarketTokens(params),
     refetchInterval: 5_000,
-    staleTime: Infinity,
+    staleTime: 0,
     keepPreviousData: false,
   });
 };

@@ -4,11 +4,12 @@ import {
   TABLE_HEAD_MOBILE,
   type Token,
 } from "@containers/token-list-container/TokenListContainer";
+import Button, { ButtonHierarchy } from "@components/common/button/Button";
 import React, { useCallback } from "react";
 import TokenInfo from "@components/home/token-info/TokenInfo";
 import { cx } from "@emotion/css";
 import TableSkeleton from "@components/common/table-skeleton/TableSkeleton";
-import { noDataText, TableHeader, MobileTableHeader, TableWrapper } from "./TokenListTable.styles";
+import { errorContent, noDataText, TableHeader, MobileTableHeader, TableWrapper } from "./TokenListTable.styles";
 import { TOKEN_INFO, MOBILE_TOKEN_INFO, TOKEN_TD_WIDTH, MOBILE_TOKEN_TD_WIDTH } from "@constants/skeleton.constant";
 import IconTriangleArrowDown from "@components/common/icons/IconTriangleArrowDown";
 import IconTriangleArrowUp from "@components/common/icons/IconTriangleArrowUp";
@@ -19,6 +20,8 @@ import { useTranslation } from "next-i18next";
 interface TokenListTableProps {
   tokens: Token[];
   isFetched: boolean;
+  error: Error | null;
+  onRetry: () => void;
   isSortOption: (head: TABLE_HEAD) => boolean;
   sortOption?: SortOption;
   sort: (head: TABLE_HEAD) => void;
@@ -31,9 +34,22 @@ const TokenListTable: React.FC<TokenListTableProps> = ({
   isSortOption,
   sort,
   isFetched,
+  error,
+  onRetry,
   breakpoint,
 }) => {
   const { t } = useTranslation();
+
+  const errorState = (
+    <div css={[noDataText, errorContent]} role="alert">
+      <p>{t("Error:issues")}</p>
+      <Button
+        text={t("Modal:connectWallet.tryAgain")}
+        style={{ hierarchy: ButtonHierarchy.Primary, padding: "8px 16px" }}
+        onClick={onRetry}
+      />
+    </div>
+  );
 
   const isAscendingOption = useCallback(
     (head: TABLE_HEAD) => {
@@ -85,8 +101,10 @@ const TokenListTable: React.FC<TokenListTableProps> = ({
           ))}
         </div>
         <div className="token-list-body">
-          {isFetched && tokens.length === 0 && <div css={noDataText}>{t("Main:tokenList.emptyText")}</div>}
+          {isFetched && error && errorState}
+          {isFetched && !error && tokens.length === 0 && <div css={noDataText}>{t("Main:tokenList.emptyText")}</div>}
           {isFetched &&
+            !error &&
             tokens.length > 0 &&
             tokens.map(item => <TokenInfo item={item} idx={item.idx} key={item.path} />)}
           {!isFetched && <TableSkeleton info={TOKEN_INFO} />}
@@ -118,8 +136,10 @@ const TokenListTable: React.FC<TokenListTableProps> = ({
           ))}
         </div>
         <div className="token-list-body">
-          {isFetched && tokens.length === 0 && <div css={noDataText}>{t("Main:tokenList.emptyText")}</div>}
+          {isFetched && error && errorState}
+          {isFetched && !error && tokens.length === 0 && <div css={noDataText}>{t("Main:tokenList.emptyText")}</div>}
           {isFetched &&
+            !error &&
             tokens.length > 0 &&
             tokens.map(item => <MobileTokenInfo item={item} idx={item.idx} key={item.path} />)}
           {!isFetched && <TableSkeleton info={MOBILE_TOKEN_INFO} />}
