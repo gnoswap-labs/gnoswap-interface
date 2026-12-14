@@ -184,9 +184,18 @@ export const useRepositionHandle = () => {
       return;
     }
     setInitializedPosition(positionKey);
+    selectPool.setCompareToken(tokenA);
     selectPool.setMinPosition(defaultPositionMinPrice);
     selectPool.setMaxPosition(defaultPositionMaxPrice);
-  }, [defaultPositionMaxPrice, defaultPositionMinPrice, initializedPosition, positionKey, selectedPosition, selectPool]);
+  }, [
+    defaultPositionMaxPrice,
+    defaultPositionMinPrice,
+    initializedPosition,
+    positionKey,
+    selectedPosition,
+    selectPool,
+    tokenA,
+  ]);
 
   const formatPriceDisplay = useCallback(
     (price: number | string | BigNumber | null) => {
