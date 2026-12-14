@@ -53,10 +53,10 @@ describe("documentToSDKTx", () => {
     ).not.toThrow();
   });
 
-  it("does not substitute a different value for an explicit zero fee or gas", () => {
-    const tx = documentToSDKTx({ ...document, fee: { amount: [{ denom: "ugnot", amount: "0" }], gas: "0" } });
-    expect(tx.fee?.gas_wanted).toBe(0n);
-    expect(tx.fee?.gas_fee).toBe("0ugnot");
+  it("rejects an explicit zero fee instead of substituting a positive amount", () => {
+    expect(() =>
+      documentToSDKTx({ ...document, fee: { ...document.fee, amount: [{ denom: "ugnot", amount: "0" }] } }),
+    ).toThrow("Transaction fee must be a positive amount");
   });
 });
 
