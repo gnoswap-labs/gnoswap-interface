@@ -303,7 +303,7 @@ const TokenListContainer: React.FC = () => {
     <TokenList
       tokens={rows}
       isFetched={isFetchedTokens && isFetchedAfterMount}
-      error={error}
+      error={rows.length ? null : error}
       onRetry={() => void refetch()}
       tokenType={tokenType}
       sortOption={sortOption}

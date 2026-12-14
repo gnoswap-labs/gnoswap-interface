@@ -318,6 +318,20 @@ describe("Home token market pagination", () => {
     expect(mockMovePool).not.toHaveBeenCalled();
   });
 
+  it.each(["web", "mobile"])("keeps loaded tokens visible after a failed refresh on %s", breakpoint => {
+    useWindowSize.mockReturnValue({ breakpoint, handleBreakpoint: jest.fn() });
+    useGetMarketTokens.mockReturnValue({
+      data: { tokens: [{ token: native, price, poolTokens: [wrapped, quote] }], totalCount: 1 },
+      error: new Error("refresh failed"),
+      isFetched: true,
+      isFetchedAfterMount: true,
+      refetch: jest.fn(),
+    });
+    renderContainer();
+    expect(screen.getByText("Gno")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
   it.each(["web", "mobile"])("shows a retryable error instead of an empty result on %s", breakpoint => {
     const refetch = jest.fn();
     useWindowSize.mockReturnValue({ breakpoint, handleBreakpoint: jest.fn() });
