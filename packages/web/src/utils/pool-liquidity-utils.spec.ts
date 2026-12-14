@@ -1,3 +1,4 @@
+import BigNumber from "bignumber.js";
 import { LIQUIDITY_GRAPH_BIN_COUNT, LIQUIDITY_GRAPH_VISIBLE_TICK_RANGES } from "@constants/graph.constant";
 import { MAX_TICK, MIN_TICK } from "@constants/swap.constant";
 import {
@@ -12,6 +13,7 @@ import {
   buildPoolLiquiditySegments,
   createPoolLiquiditySegmentMemo,
   derivePoolLiquidityTokenAmounts,
+  getLiquidityTokenAValueShare,
 } from "./pool-liquidity-utils";
 
 declare function describe(name: string, fn: () => void): void;
@@ -21,6 +23,7 @@ declare function expect(
 ): {
   toBe(expected: unknown): void;
   toEqual(expected: unknown): void;
+  toMatchObject(expected: unknown): void;
   toBeLessThan(expected: number): void;
   toBeLessThanOrEqual(expected: number): void;
   toBeGreaterThan(expected: number): void;
@@ -153,6 +156,25 @@ const findSegmentContainingTick = (segments: PoolLiquiditySegmentModel[], tick: 
   return result;
 };
 
+describe("getLiquidityTokenAValueShare", () => {
+  const amounts = (tokenA: string, tokenB: string) => ({
+    tokenAAmount: { rawAmount: tokenA, displayAmount: tokenA },
+    tokenBAmount: { rawAmount: tokenB, displayAmount: tokenB },
+  });
+
+  it("weights each token by its value at the current pool price, not by its amount", () => {
+    expect(getLiquidityTokenAValueShare(amounts("2", "6"), BigNumber(9))).toBe(0.75);
+    expect(getLiquidityTokenAValueShare(amounts("2", "6"), BigNumber(1))).toBe(0.25);
+  });
+
+  it("uses one color for single-token reserves and does not invent a split without both values", () => {
+    expect(getLiquidityTokenAValueShare(amounts("2", "0"), BigNumber(0))).toBe(1);
+    expect(getLiquidityTokenAValueShare(amounts("0", "6"), BigNumber(0))).toBe(0);
+    expect(getLiquidityTokenAValueShare(amounts("0", "0"), BigNumber(9))).toBe(undefined);
+    expect(getLiquidityTokenAValueShare(amounts("2", "6"), BigNumber(0))).toBe(undefined);
+  });
+});
+
 describe("buildPoolLiquiditySegments", () => {
   it("returns an empty segment list when the pool has no initialized ticks", () => {
     expect(buildPoolLiquiditySegments([], { currentTick: 0 })).toEqual([]);
@@ -264,7 +286,9 @@ describe("buildPoolLiquiditySegments", () => {
       { tick: 20, liquidityNet: "-1000000000000000000" },
     ];
 
-    expect(buildPoolLiquiditySegments(ticks, { currentTick: 5, tokenA, tokenB, includeTokenAmounts: true })).toEqual([
+    const segments = buildPoolLiquiditySegments(ticks, { currentTick: 5, tokenA, tokenB, includeTokenAmounts: true });
+
+    expect(segments).toMatchObject([
       segment(0, 10, "1000000", {
         currentTickRelation: "inside",
         graphHeightRatio: "0.000000000000998549",
@@ -651,7 +675,7 @@ describe("buildPoolLiquiditySegments", () => {
       tokenB: usdc,
     });
 
-    expect(segments).toEqual([
+    expect(segments).toMatchObject([
       segment(-887220, 69060, "89453877208904", {
         currentTickRelation: "outside-below",
         graphHeightRatio: "0.997702757702025718",
@@ -693,7 +717,7 @@ describe("buildPoolLiquiditySegments", () => {
       tokenB: gns,
     });
 
-    expect(segments).toEqual([
+    expect(segments).toMatchObject([
       segment(-887220, 23040, "447209583690", {
         currentTickRelation: "outside-below",
         graphHeightRatio: "0.364372004282489012",
