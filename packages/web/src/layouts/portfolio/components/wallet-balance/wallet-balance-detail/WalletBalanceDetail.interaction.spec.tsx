@@ -75,6 +75,7 @@ const props: WalletBalanceDetailProps = {
     limitExceeded: false,
     limitedKeys: new Set(),
     limitNotice: 0,
+    refreshingTargetIds: new Set(),
     claimAll: jest.fn(),
     claim: jest.fn(),
   },
@@ -578,6 +579,67 @@ describe("claimable rewards breakdown", () => {
     expect(within(tooltip).getByRole("region", { name: "Wallet:overral.totalClaimed.label" })).toHaveFocus();
   });
 
+  it("blocks only the affected claims without changing their labels", async () => {
+    const claim = jest.fn();
+    const controls = { ...props.claimControls, claim, refreshingTargetIds: new Set([fee.id]) };
+    renderDetail({ ...rewardProps, claimControls: controls }, "$1");
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Wallet:overral.claimAll.btn" })).toBeDisabled();
+
+    act(() => screen.getByText("$667", { selector: ".value.has-tooltip" }).focus());
+    const tooltip = await screen.findByRole("tooltip");
+    expect(within(tooltip).getByRole("button", {
+      name: "Wallet:overral.rewardBreakdown.claim Wallet:overral.rewardBreakdown.section.swapFees",
+    })).toBeDisabled();
+    const otherClaim = within(tooltip).getByRole("button", {
+      name: "Wallet:overral.rewardBreakdown.claim Wallet:overral.rewardBreakdown.section.gnsDelegation",
+    });
+    expect(otherClaim).toBeEnabled();
+    await userEvent.click(otherClaim);
+    expect(claim).toHaveBeenCalledWith(emission.id, [emission], "660", "Wallet:overral.rewardBreakdown.section.gnsDelegation");
+  });
+
+  it("keeps the claim pending until its refresh completes", async () => {
+    const claim = jest.fn().mockResolvedValue({ status: "success" });
+    let completeRefresh!: () => void;
+    const RefreshFlow = () => {
+      const [refreshing, setRefreshing] = useState(true);
+      completeRefresh = () => setRefreshing(false);
+      const controls = usePortfolioRewardClaimControls("chain:wallet", {
+        claim,
+        isClaiming: false,
+        refreshingTargetIds: refreshing ? new Set([fee.id]) : new Set(),
+      });
+      return <WalletBalanceDetail {...props} {...rewardProps} claimControls={controls} />;
+    };
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, cacheTime: 60_000 } } });
+    clients.push(client);
+    render(
+      <QueryClientProvider client={client}>
+        <JotaiProvider>
+          <GnoswapThemeProvider>
+            <RefreshFlow />
+          </GnoswapThemeProvider>
+        </JotaiProvider>
+      </QueryClientProvider>,
+    );
+
+    expect(screen.getByRole("button", { name: "Wallet:overral.claimAll.btn" })).toBeDisabled();
+    act(() => completeRefresh());
+    expect(screen.getByRole("button", { name: "Wallet:overral.claimAll.btn" })).toBeEnabled();
+  });
+
+  it("keeps Claim All available when the refreshing target is outside the current selection", async () => {
+    const claimAll = jest.fn();
+    const controls = { ...props.claimControls, refreshingTargetIds: new Set(["other-target"]) };
+    renderDetail({ ...rewardProps, claimControls: controls, claimAll }, "$1");
+
+    const button = screen.getByRole("button", { name: "Wallet:overral.claimAll.btn" });
+    expect(button).toBeEnabled();
+    await userEvent.click(button);
+    expect(claimAll).toHaveBeenCalledTimes(1);
+  });
+
   it("reopens the known limit without resimulating, supports keyboard claims, and rechecks a changed selection", async () => {
     const execute = jest
       .fn()
@@ -604,7 +666,11 @@ describe("claimable rewards breakdown", () => {
         }
         return result;
       }, []);
-      const controls = usePortfolioRewardClaimControls("chain:wallet", { claim, isClaiming: false });
+      const controls = usePortfolioRewardClaimControls("chain:wallet", {
+        claim,
+        isClaiming: false,
+        refreshingTargetIds: new Set(),
+      });
       return (
         <WalletBalanceDetail
           {...props}

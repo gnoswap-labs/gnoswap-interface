@@ -152,6 +152,7 @@ const controls = (overrides: Partial<PortfolioRewardClaimControls> = {}): Portfo
   limitExceeded: true,
   limitedKeys: new Set(),
   limitNotice: 1,
+  refreshingTargetIds: new Set(),
   claimAll: jest.fn(),
   claim: jest.fn(),
   ...overrides,
@@ -328,6 +329,27 @@ describe("RewardBreakdownTooltipContent", () => {
     expect(claimControls.claim).toHaveBeenCalledWith(
       fee42.id, [fee42], null, "Wallet:overral.rewardBreakdown.target.position(42)",
     );
+  });
+
+  it("keeps unaffected targets claimable when another target in the same section is refreshing", async () => {
+    const claimControls = controls({ limitExceeded: false, refreshingTargetIds: new Set([fee17.id]) });
+    renderClaiming(claimControls);
+
+    const swapFees = sectionNamed("swapFees");
+    const sectionButton = within(swapFees).getByRole("button", {
+      name: `Wallet:overral.rewardBreakdown.claim ${sectionTitle("swapFees")}`,
+    });
+    expect(sectionButton).toBeDisabled();
+    expect(sectionButton).toHaveAttribute("aria-busy", "true");
+    const list = swapFees.querySelector<HTMLElement>(".targets")!;
+    const [affected, unaffected] = within(list).getAllByRole("listitem");
+    expect(within(affected).getByRole("button")).toBeDisabled();
+    expect(within(unaffected).getByRole("button")).toBeEnabled();
+    await userEvent.click(within(unaffected).getByRole("button"));
+    expect(claimControls.claim).toHaveBeenCalledWith(
+      fee42.id, [fee42], null, "Wallet:overral.rewardBreakdown.target.position(42)",
+    );
+    expect(within(sectionNamed("positionStaking")).getByRole("button")).toBeEnabled();
   });
 
   it("groups split targets in the same card for all four reward sections", () => {

@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createStore, Provider } from "jotai";
 
 import { WalletClient } from "@common/clients/wallet-client";
-import { PortfolioRewardClaimTarget } from "@models/portfolio/portfolio-rewards-model";
+import { PortfolioRewardClaimTarget, PortfolioRewardSectionType, PortfolioRewardsModel } from "@models/portfolio/portfolio-rewards-model";
 import { QUERY_KEY } from "@query/query-keys";
 import { DexEvent } from "@repositories/common";
 import { PortfolioClaimError, preparePortfolioClaim } from "@services/portfolio-claim/portfolio-claim";
@@ -97,6 +97,21 @@ const account = {
   publicKey: { "@type": "/tm.PubKeySecp256k1", value: "key" },
 };
 const target: PortfolioRewardClaimTarget = { id: "1", type: "LP_FEE", positionId: "1", tokenAmounts: [{ tokenPath: "ugnot", amount: "1" }] };
+const rewardInvalidation = [
+  { queryKey: [QUERY_KEY.portfolioRewards, "chain", "g1caller", "SWAP_FEES", "", true], exact: true },
+  { cancelRefetch: false, throwOnError: true },
+] as const;
+
+function rewardData(
+  section: PortfolioRewardSectionType,
+  claimTarget: PortfolioRewardClaimTarget,
+  amount: string,
+  usdValue = "1",
+): PortfolioRewardsModel {
+  const token = { tokenPath: "ugnot", amount, decimals: 6, usdValue, usdCoverage: "COMPLETE" as const, claimTargetIds: [claimTarget.id] };
+  const bucket = { usdValue, usdCoverage: "COMPLETE" as const, sections: [{ section, usdValue, usdCoverage: "COMPLETE" as const, tokens: [token] }] };
+  return { claimable: bucket, claimed: bucket, claimTargets: [claimTarget] };
+}
 const document = {
   chain_id: "chain",
   account_number: "1",
@@ -138,7 +153,7 @@ function setup(walletType: "ADENA" | "SOCIAL_WALLET" = "ADENA") {
     <Provider store={store}><QueryClientProvider client={queryClient}>{children}</QueryClientProvider></Provider>
   );
   const hook = renderHook(() => usePortfolioClaim(), { wrapper });
-  return { ...hook, wallet, invalidate, store };
+  return { ...hook, wallet, invalidate, store, queryClient };
 }
 
 beforeEach(() => {
@@ -291,12 +306,13 @@ it("tracks the accepted transaction without Promise.withResolvers and waits for 
       await onUpdate({ status: "SUCCESS" });
       await expect(pending).resolves.toEqual({ status: "success" });
     });
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: [QUERY_KEY.portfolioRewards] });
+    expect(invalidate).toHaveBeenCalledWith(...rewardInvalidation);
     expect(mockFeedback.broadcastSuccess).toHaveBeenCalled();
     expect(wallet.sign).not.toHaveBeenCalled();
     invalidate.mockClear();
     await act(async () => { await onEmit({ status: "SUCCESS" }); });
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: [QUERY_KEY.portfolioRewards] });
+    expect(invalidate).not.toHaveBeenCalledWith(...rewardInvalidation);
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: [QUERY_KEY.positions] });
   } finally {
     Object.defineProperty(Promise, "withResolvers", descriptor);
   }
@@ -327,7 +343,7 @@ it("keeps polling the submitted chain if the user changes networks before confir
     await expect(pending).resolves.toEqual({ status: "success" });
     await onEmit({ status: "SUCCESS" });
   });
-  expect(invalidate).toHaveBeenCalledWith({ queryKey: [QUERY_KEY.portfolioRewards] });
+  expect(invalidate).toHaveBeenCalledWith(...rewardInvalidation);
   expect(clearIntervalSpy).toHaveBeenCalledWith(setIntervalSpy.mock.results[0].value);
 });
 
@@ -373,7 +389,7 @@ it("does not show the old transaction result on another chain", async () => {
     await expect(claim).resolves.toEqual({ status: "success" });
     await onEmit({ status: "SUCCESS" });
   });
-  expect(invalidate).toHaveBeenCalledWith({ queryKey: [QUERY_KEY.portfolioRewards] });
+  expect(invalidate).toHaveBeenCalledWith(...rewardInvalidation);
   expect(mockCloseModal).toHaveBeenCalled();
   expect(mockFeedback.broadcastSuccess).not.toHaveBeenCalled();
   expect(mockFeedback.broadcastError).not.toHaveBeenCalled();
@@ -401,7 +417,7 @@ it.each(["SUCCESS", "FAILED"] as const)(
     expect(mockFeedback.broadcastError).not.toHaveBeenCalled();
     expect(mockCloseModal).not.toHaveBeenCalled();
     if (status === "SUCCESS") {
-      expect(invalidate).toHaveBeenCalledWith({ queryKey: [QUERY_KEY.portfolioRewards] });
+      expect(invalidate).toHaveBeenCalledWith(...rewardInvalidation);
     }
   },
 );
@@ -477,7 +493,7 @@ it("continues tracking a detached receipt after the UI timeout and waits for ind
     jest.advanceTimersByTime(30_000);
     await Promise.resolve();
   });
-  expect(invalidate).toHaveBeenCalledWith({ queryKey: [QUERY_KEY.portfolioRewards] });
+  expect(invalidate).toHaveBeenCalledWith(...rewardInvalidation);
   expect(mockEventStore.emitEvent).not.toHaveBeenCalled();
   mockContext.statusRepository.getSyncInfo.mockResolvedValue({ height: 101 });
   await act(async () => {
@@ -535,15 +551,21 @@ it.each(["SUCCESS", "FAILED"] as const)("rechecks a late %s receipt on the origi
   expect(wallet.sendTransaction).toHaveBeenCalledTimes(1);
   expect(mockDequeue).toHaveBeenCalled();
   if (status === "SUCCESS") {
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: [QUERY_KEY.portfolioRewards] });
+    expect(invalidate).toHaveBeenCalledWith(...rewardInvalidation);
   } else {
     expect(invalidate).not.toHaveBeenCalled();
   }
   expect(mockFeedback.broadcastError).not.toHaveBeenCalled();
-  jest.mocked(preparePortfolioClaim).mockResolvedValueOnce({ status: "limit" });
-  await act(async () => {
-    await expect(result.current.claim([target, other])).resolves.toEqual({ status: "limit" });
-  });
+  if (status === "SUCCESS") {
+    await act(async () => {
+      await expect(result.current.claim([target, other])).rejects.toMatchObject({ kind: "wallet" });
+    });
+  } else {
+    jest.mocked(preparePortfolioClaim).mockResolvedValueOnce({ status: "limit" });
+    await act(async () => {
+      await expect(result.current.claim([target, other])).resolves.toEqual({ status: "limit" });
+    });
+  }
   expect(wallet.sendTransaction).toHaveBeenCalledTimes(1);
 });
 
@@ -613,7 +635,7 @@ it("releases the UI on an unknown receipt, prevents overlapping claims, and refr
     await onUpdate({ status: "SUCCESS" });
     await onEmit({ status: "SUCCESS" });
   });
-  expect(invalidate).toHaveBeenCalledWith({ queryKey: [QUERY_KEY.portfolioRewards] });
+  expect(invalidate).toHaveBeenCalledWith(...rewardInvalidation);
   expect(mockDequeue).toHaveBeenCalled();
   expect(mockFeedback.broadcastSuccess).not.toHaveBeenCalled();
   expect(wallet.sendTransaction).toHaveBeenCalledTimes(2);
@@ -631,7 +653,7 @@ it("tracks a wallet-reported on-chain failure with a hash until RPC confirms it"
     await expect(claim).resolves.toEqual({ status: "success" });
     await onEmit({ status: "SUCCESS" });
   });
-  expect(invalidate).toHaveBeenCalledWith({ queryKey: [QUERY_KEY.portfolioRewards] });
+  expect(invalidate).toHaveBeenCalledWith(...rewardInvalidation);
 });
 
 it("does not refresh after an on-chain failure", async () => {
@@ -682,4 +704,180 @@ it("reports edited social-wallet memo preflight failures before submission", asy
     title: "Modal:confirm.claimError.preflight.title",
     description: "Modal:confirm.claimError.preflight.desc",
   }));
+});
+
+// The query client accepts either a key or a filter object.
+function invalidatedKey(filters: unknown): readonly unknown[] {
+  if (Array.isArray(filters)) return filters;
+  if (filters && typeof filters === "object" && "queryKey" in filters && Array.isArray(filters.queryKey)) return filters.queryKey;
+  return [];
+}
+
+it("reconciles claimed sections on exponential offsets without broadcasting again", async () => {
+  jest.useFakeTimers();
+  const { result, wallet, invalidate, queryClient } = setup();
+  const fee: PortfolioRewardClaimTarget = { ...target, tokenAmounts: [{ tokenPath: "ugnot", amount: "100" }] };
+  const governance: PortfolioRewardClaimTarget = { id: "governance", type: "GOV_EMISSION" };
+  const feeKey = [QUERY_KEY.portfolioRewards, "chain", account.address, "SWAP_FEES", "", true] as const;
+  const governanceKey = [QUERY_KEY.portfolioRewards, "chain", account.address, "GNS_DELEGATION_REWARDS", "", true] as const;
+  queryClient.setQueryData(feeKey, rewardData("SWAP_FEES", fee, "100"));
+  queryClient.setQueryData(governanceKey, rewardData("GNS_DELEGATION_REWARDS", governance, "100"));
+  let feeCalls = 0;
+  let governanceCalls = 0;
+  invalidate.mockImplementation(async filters => {
+    const key = invalidatedKey(filters);
+    if (key?.[0] !== QUERY_KEY.portfolioRewards) return;
+    if (key[3] === "SWAP_FEES") {
+      feeCalls += 1;
+      const amount = feeCalls >= 2 ? "99" : "100";
+      const updatedFee = { ...fee, tokenAmounts: [{ tokenPath: "ugnot", amount }] };
+      queryClient.setQueryData(feeKey, rewardData("SWAP_FEES", updatedFee, amount, "999"));
+    } else if (key[3] === "GNS_DELEGATION_REWARDS") {
+      governanceCalls += 1;
+      queryClient.setQueryData(governanceKey, rewardData("GNS_DELEGATION_REWARDS", governance, "100", "999"));
+    }
+  });
+
+  let claim!: ClaimPromise;
+  act(() => { claim = result.current.claim([fee, governance]); });
+  await waitFor(() => expect(mockEventStore.addEvent).toHaveBeenCalledTimes(1));
+  const [, onUpdate, onEmit] = mockEventStore.addEvent.mock.calls[0];
+  await act(async () => {
+    await onUpdate({ status: "SUCCESS" });
+    await expect(claim).resolves.toEqual({ status: "success" });
+  });
+  expect([...result.current.refreshingTargetIds].sort()).toEqual(["1", "governance"]);
+  expect([feeCalls, governanceCalls]).toEqual([1, 1]);
+  await act(async () => {
+    await expect(result.current.claim([governance])).rejects.toMatchObject({ kind: "wallet" });
+  });
+  jest.mocked(preparePortfolioClaim).mockResolvedValueOnce({ status: "limit" });
+  await act(async () => {
+    await expect(result.current.claim([{ ...fee, id: "unrelated", positionId: "2" }])).resolves.toEqual({ status: "limit" });
+  });
+  await act(async () => { await jest.advanceTimersByTimeAsync(1_999); });
+  expect([feeCalls, governanceCalls]).toEqual([1, 1]);
+  await act(async () => { await jest.advanceTimersByTimeAsync(1); });
+  expect([...result.current.refreshingTargetIds]).toEqual(["governance"]);
+  expect([feeCalls, governanceCalls]).toEqual([2, 2]);
+  await act(async () => { await jest.advanceTimersByTimeAsync(4_000); });
+  expect([feeCalls, governanceCalls]).toEqual([2, 3]);
+  await act(async () => { await jest.advanceTimersByTimeAsync(8_000); });
+  expect([feeCalls, governanceCalls]).toEqual([2, 4]);
+  await act(async () => { await jest.advanceTimersByTimeAsync(16_000); });
+  expect([feeCalls, governanceCalls]).toEqual([2, 5]);
+  await act(async () => { await jest.advanceTimersByTimeAsync(32_000); });
+  expect([feeCalls, governanceCalls]).toEqual([2, 6]);
+  expect([...result.current.refreshingTargetIds]).toEqual(["governance"]);
+  await act(async () => { await jest.advanceTimersByTimeAsync(120_000); });
+  expect([feeCalls, governanceCalls]).toEqual([2, 6]);
+  await act(async () => {
+    await expect(result.current.claim([governance])).rejects.toMatchObject({ kind: "wallet" });
+    queryClient.setQueryData(governanceKey, rewardData("GNS_DELEGATION_REWARDS", governance, "99"));
+  });
+  expect([...result.current.refreshingTargetIds]).toEqual([]);
+  expect(wallet.sendTransaction).toHaveBeenCalledTimes(1);
+  const rewardKeys = invalidate.mock.calls.map(([filters]) => invalidatedKey(filters)).filter(key => key[0] === QUERY_KEY.portfolioRewards);
+  expect(rewardKeys.every(key => key[1] === "chain" && key[2] === account.address)).toBe(true);
+  await act(async () => { await onEmit({ status: "SUCCESS" }); });
+});
+
+it("resolves from a later regular query update only for the captured wallet", async () => {
+  jest.useFakeTimers();
+  const { result, queryClient } = setup();
+  const governance: PortfolioRewardClaimTarget = { id: "governance", type: "GOV_EMISSION" };
+  const key = [QUERY_KEY.portfolioRewards, "chain", account.address, "GNS_DELEGATION_REWARDS", "", true] as const;
+  queryClient.setQueryData(key, rewardData("GNS_DELEGATION_REWARDS", governance, "100"));
+  let claim!: ClaimPromise;
+  act(() => { claim = result.current.claim([governance]); });
+  await waitFor(() => expect(mockEventStore.addEvent).toHaveBeenCalledTimes(1));
+  const [, onUpdate, onEmit] = mockEventStore.addEvent.mock.calls[0];
+  await act(async () => {
+    await onUpdate({ status: "SUCCESS" });
+    await claim;
+    await jest.advanceTimersByTimeAsync(62_000);
+  });
+  expect([...result.current.refreshingTargetIds]).toEqual(["governance"]);
+  act(() => {
+    queryClient.setQueryData([QUERY_KEY.portfolioRewards, "chain", "other-wallet", "GNS_DELEGATION_REWARDS", "", true],
+      rewardData("GNS_DELEGATION_REWARDS", governance, "1"));
+  });
+  expect([...result.current.refreshingTargetIds]).toEqual(["governance"]);
+  act(() => {
+    queryClient.setQueryData(key, rewardData("GNS_DELEGATION_REWARDS", governance, "99"));
+  });
+  expect([...result.current.refreshingTargetIds]).toEqual([]);
+  await act(async () => { await onEmit({ status: "SUCCESS" }); });
+});
+
+it("resolves a missing-baseline target when a later successful section update confirms its disappearance", async () => {
+  jest.useFakeTimers();
+  const { result, queryClient, wallet } = setup();
+  const governance: PortfolioRewardClaimTarget = { id: "governance", type: "GOV_EMISSION" };
+  const key = [QUERY_KEY.portfolioRewards, "chain", account.address, "GNS_DELEGATION_REWARDS", "", true] as const;
+  let claim!: ClaimPromise;
+  act(() => { claim = result.current.claim([governance]); });
+  await waitFor(() => expect(mockEventStore.addEvent).toHaveBeenCalledTimes(1));
+  const [, onUpdate, onEmit] = mockEventStore.addEvent.mock.calls[0];
+  await act(async () => {
+    await onUpdate({ status: "SUCCESS" });
+    await claim;
+    await jest.advanceTimersByTimeAsync(62_000);
+  });
+  expect([...result.current.refreshingTargetIds]).toEqual([governance.id]);
+  act(() => {
+    const data = rewardData("GNS_DELEGATION_REWARDS", governance, "0");
+    queryClient.setQueryData(key, { ...data, claimTargets: [] });
+  });
+  expect([...result.current.refreshingTargetIds]).toEqual([]);
+  expect(wallet.sendTransaction).toHaveBeenCalledTimes(1);
+  await act(async () => { await onEmit({ status: "SUCCESS" }); });
+});
+
+it("cancels scoped refresh timers and state when the wallet changes during an in-flight query", async () => {
+  jest.useFakeTimers();
+  const { result, store, invalidate } = setup();
+  const request = createDeferred<void>();
+  invalidate.mockImplementation(async filters => {
+    if (invalidatedKey(filters)[0] === QUERY_KEY.portfolioRewards) await request.promise;
+  });
+  let claim!: ClaimPromise;
+  act(() => { claim = result.current.claim([target]); });
+  await waitFor(() => expect(mockEventStore.addEvent).toHaveBeenCalledTimes(1));
+  const [, onUpdate, onEmit] = mockEventStore.addEvent.mock.calls[0];
+  await act(async () => {
+    await onUpdate({ status: "SUCCESS" });
+    await claim;
+  });
+  expect([...result.current.refreshingTargetIds]).toEqual([target.id]);
+  act(() => {
+    store.set(WalletState.account, current => current ? { ...current, address: "another-wallet" } : current);
+  });
+  expect([...result.current.refreshingTargetIds]).toEqual([]);
+  await act(async () => {
+    request.resolve();
+    await jest.advanceTimersByTimeAsync(120_000);
+  });
+  const rewardCalls = invalidate.mock.calls.filter(([filters]) => invalidatedKey(filters)[0] === QUERY_KEY.portfolioRewards);
+  expect(rewardCalls).toHaveLength(1);
+  await act(async () => { await onEmit({ status: "SUCCESS" }); });
+});
+
+it("stops scheduled reward queries when the hook unmounts without disturbing receipt handling", async () => {
+  jest.useFakeTimers();
+  const { result, invalidate, unmount } = setup();
+  let claim!: ClaimPromise;
+  act(() => { claim = result.current.claim([target]); });
+  await waitFor(() => expect(mockEventStore.addEvent).toHaveBeenCalledTimes(1));
+  const [, onUpdate, onEmit] = mockEventStore.addEvent.mock.calls[0];
+  await act(async () => {
+    await onUpdate({ status: "SUCCESS" });
+    await claim;
+  });
+  unmount();
+  invalidate.mockClear();
+  await act(async () => { await jest.advanceTimersByTimeAsync(120_000); });
+  expect(invalidate).not.toHaveBeenCalled();
+  await act(async () => { await onEmit({ status: "SUCCESS" }); });
+  expect(invalidate).toHaveBeenCalledWith({ queryKey: [QUERY_KEY.positions] });
 });

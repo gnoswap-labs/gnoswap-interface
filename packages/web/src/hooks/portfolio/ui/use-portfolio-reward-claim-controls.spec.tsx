@@ -8,8 +8,10 @@ import { usePortfolioRewardClaimControls } from "./use-portfolio-reward-claim-co
 const emission: PortfolioRewardClaimTarget = { id: "GOV_EMISSION", type: "GOV_EMISSION" };
 const fee: PortfolioRewardClaimTarget = { id: "LP_FEE:position=1", type: "LP_FEE", positionId: "1", tokenAmounts: [{ tokenPath: "ugnot", amount: "1" }] };
 
+const idleRefresh = { refreshingTargetIds: new Set<string>() };
+
 const renderControls = (claim: jest.Mock) =>
-  renderHook(({ scope }) => usePortfolioRewardClaimControls(scope, { claim, isClaiming: false }), {
+  renderHook(({ scope }) => usePortfolioRewardClaimControls(scope, { claim, isClaiming: false, ...idleRefresh }), {
     initialProps: { scope: "chain:g1a" },
   });
 
@@ -22,6 +24,28 @@ describe("usePortfolioRewardClaimControls", () => {
     await waitFor(() => expect(result.current.isClaiming).toBe(false));
     expect(result.current).toMatchObject({ limitExceeded: false, limitNotice: 0 });
     expect(result.current.limitedKeys.size).toBe(0);
+  });
+
+  it("rejects only selections containing a refreshing target", async () => {
+    const claim = jest.fn().mockResolvedValue({ status: "success" });
+    const { result, rerender } = renderHook(
+      ({ refreshingTargetIds }) => usePortfolioRewardClaimControls("chain:g1a", {
+        claim, isClaiming: false, refreshingTargetIds,
+      }),
+      { initialProps: { refreshingTargetIds: new Set([fee.id]) } },
+    );
+
+    act(() => result.current.claimAll([fee, emission], null));
+    act(() => result.current.claim(fee.id, [fee], null));
+    expect(claim).not.toHaveBeenCalled();
+    act(() => result.current.claim(emission.id, [emission], null));
+    await waitFor(() => expect(result.current.isClaiming).toBe(false));
+    expect(claim).toHaveBeenCalledWith([emission], { usdValue: null });
+
+    rerender({ refreshingTargetIds: new Set() });
+    act(() => result.current.claim(fee.id, [fee], null));
+    expect(claim).toHaveBeenCalledWith([fee], { usdValue: null });
+    await waitFor(() => expect(result.current.isClaiming).toBe(false));
   });
 
   it("switches to section claims only when Claim All exceeds the limit, and back after a full claim", async () => {
@@ -112,7 +136,7 @@ describe("usePortfolioRewardClaimControls", () => {
     const claim = jest.fn().mockResolvedValueOnce({ status: "limit" }).mockReturnValueOnce(pending.promise);
     const { result, rerender } = renderHook(
       ({ confirmedEmpty }) =>
-        usePortfolioRewardClaimControls("chain:g1a", { claim, isClaiming: false }, confirmedEmpty),
+        usePortfolioRewardClaimControls("chain:g1a", { claim, isClaiming: false, ...idleRefresh }, confirmedEmpty),
       { initialProps: { confirmedEmpty: false } },
     );
 

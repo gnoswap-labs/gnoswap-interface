@@ -1,5 +1,5 @@
 import { useAtomValue, useStore } from "jotai";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 
 import { WalletClient } from "@common/clients/wallet-client";
@@ -12,7 +12,7 @@ import { useSnackbar } from "@hooks/common/use-snackbar";
 import { useTransactionConfirmModal } from "@hooks/common/use-transaction-confirm-modal";
 import { useTransactionEventStore } from "@hooks/common/use-transaction-event-store";
 import { isCurrentWallet } from "@hooks/wallet/data/use-wallet.util";
-import { PortfolioRewardClaimTarget } from "@models/portfolio/portfolio-rewards-model";
+import { PortfolioRewardClaimTarget, PortfolioRewardSectionType, PortfolioRewardsModel } from "@models/portfolio/portfolio-rewards-model";
 import { QUERY_KEY } from "@query/query-keys";
 import { DexEvent } from "@repositories/common";
 import { PortfolioClaimError, preparePortfolioClaim } from "@services/portfolio-claim/portfolio-claim";
@@ -21,6 +21,13 @@ import { makeRandomId } from "@utils/common";
 import { formatOtherPrice } from "@utils/new-number-utils";
 import { toTxOutcome } from "@utils/tx-outcome";
 import { showTransactionApprovalModal, withGasFee } from "@utils/transaction-utils";
+import {
+  captureRewardRefreshTargets,
+  createRewardRefreshScheduler,
+  RewardRefreshScheduler,
+  RewardRefreshTarget,
+  rewardTargetDecreased,
+} from "./portfolio-reward-refresh";
 
 const CLAIM_CONFIRMATION_TIMEOUT_MS = 60_000;
 const RECEIPT_POLL_INTERVAL_MS = 1_000;
@@ -40,6 +47,14 @@ interface PendingClaim {
   snackbarId?: number;
 }
 
+type RewardRefreshSession = {
+  targets: RewardRefreshTarget[];
+  scheduler: RewardRefreshScheduler;
+};
+
+const rewardQueryKey = (chainId: string, address: string, section: PortfolioRewardSectionType) =>
+  [QUERY_KEY.portfolioRewards, chainId, address, section, "", true] as const;
+
 export function usePortfolioClaim() {
   const account = useAtomValue(WalletState.account);
   const walletClient = useAtomValue(WalletState.client);
@@ -54,6 +69,61 @@ export function usePortfolioClaim() {
   const [isClaiming, setIsClaiming] = useState(false);
   const busy = useRef(false);
   const pendingClaims = useRef(new Map<string, PendingClaim>());
+  const refreshSessions = useRef(new Set<RewardRefreshSession>());
+  const refreshMounted = useRef(false);
+  const [refreshingTargetIds, setRefreshingTargetIds] = useState<ReadonlySet<string>>(() => new Set());
+
+  const publishRefreshState = useCallback(() => {
+    const refreshing = new Set<string>();
+    for (const session of refreshSessions.current) {
+      if (session.scheduler.phase === "done") {
+        refreshSessions.current.delete(session);
+        continue;
+      }
+      session.scheduler.remaining.forEach(id => refreshing.add(id));
+    }
+    if (refreshMounted.current) setRefreshingTargetIds(refreshing);
+  }, []);
+
+  useEffect(() => {
+    refreshMounted.current = true;
+    setRefreshingTargetIds(new Set());
+    const identity = account?.address && account.chainId
+      ? { address: account.address, chainId: account.chainId }
+      : null;
+    const cancelForChangedWallet = () => {
+      if (identity?.chainId === currentChainId && isCurrentWallet(store, identity, walletClient)) return;
+      for (const session of refreshSessions.current) session.scheduler.cancel();
+      refreshSessions.current.clear();
+      publishRefreshState();
+    };
+    const unsubscribeAccount = store.sub(WalletState.account, cancelForChangedWallet);
+    const unsubscribeClient = store.sub(WalletState.client, cancelForChangedWallet);
+    const unsubscribeQueries = queryClient.getQueryCache().subscribe(event => {
+      if (event.type !== "updated" || event.action.type !== "success") return;
+      const key = event.query.queryKey;
+      if (key[0] !== QUERY_KEY.portfolioRewards || key[1] !== currentChainId ||
+          key[2] !== identity?.address || key[4] !== "" || key[5] !== true) return;
+      const data = event.query.state.data as PortfolioRewardsModel | null | undefined;
+      for (const session of refreshSessions.current) {
+        for (const target of session.targets) {
+          if (target.section === key[3] && session.scheduler.remaining.has(target.id) &&
+              rewardTargetDecreased(target, data)) {
+            session.scheduler.resolve(target.id);
+          }
+        }
+      }
+    });
+    cancelForChangedWallet();
+    return () => {
+      refreshMounted.current = false;
+      unsubscribeAccount();
+      unsubscribeClient();
+      unsubscribeQueries();
+      for (const session of refreshSessions.current) session.scheduler.cancel();
+      refreshSessions.current.clear();
+    };
+  }, [account?.address, account?.chainId, currentChainId, walletClient, store, queryClient, publishRefreshState]);
 
   const claim = useCallback(async (
     targets: PortfolioRewardClaimTarget[],
@@ -77,6 +147,11 @@ export function usePortfolioClaim() {
       }
       // This click only recovered receipts. Never broadcast the stale selection.
       return { status: "rechecked" as const };
+    }
+    for (const session of refreshSessions.current) {
+      if (targets.some(target => session.scheduler.remaining.has(target.id))) {
+        throw new PortfolioClaimError("wallet", "The selected rewards are still updating");
+      }
     }
     busy.current = true;
     setIsClaiming(true);
@@ -104,6 +179,9 @@ export function usePortfolioClaim() {
       if (!account || !walletClient || !rpcProvider || account.chainId !== currentChainId) {
         throw new PortfolioClaimError("wallet", "Connect a wallet on the active chain to claim rewards");
       }
+      const rewardTargets = captureRewardRefreshTargets(targets, section =>
+        queryClient.getQueryData<PortfolioRewardsModel | null>(rewardQueryKey(currentChainId, account.address, section)),
+      );
       const requireCurrentWallet = (wallet: WalletClient) => {
         if (!isCurrentWallet(store, account, wallet)) {
           throw new PortfolioClaimError("wallet", "The connected wallet or network changed");
@@ -234,9 +312,8 @@ export function usePortfolioClaim() {
       keys.forEach(key => pendingClaims.current.set(key, pending));
       if (isCurrentWallet(store, account, walletClient)) showPendingModal();
       else closePendingModal();
-      const refresh = async () => {
+      const refreshRelated = async () => {
         await Promise.all([
-          QUERY_KEY.portfolioRewards,
           QUERY_KEY.positions,
           QUERY_KEY.positionRewards,
           QUERY_KEY.positionSummary,
@@ -247,6 +324,27 @@ export function usePortfolioClaim() {
           QUERY_KEY.governanceMyDelegates,
           QUERY_KEY.launchpadParticipationInfos,
         ].map(key => queryClient.invalidateQueries({ queryKey: [key] })));
+      };
+      const refreshRewards = async (remaining: ReadonlySet<string>) => {
+        const sections = new Set(rewardTargets.filter(target => remaining.has(target.id)).map(target => target.section));
+        await Promise.all([...sections].map(section =>
+          queryClient.invalidateQueries(
+            { queryKey: rewardQueryKey(currentChainId, account.address, section), exact: true },
+            { cancelRefetch: false, throwOnError: true },
+          ).catch(error => console.warn("Could not refresh confirmed claim rewards", error)),
+        ));
+      };
+      let reconciliationStarted = false;
+      const reconcileRewards = () => {
+        if (reconciliationStarted) return;
+        reconciliationStarted = true;
+        if (!refreshMounted.current || !isCurrentWallet(store, account, walletClient)) {
+          void refreshRewards(new Set(rewardTargets.map(target => target.id)));
+          return;
+        }
+        const scheduler = createRewardRefreshScheduler(rewardTargets.map(target => target.id), refreshRewards, publishRefreshState);
+        refreshSessions.current.add({ targets: rewardTargets, scheduler });
+        scheduler.start();
       };
       const confirmation = new Promise<"success" | "failed" | "pending">(resolve => {
         const timeout = window.setTimeout(() => resolve("pending"), CLAIM_CONFIRMATION_TIMEOUT_MS);
@@ -264,7 +362,8 @@ export function usePortfolioClaim() {
             });
             if (pending.snackbarId !== undefined) dequeue(pending.snackbarId);
             if (status === "SUCCESS") {
-              void refresh().catch(error => console.warn("Could not refresh confirmed claim", error));
+              reconcileRewards();
+              void refreshRelated().catch(error => console.warn("Could not refresh confirmed claim", error));
               resolve("success");
             } else {
               resolve("failed");
@@ -272,7 +371,8 @@ export function usePortfolioClaim() {
           },
           onEmit: async status => {
             if (status === "SUCCESS") {
-              void refresh().catch(error => console.warn("Could not refresh indexed claim", error));
+              reconcileRewards();
+              void refreshRelated().catch(error => console.warn("Could not refresh indexed claim", error));
             }
             stopTracking?.();
           },
@@ -328,7 +428,11 @@ export function usePortfolioClaim() {
       busy.current = false;
       setIsClaiming(false);
     }
-  }, [account, walletClient, currentChainId, rpcProvider, transactionService, eventStore, statusRepository, queryClient, store, beginBroadcast, closeModal, enqueue, dequeue, enqueueEvent, getMessage]);
+  }, [account, walletClient, currentChainId, rpcProvider, transactionService, eventStore, statusRepository, queryClient, store, beginBroadcast, closeModal, enqueue, dequeue, enqueueEvent, getMessage, publishRefreshState]);
 
-  return { claim, isClaiming };
+  return {
+    claim,
+    isClaiming,
+    refreshingTargetIds,
+  };
 }
