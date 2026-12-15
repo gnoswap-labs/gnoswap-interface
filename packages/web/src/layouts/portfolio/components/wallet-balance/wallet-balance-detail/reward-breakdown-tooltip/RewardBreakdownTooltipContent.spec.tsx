@@ -331,6 +331,13 @@ describe("RewardBreakdownTooltipContent", () => {
     );
   });
 
+  it("does not expand a section when all of its claims are awaiting refresh", () => {
+    renderClaiming(controls({ limitExceeded: false, refreshingTargetIds: new Set([fee17.id, fee42.id]) }));
+    const section = sectionNamed("swapFees");
+    expect(within(section).getByRole("button")).toBeDisabled();
+    expect(section.querySelector(".targets")).toBeNull();
+  });
+
   it("keeps unaffected targets claimable when another target in the same section is refreshing", async () => {
     const claimControls = controls({ limitExceeded: false, refreshingTargetIds: new Set([fee17.id]) });
     renderClaiming(claimControls);

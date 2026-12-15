@@ -6,7 +6,7 @@ import {
 
 const REFRESH_OFFSETS_MS = [2_000, 6_000, 14_000, 30_000, 62_000];
 
-type TargetAmount = { tokenPath: string; amount: string; exclusive?: boolean };
+type TargetAmount = { tokenPath: string; amount: string };
 
 export interface RewardRefreshTarget {
   id: string;
@@ -48,7 +48,7 @@ export function captureRewardRefreshTargets(
       source: "row",
       amounts: rows
         .filter(row => row.claimTargetIds.includes(target.id) && isLowerAmount("0", row.amount))
-        .map(({ tokenPath, amount, claimTargetIds }) => ({ tokenPath, amount, exclusive: claimTargetIds.length === 1 })),
+        .map(({ tokenPath, amount }) => ({ tokenPath, amount })),
     };
   });
 }
@@ -67,8 +67,6 @@ export function rewardTargetDecreased(target: RewardRefreshTarget, data: Portfol
     });
   }
   return target.amounts.some(previous => {
-    // A shared row can decrease because another target was indexed; it cannot prove this target decreased.
-    if (!previous.exclusive) return false;
     const amount = section.tokens.find(item =>
       item.tokenPath === previous.tokenPath && item.claimTargetIds.includes(target.id),
     )?.amount ?? "0";

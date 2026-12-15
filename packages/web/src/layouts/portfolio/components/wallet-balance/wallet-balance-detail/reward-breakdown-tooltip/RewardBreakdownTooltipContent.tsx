@@ -167,7 +167,7 @@ const RewardBreakdownTooltipContent: React.FC<RewardBreakdownTooltipContentProps
       sectionClaim.action.targets,
       limitControls.refreshingTargetIds,
     );
-    if (!limited && !unrefreshed) return null;
+    if (!limited && (!unrefreshed || sectionClaim.action.targets.every(target => limitControls.refreshingTargetIds.has(target.id)))) return null;
     if (sectionClaim.targetActions.length === 1) {
       return limited ? <div className="section-limit">{renderItemLimit(limitControls, sectionClaim.action)}</div> : null;
     }

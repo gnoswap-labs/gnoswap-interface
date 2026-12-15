@@ -47,7 +47,7 @@ it("uses the selected governance target's cached raw rows when it has no tokenAm
   ];
   const baseline = rewards("GNS_DELEGATION_REWARDS", [governance, other], rows);
   const [snapshot] = captureRewardRefreshTargets([governance], () => baseline);
-  expect(snapshot.amounts).toEqual([{ tokenPath: "token", amount: "000100", exclusive: true }]);
+  expect(snapshot.amounts).toEqual([{ tokenPath: "token", amount: "000100" }]);
   expect(rewardTargetDecreased(snapshot, rewards("GNS_DELEGATION_REWARDS", [governance, other], [
     rows[0], { ...rows[1], amount: "1" },
   ]))).toBe(false);
@@ -59,12 +59,16 @@ it("uses the selected governance target's cached raw rows when it has no tokenAm
   expect(rewardTargetDecreased(withoutBaseline, rewards("GNS_DELEGATION_REWARDS", [], []))).toBe(true);
   expect(rewardTargetDecreased(withoutBaseline, rewards("GNS_DELEGATION_REWARDS", [governance], []))).toBe(false);
   const shared = { ...rows[0], claimTargetIds: [governance.id, other.id] };
+  const before = rewards("GNS_DELEGATION_REWARDS", [governance, other], [shared]);
+  const after = rewards("GNS_DELEGATION_REWARDS", [governance, other], [{ ...shared, amount: "1" }]);
+  for (const claimed of captureRewardRefreshTargets([governance, other], () => before)) {
+    expect(rewardTargetDecreased(claimed, before)).toBe(false);
+    expect(rewardTargetDecreased(claimed, after)).toBe(true);
+  }
   const [sharedSnapshot] = captureRewardRefreshTargets([governance], () =>
     rewards("GNS_DELEGATION_REWARDS", [governance, other], [shared]),
   );
-  expect(rewardTargetDecreased(sharedSnapshot, rewards("GNS_DELEGATION_REWARDS", [governance, other], [
-    { ...shared, amount: "1" },
-  ]))).toBe(false);
+  expect(rewardTargetDecreased(sharedSnapshot, after)).toBe(true);
   expect(rewardTargetDecreased(sharedSnapshot, rewards("GNS_DELEGATION_REWARDS", [other], [
     { ...shared, claimTargetIds: [other.id] },
   ]))).toBe(true);
