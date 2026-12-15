@@ -60,9 +60,9 @@ it.each([3_000_000_000, 1_500_000_000, -1])("uses a fixed estimate but respects 
   provider.getCurrentConsensusParams.mockResolvedValue({ block: { maxGas, maxTxBytes: 100000, maxDataBytes: 100000 } });
   const used = Math.min(2_000_000_000, maxGas > 0 ? maxGas : Infinity);
   provider.simulateTx.mockResolvedValue({ gasUsed: String(used), storageDeposit: "0" });
-  await expect(prepare([target], true)).resolves.toMatchObject({ status: "ready" });
+  await expect(prepare([target], true)).resolves.toMatchObject({ status: "ready", claim: { gasWanted: String(used) } });
   expect(provider.simulateTx.mock.calls[0][0].fee.gas_wanted).toBe(2_000_000_000n);
-  expect(provider.simulateTx.mock.calls[1][0].fee.gas_wanted).toBe(maxGas === 1_500_000_000 ? 1_500_000_000n : 2_400_000_000n);
+  expect(provider.simulateTx.mock.calls[1][0].fee.gas_wanted).toBe(BigInt(used));
 });
 
 it("builds all reward actions, deduplicates shared targets and mint, and never collects principal", async () => {

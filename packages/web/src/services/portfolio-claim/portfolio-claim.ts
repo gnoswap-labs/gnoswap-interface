@@ -228,11 +228,12 @@ export async function preparePortfolioClaim({
   };
   const estimate = await simulate(document, DEFAULT_GAS_WANTED, "1");
   if (estimate.status === "limit") return estimate;
-  if (maxGas !== undefined && estimate.gasUsed.isGreaterThan(maxGas)) return { status: "limit" };
+  const finalGasLimit = Math.min(DEFAULT_GAS_WANTED, maxGas ?? DEFAULT_GAS_WANTED);
+  if (estimate.gasUsed.isGreaterThan(finalGasLimit)) return { status: "limit" };
 
   const gasWanted = BigNumber.minimum(
     estimate.gasUsed.multipliedBy(GAS_WANTED_BUFFER_SAFE_MARGIN).integerValue(BigNumber.ROUND_CEIL),
-    maxGas ?? Number.MAX_SAFE_INTEGER,
+    finalGasLimit,
   ).toFixed(0);
   const fee = BigNumber(gasWanted).multipliedBy(gasPrice).multipliedBy(PRICE_BUFFER).integerValue(BigNumber.ROUND_CEIL);
   if (!fee.isGreaterThan(0) || fee.isGreaterThan(Number.MAX_SAFE_INTEGER)) {
