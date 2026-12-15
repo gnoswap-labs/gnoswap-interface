@@ -82,7 +82,7 @@ const IncentivizedPoolCardList: React.FC<IncentivizedPoolCardListProps> = ({
     return (
       <>
         {totalPage > 1 && (
-          <Pagination totalPage={totalPage} currentPage={page} onPageChange={onPageChange} compact />
+          <Pagination totalPage={totalPage} currentPage={page} onPageChange={onPageChange} siblingCount={0} compact />
         )}
         {showPagination && isPoolFetched && incentivizedPools.length > 0 && !isLoading && (
           <div className="box-indicator">

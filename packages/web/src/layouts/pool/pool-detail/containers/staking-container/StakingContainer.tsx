@@ -32,7 +32,15 @@ const StakingContainer: React.FC<StakingContainerProps> = ({ hasPoolStaking, onO
   const router = useCustomRouter();
   const { poolPath, address } = usePoolDetailRoute();
 
-  const { positions: allPositions, loading: isLoadingPosition } = usePositionData({
+  const {
+    positions: allPositions,
+    rawPositions,
+    loading: isLoadingPosition,
+    isError: isPositionError,
+    isPoolMissing,
+    hasPositionData,
+    refetch: refetchPositions,
+  } = usePositionData({
     address,
     poolPath,
     withClosed: false,
@@ -63,6 +71,9 @@ const StakingContainer: React.FC<StakingContainerProps> = ({ hasPoolStaking, onO
     enabled: !!poolPath,
   });
   const stakedPositions = useMemo(() => allPositions.filter(item => item.staked), [allPositions]);
+  const hasStakedPositions = rawPositions.some(position => position.staked);
+  const hasPositionError = isPositionError || isPoolMissing;
+  const positionsUnavailable = hasPositionError && (!hasPositionData || allPositions.length < rawPositions.length);
   const pool = useMemo(() => {
     if (!data) return null;
     return {
@@ -96,8 +107,8 @@ const StakingContainer: React.FC<StakingContainerProps> = ({ hasPoolStaking, onO
   };
 
   const isDisabledButton = useMemo(() => {
-    return isSwitchNetwork || !connectedWallet || stakedPositions.length == 0;
-  }, [isSwitchNetwork, connectedWallet, stakedPositions]);
+    return isSwitchNetwork || !connectedWallet || !hasStakedPositions;
+  }, [isSwitchNetwork, connectedWallet, hasStakedPositions]);
 
   const totalApr = useMemo(() => {
     return formatRate(pool?.stakingApr, { decimals: 0 });
@@ -162,6 +173,10 @@ const StakingContainer: React.FC<StakingContainerProps> = ({ hasPoolStaking, onO
       pool={pool}
       totalApr={totalApr}
       stakedPosition={stakedPositions}
+      hasStakedPositions={hasStakedPositions}
+      hasPositionError={hasPositionError}
+      positionsUnavailable={positionsUnavailable}
+      onRetryPositions={() => void refetchPositions(true)}
       poolStakings={convertedPoolStakings}
       stakingSummary={stakingSummary}
       stakingSummaryLoading={isLoadingStakingSummary}

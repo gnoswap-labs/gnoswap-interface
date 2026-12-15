@@ -58,6 +58,28 @@ const Selector = ({ onSelect }: { onSelect: (id: string) => void }) => {
 };
 
 describe("PoolIncentivizeSelectPool", () => {
+  it("keeps pagination compact and allows navigating a large result set", () => {
+    const onPageChange = jest.fn();
+    render(
+      <GnoswapThemeProvider>
+        <PoolIncentivizeSelectPool
+          selectedPool={null}
+          pools={[]}
+          select={jest.fn()}
+          pagination={{
+            page: 5, pageSize: 10, totalCount: 100, search: "", isLoading: false,
+            onSearchChange: jest.fn(), onPageChange, onOpenChange: jest.fn(),
+          }}
+        />
+      </GnoswapThemeProvider>,
+    );
+    fireEvent.click(screen.getByText("common:select"));
+    const buttons = screen.getAllByRole("button");
+    expect(buttons).toHaveLength(7);
+    fireEvent.click(buttons[buttons.length - 1]);
+    expect(onPageChange).toHaveBeenCalledWith(6);
+  });
+
   it("reaches and selects a pool on a later page", () => {
     const onSelect = jest.fn();
     render(<GnoswapThemeProvider><Selector onSelect={onSelect} /></GnoswapThemeProvider>);

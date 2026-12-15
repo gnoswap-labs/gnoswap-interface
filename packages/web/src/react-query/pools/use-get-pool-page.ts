@@ -14,6 +14,7 @@ export const useGetPoolPage = (params: PoolPageParams, options?: UseQueryOptions
     queryKey: [QUERY_KEY.pools, "page", params],
     queryFn: () => poolRepository.getPoolPage(params),
     refetchInterval: REFETCH_INTERVAL,
+    refetchOnMount: true,
     ...options,
   });
 };

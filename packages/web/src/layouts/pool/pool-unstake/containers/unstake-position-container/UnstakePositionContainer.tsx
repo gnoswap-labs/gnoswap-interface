@@ -139,7 +139,7 @@ const UnstakeLiquiditySelection: React.FC<UnstakeLiquiditySelectionProps> = ({ p
         onCheckedAll={onCheckedAll}
         checkedAll={checkedAll}
         handleConfirmUnstake={handleConfirmUnstake}
-        isLoading={isPositionsLoading || !isFetchedPosition}
+        isLoading={connected && (isPositionsLoading || !isFetchedPosition)}
         isSelectionDisabled={!canSelect}
         isConfirmationDisabled={checkedList.some(id => !stakedPositions.some(position => position.id === id))}
       />

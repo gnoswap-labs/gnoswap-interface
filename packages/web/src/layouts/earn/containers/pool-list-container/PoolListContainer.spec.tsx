@@ -31,7 +31,7 @@ jest.mock("../../components/pool-list/PoolList", () => {
   return {
     __esModule: true,
   default: (props: {
-    pools: { poolId: string }[];
+    pools: { poolId: string; apr: string }[];
     isFetched: boolean;
     isError: boolean;
     onRetry: () => void;
@@ -47,6 +47,7 @@ jest.mock("../../components/pool-list/PoolList", () => {
       <input aria-label="search pools" value={props.keyword} onChange={props.search} />
       <div data-testid="page">{props.currentPage}/{props.totalPage}</div>
       <div data-testid="results">{props.isError ? "error" : props.isFetched ? props.pools.map(pool => pool.poolId).join(",") : "loading"}</div>
+      <div data-testid="aprs">{props.pools.map(pool => pool.apr || "-").join(",")}</div>
       {props.isError && <button onClick={props.onRetry}>retry</button>}
       <button onClick={() => props.movePage(1)}>page one</button>
       <button onClick={() => props.movePage(6)}>page six</button>
@@ -61,6 +62,15 @@ jest.mock("../../components/pool-list/PoolList", () => {
     </div>
   ),
   };
+});
+
+it("shows the ranked page APR without waiting for the separate price grade query", async () => {
+  mockGetPoolPage.mockResolvedValue({
+    items: [{ ...pools[0], apr: "14.5" }, { ...pools[1], apr: "" }],
+    totalCount: 2,
+  });
+  renderContainer();
+  await waitFor(() => expect(screen.getByTestId("aprs")).toHaveTextContent("14.5,-"));
 });
 
 const pools: PoolModel[] = Array.from({ length: 101 }, (_, offset) => {

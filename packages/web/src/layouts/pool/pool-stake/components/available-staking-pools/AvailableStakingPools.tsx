@@ -208,6 +208,7 @@ const AvailableStakingPools: React.FC<AvailableStakingPoolsProps> = ({
             onPageChange={onPageChange}
             disabled={isLoading}
             retainFocusWhenDisabled
+            siblingCount={0}
             compact
           />
         )}

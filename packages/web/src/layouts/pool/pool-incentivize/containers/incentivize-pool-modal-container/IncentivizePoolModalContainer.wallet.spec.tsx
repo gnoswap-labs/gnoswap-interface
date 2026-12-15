@@ -1,4 +1,4 @@
-import { Providers, push, closeResult, closeResultAndExpectToStay, resetTxFlowMocks } from "@test/tx-flow";
+import { Providers, push, enqueueEvent, closeResult, closeResultAndExpectToStay, resetTxFlowMocks } from "@test/tx-flow";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { createStore, Provider } from "jotai";
 import React from "react";
@@ -9,7 +9,8 @@ import { useIncentivizePoolModal } from "@hooks/pool/ui/use-incentivize-pool-mod
 import type { WalletClient } from "@common/clients/wallet-client";
 import ModalContainer from "@containers/modal-container/ModalContainer";
 import { AccountModel } from "@models/account/account-model";
-import { PoolModel } from "@models/pool/pool-model";
+import { initialPool, PoolModel } from "@models/pool/pool-model";
+import { QUERY_KEY } from "@query/query-keys";
 import { EarnState, WalletState } from "@states/index";
 import IncentivizePoolModalContainer from "./IncentivizePoolModalContainer";
 
@@ -20,12 +21,18 @@ jest.mock("@hooks/common/use-message", () => jest.requireActual("@test/tx-flow")
 
 const wallet = {
   account: { address: "g1first", chainId: "chain-a" },
+  currentChainId: "chain-a",
   isSwitchNetwork: false,
   walletClient: { getWalletType: () => "SOCIAL_WALLET" } as WalletClient,
 };
 let balances: Record<string, string | null> = {};
 const createExternalIncentive = jest.fn();
 const refetch = jest.fn();
+const getPositionsByAddress = jest.fn().mockResolvedValue({
+  positions: [{ id: 1, lpTokenId: "1", poolPath: "pool" }],
+  totalCount: 1,
+});
+const getPoolDetailByPoolPath = jest.fn().mockResolvedValue({ ...initialPool, poolPath: "pool", fee: "3000" });
 let routePoolPath: string | null = null;
 
 jest.mock("@hooks/wallet/data/use-wallet", () => ({ useWallet: () => wallet }));
@@ -39,14 +46,16 @@ jest.mock("@hooks/token/data/use-token-data", () => ({
   }),
 }));
 jest.mock("@hooks/common/use-gnoswap-context", () => ({
-  useGnoswapContext: () => ({ poolRepository: { createExternalIncentive } }),
+  useGnoswapContext: () => ({
+    poolRepository: { createExternalIncentive, getPoolDetailByPoolPath },
+    positionRepository: { getPositionsByAddress },
+  }),
 }));
 jest.mock("@hooks/common/use-transaction-event-store", () => jest.requireActual("@test/tx-flow").eventStore);
 jest.mock("@hooks/common/use-custom-router", () => ({
   __esModule: true,
   default: () => ({ pathname: "/earn/incentivize", push, getPoolPath: () => routePoolPath }),
 }));
-jest.mock("@hooks/pool/data/use-position-data", () => ({ usePositionData: () => ({ refetch }) }));
 jest.mock("@hooks/common/use-invalidate-queries", () => ({ useInvalidateQueries: () => ({ invalidateQueryKey: refetch }) }));
 jest.mock("@query/pools", () => ({
   useGetIncentiveCreationDeposit: () => ({ data: 10 ** GNS_TOKEN.decimals }),
@@ -161,4 +170,23 @@ it("restores the form after closing a repository error", async () => {
   submitIncentive();
   expect(await screen.findByText("Modal:confirm.general.failed.title")).toBeVisible();
   closeResultAndExpectToStay("Confirm incentive", true);
+});
+
+it("does not fetch position details on mount and invalidates the submitted chain's positions on emit", async () => {
+  wallet.account = { address: "g1first", chainId: "chain-a" };
+  wallet.currentChainId = "chain-a";
+  getPositionsByAddress.mockClear();
+  getPoolDetailByPoolPath.mockClear();
+  refetch.mockClear();
+  createExternalIncentive.mockResolvedValueOnce({ code: 0, data: { hash: "hash" } });
+  submitIncentive();
+  await screen.findByText("Modal:confirm.general.submitted.title");
+  expect(getPositionsByAddress).not.toHaveBeenCalled();
+  expect(getPoolDetailByPoolPath).not.toHaveBeenCalled();
+
+  await act(async () => { await enqueueEvent.mock.calls[0][0].onEmit(); });
+  expect(refetch).toHaveBeenCalledWith("AddIncentive", [
+    [QUERY_KEY.pools],
+    [QUERY_KEY.positions, "chain-a", "g1first"],
+  ]);
 });

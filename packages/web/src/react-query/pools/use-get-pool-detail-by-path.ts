@@ -1,13 +1,13 @@
-import { UseQueryOptions, useQuery } from "@tanstack/react-query";
+import { type Query, UseQueryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { PoolError } from "@common/errors/pool";
 import useCustomRouter from "@hooks/common/use-custom-router";
 import { useGnoswapContext } from "@hooks/common/use-gnoswap-context";
+import { useWallet } from "@hooks/wallet/data/use-wallet";
 import { PoolDetailModel } from "@models/pool/pool-detail-model";
 
 import { useForceRefetchQuery } from "@hooks/common/useForceRefetchQuery";
-import { QUERY_KEY } from "../query-keys";
-import { poolDetailRequestOptions } from "./pool-detail-request";
+import { isMissingPoolDetail, poolDetailQueryKey, poolDetailRequestOptions } from "./pool-detail-request";
 
 const REFETCH_INTERVAL = 5_000;
 
@@ -36,10 +36,13 @@ export const useGetPoolDetailByPath = (
   redirect: boolean = true,
 ) => {
   const { poolRepository } = useGnoswapContext();
+  const { currentChainId } = useWallet();
   const router = useCustomRouter();
+  const queryClient = useQueryClient();
+  const queryKey = poolDetailQueryKey(currentChainId, path);
 
   return useQuery<PoolDetailModel, Error>({
-    queryKey: [QUERY_KEY.poolDetail, path],
+    queryKey,
     queryFn: async ({ signal }) => {
       if (!path) {
         throw new PoolError("NOT_FOUND_POOL");
@@ -55,15 +58,19 @@ export const useGetPoolDetailByPath = (
         }
       }
     },
-    refetchOnMount: true,
-    refetchOnReconnect: true,
-    refetchInterval: REFETCH_INTERVAL,
+    retry: (failureCount, error) => !isMissingPoolDetail(error) && failureCount < 3,
+    retryOnMount: !isMissingPoolDetail(queryClient.getQueryState(queryKey)?.error),
+    refetchOnMount: (query: Query<PoolDetailModel, Error>) => !isMissingPoolDetail(query.state.error),
+    refetchOnReconnect: (query: Query<PoolDetailModel, Error>) => !isMissingPoolDetail(query.state.error),
+    refetchInterval: (_data: PoolDetailModel | undefined, query: Query<PoolDetailModel, Error>) =>
+      isMissingPoolDetail(query.state.error) ? false : REFETCH_INTERVAL,
     ...options,
   });
 };
 
 export const useRefetchGetPoolDetailByPath = (poolPath: string | null | undefined) => {
   const refetchFn = useForceRefetchQuery();
+  const { currentChainId } = useWallet();
 
   const refetchPoolDetails = async () => {
     if (!poolPath) {
@@ -71,7 +78,7 @@ export const useRefetchGetPoolDetailByPath = (poolPath: string | null | undefine
     }
 
     await refetchFn({
-      queryKey: [QUERY_KEY.poolDetail, poolPath],
+      queryKey: poolDetailQueryKey(currentChainId, poolPath),
       retry: 0,
     });
   };

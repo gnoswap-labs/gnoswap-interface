@@ -13,6 +13,8 @@ import { useMakePoolPositions } from "./use-make-pool-positions";
 
 const mockGetPoolDetail = jest.fn();
 const mockGetPools = jest.fn();
+let mockChainId = "chain-a";
+jest.mock("@hooks/wallet/data/use-wallet", () => ({ useWallet: () => ({ currentChainId: mockChainId }) }));
 jest.mock("@hooks/common/use-gnoswap-context", () => ({
   useGnoswapContext: () => ({
     poolRepository: { getPoolDetailByPoolPath: mockGetPoolDetail, getPools: mockGetPools },
@@ -29,6 +31,7 @@ const Providers = ({ children }: PropsWithChildren) => (
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockChainId = "chain-a";
   client = new QueryClient({
     defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } },
     logger: { log: jest.fn(), warn: jest.fn(), error: jest.fn() },
@@ -39,7 +42,7 @@ beforeEach(() => {
 afterEach(() => client.clear());
 
 it("joins each held path once, including a pool beyond the first page, and reuses the detail cache", async () => {
-  client.setQueryData([QUERY_KEY.poolDetail, "cached"], makePool("cached"));
+  client.setQueryData([QUERY_KEY.poolDetail, "chain-a", "cached"], makePool("cached"));
   const positions = [makePosition(1, "pool-101"), makePosition(2, "pool-101"), makePosition(3, "cached")];
   const { result } = renderHook(() => useMakePoolPositions(positions, true), { wrapper: Providers });
 
@@ -120,7 +123,7 @@ it("keeps cached rows on a background failure and retries without changing refet
   expect(result.current.refetch).toBe(refetch);
 
   mockGetPoolDetail.mockRejectedValueOnce(new Error("background failure"));
-  await act(async () => { await client.refetchQueries({ queryKey: [QUERY_KEY.poolDetail, "pool"], exact: true }); });
+  await act(async () => { await client.refetchQueries({ queryKey: [QUERY_KEY.poolDetail, "chain-a", "pool"], exact: true }); });
   await waitFor(() => expect(result.current.isError).toBe(true));
   expect(result.current.isFetched).toBe(true);
   expect(result.current.data.map(position => position.poolPath)).toEqual(["pool"]);

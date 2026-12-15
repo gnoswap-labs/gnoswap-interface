@@ -103,10 +103,6 @@ const PoolListContainer: React.FC = () => {
         ...item,
         tokenA,
         tokenB,
-        apr:
-          !tokenPrices[checkGnotPath(tokenA.priceID)]?.usd || !tokenPrices[checkGnotPath(tokenB.priceID)]?.usd
-            ? ""
-            : item.apr,
         tokenAPriceGrade: tokenPrices[checkGnotPath(tokenA.path)]?.priceGradeType || TOKEN_PRICE_GRADE_TYPE.NONE,
         tokenBPriceGrade: tokenPrices[checkGnotPath(tokenB.path)]?.priceGradeType || TOKEN_PRICE_GRADE_TYPE.NONE,
       };

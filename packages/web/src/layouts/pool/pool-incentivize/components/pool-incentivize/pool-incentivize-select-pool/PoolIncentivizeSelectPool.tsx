@@ -127,6 +127,7 @@ const PoolIncentivizeSelectPool: React.FC<PoolIncentivizeSelectPoolProps> = ({
                 totalPage={Math.ceil(pagination.totalCount / pagination.pageSize)}
                 currentPage={pagination.page}
                 onPageChange={pagination.onPageChange}
+                siblingCount={0}
                 compact
               />
             )}

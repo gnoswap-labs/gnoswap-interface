@@ -37,6 +37,28 @@ it("separates address-specific pages and refetches them when the pools prefix is
   expect(mockGetPoolPage).toHaveBeenLastCalledWith(expect.objectContaining({ address: "second" }));
 });
 
+it("refetches an invalidated inactive page when it is mounted again", async () => {
+  mockGetPoolPage.mockReset();
+  mockGetPoolPage.mockResolvedValueOnce({ items: [], totalCount: 0 });
+  mockGetPoolPage.mockResolvedValueOnce({ items: [initialPool], totalCount: 1 });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, refetchOnMount: false } } });
+  const wrapper = ({ children }: React.PropsWithChildren) => (
+    <QueryClientProvider client={client}>{children}</QueryClientProvider>
+  );
+  const page = () => useGetPoolPage({ page: 1, limit: 20 }, { refetchInterval: false });
+  const first = renderHook(page, { wrapper });
+  await waitFor(() => expect(first.result.current.data?.totalCount).toBe(0));
+  first.unmount();
+  await client.invalidateQueries({ queryKey: [QUERY_KEY.pools] });
+  expect(mockGetPoolPage).toHaveBeenCalledTimes(1);
+
+  const second = renderHook(page, { wrapper });
+  await waitFor(() => expect(second.result.current.data?.totalCount).toBe(1));
+  expect(mockGetPoolPage).toHaveBeenCalledTimes(2);
+  second.unmount();
+  client.clear();
+});
+
 it("refreshes an active pool page once per minute", async () => {
   jest.useFakeTimers();
   mockGetPoolPage.mockReset();

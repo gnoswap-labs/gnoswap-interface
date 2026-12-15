@@ -11,7 +11,6 @@ import { useClearModal } from "@hooks/common/use-clear-modal";
 import useRouter from "@hooks/common/use-custom-router";
 import { useGnoswapContext } from "@hooks/common/use-gnoswap-context";
 import { useInvalidateQueries } from "@hooks/common/use-invalidate-queries";
-import { usePositionData } from "@hooks/pool/data/use-position-data";
 import { useTransactionEventStore } from "@hooks/common/use-transaction-event-store";
 import {
   useGetIncentiveCreationDeposit,
@@ -47,7 +46,7 @@ const IncentivizePoolModalContainer: React.FC<IncentivizePoolModalContainerProps
   const [dataModal] = useAtom(EarnState.dataModal);
   const [pool] = useAtom(EarnState.pool);
 
-  const { walletClient, account, isSwitchNetwork } = useWallet();
+  const { walletClient, account, currentChainId, isSwitchNetwork } = useWallet();
   const initialWallet = useRef({ address: account?.address, chainId: account?.chainId });
   const store = useStore();
   const initialPoolPath = useRef(pool?.poolPath);
@@ -56,7 +55,6 @@ const IncentivizePoolModalContainer: React.FC<IncentivizePoolModalContainerProps
 
   // refetch functions
   const { tokens, isFetched: isFetchedTokens, updateBalances, displayBalanceStringMap } = useTokenData(true);
-  const { refetch: refetchPositions } = usePositionData({ address });
 
   const { invalidateQueryKey } = useInvalidateQueries();
   const { refetch: refetchPoolDetails } = useRefetchGetPoolDetailByPath(poolPath);
@@ -173,8 +171,10 @@ const IncentivizePoolModalContainer: React.FC<IncentivizePoolModalContainerProps
         visibleEmitResult: true,
         formatData: () => ready.messageData,
         onEmit: async () => {
-          void invalidateQueryKey("AddIncentive", [[QUERY_KEY.pools]]);
-          refetchPositions();
+          void invalidateQueryKey("AddIncentive", [
+            [QUERY_KEY.pools],
+            [QUERY_KEY.positions, currentChainId, address],
+          ]);
           refetchPoolDetails();
           refetchStakingList();
         },

@@ -26,7 +26,7 @@ describe("pool mutation refresh", () => {
     ];
     const indexedKeys = [
       [QUERY_KEY.poolFromDb, pool],
-      [QUERY_KEY.poolDetail, encodeURIComponent(pool)],
+      [QUERY_KEY.poolDetail, chain, encodeURIComponent(pool)],
       [QUERY_KEY.poolLiquidityTicks, pool, "segments"],
       [QUERY_KEY.pools],
       [QUERY_KEY.positions, chain, address, pool, 2, 20, true],
@@ -39,6 +39,7 @@ describe("pool mutation refresh", () => {
     const untouchedKeys = [
       [QUERY_KEY.poolLiquidity, other],
       [QUERY_KEY.poolFromDb, other],
+      [QUERY_KEY.poolDetail, "other-chain", pool],
       [QUERY_KEY.poolLiquidityTicks, other],
       [QUERY_KEY.poolSqrtPriceX96, pool],
       [QUERY_KEY.prices, pool, "1D"],

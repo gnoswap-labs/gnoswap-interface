@@ -13,6 +13,7 @@ const openModal = jest.fn();
 let mockAddress = "caller";
 let mockPoolPath = "pool";
 let mockPositionId: string | null = "42";
+let mockConnected = true;
 
 jest.mock("@hooks/common/use-gnoswap-context", () => ({
   useGnoswapContext: () => ({
@@ -21,7 +22,7 @@ jest.mock("@hooks/common/use-gnoswap-context", () => ({
   }),
 }));
 jest.mock("@hooks/wallet/data/use-wallet", () => ({
-  useWallet: () => ({ connected: true, account: { address: mockAddress }, currentChainId: "test" }),
+  useWallet: () => ({ connected: mockConnected, account: mockConnected ? { address: mockAddress } : undefined, currentChainId: "test" }),
 }));
 jest.mock("@hooks/common/use-custom-router", () => ({
   __esModule: true,
@@ -77,8 +78,18 @@ beforeEach(() => {
   mockAddress = "caller";
   mockPoolPath = "pool";
   mockPositionId = "42";
+  mockConnected = true;
   getPositions.mockResolvedValue({ positions: [position], totalCount: 1 });
   getPoolDetail.mockResolvedValue(pool);
+});
+
+it("does not wait for positions while disconnected", () => {
+  mockConnected = false;
+  mount();
+
+  expect(screen.getByText("business:noPosition")).toBeVisible();
+  expect(screen.getByRole("button", { name: "UnstakePosition:btn.selectPosi" })).toBeDisabled();
+  expect(getPositions).not.toHaveBeenCalled();
 });
 
 it("shows a retryable detail failure instead of an empty position and restores the form after retry", async () => {
@@ -137,7 +148,7 @@ it("keeps a loaded row visible with a non-blocking retry after a background deta
   const { client } = mount();
   expect(await screen.findByText("position 42")).toBeVisible();
   getPoolDetail.mockRejectedValueOnce(new Error("refresh failed"));
-  await act(async () => { await client.refetchQueries({ queryKey: [QUERY_KEY.poolDetail, "pool"], exact: true }); });
+  await act(async () => { await client.refetchQueries({ queryKey: [QUERY_KEY.poolDetail, "test", "pool"], exact: true }); });
   expect(await screen.findByRole("alert")).toHaveTextContent("Error:issues");
   expect(screen.getByText("position 42")).toBeVisible();
   expect(screen.getByRole("button", { name: "UnstakePosition:btn.selectPosi" })).toBeDisabled();
@@ -279,7 +290,7 @@ it("restores a manually selected position after its pool detail temporarily disa
   getPoolDetail.mockRejectedValueOnce(
     Object.assign(new Error("not found"), { isAxiosError: true, response: { status: 404 } }),
   );
-  await act(async () => { await client.resetQueries({ queryKey: [QUERY_KEY.poolDetail, "pool"], exact: true }); });
+  await act(async () => { await client.resetQueries({ queryKey: [QUERY_KEY.poolDetail, "test", "pool"], exact: true }); });
   expect(await screen.findByRole("alert")).toHaveTextContent("Error:issues");
   expect(screen.queryByRole("button", { name: "UnstakePosition:title" })).not.toBeInTheDocument();
   expect(openModal).not.toHaveBeenCalled();
@@ -300,7 +311,7 @@ it("does not carry a missing-detail selection into a different account", async (
   getPoolDetail.mockRejectedValueOnce(
     Object.assign(new Error("not found"), { isAxiosError: true, response: { status: 404 } }),
   );
-  await act(async () => { await client.resetQueries({ queryKey: [QUERY_KEY.poolDetail, "pool"], exact: true }); });
+  await act(async () => { await client.resetQueries({ queryKey: [QUERY_KEY.poolDetail, "test", "pool"], exact: true }); });
   expect(await screen.findByRole("alert")).toHaveTextContent("Error:issues");
 
   const next = Promise.withResolvers<{ positions: typeof position[]; totalCount: number }>();

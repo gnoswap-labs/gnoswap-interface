@@ -66,7 +66,7 @@ const StakePositionModalContainer = ({ positions, refetchPositions, onDeselect }
       [QUERY_KEY.pools],
       [QUERY_KEY.positions, currentChainId, address],
       [QUERY_KEY.positionSummary, currentChainId, address],
-      [QUERY_KEY.poolDetail, poolPath],
+      [QUERY_KEY.poolDetail, currentChainId, poolPath],
       [QUERY_KEY.poolLiquidityTicks],
       [QUERY_KEY.poolStakingSummary],
     ]);

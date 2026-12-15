@@ -505,7 +505,7 @@ it("blocks confirmation on a pool detail error and recovers with a fresh confirm
   await waitFor(() => expect(confirm).toBeEnabled());
 
   failPoolDetail = true;
-  await act(async () => { await client.refetchQueries([QUERY_KEY.poolDetail, poolPath]); });
+  await act(async () => { await client.refetchQueries([QUERY_KEY.poolDetail, "chain", poolPath]); });
   expect(await within(modal).findByRole("alert")).toHaveTextContent("Error:issues");
   expect(confirm).toBeDisabled();
   failPoolDetail = false;
