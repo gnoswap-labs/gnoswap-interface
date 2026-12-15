@@ -1,12 +1,16 @@
 import React from "react";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { createStore, Provider as JotaiProvider } from "jotai";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { useGnoswapContext } from "@hooks/common/use-gnoswap-context";
 
 import { TokenModel } from "@models/token/token-model";
 import GnoswapThemeProvider from "@providers/gnoswap-theme-provider/GnoswapThemeProvider";
 import { TokenState } from "@states/index";
 import { MarketTokenListRequest } from "@repositories/token";
 import TokenListContainer from "./TokenListContainer";
+
+jest.mock("@hooks/common/use-gnoswap-context", () => ({ useGnoswapContext: jest.fn() }));
 
 jest.mock("next-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 jest.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
@@ -95,6 +99,58 @@ describe("Home token market pagination", () => {
       isFetchedAfterMount: true,
       refetch: jest.fn(),
     }));
+  });
+
+  it.each([false, true])("keeps the final verification choice (%s) through late responses and polling", async final => {
+    jest.useFakeTimers();
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const store = createStore();
+    store.set(TokenState.showUnverifiedTokens, final);
+    const response = (enabled: boolean) => ({
+      tokens: (enabled ? [native, quote] : [native]).map(token => ({ token, price, poolTokens: [] })),
+      totalCount: enabled ? 21 : 1,
+    });
+    const pending = new Map<boolean, () => void>();
+    const getMarketTokens = jest.fn(({ showUnverified }: MarketTokenListRequest) =>
+      new Promise(resolve => pending.set(showUnverified, () => resolve(response(showUnverified)))),
+    );
+    (useGnoswapContext as jest.Mock).mockReturnValue({ tokenRepository: { getMarketTokens } });
+    useGetMarketTokens.mockImplementation(jest.requireActual("@query/token/use-get-market-tokens").useGetMarketTokens);
+    const view = render(
+      <QueryClientProvider client={client}>
+        <JotaiProvider store={store}>
+          <GnoswapThemeProvider>
+            <TokenListContainer />
+          </GnoswapThemeProvider>
+        </JotaiProvider>
+      </QueryClientProvider>,
+    );
+    const settle = async (enabled: boolean) => {
+      await act(async () => pending.get(enabled)!());
+      await act(async () => jest.advanceTimersByTime(1));
+    };
+    const toggle = screen.getByRole("checkbox");
+    const assertFinal = () => {
+      expect(toggle).toHaveProperty("checked", final);
+      expect(screen.getByText("Gno")).toBeInTheDocument();
+      expect(!!screen.queryByText("USD Coin")).toBe(final);
+      expect(!!screen.queryByRole("button", { name: "2" })).toBe(final);
+    };
+    await settle(final);
+    fireEvent.click(toggle);
+    expect(screen.queryByText("Gno")).not.toBeInTheDocument();
+    fireEvent.click(toggle);
+    assertFinal(); // Cached rows and pagination remain visible before revalidation.
+    await settle(final);
+    await settle(!final);
+    assertFinal();
+    getMarketTokens.mockClear();
+    await act(async () => jest.advanceTimersByTime(5000));
+    expect(getMarketTokens).toHaveBeenCalledWith(expect.objectContaining({ showUnverified: final }));
+    await settle(final);
+    assertFinal();
+    view.unmount();
+    client.clear();
   });
 
   afterEach(() => {

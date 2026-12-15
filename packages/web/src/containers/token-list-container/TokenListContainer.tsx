@@ -302,7 +302,7 @@ const TokenListContainer: React.FC = () => {
   return (
     <TokenList
       tokens={rows}
-      isFetched={isFetchedTokens && isFetchedAfterMount}
+      isFetched={isFetchedTokens}
       error={rows.length ? null : error}
       onRetry={() => void refetch()}
       tokenType={tokenType}
@@ -312,7 +312,7 @@ const TokenListContainer: React.FC = () => {
       keyword={keyword}
       currentPage={page}
       totalPage={
-        data && isFetchedAfterMount && !error
+        data
           ? Math.ceil(data.totalCount / MAIN_TOKEN_LIST_SIZE)
           : knownPageCount.filterKey === filterKey
           ? knownPageCount.totalPage
