@@ -34,9 +34,10 @@ interface Props {
   positions: PoolPositionModel[];
   close: () => void;
   onSubmit: ({ rpcProvider }: { rpcProvider: GnoProvider | null }) => void;
+  disabled?: boolean;
 }
 
-const UnstakePositionModal: React.FC<Props> = ({ positions, close, onSubmit }) => {
+const UnstakePositionModal: React.FC<Props> = ({ positions, close, onSubmit, disabled }) => {
   const { t } = useTranslation();
 
   const { rpcProvider } = useGnoswapContext();
@@ -210,6 +211,7 @@ const UnstakePositionModal: React.FC<Props> = ({ positions, close, onSubmit }) =
                 fullWidth: true,
               }}
               className="button-confirm"
+              disabled={disabled}
               onClick={() => onSubmit({ rpcProvider })}
             />
           </div>

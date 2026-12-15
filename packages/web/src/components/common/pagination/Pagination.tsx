@@ -9,6 +9,7 @@ interface PaginationProps {
   currentPage: number;
   onPageChange: (page: number) => void;
   disabled?: boolean;
+  retainFocusWhenDisabled?: boolean;
   siblingCount?: number;
   boundaryCount?: number;
   compact?: boolean;
@@ -32,6 +33,7 @@ const Pagination: React.FC<PaginationProps> = ({
   currentPage,
   onPageChange,
   disabled,
+  retainFocusWhenDisabled = false,
   siblingCount = 2,
   boundaryCount = 1,
   compact = false,
@@ -72,17 +74,17 @@ const Pagination: React.FC<PaginationProps> = ({
     "next",
   ];
 
-  const paginationDetailsObject = pageList.map((item, index) =>
+  const paginationDetailsObject = pageList.map(item =>
     typeof item === "number"
       ? {
-          key: index,
+          key: item,
           onClick: () => onPageChange(item),
           disabled,
           selected: item === currentPage,
           item,
         }
       : {
-          key: index,
+          key: item,
           onClick: () => onPageChange(item === "next" ? currentPage + 1 : currentPage - 1),
           disabled:
             disabled ||
@@ -97,7 +99,14 @@ const Pagination: React.FC<PaginationProps> = ({
     <PaginationWrapper>
       {paginationDetailsObject.map(({ key, disabled, selected, onClick, item }) => (
         <PaginationItem key={key}>
-          <Button className={cx({ selected: selected })} disabled={disabled} onClick={onClick} compact={compact}>
+          <Button
+            className={cx({ selected: selected })}
+            disabled={disabled && !retainFocusWhenDisabled}
+            aria-disabled={disabled && retainFocusWhenDisabled ? true : undefined}
+            tabIndex={disabled && retainFocusWhenDisabled ? -1 : undefined}
+            onClick={disabled ? undefined : onClick}
+            compact={compact}
+          >
             {getLabel(item)}
           </Button>
         </PaginationItem>

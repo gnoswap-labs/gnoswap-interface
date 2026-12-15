@@ -1,6 +1,6 @@
-import React, { useMemo } from "react";
+import React from "react";
 
-import { usePoolData } from "@hooks/pool/data/use-pool-data";
+import { useGetPoolPage } from "@query/pools/use-get-pool-page";
 
 import EarnIncentivizedPools from "../../components/earn-incentivized-pools/EarnIncentivizedPools";
 
@@ -10,19 +10,12 @@ interface IncentivizedPoolsContainerProps {
 }
 
 const IncentivizedPoolsContainer: React.FC<IncentivizedPoolsContainerProps> = ({ cardList, isOtherPosition }) => {
-  const { pools } = usePoolData();
-
-  const highestAprInfo: { apr: number; path: string } = useMemo(() => {
-    let apr = 0;
-    let path = "";
-    pools.forEach(current => {
-      if (Number(current.totalApr) > apr) {
-        apr = Number(current.totalApr);
-        path = current.poolPath;
-      }
-    });
-    return { apr, path };
-  }, [pools]);
+  const { data } = useGetPoolPage(
+    { page: 1, limit: 1, sortBy: "apr", sortDir: "desc" },
+    { enabled: isOtherPosition },
+  );
+  const topPool = data?.items[0];
+  const highestAprInfo = { apr: Number(topPool?.totalApr) || 0, path: topPool?.poolPath || "" };
 
   return (
     <EarnIncentivizedPools isOtherPosition={isOtherPosition} cardList={cardList} highestAprInfo={highestAprInfo} />

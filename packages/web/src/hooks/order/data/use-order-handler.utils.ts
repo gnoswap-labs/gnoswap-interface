@@ -118,22 +118,6 @@ export function isOrderButtonActionable(state: OrderButtonState) {
 }
 
 /**
- * Whether a pool exists for exactly this pair, at any fee tier. Used instead of
- * the whitelist when the order-api does not report one yet.
- */
-export function hasDirectPoolForPair(
-  pools: { poolPath?: string | null }[],
-  inputTokenPath: string,
-  outputTokenPath: string,
-): boolean {
-  return hasWhitelistedPoolForPair(
-    pools.map(pool => pool.poolPath ?? ""),
-    inputTokenPath,
-    outputTokenPath,
-  );
-}
-
-/**
  * Whether the DCA realm whitelists a pool of exactly this pair, at any fee tier:
  * the realm's `getCandidatePools(inputToken, outputToken)`. Only existing pools
  * can be whitelisted. Paths are the realm (wrapped) paths; a pool path is

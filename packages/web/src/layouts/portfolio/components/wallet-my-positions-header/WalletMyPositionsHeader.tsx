@@ -21,13 +21,13 @@ const WalletMyPositionsHeader: React.FC<WalletMyPositionsHeaderProps> = ({ toggl
     withClosed: false,
     page: 1,
     limit: 1,
-    scopeId: "WalletMyPositionsHeader-open",
+    includePoolDetails: false,
   });
   const allPositionData = usePositionData({
     withClosed: true,
     page: 1,
     limit: 1,
-    scopeId: "WalletMyPositionsHeader-all",
+    includePoolDetails: false,
   });
   const activePositionData = isClosed ? allPositionData : openPositionData;
   const { isPositionDataAvailable, totalPositionCount } = activePositionData;

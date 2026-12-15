@@ -14,7 +14,7 @@ import PoolIncentivize from "@layouts/pool/pool-incentivize/PoolIncentivize";
 export async function getStaticProps({ locale }: { locale: string }) {
   return {
     props: {
-      ...(await serverSideTranslations(locale, [...DEFAULT_I18N_NS, "IncentivizePool"])),
+      ...(await serverSideTranslations(locale, [...DEFAULT_I18N_NS, "IncentivizePool", "Pool"])),
     },
   };
 }

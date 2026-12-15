@@ -5,7 +5,7 @@ import StakePosition from "./StakePosition";
 
 jest.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 jest.mock("@components/common/video-guide-trigger/VideoGuideTrigger", () => () => null);
-jest.mock("./select-liquidity/SelectLiquidity", () => () => <div>Position page</div>);
+jest.mock("./select-liquidity/select-liquidity-list/select-lilquidity-list-item/SelectLiquidityListItem", () => () => null);
 jest.mock("./select-stake-result/SelectStakeResult", () => ({ positions }: { positions: PoolPositionModel[] }) => (
   <div data-testid="selection">{positions.map(position => position.lpTokenId).join(",")}</div>
 ));
@@ -22,6 +22,7 @@ const props = {
   isEmpty: false,
   isLoading: false,
   isError: false,
+  onRetry: jest.fn(),
   isSelectingAll: false,
   connected: true,
   currentPage: 1,
@@ -43,4 +44,10 @@ it("disables pagination and submission while Select All is loading", () => {
   render(<GnoswapThemeProvider><StakePosition {...props} isSelectingAll /></GnoswapThemeProvider>);
   expect(screen.getByRole("button", { name: "2" })).toBeDisabled();
   expect(screen.getByRole("button", { name: "StakePosition:title" })).toBeDisabled();
+});
+
+it("offers a retry when positions or their pools could not be loaded", () => {
+  render(<GnoswapThemeProvider><StakePosition {...props} isError /></GnoswapThemeProvider>);
+  fireEvent.click(screen.getByRole("button", { name: "Modal:connectWallet.tryAgain" }));
+  expect(props.onRetry).toHaveBeenCalledTimes(1);
 });

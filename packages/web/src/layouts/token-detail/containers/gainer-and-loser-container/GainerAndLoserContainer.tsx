@@ -6,7 +6,6 @@ import { useLoading } from "@hooks/common/use-loading";
 import { useGnotToGnot } from "@hooks/token/data/use-gnot-wugnot";
 import { TokenChangeInfo } from "@models/token/token-change-info";
 import { TokenModel } from "@models/token/token-model";
-import { useGetPoolList } from "@query/pools";
 import { useGetChainInfo, useGetTokenDetails, useGetTokens } from "@query/token";
 import { IGainer } from "@repositories/token";
 import { formatPrice, formatRate } from "@utils/new-number-utils";
@@ -19,7 +18,6 @@ const GainerAndLoserContainer: React.FC = () => {
   const { data: { tokens = [] } = {}, isLoading: isLoadingListToken } = useGetTokens(true);
   const { data: { gainers = [], losers = [] } = {}, isLoading } = useGetChainInfo();
   const { gnot, wugnotPath } = useGnotToGnot();
-  const { isLoading: isLoadingGetPoolList } = useGetPoolList();
   const { isLoading: isLoadingTokenDetail } = useGetTokenDetails(path === "ugnot" ? wugnotPath : path, {
     enabled: !!path,
   });
@@ -75,8 +73,8 @@ const GainerAndLoserContainer: React.FC = () => {
     <GainerAndLoser
       gainers={gainersList}
       losers={loserList}
-      loadingLose={isLoading || isLoadingListToken || isLoadingGetPoolList || isLoadingTokenDetail || isLoadingCommon}
-      loadingGain={isLoading || isLoadingListToken || isLoadingGetPoolList || isLoadingTokenDetail || isLoadingCommon}
+      loadingLose={isLoading || isLoadingListToken || isLoadingTokenDetail || isLoadingCommon}
+      loadingGain={isLoading || isLoadingListToken || isLoadingTokenDetail || isLoadingCommon}
     />
   );
 };

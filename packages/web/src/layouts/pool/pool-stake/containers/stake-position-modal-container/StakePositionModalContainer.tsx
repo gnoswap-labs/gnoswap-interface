@@ -13,7 +13,7 @@ import { useTransactionEventStore } from "@hooks/common/use-transaction-event-st
 import { useTokenData } from "@hooks/token/data/use-token-data";
 import { useWallet } from "@hooks/wallet/data/use-wallet";
 import { PoolPositionModel } from "@models/position/pool-position-model";
-import { useGetPoolList, useRefetchGetPoolDetailByPath } from "@query/pools";
+import { useRefetchGetPoolDetailByPath } from "@query/pools";
 import { QUERY_KEY } from "@query/query-keys";
 import { DexEvent } from "@repositories/common";
 import { StakePositionsRequest } from "@repositories/position/request";
@@ -53,7 +53,6 @@ const StakePositionModalContainer = ({ positions, refetchPositions, onDeselect }
 
   // Refetch functions
   const { invalidateQueryKey } = useInvalidateQueries();
-  const { refetch: refetchPools } = useGetPoolList();
   const { refetch: refetchPoolDetails } = useRefetchGetPoolDetailByPath(poolPath);
 
   const { positionRepository } = useGnoswapContext();
@@ -67,11 +66,11 @@ const StakePositionModalContainer = ({ positions, refetchPositions, onDeselect }
       [QUERY_KEY.pools],
       [QUERY_KEY.positions, currentChainId, address],
       [QUERY_KEY.positionSummary, currentChainId, address],
-      [QUERY_KEY.poolDetail, poolPath],
+      [QUERY_KEY.poolDetail, currentChainId, poolPath],
       [QUERY_KEY.poolLiquidityTicks],
       [QUERY_KEY.poolStakingSummary],
     ]);
-    await Promise.all([refetchPositions(), refetchPools(), refetchPoolDetails()]);
+    await Promise.all([refetchPositions(), refetchPoolDetails()]);
   };
 
   const onCloseConfirmTransactionModal = () => {

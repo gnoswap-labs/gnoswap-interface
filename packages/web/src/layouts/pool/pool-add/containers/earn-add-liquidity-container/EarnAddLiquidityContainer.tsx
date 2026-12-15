@@ -14,7 +14,6 @@ import { useTokenAmountInput } from "@hooks/token/data/use-token-amount-input";
 import { useTokenData } from "@hooks/token/data/use-token-data";
 import { useWallet } from "@hooks/wallet/data/use-wallet";
 import { useConnectWalletModal } from "@hooks/wallet/ui/use-connect-wallet-modal";
-import { PoolModel } from "@models/pool/pool-model";
 import { isNativeToken, isTokenTradable, TokenModel } from "@models/token/token-model";
 import { SwapState } from "@states/index";
 import { formatRate } from "@utils/new-number-utils";
@@ -77,6 +76,8 @@ const EarnAddLiquidityContainer: React.FC = () => {
   const [initialized, setInitialized] = useState(false);
   const [defaultPrice, setDefaultPrice] = useState<number | null>(null);
   const initializedFeeTier = useRef<string>();
+  const selectedFeeTierPair = useRef<string>();
+  const lastPoolPathRef = useRef<string>();
   const initializedPriceRangeKey = useRef<string>();
 
   const { openModal: openConnectWalletModal } = useConnectWalletModal();
@@ -257,6 +258,10 @@ const EarnAddLiquidityContainer: React.FC = () => {
 
   const selectSwapFeeTier = useCallback(
     (feeTier: SwapFeeTierType, options: { resetStartPrice?: boolean } = {}) => {
+      selectedFeeTierPair.current = [tokenA?.path, tokenB?.path]
+        .filter(item => item !== undefined)
+        .sort(sortTokenPaths)
+        .join(":");
       setSwapFeeTier(feeTier);
       const poolFeeTier = pools.map(pool => makeSwapFeeTier(pool.fee));
       const existPool = poolFeeTier.includes(feeTier);
@@ -266,7 +271,7 @@ const EarnAddLiquidityContainer: React.FC = () => {
         startTick: existPool || options.resetStartPrice ? null : prev.startTick,
       }));
     },
-    [pools],
+    [pools, tokenA?.path, tokenB?.path],
   );
 
   const changePriceRange = useCallback(
@@ -310,6 +315,8 @@ const EarnAddLiquidityContainer: React.FC = () => {
     setExactType("EXACT_IN");
     setSwapFeeTier(null);
     setPriceRange(null);
+    selectedFeeTierPair.current = undefined;
+    lastPoolPathRef.current = undefined;
     setPriceRangeTypeFromUrl(null);
     initializedPriceRangeKey.current = undefined;
     setDefaultPrice(null);
@@ -656,9 +663,10 @@ const EarnAddLiquidityContainer: React.FC = () => {
           }
           return false;
         }) === 1;
-      const priceOfMaxLiquidity =
-        pools.sort((pool1: PoolModel, pool2: PoolModel) => Number(pool2.liquidity) - Number(pool1.liquidity)).at(0)
-          ?.price || null;
+      const mostLiquidPool = pools.reduce((largest, pool) =>
+        Number(pool.liquidity) > Number(largest.liquidity) ? pool : largest,
+      );
+      const priceOfMaxLiquidity = mostLiquidPool.price || null;
       if (priceOfMaxLiquidity) {
         const maxPrice = reverse ? 1 / priceOfMaxLiquidity : priceOfMaxLiquidity;
         setDefaultPrice(makeDisplayPrice(maxPrice, tokenA, tokenB));
@@ -670,7 +678,6 @@ const EarnAddLiquidityContainer: React.FC = () => {
     }
   }, [pools, selectPool.compareToken, tokenA, tokenB]);
 
-  const lastPoolPathRef = useRef<string>();
 
   useEffect(() => {
     const pair = [tokenA?.path, tokenB?.path]
@@ -681,14 +688,16 @@ const EarnAddLiquidityContainer: React.FC = () => {
     const isDifferentPair = pair !== lastPoolPathRef.current;
 
     if (!!tokenA && !!tokenB && isFetchedPools) {
-      if (isDifferentPair) {
-        if (router.query?.fee_tier) {
-          selectSwapFeeTier(`FEE_${router.query?.fee_tier}` as SwapFeeTierType, { resetStartPrice: true });
-        } else {
-          selectSwapFeeTier("FEE_3000", { resetStartPrice: true });
-        }
-        lastPoolPathRef.current = pair;
+      if (isDifferentPair && selectedFeeTierPair.current !== pair) {
+        const initialTier = router.query?.fee_tier
+          ? (`FEE_${router.query.fee_tier}` as SwapFeeTierType)
+          : "FEE_3000";
+        selectSwapFeeTier(initialTier, { resetStartPrice: true });
+      } else if (swapFeeTier && swapFeeTier !== "NONE") {
+        const existPool = pools.some(pool => makeSwapFeeTier(pool.fee) === swapFeeTier);
+        setCreateOption(prev => (prev.isCreate === !existPool ? prev : { ...prev, isCreate: !existPool }));
       }
+      lastPoolPathRef.current = pair;
       setSwapValue(prev => ({
         ...prev,
         tokenA,
@@ -696,7 +705,7 @@ const EarnAddLiquidityContainer: React.FC = () => {
         type: "EXACT_IN",
       }));
     }
-  }, [tokenA, tokenB, isFetchedPools, router.query?.fee_tier, setSwapValue, selectSwapFeeTier]);
+  }, [tokenA, tokenB, isFetchedPools, pools, swapFeeTier, router.query?.fee_tier, setSwapValue, selectSwapFeeTier]);
 
   useEffect(() => {
     if (!initializedFeeTier.current) {

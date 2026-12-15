@@ -24,6 +24,7 @@ interface StakePositionProps {
   isEmpty: boolean;
   isLoading: boolean;
   isError: boolean;
+  onRetry: () => void;
   isSelectingAll: boolean;
   connected: boolean;
   currentPage: number;
@@ -43,6 +44,7 @@ const StakePosition: React.FC<StakePositionProps> = ({
   isEmpty,
   isLoading,
   isError,
+  onRetry,
   isSelectingAll,
   connected,
   currentPage,
@@ -77,6 +79,7 @@ const StakePosition: React.FC<StakePositionProps> = ({
         isLoading={isLoading}
         disabled={isSelectingAll || !connected}
         isError={isError}
+        onRetry={onRetry}
       />
       {totalPages > 1 && (
         <div className="pagination">

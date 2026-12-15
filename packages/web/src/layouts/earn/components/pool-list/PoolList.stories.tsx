@@ -52,5 +52,6 @@ export const Default: Story = {
     routeItem: fn(),
     isSortOption: () => false,
     isFetched: true,
+    onRetry: fn(),
   },
 };

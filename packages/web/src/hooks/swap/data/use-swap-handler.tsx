@@ -171,7 +171,7 @@ export const useSwapHandler = ({ resetSlippageOnMount = true, selectionTokens }:
   const [swapResult, setSwapResult] = useState<SwapResultInfo | null>(null);
   const [openedConfirmModal, setOpenedConfirmModal] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
-  const { connected: connectedWallet, isSwitchNetwork, switchNetwork } = useWallet();
+  const { connected: connectedWallet, currentChainId, isSwitchNetwork, switchNetwork } = useWallet();
   const {
     tokens: walletTokens,
     tokenPrices,
@@ -1205,20 +1205,20 @@ export const useSwapHandler = ({ resetSlippageOnMount = true, selectionTokens }:
               onUpdate: async status => {
                 await Promise.all([
                   updateBalances(),
-                  status === "SUCCESS" && invalidatePoolQueries(queryClient, swappedPoolPaths),
+                  status === "SUCCESS" && invalidatePoolQueries(queryClient, swappedPoolPaths, { chainId: currentChainId }),
                 ]);
               },
               onEmit: async status => {
                 await Promise.all([
                   refetchGrc20Balances(),
-                  status === "SUCCESS" && invalidatePoolQueries(queryClient, swappedPoolPaths),
+                  status === "SUCCESS" && invalidatePoolQueries(queryClient, swappedPoolPaths, { chainId: currentChainId }),
                 ]);
               },
             });
           }
 
           if (response.code === 0) {
-            void invalidatePoolQueries(queryClient, swappedPoolPaths);
+            void invalidatePoolQueries(queryClient, swappedPoolPaths, { chainId: currentChainId });
             const responseData = response?.data as SwapRouteSuccessResponse;
             broadcastSuccess(getMessage(DexEvent.SWAP, "success", broadcastMessage, responseData.hash), onFinishSwap);
             removeReferrerFromLocalStorage();

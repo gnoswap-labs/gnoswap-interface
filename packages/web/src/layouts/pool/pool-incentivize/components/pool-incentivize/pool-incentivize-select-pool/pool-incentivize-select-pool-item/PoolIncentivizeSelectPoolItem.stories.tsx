@@ -7,7 +7,7 @@ import { PoolRepositoryMock } from "@repositories/pool";
 import { PoolMapper } from "@models/pool/mapper/pool-mapper";
 
 const poolRepository = new PoolRepositoryMock();
-const pools = await poolRepository.getPools();
+const { items: pools } = await poolRepository.getPoolPage({ page: 1, limit: 10 });
 
 const Template: React.FC<PoolIncentivizeSelectPoolItemProps> = args => {
   return (

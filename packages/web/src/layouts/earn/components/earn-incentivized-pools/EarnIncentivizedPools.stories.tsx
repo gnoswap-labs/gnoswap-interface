@@ -36,13 +36,13 @@ export const Default: Story = {
         incentivizedPools={[cardInfoWithPriceGrade]}
         isPoolFetched={true}
         routeItem={fn()}
-        mobile={false}
-        loadMore={false}
+        totalCount={1}
+        totalPage={1}
+        onPageChange={fn()}
         page={1}
         themeKey="dark"
         divRef={null as unknown as RefObject<HTMLDivElement>}
         onScroll={fn()}
-        width={1440}
         showPagination={false}
         isLoading={false}
       />

@@ -29,12 +29,15 @@ const IncentivizedPoolCardListContainer: React.FC = () => {
   const [page, setPage] = useState(1);
   const router = useCustomRouter();
   const { address } = useAddress();
-  const [mobile, setMobile] = useState(false);
   const {
-    data: incentivizePools = [],
+    data: incentivizePools,
+    totalCount,
     isFetched: isFetchedIncentivizedPools,
+    isSuccess: isIncentivizedPoolSuccess,
     isLoading: isLoadingIncentivizedPool,
-  } = useIncentivizePool(address);
+    isError: isIncentivizedPoolError,
+    refetch: refetchIncentivizedPools,
+  } = useIncentivizePool({ page, limit: 8, address, sortBy: "tvl", sortDir: "desc" });
   const { data: tokenPrices = {} } = useGetAllTokenPrices();
   const themeKey = useAtomValue(ThemeState.themeKey);
   const divRef = useRef<HTMLDivElement | null>(null);
@@ -55,35 +58,20 @@ const IncentivizedPoolCardListContainer: React.FC = () => {
     });
   }, [incentivizePools, tokenPrices]);
 
-  const handleResize = () => {
-    if (typeof window !== "undefined") {
-      if (window.innerWidth < 920) setMobile(true);
-      else setMobile(false);
-    }
-  };
-  useEffect(() => {
-    handleResize();
-    window.addEventListener("resize", handleResize);
-    return () => {
-      window.removeEventListener("resize", handleResize);
-    };
+  const changePage = useCallback((nextPage: number) => {
+    setPage(nextPage);
+    setCurrentIndex(1);
+    if (divRef.current) divRef.current.scrollLeft = 0;
   }, []);
 
-  const loadMore = useMemo(() => {
-    return incentivizePools.length > page * 8;
-  }, [incentivizePools.length, page]);
+  useEffect(() => {
+    const lastPage = Math.max(1, Math.ceil(totalCount / 8));
+    if (isIncentivizedPoolSuccess && page > lastPage) changePage(lastPage);
+  }, [changePage, isIncentivizedPoolSuccess, page, totalCount]);
 
   const routeItem = (id: string) => {
     router.movePageWithPoolPath("POOL", id);
   };
-
-  const handleClickLoadMore = useCallback(() => {
-    if (page === 1) {
-      setPage(prev => prev + 1);
-    } else {
-      setPage(1);
-    }
-  }, [page]);
 
   const handleScroll = useCallback(() => {
     if (divRef.current) {
@@ -180,18 +168,19 @@ const IncentivizedPoolCardListContainer: React.FC = () => {
     <IncentivizedPoolCardList
       incentivizedPools={incentivizePoolList}
       isPoolFetched={isFetchedIncentivizedPools}
-      loadMore={!!loadMore}
-      onClickLoadMore={handleClickLoadMore}
-      currentIndex={currentIndex}
+      currentIndex={(page - 1) * 8 + currentIndex}
+      totalCount={totalCount}
+      totalPage={Math.ceil(totalCount / 8)}
+      onPageChange={changePage}
       routeItem={routeItem}
-      mobile={mobile}
       page={page}
       themeKey={themeKey}
       divRef={divRef}
       onScroll={handleScroll}
       showPagination={showPagination}
-      width={width}
       isLoading={isLoadingIncentivizedPool}
+      isError={isIncentivizedPoolError}
+      onRetry={() => void refetchIncentivizedPools()}
     />
   );
 };

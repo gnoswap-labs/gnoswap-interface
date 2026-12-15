@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import useCustomRouter from "@hooks/common/use-custom-router";
-import { usePoolData } from "@hooks/pool/data/use-pool-data";
 import { usePositionData } from "@hooks/pool/data/use-position-data";
 import { useWallet } from "@hooks/wallet/data/use-wallet";
 import { PoolPositionModel } from "@models/position/pool-position-model";
@@ -39,7 +38,6 @@ const RemoveLiquiditySelection: React.FC<RemoveLiquiditySelectionProps> = ({ poo
     },
   });
 
-  const { pools, isFetchedPools, isError: isPoolError, updatePools } = usePoolData();
   const stakedQuery = useGetStakedPositionsInfinite({
     poolPath: poolPath ?? undefined,
     enabled: connected && !!poolPath,
@@ -52,21 +50,20 @@ const RemoveLiquiditySelection: React.FC<RemoveLiquiditySelectionProps> = ({ poo
   useEffect(() => {
     if (!stakedQuery.isError && !stakedQuery.isFetching) retryStakedPage.current = false;
   }, [stakedQuery.isError, stakedQuery.isFetching]);
-  const { data: mappedStakedPositions } = useMakePoolPositions(
-    stakedQuery.positions,
-    pools,
-    !!stakedQuery.data,
-    isFetchedPools,
-  );
+  const {
+    data: mappedStakedPositions,
+    isLoading: isLoadingStakedPools,
+    isError: isStakedPoolError,
+    refetch: refetchStakedPools,
+  } = useMakePoolPositions(stakedQuery.positions, !!stakedQuery.data);
   const retryEligible = useCallback(async () => {
     setRetryingEligible(true);
     try {
-      if (isPoolError) void updatePools();
       await refetchEligible();
     } finally {
       setRetryingEligible(false);
     }
-  }, [isPoolError, refetchEligible, updatePools]);
+  }, [refetchEligible]);
   const unstakedPositions: PoolPositionModel[] = useMemo(
     () => connected
       ? PositionConverter.convertPositions(eligiblePositions.filter(position => position.poolPath === poolPath && !position.staked && !position.closed))
@@ -121,12 +118,15 @@ const RemoveLiquiditySelection: React.FC<RemoveLiquiditySelectionProps> = ({ poo
   return (
     <RemoveLiquidity
       stakedPositions={stakedPositions}
-      stakedLoading={connected && !!poolPath && stakedQuery.isInitialLoading}
-      stakedError={stakedQuery.isError}
+      stakedLoading={connected && !!poolPath && (stakedQuery.isInitialLoading || isLoadingStakedPools)}
+      stakedError={stakedQuery.isError || isStakedPoolError}
       stakedFetchingNextPage={stakedQuery.isFetchingNextPage}
       hasMoreStaked={!!stakedQuery.hasNextPage}
       loadMoreStaked={() => { void loadMoreStaked(); }}
-      retryStaked={() => { void (retryStakedPage.current ? loadMoreStaked() : stakedQuery.refetch()); }}
+      retryStaked={() => {
+        if (isStakedPoolError) void refetchStakedPools();
+        if (stakedQuery.isError) void (retryStakedPage.current ? loadMoreStaked() : stakedQuery.refetch());
+      }}
       retryEligible={() => { void retryEligible(); }}
       retryingEligible={retryingEligible}
       unstakedPositions={unstakedPositions}
