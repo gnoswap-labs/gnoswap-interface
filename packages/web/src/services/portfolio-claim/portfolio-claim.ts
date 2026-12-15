@@ -14,7 +14,6 @@ import {
   makeCollectRewardBydepositIdMessage,
   makeLaunchpadCollectEmissionRewardMessages,
   makeLaunchpadCollectProtocolFeeRewardMessages,
-  makeMintAndDistributeGnsMessages,
 } from "@repositories/launchpad/launchpad.message";
 import { makeClaimAllMessageWithApprovesByIds } from "@repositories/position/position.message";
 import { TransactionService } from "@services/transaction";
@@ -37,7 +36,6 @@ export class PortfolioClaimError extends Error {
 
 interface ClaimGroup {
   messages: TransactionMessage[];
-  mint: boolean;
 }
 
 export interface PreparedPortfolioClaim {
@@ -65,7 +63,6 @@ async function makeClaimGroup(
     case "LP_STAKING": {
       const id = required(target.positionId, target, "position ID");
       return {
-        mint: false,
         messages: await makeClaimAllMessageWithApprovesByIds(
           {
             positionsWithSwapFee: target.type === "LP_FEE" ? [id] : [],
@@ -80,36 +77,26 @@ async function makeClaimGroup(
     }
     case "GOV_PROTOCOL":
       return {
-        mint: true,
         messages: makeCollectProtocolFeeRewardMessages({ tokenPaths: [required(target.tokenPath, target, "token path")], caller }),
       };
     case "GOV_EMISSION":
-      return { mint: true, messages: makeCollectEmissionRewardMessages({ caller }) };
+      return { messages: makeCollectEmissionRewardMessages({ caller }) };
     case "LAUNCH_PROTOCOL":
       return {
-        mint: true,
         messages: makeLaunchpadCollectProtocolFeeRewardMessages({
           tokenPaths: [required(target.tokenPath, target, "token path")],
           caller,
         }),
       };
     case "LAUNCH_EMISSION":
-      return { mint: true, messages: makeLaunchpadCollectEmissionRewardMessages({ caller }) };
+      return { messages: makeLaunchpadCollectEmissionRewardMessages({ caller }) };
     case "LAUNCH_DEPOSIT":
       return {
-        mint: false,
         messages: makeCollectRewardBydepositIdMessage({ depositID: required(target.depositId, target, "deposit ID"), caller }),
       };
     default:
       throw new PortfolioClaimError("simulation", "Unsupported claim target");
   }
-}
-
-function groupMessages(groups: ClaimGroup[], caller: string): TransactionMessage[] {
-  return [
-    ...(groups.some(group => group.mint) ? makeMintAndDistributeGnsMessages({ caller }) : []),
-    ...groups.flatMap(group => group.messages),
-  ];
 }
 
 async function buildPortfolioClaimGroups(
@@ -210,7 +197,7 @@ export async function preparePortfolioClaim({
     }
   };
 
-  const messages = groupMessages(groups, account.address);
+  const messages = groups.flatMap(group => group.messages);
   const document = {
     ...(await transactionService.createDocument({ messages, memo, account: transactionAccount })),
     chain_id: account.chainId,

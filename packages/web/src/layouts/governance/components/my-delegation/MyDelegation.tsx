@@ -12,6 +12,7 @@ import { useTokenPricing } from "@hooks/token/data/use-token-pricing";
 import {
   ClaimableRewards,
   DelegationItemInfo,
+  hasPositiveClaimableReward,
   MyDelegatesInfo,
   MyDelegationInfo,
   MyUnDelegatesInfo,
@@ -216,6 +217,16 @@ const MyDelegation: React.FC<MyDelegationProps> = ({
     return isFetchedTokens && rewardInfo.length > 0;
   }, [isFetchedTokens, rewardInfo]);
 
+  // The claim tx only collects positive amounts, so zero-only rewards would build an empty tx.
+  const canClaimReward = useMemo(
+    () =>
+      hasPositiveClaimableReward([
+        ...myDelegationInfo.claimableGovernanceRewards,
+        ...myDelegationInfo.claimableLaunchpadRewards,
+      ]),
+    [myDelegationInfo.claimableGovernanceRewards, myDelegationInfo.claimableLaunchpadRewards],
+  );
+
   const isLoadingRewardInfo = isLoadingMyDelegation || !isFetchedTokens;
 
   /**
@@ -418,7 +429,7 @@ const MyDelegation: React.FC<MyDelegationProps> = ({
                           myDelegationInfo.claimableLaunchpadRewards,
                         );
                       },
-                      disabled: !visibleRewardInfoTooltip,
+                      disabled: !canClaimReward,
                     }
                   : undefined
               }

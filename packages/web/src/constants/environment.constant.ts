@@ -52,8 +52,6 @@ export const PACKAGE_LAUNCHPAD_PATH = process.env.NEXT_PUBLIC_PACKAGE_LAUNCHPAD_
 
 export const PACKAGE_LAUNCHPAD_ADDRESS = getAddressByPackagePath(PACKAGE_LAUNCHPAD_PATH);
 
-export const PACKAGE_EMISSION_PATH = process.env.NEXT_PUBLIC_PACKAGE_EMISSION_PATH || "gno.land/r/gnoswap/emission";
-
 export const PACKAGE_DCA_ORDER_PATH = process.env.NEXT_PUBLIC_PACKAGE_DCA_ORDER_PATH || "";
 
 export const PACKAGE_DCA_ORDER_ADDRESS = getAddressByPackagePath(PACKAGE_DCA_ORDER_PATH);
