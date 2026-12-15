@@ -89,7 +89,7 @@ it("isolates missing pool details by chain while sharing and refetching the curr
   client.clear();
 });
 
-it("does not automatically retry or poll a 404 from a direct pool detail observer", async () => {
+it("stops polling after a direct detail 404 and recovers once on re-entry", async () => {
   jest.useFakeTimers();
   const client = new QueryClient({ defaultOptions: { queries: { retryDelay: 0 } } });
   const wrapper = ({ children }: PropsWithChildren) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
@@ -104,12 +104,8 @@ it("does not automatically retry or poll a 404 from a direct pool detail observe
     expect(mockGetPoolDetail).toHaveBeenCalledTimes(1);
     detail.unmount();
     const remounted = renderHook(() => useGetPoolDetailByPath("pool", undefined, false), { wrapper });
-    expect(remounted.result.current.isError).toBe(true);
-    await act(async () => { await jest.advanceTimersByTimeAsync(10_000); });
-    expect(mockGetPoolDetail).toHaveBeenCalledTimes(1);
-    await act(async () => { await remounted.result.current.refetch(); });
-    expect(mockGetPoolDetail).toHaveBeenCalledTimes(2);
     await waitFor(() => expect(remounted.result.current.data).toEqual(pool));
+    expect(mockGetPoolDetail).toHaveBeenCalledTimes(2);
     remounted.unmount();
   } finally {
     client.clear();

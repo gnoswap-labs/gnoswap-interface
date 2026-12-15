@@ -1,4 +1,4 @@
-import { type Query, UseQueryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type Query, UseQueryOptions, useQuery } from "@tanstack/react-query";
 
 import { PoolError } from "@common/errors/pool";
 import useCustomRouter from "@hooks/common/use-custom-router";
@@ -38,7 +38,6 @@ export const useGetPoolDetailByPath = (
   const { poolRepository } = useGnoswapContext();
   const { currentChainId } = useWallet();
   const router = useCustomRouter();
-  const queryClient = useQueryClient();
   const queryKey = poolDetailQueryKey(currentChainId, path);
 
   return useQuery<PoolDetailModel, Error>({
@@ -59,8 +58,8 @@ export const useGetPoolDetailByPath = (
       }
     },
     retry: (failureCount, error) => !isMissingPoolDetail(error) && failureCount < 3,
-    retryOnMount: !isMissingPoolDetail(queryClient.getQueryState(queryKey)?.error),
-    refetchOnMount: (query: Query<PoolDetailModel, Error>) => !isMissingPoolDetail(query.state.error),
+    retryOnMount: true,
+    refetchOnMount: true,
     refetchOnReconnect: (query: Query<PoolDetailModel, Error>) => !isMissingPoolDetail(query.state.error),
     refetchInterval: (_data: PoolDetailModel | undefined, query: Query<PoolDetailModel, Error>) =>
       isMissingPoolDetail(query.state.error) ? false : REFETCH_INTERVAL,
