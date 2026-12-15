@@ -201,7 +201,10 @@ export function usePortfolioClaim() {
       };
 
       const signer = await currentAccount(walletClient);
-      let preflight = await preparePortfolioClaim({ targets, account: signer, provider: rpcProvider, transactionService, claimAll: options?.claimAll });
+      let preflight = await preparePortfolioClaim({
+        targets, account: signer, provider: rpcProvider, transactionService, claimAll: options?.claimAll,
+        adena: walletClient.getWalletType() === "ADENA",
+      });
       if (preflight.status === "limit") return { status: "limit" as const };
       requireCurrentWallet(walletClient);
 

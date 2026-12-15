@@ -45,15 +45,34 @@ function setup() {
   };
   const transactionService = new TransactionServiceImpl(null, {} as WalletClient);
   const createDocument = jest.spyOn(transactionService, "createDocument");
-  const prepare = (targets: PortfolioRewardClaimTarget[] = [target], claimAll = false) => preparePortfolioClaim({
+  const prepare = (targets: PortfolioRewardClaimTarget[] = [target], claimAll = false, adena = false) => preparePortfolioClaim({
     targets,
     account,
     claimAll,
+    adena,
     provider: provider as unknown as GnoProvider,
     transactionService,
   });
   return { provider, createDocument, prepare };
 }
+
+it.each([
+  [3_000_000_000, true, true, 2_000_000_000],
+  [1_500_000_000, true, true, 1_500_000_000],
+  [-1, true, true, 2_000_000_000],
+  [3_000_000_000, true, false, 3_000_000_000],
+  [3_000_000_000, false, true, 3_000_000_000],
+] as const)("chooses estimate gas for max=%s claimAll=%s adena=%s", async (maxGas, all, adena, expected) => {
+  const { prepare, provider } = setup();
+  provider.getCurrentConsensusParams.mockResolvedValue({ block: { maxGas, maxTxBytes: 100000, maxDataBytes: 100000 } });
+  provider.simulateTx.mockResolvedValue({ gasUsed: String(expected), storageDeposit: "0" });
+  const result = await prepare([target], all, adena);
+  expect(provider.simulateTx.mock.calls[0][0].fee.gas_wanted).toBe(BigInt(expected));
+  expect(result.status).toBe("ready");
+  if (maxGas === 3_000_000_000 && all && adena) {
+    expect(provider.simulateTx.mock.calls[1][0].fee.gas_wanted).toBe(2_400_000_000n);
+  }
+});
 
 it("builds all reward actions, deduplicates shared targets and mint, and never collects principal", async () => {
   const { prepare, provider, createDocument } = setup();

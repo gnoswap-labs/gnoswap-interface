@@ -161,11 +161,13 @@ export async function preparePortfolioClaim({
   provider,
   transactionService,
   claimAll = false,
+  adena = false,
 }: {
   targets: PortfolioRewardClaimTarget[];
   account: AccountInfo;
   memo?: string;
   claimAll?: boolean;
+  adena?: boolean;
   provider: GnoProvider;
   transactionService: TransactionService;
 }): Promise<PortfolioClaimPreflight> {
@@ -195,7 +197,10 @@ export async function preparePortfolioClaim({
 
   const maxBytes = Math.min(limits.maxTxBytes, limits.maxDataBytes);
   const maxGas = limits.maxGas > 0 ? limits.maxGas : undefined;
-  const simulationGas = maxGas ?? DEFAULT_GAS_WANTED;
+  // Adena re-simulates approval requests with a fixed 2B ceiling, independent of the offered gas.
+  const simulationGas = claimAll && adena
+    ? Math.min(maxGas ?? Infinity, 2_000_000_000)
+    : maxGas ?? DEFAULT_GAS_WANTED;
   const transactionAccount = {
     address: account.address,
     accountNumber: account.accountNumber,
