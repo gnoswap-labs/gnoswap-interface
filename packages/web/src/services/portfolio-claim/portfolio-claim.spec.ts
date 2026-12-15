@@ -15,7 +15,6 @@ jest.mock("@constants/environment.constant", () => ({
   PACKAGE_STAKER_PATH: "staker_path",
   PACKAGE_GOVERNANCE_STAKER_PATH: "governance_path",
   PACKAGE_LAUNCHPAD_PATH: "launchpad_path",
-  PACKAGE_EMISSION_PATH: "emission_path",
   GNS_TOKEN_PATH: "gns",
   XGNS_TOKEN_PATH: "xgns",
   WRAPPED_GNOT_PATH: "wugnot",
@@ -62,7 +61,7 @@ it("caps the buffered final gas without querying consensus parameters", async ()
   expect(provider.simulateTx.mock.calls[1][0].fee.gas_wanted).toBe(2_000_000_000n);
 });
 
-it("builds all reward actions, deduplicates shared targets and mint, and never collects principal", async () => {
+it("builds all reward actions, deduplicates shared targets, and never collects principal", async () => {
   const { prepare, provider, createDocument } = setup();
   const result = await prepare([
     target,
@@ -79,7 +78,6 @@ it("builds all reward actions, deduplicates shared targets and mint, and never c
   if (result.status !== "ready") return;
   const calls = result.claim.messages.filter(isContractMessage);
   expect(calls.map(message => [message.pkg_path, message.func, message.args])).toEqual([
-    ["emission_path", "MintAndDistributeGns", []],
     ["position_path", "CollectFee", ["1"]],
     ["staker_path", "CollectReward", ["1"]],
     ["governance_path", "CollectProtocolFeeReward", ["token-a"]],
