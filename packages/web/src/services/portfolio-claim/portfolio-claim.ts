@@ -161,13 +161,11 @@ export async function preparePortfolioClaim({
   provider,
   transactionService,
   claimAll = false,
-  adena = false,
 }: {
   targets: PortfolioRewardClaimTarget[];
   account: AccountInfo;
   memo?: string;
   claimAll?: boolean;
-  adena?: boolean;
   provider: GnoProvider;
   transactionService: TransactionService;
 }): Promise<PortfolioClaimPreflight> {
@@ -197,10 +195,6 @@ export async function preparePortfolioClaim({
 
   const maxBytes = Math.min(limits.maxTxBytes, limits.maxDataBytes);
   const maxGas = limits.maxGas > 0 ? limits.maxGas : undefined;
-  // Adena re-simulates approval requests with a fixed 2B ceiling, independent of the offered gas.
-  const simulationGas = claimAll && adena
-    ? Math.min(maxGas ?? Infinity, 2_000_000_000)
-    : maxGas ?? DEFAULT_GAS_WANTED;
   const transactionAccount = {
     address: account.address,
     accountNumber: account.accountNumber,
@@ -219,7 +213,7 @@ export async function preparePortfolioClaim({
       return { status: "ready" as const, gasUsed };
     } catch (error) {
       if (/^Failed to simulate the transaction: \/std\.OutOfGasError$/.test(errorText(error)) &&
-          (claimAll || (maxGas !== undefined && BigNumber(gasWanted).isEqualTo(maxGas)))) {
+          (claimAll || (maxGas !== undefined && BigNumber(gasWanted).isGreaterThanOrEqualTo(maxGas)))) {
         return { status: "limit" as const };
       }
       if (error instanceof PortfolioClaimError) throw error;
@@ -232,7 +226,7 @@ export async function preparePortfolioClaim({
     ...(await transactionService.createDocument({ messages, memo, account: transactionAccount })),
     chain_id: account.chainId,
   };
-  const estimate = await simulate(document, simulationGas, "1");
+  const estimate = await simulate(document, DEFAULT_GAS_WANTED, "1");
   if (estimate.status === "limit") return estimate;
   if (maxGas !== undefined && estimate.gasUsed.isGreaterThan(maxGas)) return { status: "limit" };
 
