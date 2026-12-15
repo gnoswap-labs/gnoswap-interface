@@ -48,13 +48,13 @@ jest.mock("@hooks/common/use-transaction-event-store", () => ({
     return {
       enqueueEvent: (options: {
         txHash: string;
-        onUpdate: (status: string, data: string[] | null) => Promise<void>;
+        onUpdate: (status: string, data: string[] | null, errorType?: string) => Promise<void>;
         onEmit: (status: string) => Promise<void>;
       }) => {
         mockEnqueueEvent(options);
         eventStore.addEvent(
           options.txHash,
-          (result: { status: string; data: string[] | null }) => options.onUpdate(result.status, result.data),
+          (result: { status: string; data: string[] | null; errorType?: string }) => options.onUpdate(result.status, result.data, result.errorType),
           (result: { status: string }) => options.onEmit(result.status),
         );
       },
@@ -207,6 +207,42 @@ it.each([
     await expect(result.current.claim([target])).rejects.toMatchObject({ kind });
   });
   expect(mockFeedback.broadcastError).toHaveBeenCalledWith(expect.objectContaining({ title }));
+});
+
+it.each([true, false])("routes wallet out of gas only for Claim All (claimAll: %s)", async claimAll => {
+  const { result, wallet } = setup();
+  wallet.sendTransaction.mockResolvedValue({ code: 4001, status: "failure", type: "TRANSACTION_FAILED", message: "out of gas", data: null });
+  await act(async () => {
+    if (claimAll) await expect(result.current.claim([target], { claimAll })).resolves.toEqual({ status: "limit" });
+    else await expect(result.current.claim([target], { claimAll })).rejects.toMatchObject({ kind: "wallet" });
+  });
+  if (claimAll) expect(mockCloseModal).toHaveBeenCalled();
+});
+
+it("does not treat a generic Claim All wallet failure as out of gas", async () => {
+  const { result, wallet } = setup();
+  wallet.sendTransaction.mockResolvedValue({ code: 4001, status: "failure", type: "TRANSACTION_FAILED", message: "transaction failed", data: null });
+  await act(async () => {
+    await expect(result.current.claim([target], { claimAll: true })).rejects.toMatchObject({ kind: "wallet" });
+  });
+});
+
+it("routes a thrown wallet out-of-gas error to split guidance", async () => {
+  const { result, wallet } = setup();
+  wallet.sendTransaction.mockRejectedValue(new Error("out of gas"));
+  await act(async () => {
+    await expect(result.current.claim([target], { claimAll: true })).resolves.toEqual({ status: "limit" });
+  });
+  expect(mockCloseModal).toHaveBeenCalled();
+});
+
+it("preserves wallet rejection for Claim All even if the message mentions out of gas", async () => {
+  const { result, wallet } = setup();
+  wallet.sendTransaction.mockResolvedValue({ code: 4000, status: "failure", type: "TRANSACTION_REJECTED", message: "out of gas", data: null });
+  await act(async () => {
+    await expect(result.current.claim([target], { claimAll: true })).rejects.toMatchObject({ kind: "rejected" });
+  });
+  expect(mockFeedback.broadcastRejected).toHaveBeenCalled();
 });
 
 it("uses preflight feedback when the wallet account lookup fails before submission", async () => {
@@ -672,6 +708,42 @@ it("does not refresh after an on-chain failure", async () => {
   expect(mockFeedback.broadcastError).toHaveBeenCalled();
 });
 
+it.each([
+  [true, "/std.OutOfGasError", "limit"],
+  [false, "/std.OutOfGasError", "confirmation"],
+  [true, "/vm.OtherError", "confirmation"],
+  [true, undefined, "confirmation"],
+] as const)("routes confirmed failure by evidence and Claim All scope (%s, %s)", async (claimAll, errorType, expected) => {
+  const { result, invalidate } = setup();
+  let claim!: ClaimPromise;
+  act(() => { claim = result.current.claim([target], { claimAll }); });
+  const outcome = claim.catch(error => error);
+  await waitFor(() => expect(mockEventStore.addEvent).toHaveBeenCalledTimes(1));
+  const [, onUpdate, onEmit] = mockEventStore.addEvent.mock.calls[0];
+  await act(async () => {
+    await onUpdate({ status: "FAILED", data: [], errorType });
+    if (expected === "limit") expect(await outcome).toEqual({ status: "limit" });
+    else expect(await outcome).toMatchObject({ kind: expected });
+    await onEmit({ status: "FAILED" });
+  });
+  expect(invalidate).not.toHaveBeenCalled();
+  if (expected === "limit") expect(mockCloseModal).toHaveBeenCalled();
+});
+
+it("routes an out-of-gas wallet result with a hash only after failure confirmation", async () => {
+  const { result, wallet } = setup();
+  wallet.sendTransaction.mockResolvedValue({ code: 4001, status: "failure", type: "TRANSACTION_FAILED", message: "out of gas", data: { hash: "txhash" } });
+  let claim!: ClaimPromise;
+  act(() => { claim = result.current.claim([target], { claimAll: true }); });
+  await waitFor(() => expect(mockEventStore.addEvent).toHaveBeenCalledTimes(1));
+  const [, onUpdate, onEmit] = mockEventStore.addEvent.mock.calls[0];
+  await act(async () => {
+    await onUpdate({ status: "FAILED", data: [] });
+    await expect(claim).resolves.toEqual({ status: "limit" });
+    await onEmit({ status: "FAILED" });
+  });
+});
+
 it("remeasures an edited social-wallet memo before sending, without signing during preflight", async () => {
   const { result, wallet } = setup("SOCIAL_WALLET");
   const updated = { ...prepared, claim: { ...prepared.claim, document: { ...document, memo: "edited" }, gasFee: "145" } };
@@ -704,6 +776,19 @@ it("reports edited social-wallet memo preflight failures before submission", asy
     title: "Modal:confirm.claimError.preflight.title",
     description: "Modal:confirm.claimError.preflight.desc",
   }));
+});
+
+it("preserves Claim All scope when re-simulating an edited approval", async () => {
+  const { result, wallet } = setup("SOCIAL_WALLET");
+  jest.mocked(preparePortfolioClaim).mockResolvedValueOnce(prepared).mockResolvedValueOnce({ status: "limit" });
+  jest.mocked(showTransactionApprovalModal).mockResolvedValueOnce({ ...document, memo: "edited" });
+  await act(async () => {
+    await expect(result.current.claim([target], { claimAll: true })).resolves.toEqual({ status: "limit" });
+  });
+  expect(preparePortfolioClaim).toHaveBeenCalledTimes(2);
+  expect(preparePortfolioClaim).toHaveBeenNthCalledWith(1, expect.objectContaining({ claimAll: true }));
+  expect(preparePortfolioClaim).toHaveBeenNthCalledWith(2, expect.objectContaining({ claimAll: true, memo: "edited" }));
+  expect(wallet.sendTransaction).not.toHaveBeenCalled();
 });
 
 // The query client accepts either a key or a filter object.

@@ -6,7 +6,7 @@ import { PortfolioRewardClaimTarget } from "@models/portfolio/portfolio-rewards-
 export interface PortfolioRewardClaimExecutor {
   claim: (
     targets: PortfolioRewardClaimTarget[],
-    options: { usdValue: string | null; subject?: string },
+    options: { usdValue: string | null; subject?: string; claimAll?: boolean },
   ) => Promise<{ status: "success" | "limit" | "rechecked" }>;
   isClaiming: boolean;
   refreshingTargetIds: ReadonlySet<string>;
@@ -85,7 +85,7 @@ export const usePortfolioRewardClaimControls = (
       inFlight.current = true;
       setClaimingKey(key);
       const claimGeneration = generation.current;
-      executeClaim(targets, subject === undefined ? { usdValue } : { usdValue, subject })
+      executeClaim(targets, key === CLAIM_ALL_KEY ? { usdValue, claimAll: true } : subject === undefined ? { usdValue } : { usdValue, subject })
         .then(({ status }) => {
           if (status === "rechecked") return;
           if (scopeRef.current !== claimScope || generation.current !== claimGeneration) return;

@@ -15,7 +15,7 @@ import { isCurrentWallet } from "@hooks/wallet/data/use-wallet.util";
 import { PortfolioRewardClaimTarget, PortfolioRewardSectionType, PortfolioRewardsModel } from "@models/portfolio/portfolio-rewards-model";
 import { QUERY_KEY } from "@query/query-keys";
 import { DexEvent } from "@repositories/common";
-import { PortfolioClaimError, preparePortfolioClaim } from "@services/portfolio-claim/portfolio-claim";
+import { isPortfolioClaimOutOfGas, PortfolioClaimError, preparePortfolioClaim } from "@services/portfolio-claim/portfolio-claim";
 import { CommonState, WalletState } from "@states/index";
 import { makeRandomId } from "@utils/common";
 import { formatOtherPrice } from "@utils/new-number-utils";
@@ -127,7 +127,7 @@ export function usePortfolioClaim() {
 
   const claim = useCallback(async (
     targets: PortfolioRewardClaimTarget[],
-    options?: { usdValue?: string | null; subject?: string },
+    options?: { usdValue?: string | null; subject?: string; claimAll?: boolean },
   ) => {
     if (busy.current) throw new PortfolioClaimError("wallet", "A claim is already in progress");
     const keys = targets.map(target => JSON.stringify([currentChainId, account?.address, target.id]));
@@ -201,7 +201,7 @@ export function usePortfolioClaim() {
       };
 
       const signer = await currentAccount(walletClient);
-      let preflight = await preparePortfolioClaim({ targets, account: signer, provider: rpcProvider, transactionService });
+      let preflight = await preparePortfolioClaim({ targets, account: signer, provider: rpcProvider, transactionService, claimAll: options?.claimAll });
       if (preflight.status === "limit") return { status: "limit" as const };
       requireCurrentWallet(walletClient);
 
@@ -220,6 +220,7 @@ export function usePortfolioClaim() {
             account: signer,
             provider: rpcProvider,
             transactionService,
+            claimAll: options?.claimAll,
             memo: approved.memo,
           });
           if (preflight.status === "limit") return { status: "limit" as const };
@@ -298,6 +299,10 @@ export function usePortfolioClaim() {
       if (outcome.kind === "error") {
         const message = response.message || "Transaction was not accepted";
         const feeInsufficient = /insufficient[\s\w-]*fees?|fees?[\s\w-]*insufficient/i.test(message);
+        if (options?.claimAll && !feeInsufficient && isPortfolioClaimOutOfGas(message)) {
+          closePendingModal();
+          return { status: "limit" as const };
+        }
         throw new PortfolioClaimError(feeInsufficient ? "fee" : "wallet", message);
       }
 
@@ -346,7 +351,7 @@ export function usePortfolioClaim() {
         refreshSessions.current.add({ targets: rewardTargets, scheduler });
         scheduler.start();
       };
-      const confirmation = new Promise<"success" | "failed" | "pending">(resolve => {
+      const confirmation = new Promise<"success" | "failed" | "limit" | "pending">(resolve => {
         const timeout = window.setTimeout(() => resolve("pending"), CLAIM_CONFIRMATION_TIMEOUT_MS);
         enqueueEvent({
           txHash,
@@ -354,7 +359,7 @@ export function usePortfolioClaim() {
           checkWugnotTransfer: true,
           requireMountedScope: true,
           formatData: () => messageData,
-          onUpdate: async status => {
+          onUpdate: async (status, _data, errorType) => {
             if (status === "PENDING") return;
             window.clearTimeout(timeout);
             keys.forEach(key => {
@@ -366,7 +371,8 @@ export function usePortfolioClaim() {
               void refreshRelated().catch(error => console.warn("Could not refresh confirmed claim", error));
               resolve("success");
             } else {
-              resolve("failed");
+              resolve(options?.claimAll && (errorType === "/std.OutOfGasError" ||
+                (!errorType && isPortfolioClaimOutOfGas(response.message))) ? "limit" : "failed");
             }
           },
           onEmit: async status => {
@@ -391,6 +397,10 @@ export function usePortfolioClaim() {
         showPending(pending);
         throw new ClaimConfirmationPending(txHash);
       }
+      if (confirmationStatus === "limit") {
+        closePendingModal();
+        return { status: "limit" as const };
+      }
       if (confirmationStatus === "failed") {
         throw new PortfolioClaimError("confirmation", "The claim failed on chain");
       }
@@ -401,6 +411,11 @@ export function usePortfolioClaim() {
       }
       return { status: "success" as const };
     } catch (error) {
+      if (options?.claimAll && walletSubmissionStarted && !(error instanceof PortfolioClaimError) &&
+          !(error instanceof ClaimConfirmationPending) && isPortfolioClaimOutOfGas(error)) {
+        closePendingModal();
+        return { status: "limit" as const };
+      }
       if (trackingStarted && !isCurrentWallet(store, account, walletClient)) {
         closePendingModal();
       } else if (!(error instanceof ClaimConfirmationPending) && canShowResult()) {

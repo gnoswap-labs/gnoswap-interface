@@ -59,11 +59,12 @@ describe("usePortfolioRewardClaimControls", () => {
     act(() => result.current.claimAll([emission, fee], "10"));
     expect(result.current).toMatchObject({ isClaiming: true, isClaimingAll: true, claimingKey: null });
     await waitFor(() => expect(result.current.isClaiming).toBe(false));
-    expect(claim).toHaveBeenCalledWith([emission, fee], { usdValue: "10" });
+    expect(claim).toHaveBeenCalledWith([emission, fee], { usdValue: "10", claimAll: true });
     expect(result.current).toMatchObject({ limitExceeded: true, limitNotice: 1 });
 
     act(() => result.current.claimAll([emission], "10"));
     await waitFor(() => expect(result.current.isClaiming).toBe(false));
+    expect(claim).toHaveBeenCalledWith([emission], { usdValue: "10", claimAll: true });
     expect(result.current).toMatchObject({ limitExceeded: true, limitNotice: 1 });
 
     act(() => result.current.claimAll([fee], null));
@@ -86,8 +87,9 @@ describe("usePortfolioRewardClaimControls", () => {
 
     act(() => result.current.claimAll([emission, fee], null));
     await finish();
-    act(() => result.current.claim(fee.id, [fee], null));
+    act(() => result.current.claim(fee.id, [fee], null, "Swap fees"));
     await finish();
+    expect(claim).toHaveBeenCalledWith([fee], { usdValue: null, subject: "Swap fees" });
     act(() => result.current.claim(emission.id, [emission], null));
     await finish();
     expect(result.current.limitedKeys).toEqual(new Set([fee.id, emission.id]));

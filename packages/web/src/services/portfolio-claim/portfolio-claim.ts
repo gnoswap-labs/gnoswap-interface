@@ -134,6 +134,10 @@ function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
+export function isPortfolioClaimOutOfGas(error: unknown): boolean {
+  return /(?:\/std\.OutOfGasError\b|\bout of gas\b)/i.test(errorText(error));
+}
+
 function simulationError(error: unknown): PortfolioClaimError {
   const message = errorText(error);
   const insufficient = /insufficient(?:\s|\w)*(?:funds|coins|balance)|(?:funds|coins|balance)(?:\s|\w)*insufficient/i.test(message);
@@ -152,10 +156,12 @@ export async function preparePortfolioClaim({
   memo = CLAIM_MEMO,
   provider,
   transactionService,
+  claimAll = false,
 }: {
   targets: PortfolioRewardClaimTarget[];
   account: AccountInfo;
   memo?: string;
+  claimAll?: boolean;
   provider: GnoProvider;
   transactionService: TransactionService;
 }): Promise<PortfolioClaimPreflight> {
@@ -203,8 +209,8 @@ export async function preparePortfolioClaim({
       }
       return { status: "ready" as const, gasUsed };
     } catch (error) {
-      if (maxGas !== undefined && BigNumber(gasWanted).isEqualTo(maxGas) &&
-          /^Failed to simulate the transaction: \/std\.OutOfGasError$/.test(errorText(error))) {
+      if (/^Failed to simulate the transaction: \/std\.OutOfGasError$/.test(errorText(error)) &&
+          (claimAll || (maxGas !== undefined && BigNumber(gasWanted).isEqualTo(maxGas)))) {
         return { status: "limit" as const };
       }
       if (error instanceof PortfolioClaimError) throw error;

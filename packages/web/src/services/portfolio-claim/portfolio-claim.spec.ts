@@ -45,9 +45,10 @@ function setup() {
   };
   const transactionService = new TransactionServiceImpl(null, {} as WalletClient);
   const createDocument = jest.spyOn(transactionService, "createDocument");
-  const prepare = (targets: PortfolioRewardClaimTarget[] = [target]) => preparePortfolioClaim({
+  const prepare = (targets: PortfolioRewardClaimTarget[] = [target], claimAll = false) => preparePortfolioClaim({
     targets,
     account,
+    claimAll,
     provider: provider as unknown as GnoProvider,
     transactionService,
   });
@@ -153,6 +154,28 @@ it("does not call an out-of-gas final simulation a chain limit below the block m
   await expect(prepare()).rejects.toMatchObject({ kind: "simulation" });
   expect(provider.simulateTx).toHaveBeenCalledTimes(2);
   expect(provider.simulateTx.mock.calls[1][0].fee.gas_wanted).toBe(1200n);
+});
+
+it.each([
+  ["first simulation at the maximum", 10000000, false],
+  ["first simulation with unbounded block gas", -1, false],
+  ["final simulation below the maximum", 10000000, true],
+  ["final simulation with unbounded block gas", -1, true],
+])("routes Claim All out of gas in %s to split guidance", async (_label, maxGas, final) => {
+  const { prepare, provider } = setup();
+  provider.getCurrentConsensusParams.mockResolvedValue({
+    block: { maxTxBytes: 100000, maxDataBytes: 100000, maxGas, maxBlockBytes: 100000, timeIotaMs: 1 },
+  });
+  if (final) provider.simulateTx.mockResolvedValueOnce({ gasUsed: "1000", storageDeposit: "0" });
+  provider.simulateTx.mockRejectedValueOnce(new Error("Failed to simulate the transaction: /std.OutOfGasError"));
+  await expect(prepare([target], true)).resolves.toEqual({ status: "limit" });
+  expect(provider.simulateTx).toHaveBeenCalledTimes(final ? 2 : 1);
+});
+
+it("keeps unrelated Claim All simulation failures as errors", async () => {
+  const { prepare, provider } = setup();
+  provider.simulateTx.mockRejectedValueOnce(new Error("Failed to simulate the transaction: /vm.OtherError"));
+  await expect(prepare([target], true)).rejects.toMatchObject({ kind: "simulation" });
 });
 
 it("detects the aggregate gas limit before any transaction is sent", async () => {

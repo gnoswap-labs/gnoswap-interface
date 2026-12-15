@@ -131,6 +131,7 @@ export class TransactionEventStore implements EventStore<ResponseDataType> {
               status,
               emitNumber: result?.height || null,
               data: result?.data || null,
+              errorType: result.errorType,
             };
           })
           .catch(() => null),
@@ -198,6 +199,7 @@ export class TransactionEventStore implements EventStore<ResponseDataType> {
     height: number;
     hasError: boolean;
     data: ResponseDataType;
+    errorType?: string;
   } | null> {
     const result = await this.networkClient.get("/tx?hash=" + makeRpcTransactionHash(transactionHash));
 
@@ -213,6 +215,9 @@ export class TransactionEventStore implements EventStore<ResponseDataType> {
         height,
         hasError,
         data: [],
+        errorType: typeof response.Error === "object"
+          ? response.Error["@type"] ?? response.Error.type_url
+          : undefined,
       };
     }
 

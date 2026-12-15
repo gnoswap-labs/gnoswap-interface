@@ -697,7 +697,7 @@ describe("claimable rewards breakdown", () => {
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: "Wallet:overral.claimAll.btn" }));
     expect(await screen.findByRole("tooltip")).toHaveTextContent("Wallet:overral.claimAll.limit");
-    expect(execute).toHaveBeenCalledWith([fee, emission], { usdValue: "667" });
+    expect(execute).toHaveBeenCalledWith([fee, emission], { usdValue: "667", claimAll: true });
     await user.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("tooltip")).toBeNull());
     await user.click(screen.getByRole("button", {
@@ -731,6 +731,7 @@ describe("claimable rewards breakdown", () => {
       name: "Wallet:overral.claimAll.limitIcon Wallet:overral.claimAll.btn",
     }));
     await waitFor(() => expect(execute).toHaveBeenCalledTimes(3));
+    expect(execute).toHaveBeenLastCalledWith([emission], { usdValue: "660", claimAll: true });
     const reopened = await screen.findByRole("tooltip");
     expect(reopened).toHaveTextContent("Wallet:overral.claimAll.limit");
     await waitFor(() =>
