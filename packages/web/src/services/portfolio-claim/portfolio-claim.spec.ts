@@ -37,32 +37,29 @@ const target: PortfolioRewardClaimTarget = { id: "fee-1", type: "LP_FEE", positi
 
 function setup() {
   const provider = {
-    getCurrentConsensusParams: jest.fn().mockResolvedValue({
-      block: { maxTxBytes: 100000, maxDataBytes: 1000000, maxGas: 10000000, maxBlockBytes: 1000000, timeIotaMs: 1 },
-    }),
     getGasPriceExact: jest.fn().mockResolvedValue("0.1"),
     simulateTx: jest.fn().mockResolvedValue({ gasUsed: "1000", storageDeposit: "0" }),
   };
   const transactionService = new TransactionServiceImpl(null, {} as WalletClient);
   const createDocument = jest.spyOn(transactionService, "createDocument");
-  const prepare = (targets: PortfolioRewardClaimTarget[] = [target], claimAll = false) => preparePortfolioClaim({
-    targets,
-    account,
-    claimAll,
-    provider: provider as unknown as GnoProvider,
-    transactionService,
-  });
+  const prepare = (targets: PortfolioRewardClaimTarget[] = [target], claimAll = false, memo?: string) =>
+    preparePortfolioClaim({
+      targets,
+      account,
+      claimAll,
+      memo,
+      provider: provider as unknown as GnoProvider,
+      transactionService,
+    });
   return { provider, createDocument, prepare };
 }
 
-it.each([3_000_000_000, 1_500_000_000, -1])("uses a fixed estimate but respects the final chain limit %s", async maxGas => {
+it("caps the buffered final gas without querying consensus parameters", async () => {
   const { prepare, provider } = setup();
-  provider.getCurrentConsensusParams.mockResolvedValue({ block: { maxGas, maxTxBytes: 100000, maxDataBytes: 100000 } });
-  const used = Math.min(2_000_000_000, maxGas > 0 ? maxGas : Infinity);
-  provider.simulateTx.mockResolvedValue({ gasUsed: String(used), storageDeposit: "0" });
-  await expect(prepare([target], true)).resolves.toMatchObject({ status: "ready", claim: { gasWanted: String(used) } });
+  provider.simulateTx.mockResolvedValue({ gasUsed: "1900000000", storageDeposit: "0" });
+  await expect(prepare([target], true)).resolves.toMatchObject({ status: "ready", claim: { gasWanted: "2000000000" } });
   expect(provider.simulateTx.mock.calls[0][0].fee.gas_wanted).toBe(2_000_000_000n);
-  expect(provider.simulateTx.mock.calls[1][0].fee.gas_wanted).toBe(BigInt(used));
+  expect(provider.simulateTx.mock.calls[1][0].fee.gas_wanted).toBe(2_000_000_000n);
 });
 
 it("builds all reward actions, deduplicates shared targets and mint, and never collects principal", async () => {
@@ -108,9 +105,6 @@ it("builds all reward actions, deduplicates shared targets and mint, and never c
 
 it("uses the fixed first estimate and exactly two simulations for an individual claim", async () => {
   const { prepare, provider } = setup();
-  provider.getCurrentConsensusParams.mockResolvedValue({
-    block: { maxTxBytes: 100000, maxDataBytes: 1000000, maxGas: 3000000000, maxBlockBytes: 1000000, timeIotaMs: 1 },
-  });
   await expect(prepare()).resolves.toMatchObject({ status: "ready" });
   expect(provider.simulateTx).toHaveBeenCalledTimes(2);
   expect(provider.simulateTx.mock.calls[0][0].fee.gas_wanted).toBe(2_000_000_000n);
@@ -138,28 +132,17 @@ it("refuses malformed targets instead of silently skipping them", async () => {
 
 it("reports a true serialized transaction size limit before simulating or signing", async () => {
   const { prepare, provider } = setup();
-  provider.getCurrentConsensusParams.mockResolvedValue({
-    block: { maxTxBytes: 1, maxDataBytes: 100000, maxGas: 10000000, maxBlockBytes: 100000, timeIotaMs: 1 },
-  });
-  await expect(prepare()).resolves.toEqual({ status: "limit" });
+  await expect(prepare([target], true, "x".repeat(1_000_000))).resolves.toEqual({ status: "limit" });
   expect(provider.simulateTx).not.toHaveBeenCalled();
 });
 
-it("reports out of gas as a limit only when simulation used the chain's maximum block gas", async () => {
+it("reports out of gas at the fixed estimate limit", async () => {
   const { prepare, provider } = setup();
-  provider.getCurrentConsensusParams.mockResolvedValue({
-    block: { maxTxBytes: 100000, maxDataBytes: 100000, maxGas: 2_000_000_000, maxBlockBytes: 100000, timeIotaMs: 1 },
-  });
   provider.simulateTx.mockRejectedValue(new Error("Failed to simulate the transaction: /std.OutOfGasError"));
   await expect(prepare()).resolves.toEqual({ status: "limit" });
-
-  provider.getCurrentConsensusParams.mockResolvedValue({
-    block: { maxTxBytes: 100000, maxDataBytes: 100000, maxGas: -1, maxBlockBytes: 100000, timeIotaMs: 1 },
-  });
-  await expect(prepare()).rejects.toMatchObject({ kind: "simulation" });
 });
 
-it("does not call an out-of-gas final simulation a chain limit below the block maximum", async () => {
+it("keeps an individual final simulation OOG below the fixed ceiling as a simulation error", async () => {
   const { prepare, provider } = setup();
   provider.simulateTx
     .mockResolvedValueOnce({ gasUsed: "1000", storageDeposit: "0" })
@@ -169,16 +152,8 @@ it("does not call an out-of-gas final simulation a chain limit below the block m
   expect(provider.simulateTx.mock.calls[1][0].fee.gas_wanted).toBe(1200n);
 });
 
-it.each([
-  ["first simulation at the maximum", 10000000, false],
-  ["first simulation with unbounded block gas", -1, false],
-  ["final simulation below the maximum", 10000000, true],
-  ["final simulation with unbounded block gas", -1, true],
-])("routes Claim All out of gas in %s to split guidance", async (_label, maxGas, final) => {
+it.each([false, true])("routes Claim All out of gas to split guidance (final: %s)", async final => {
   const { prepare, provider } = setup();
-  provider.getCurrentConsensusParams.mockResolvedValue({
-    block: { maxTxBytes: 100000, maxDataBytes: 100000, maxGas, maxBlockBytes: 100000, timeIotaMs: 1 },
-  });
   if (final) provider.simulateTx.mockResolvedValueOnce({ gasUsed: "1000", storageDeposit: "0" });
   provider.simulateTx.mockRejectedValueOnce(new Error("Failed to simulate the transaction: /std.OutOfGasError"));
   await expect(prepare([target], true)).resolves.toEqual({ status: "limit" });

@@ -100,6 +100,43 @@ it("refreshes immediately and at exponential offsets, then waits for regular que
   expect(scheduler.phase).toBe("done");
 });
 
+it("bounds the lock for successful flat or increased shared rewards without unlocking immediately", async () => {
+  jest.useFakeTimers();
+  const protocol: PortfolioRewardClaimTarget = { id: "protocol", type: "GOV_PROTOCOL", tokenPath: "token" };
+  const row = { tokenPath: "token", amount: "100", claimTargetIds: [governance.id, protocol.id] };
+  const targets = [governance, protocol];
+  const snapshots = captureRewardRefreshTargets(targets, () => rewards("GNS_DELEGATION_REWARDS", targets, [row]));
+  const scheduler = createRewardRefreshScheduler(targets.map(target => target.id), async () => {}, jest.fn());
+  scheduler.start();
+  const flat = rewards("GNS_DELEGATION_REWARDS", targets, [row]);
+  for (const snapshot of snapshots) {
+    expect(rewardTargetDecreased(snapshot, flat)).toBe(false);
+    scheduler.observe(snapshot.id);
+  }
+  await jest.advanceTimersByTimeAsync(61_999);
+  expect([...scheduler.remaining]).toEqual([governance.id, protocol.id]);
+  const increased = rewards("GNS_DELEGATION_REWARDS", targets, [{ ...row, amount: "110" }]);
+  expect(snapshots.every(snapshot => !rewardTargetDecreased(snapshot, increased))).toBe(true);
+  await jest.advanceTimersByTimeAsync(1);
+  expect(scheduler.phase).toBe("done");
+  expect([...scheduler.remaining]).toEqual([]);
+});
+
+it("keeps unobserved targets locked after the fallback delay until a successful update", async () => {
+  jest.useFakeTimers();
+  const changed = jest.fn();
+  const scheduler = createRewardRefreshScheduler(["fee", "governance"], async () => {}, changed);
+  scheduler.start();
+  scheduler.observe("fee");
+  await jest.advanceTimersByTimeAsync(62_000);
+  expect([...scheduler.remaining]).toEqual(["governance"]);
+  scheduler.observe("unrelated");
+  expect([...scheduler.remaining]).toEqual(["governance"]);
+  scheduler.observe("governance");
+  expect(scheduler.phase).toBe("done");
+  expect([...scheduler.remaining]).toEqual([]);
+});
+
 it("coalesces elapsed offsets and cancels outstanding work when resolved or cancelled", async () => {
   jest.useFakeTimers();
   const first = createDeferred<void>();

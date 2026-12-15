@@ -338,6 +338,14 @@ describe("RewardBreakdownTooltipContent", () => {
     expect(section.querySelector(".targets")).toBeNull();
   });
 
+  it("retains the section limit warning without individual actions when all targets are refreshing", () => {
+    renderClaiming(controls({ limitedKeys: new Set([swapFeesKey]), refreshingTargetIds: new Set([fee17.id, fee42.id]) }));
+    const section = sectionNamed("swapFees");
+    expect(within(section).getByRole("status")).toHaveTextContent("Wallet:overral.rewardBreakdown.itemLimit");
+    expect(within(section).getByRole("button")).toBeDisabled();
+    expect(section.querySelector(".targets")).toBeNull();
+  });
+
   it("keeps unaffected targets claimable when another target in the same section is refreshing", async () => {
     const claimControls = controls({ limitExceeded: false, refreshingTargetIds: new Set([fee17.id]) });
     renderClaiming(claimControls);

@@ -640,9 +640,10 @@ describe("claimable rewards breakdown", () => {
     expect(claimAll).toHaveBeenCalledTimes(1);
   });
 
-  it("reopens the known limit without resimulating, supports keyboard claims, and rechecks a changed selection", async () => {
+  it("rechecks the known limit on another click, supports keyboard claims, and rechecks a changed selection", async () => {
     const execute = jest
       .fn()
+      .mockResolvedValueOnce({ status: "limit" })
       .mockResolvedValueOnce({ status: "limit" })
       .mockResolvedValueOnce({ status: "success" })
       .mockResolvedValueOnce({ status: "limit" });
@@ -705,7 +706,7 @@ describe("claimable rewards breakdown", () => {
     }));
     const tooltip = await screen.findByRole("tooltip");
     expect(tooltip).toHaveTextContent("Wallet:overral.claimAll.limit");
-    expect(execute).toHaveBeenCalledTimes(1);
+    expect(execute).toHaveBeenCalledTimes(2);
 
     const amount = screen.getByText("$667", { selector: ".value.has-tooltip" });
     act(() => amount.focus());
@@ -730,7 +731,7 @@ describe("claimable rewards breakdown", () => {
     await user.click(screen.getByRole("button", {
       name: "Wallet:overral.claimAll.limitIcon Wallet:overral.claimAll.btn",
     }));
-    await waitFor(() => expect(execute).toHaveBeenCalledTimes(3));
+    await waitFor(() => expect(execute).toHaveBeenCalledTimes(4));
     expect(execute).toHaveBeenLastCalledWith([emission], { usdValue: "660", claimAll: true });
     const reopened = await screen.findByRole("tooltip");
     expect(reopened).toHaveTextContent("Wallet:overral.claimAll.limit");

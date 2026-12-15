@@ -72,13 +72,14 @@ describe("usePortfolioRewardClaimControls", () => {
     expect(result.current).toMatchObject({ limitExceeded: false, limitNotice: 1 });
   });
 
-  it("reopens a known limited selection without rerunning it and rechecks a changed selection", async () => {
+  it("rechecks limited selections on manual clicks and clears limits after success", async () => {
     const claim = jest
       .fn()
       .mockResolvedValueOnce({ status: "limit" })
       .mockResolvedValueOnce({ status: "limit" })
       .mockResolvedValueOnce({ status: "limit" })
       .mockResolvedValueOnce({ status: "success" })
+      .mockResolvedValueOnce({ status: "limit" })
       .mockResolvedValueOnce({ status: "limit" })
       .mockResolvedValueOnce({ status: "success" })
       .mockResolvedValueOnce({ status: "limit" });
@@ -105,7 +106,7 @@ describe("usePortfolioRewardClaimControls", () => {
     act(() => result.current.claimAll([emission], null));
     await finish();
     expect(result.current).toMatchObject({ limitExceeded: true, limitNotice: 3 });
-    expect(claim).toHaveBeenCalledTimes(5);
+    expect(claim).toHaveBeenCalledTimes(6);
     act(() => result.current.claimAll([fee], null));
     await finish();
     expect(result.current).toMatchObject({ limitExceeded: false, limitNotice: 3 });
@@ -113,6 +114,26 @@ describe("usePortfolioRewardClaimControls", () => {
     act(() => result.current.claimAll([emission], null));
     await finish();
     expect(result.current).toMatchObject({ limitExceeded: true, limitNotice: 4 });
+  });
+
+  it("requires another click after a limited selection is rechecked", async () => {
+    const claim = jest.fn()
+      .mockResolvedValueOnce({ status: "limit" })
+      .mockResolvedValueOnce({ status: "rechecked" })
+      .mockResolvedValueOnce({ status: "success" });
+    const { result } = renderControls(claim);
+
+    act(() => result.current.claimAll([emission, fee], "10"));
+    await waitFor(() => expect(result.current.isClaiming).toBe(false));
+    act(() => result.current.claimAll([emission, fee], "10"));
+    await waitFor(() => expect(result.current.isClaiming).toBe(false));
+    expect(claim).toHaveBeenCalledTimes(2);
+    expect(result.current.limitExceeded).toBe(true);
+
+    act(() => result.current.claimAll([emission, fee], "10"));
+    await waitFor(() => expect(result.current.isClaiming).toBe(false));
+    expect(claim).toHaveBeenCalledTimes(3);
+    expect(result.current.limitExceeded).toBe(false);
   });
 
   it("runs one claim at a time and recovers after a rejected claim", async () => {

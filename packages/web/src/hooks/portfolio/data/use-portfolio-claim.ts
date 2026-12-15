@@ -12,10 +12,19 @@ import { useSnackbar } from "@hooks/common/use-snackbar";
 import { useTransactionConfirmModal } from "@hooks/common/use-transaction-confirm-modal";
 import { useTransactionEventStore } from "@hooks/common/use-transaction-event-store";
 import { isCurrentWallet } from "@hooks/wallet/data/use-wallet.util";
-import { PortfolioRewardClaimTarget, PortfolioRewardSectionType, PortfolioRewardsModel } from "@models/portfolio/portfolio-rewards-model";
+import {
+  PortfolioRewardClaimTarget,
+  PortfolioRewardSectionType,
+  PortfolioRewardsModel,
+} from "@models/portfolio/portfolio-rewards-model";
 import { QUERY_KEY } from "@query/query-keys";
 import { DexEvent } from "@repositories/common";
-import { isInsufficientClaimBalance, isPortfolioClaimOutOfGas, PortfolioClaimError, preparePortfolioClaim } from "@services/portfolio-claim/portfolio-claim";
+import {
+  isInsufficientClaimBalance,
+  isPortfolioClaimOutOfGas,
+  PortfolioClaimError,
+  preparePortfolioClaim,
+} from "@services/portfolio-claim/portfolio-claim";
 import { CommonState, WalletState } from "@states/index";
 import { makeRandomId } from "@utils/common";
 import { formatOtherPrice } from "@utils/new-number-utils";
@@ -69,6 +78,7 @@ export function usePortfolioClaim() {
   const [isClaiming, setIsClaiming] = useState(false);
   const busy = useRef(false);
   const pendingClaims = useRef(new Map<string, PendingClaim>());
+  const lateLimits = useRef(new Set<ReadonlySet<string>>());
   const refreshSessions = useRef(new Set<RewardRefreshSession>());
   const refreshMounted = useRef(false);
   const [refreshingTargetIds, setRefreshingTargetIds] = useState<ReadonlySet<string>>(() => new Set());
@@ -107,10 +117,9 @@ export function usePortfolioClaim() {
       const data = event.query.state.data as PortfolioRewardsModel | null | undefined;
       for (const session of refreshSessions.current) {
         for (const target of session.targets) {
-          if (target.section === key[3] && session.scheduler.remaining.has(target.id) &&
-              rewardTargetDecreased(target, data)) {
-            session.scheduler.resolve(target.id);
-          }
+          if (target.section !== key[3] || !session.scheduler.remaining.has(target.id)) continue;
+          if (rewardTargetDecreased(target, data)) session.scheduler.resolve(target.id);
+          else if (data != null) session.scheduler.observe(target.id);
         }
       }
     });
@@ -125,12 +134,24 @@ export function usePortfolioClaim() {
     };
   }, [account?.address, account?.chainId, currentChainId, walletClient, store, queryClient, publishRefreshState]);
 
+  useEffect(() => () => { lateLimits.current.clear(); }, []);
+
   const claim = useCallback(async (
     targets: PortfolioRewardClaimTarget[],
     options?: { usdValue?: string | null; subject?: string; claimAll?: boolean },
   ) => {
     if (busy.current) throw new PortfolioClaimError("wallet", "A claim is already in progress");
     const keys = targets.map(target => JSON.stringify([currentChainId, account?.address, target.id]));
+    const consumeLateLimit = () => {
+      let found = false;
+      for (const limit of lateLimits.current) {
+        if (!keys.some(key => limit.has(key))) continue;
+        lateLimits.current.delete(limit);
+        found = true;
+      }
+      return found && options?.claimAll;
+    };
+    if (consumeLateLimit()) return { status: "limit" as const };
     const showPending = (claim: PendingClaim) => {
       if (!isCurrentWallet(store, account, walletClient)) return;
       if (claim.snackbarId !== undefined) dequeue(claim.snackbarId);
@@ -140,6 +161,7 @@ export function usePortfolioClaim() {
     const pendingClaim = keys.map(key => pendingClaims.current.get(key)).find(Boolean);
     if (pendingClaim) {
       await pendingClaim.recheck();
+      if (consumeLateLimit()) return { status: "limit" as const };
       const unresolved = keys.map(key => pendingClaims.current.get(key)).find(Boolean);
       if (unresolved) {
         showPending(unresolved);
@@ -213,7 +235,9 @@ export function usePortfolioClaim() {
         // that exact transaction and ask again if its displayed fee changed.
         while (preflight.status === "ready") {
           const prepared = preflight.claim;
-          const approved = await showTransactionApprovalModal(withGasFee(prepared.document, prepared.gasWanted, prepared.gasFee));
+          const approved = await showTransactionApprovalModal(
+            withGasFee(prepared.document, prepared.gasWanted, prepared.gasFee),
+          );
           if (!approved) throw new PortfolioClaimError("rejected", "Transaction rejected");
           requireCurrentWallet(walletClient);
           if (approved.memo === prepared.document.memo) break;
@@ -353,8 +377,12 @@ export function usePortfolioClaim() {
         refreshSessions.current.add({ targets: rewardTargets, scheduler });
         scheduler.start();
       };
+      let confirmationHandled = false;
       const confirmation = new Promise<"success" | "failed" | "limit" | "pending">(resolve => {
-        const timeout = window.setTimeout(() => resolve("pending"), CLAIM_CONFIRMATION_TIMEOUT_MS);
+        const timeout = window.setTimeout(() => {
+          uiTimedOut = true;
+          resolve("pending");
+        }, CLAIM_CONFIRMATION_TIMEOUT_MS);
         enqueueEvent({
           txHash,
           action: event,
@@ -362,7 +390,8 @@ export function usePortfolioClaim() {
           requireMountedScope: true,
           formatData: () => messageData,
           onUpdate: async (status, _data, errorType) => {
-            if (status === "PENDING") return;
+            if (status === "PENDING" || confirmationHandled) return;
+            confirmationHandled = true;
             window.clearTimeout(timeout);
             keys.forEach(key => {
               if (pendingClaims.current.get(key) === pending) pendingClaims.current.delete(key);
@@ -373,8 +402,10 @@ export function usePortfolioClaim() {
               void refreshRelated().catch(error => console.warn("Could not refresh confirmed claim", error));
               resolve("success");
             } else {
-              resolve(options?.claimAll && (errorType === "/std.OutOfGasError" ||
-                (!errorType && isPortfolioClaimOutOfGas(response.message))) ? "limit" : "failed");
+              const isLimit = options?.claimAll && (errorType === "/std.OutOfGasError" ||
+                (!errorType && isPortfolioClaimOutOfGas(response.message)));
+              if (isLimit && uiTimedOut && refreshMounted.current) lateLimits.current.add(new Set(keys));
+              resolve(isLimit ? "limit" : "failed");
             }
           },
           onEmit: async status => {
@@ -441,7 +472,24 @@ export function usePortfolioClaim() {
       busy.current = false;
       setIsClaiming(false);
     }
-  }, [account, walletClient, currentChainId, rpcProvider, transactionService, eventStore, statusRepository, queryClient, store, beginBroadcast, closeModal, enqueue, dequeue, enqueueEvent, getMessage, publishRefreshState]);
+  }, [
+    account,
+    walletClient,
+    currentChainId,
+    rpcProvider,
+    transactionService,
+    eventStore,
+    statusRepository,
+    queryClient,
+    store,
+    beginBroadcast,
+    closeModal,
+    enqueue,
+    dequeue,
+    enqueueEvent,
+    getMessage,
+    publishRefreshState,
+  ]);
 
   return {
     claim,

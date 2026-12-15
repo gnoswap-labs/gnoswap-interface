@@ -743,6 +743,79 @@ it("routes an out-of-gas wallet result with a hash only after failure confirmati
   });
 });
 
+it("surfaces a late Claim All out-of-gas receipt once for its wallet and targets", async () => {
+  jest.useFakeTimers();
+  const { result, wallet, store } = setup();
+  const other = { ...target, id: "2", positionId: "2" };
+  let claim!: ClaimPromise;
+  act(() => { claim = result.current.claim([target], { claimAll: true }); });
+  const outcome = claim.catch(error => error);
+  await waitFor(() => expect(mockEventStore.addEvent).toHaveBeenCalledTimes(1));
+  act(() => { jest.advanceTimersByTime(60_000); });
+  await act(async () => { await outcome; });
+  const [, onUpdate, onEmit] = mockEventStore.addEvent.mock.calls[0];
+  await act(async () => {
+    await onUpdate({ status: "FAILED", data: [], errorType: "/std.OutOfGasError" });
+    await onEmit({ status: "FAILED" });
+  });
+
+  jest.mocked(preparePortfolioClaim).mockResolvedValue({ status: "limit" });
+  await act(async () => {
+    await expect(result.current.claim([other], { claimAll: true })).resolves.toEqual({ status: "limit" });
+  });
+  expect(preparePortfolioClaim).toHaveBeenCalledTimes(2);
+  act(() => {
+    store.set(WalletState.account, current => current ? { ...current, address: "g1other" } : current);
+  });
+  wallet.getAccount.mockResolvedValue({ status: "success", data: { ...account, address: "g1other" } });
+  await act(async () => {
+    await expect(result.current.claim([target], { claimAll: true })).resolves.toEqual({ status: "limit" });
+  });
+  expect(preparePortfolioClaim).toHaveBeenCalledTimes(3);
+  act(() => {
+    store.set(WalletState.account, current => current ? { ...current, address: account.address } : current);
+  });
+  wallet.getAccount.mockResolvedValue({ status: "success", data: account });
+  await act(async () => {
+    await expect(result.current.claim([target, other], { claimAll: true })).resolves.toEqual({ status: "limit" });
+  });
+  expect(preparePortfolioClaim).toHaveBeenCalledTimes(3);
+  expect(wallet.sendTransaction).toHaveBeenCalledTimes(1);
+  await act(async () => {
+    await expect(result.current.claim([target], { claimAll: true })).resolves.toEqual({ status: "limit" });
+  });
+  expect(preparePortfolioClaim).toHaveBeenCalledTimes(4);
+});
+
+it("surfaces a late out-of-gas receipt discovered by manual recheck without resubmitting", async () => {
+  jest.useFakeTimers();
+  const { result, wallet, store } = setup();
+  let claim!: ClaimPromise;
+  act(() => { claim = result.current.claim([target], { claimAll: true }); });
+  const outcome = claim.catch(error => error);
+  await waitFor(() => expect(mockEventStore.addEvent).toHaveBeenCalledTimes(1));
+  act(() => {
+    store.set(WalletState.account, current => current ? { ...current, chainId: "another-chain" } : current);
+    jest.advanceTimersByTime(60_000);
+  });
+  await act(async () => { await outcome; });
+  act(() => {
+    store.set(WalletState.account, current => current ? { ...current, chainId: "chain" } : current);
+  });
+  await act(async () => { await jest.advanceTimersByTimeAsync(10 * 60_000); });
+  const [, onUpdate, onEmit] = mockEventStore.addEvent.mock.calls[0];
+  mockEventStore.updatePendingEvents.mockImplementationOnce(async () => {
+    await onUpdate({ status: "FAILED", data: [], errorType: "/std.OutOfGasError" });
+    return [];
+  });
+  await act(async () => {
+    await expect(result.current.claim([target], { claimAll: true })).resolves.toEqual({ status: "limit" });
+    await onEmit({ status: "FAILED" });
+  });
+  expect(wallet.sendTransaction).toHaveBeenCalledTimes(1);
+  expect(preparePortfolioClaim).toHaveBeenCalledTimes(1);
+});
+
 it("remeasures an edited social-wallet memo before sending, without signing during preflight", async () => {
   const { result, wallet } = setup("SOCIAL_WALLET");
   const updated = { ...prepared, claim: { ...prepared.claim, document: { ...document, memo: "edited" }, gasFee: "145" } };
@@ -852,21 +925,16 @@ it("reconciles claimed sections on exponential offsets without broadcasting agai
   expect([feeCalls, governanceCalls]).toEqual([2, 5]);
   await act(async () => { await jest.advanceTimersByTimeAsync(32_000); });
   expect([feeCalls, governanceCalls]).toEqual([2, 6]);
-  expect([...result.current.refreshingTargetIds]).toEqual(["governance"]);
+  expect([...result.current.refreshingTargetIds]).toEqual([]);
   await act(async () => { await jest.advanceTimersByTimeAsync(120_000); });
   expect([feeCalls, governanceCalls]).toEqual([2, 6]);
-  await act(async () => {
-    await expect(result.current.claim([governance])).rejects.toMatchObject({ kind: "wallet" });
-    queryClient.setQueryData(governanceKey, rewardData("GNS_DELEGATION_REWARDS", governance, "99"));
-  });
-  expect([...result.current.refreshingTargetIds]).toEqual([]);
   expect(wallet.sendTransaction).toHaveBeenCalledTimes(1);
   const rewardKeys = invalidate.mock.calls.map(([filters]) => invalidatedKey(filters)).filter(key => key[0] === QUERY_KEY.portfolioRewards);
   expect(rewardKeys.every(key => key[1] === "chain" && key[2] === account.address)).toBe(true);
   await act(async () => { await onEmit({ status: "SUCCESS" }); });
 });
 
-it("resolves from a later regular query update only for the captured wallet", async () => {
+it("releases an unchanged target after a later valid query update only for the captured wallet", async () => {
   jest.useFakeTimers();
   const { result, queryClient } = setup();
   const governance: PortfolioRewardClaimTarget = { id: "governance", type: "GOV_EMISSION" };
@@ -887,8 +955,10 @@ it("resolves from a later regular query update only for the captured wallet", as
       rewardData("GNS_DELEGATION_REWARDS", governance, "1"));
   });
   expect([...result.current.refreshingTargetIds]).toEqual(["governance"]);
+  act(() => { queryClient.setQueryData(key, null); });
+  expect([...result.current.refreshingTargetIds]).toEqual(["governance"]);
   act(() => {
-    queryClient.setQueryData(key, rewardData("GNS_DELEGATION_REWARDS", governance, "99"));
+    queryClient.setQueryData(key, rewardData("GNS_DELEGATION_REWARDS", governance, "100"));
   });
   expect([...result.current.refreshingTargetIds]).toEqual([]);
   await act(async () => { await onEmit({ status: "SUCCESS" }); });

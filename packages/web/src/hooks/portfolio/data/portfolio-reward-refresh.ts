@@ -5,6 +5,7 @@ import {
 } from "@models/portfolio/portfolio-rewards-model";
 
 const REFRESH_OFFSETS_MS = [2_000, 6_000, 14_000, 30_000, 62_000];
+const FALLBACK_DELAY_MS = 62_000;
 
 type TargetAmount = { tokenPath: string; amount: string };
 
@@ -80,6 +81,7 @@ export interface RewardRefreshScheduler {
   readonly phase: RewardRefreshPhase;
   readonly remaining: ReadonlySet<string>;
   start: () => void;
+  observe: (id: string) => void;
   resolve: (id: string) => void;
   cancel: () => void;
 }
@@ -91,6 +93,8 @@ export function createRewardRefreshScheduler(
   onChange: () => void,
 ): RewardRefreshScheduler {
   const remaining = new Set(targetIds);
+  const observed = new Set<string>();
+  let fallbackReady = false;
   let phase: RewardRefreshPhase = "refreshing";
   let inFlight = false;
   let queued = false;
@@ -100,6 +104,16 @@ export function createRewardRefreshScheduler(
   const clearTimers = () => {
     timers.forEach(timer => window.clearTimeout(timer));
     timers.length = 0;
+  };
+
+  const resolve = (id: string) => {
+    if (phase === "done" || !remaining.delete(id)) return;
+    observed.delete(id);
+    if (remaining.size === 0) {
+      phase = "done";
+      clearTimers();
+    }
+    onChange();
   };
 
   const run = () => {
@@ -130,20 +144,23 @@ export function createRewardRefreshScheduler(
       for (const offset of REFRESH_OFFSETS_MS) {
         timers.push(window.setTimeout(run, offset));
       }
+      timers.push(window.setTimeout(() => {
+        fallbackReady = true;
+        for (const id of observed) resolve(id);
+      }, FALLBACK_DELAY_MS));
       onChange();
       run();
     },
-    resolve(id: string) {
-      if (phase === "done" || !remaining.delete(id)) return;
-      if (remaining.size === 0) {
-        phase = "done";
-        clearTimers();
-      }
-      onChange();
+    observe(id: string) {
+      if (phase === "done" || !remaining.has(id)) return;
+      if (fallbackReady) resolve(id);
+      else observed.add(id);
     },
+    resolve,
     cancel() {
       phase = "done";
       remaining.clear();
+      observed.clear();
       clearTimers();
     },
   };

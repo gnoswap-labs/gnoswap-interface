@@ -78,14 +78,13 @@ export const usePortfolioRewardClaimControls = (
       if (inFlight.current || targets.length === 0 || hasUnrefreshedRewardTargets(targets, refreshingTargetIds)) return;
       const claimScope = scopeRef.current;
       const selection = key === CLAIM_ALL_KEY ? targets.map(target => target.id).sort().join("\0") : null;
-      if (selection !== null && limits.scope === claimScope && selection === limits.limitedAllSelection) {
-        setLimits(current => ({ ...current, notice: current.notice + 1 }));
-        return;
-      }
       inFlight.current = true;
       setClaimingKey(key);
       const claimGeneration = generation.current;
-      executeClaim(targets, key === CLAIM_ALL_KEY ? { usdValue, claimAll: true } : subject === undefined ? { usdValue } : { usdValue, subject })
+      executeClaim(
+        targets,
+        key === CLAIM_ALL_KEY ? { usdValue, claimAll: true } : subject === undefined ? { usdValue } : { usdValue, subject },
+      )
         .then(({ status }) => {
           if (status === "rechecked") return;
           if (scopeRef.current !== claimScope || generation.current !== claimGeneration) return;
@@ -114,7 +113,7 @@ export const usePortfolioRewardClaimControls = (
           setClaimingKey(null);
         });
     },
-    [executeClaim, limits.scope, limits.limitedAllSelection, refreshingTargetIds],
+    [executeClaim, refreshingTargetIds],
   );
 
   const claimAll = useCallback(
