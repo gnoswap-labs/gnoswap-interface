@@ -61,10 +61,6 @@
       "title": "Réclamation"
     },
     "claimError": {
-      "fee": {
-        "title": "GNOT insuffisant",
-        "desc": "Vous n'avez pas assez de GNOT pour payer les frais de transaction."
-      },
       "preflight": {
         "title": "Impossible de préparer la réclamation",
         "desc": "Votre réclamation n'a pas pu être préparée. Aucune transaction n'a été envoyée."

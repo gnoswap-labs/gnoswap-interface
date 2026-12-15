@@ -15,7 +15,7 @@ import { isCurrentWallet } from "@hooks/wallet/data/use-wallet.util";
 import { PortfolioRewardClaimTarget, PortfolioRewardSectionType, PortfolioRewardsModel } from "@models/portfolio/portfolio-rewards-model";
 import { QUERY_KEY } from "@query/query-keys";
 import { DexEvent } from "@repositories/common";
-import { isPortfolioClaimOutOfGas, PortfolioClaimError, preparePortfolioClaim } from "@services/portfolio-claim/portfolio-claim";
+import { isInsufficientClaimBalance, isPortfolioClaimOutOfGas, PortfolioClaimError, preparePortfolioClaim } from "@services/portfolio-claim/portfolio-claim";
 import { CommonState, WalletState } from "@states/index";
 import { makeRandomId } from "@utils/common";
 import { formatOtherPrice } from "@utils/new-number-utils";
@@ -298,12 +298,12 @@ export function usePortfolioClaim() {
       }
       if (outcome.kind === "error") {
         const message = response.message || "Transaction was not accepted";
-        const feeInsufficient = /insufficient[\s\w-]*fees?|fees?[\s\w-]*insufficient/i.test(message);
-        if (options?.claimAll && !feeInsufficient && isPortfolioClaimOutOfGas(message)) {
+        const insufficient = isInsufficientClaimBalance(message);
+        if (options?.claimAll && !insufficient && isPortfolioClaimOutOfGas(message)) {
           closePendingModal();
           return { status: "limit" as const };
         }
-        throw new PortfolioClaimError(feeInsufficient ? "fee" : "wallet", message);
+        throw new PortfolioClaimError(insufficient ? "insufficient" : "wallet", message);
       }
 
       const txHash = outcome.txHash;
@@ -421,12 +421,8 @@ export function usePortfolioClaim() {
       } else if (!(error instanceof ClaimConfirmationPending) && canShowResult()) {
         if (error instanceof PortfolioClaimError && error.kind === "rejected") {
           feedback.broadcastRejected(getMessage(event, "error", messageData));
-        } else if (error instanceof PortfolioClaimError && error.kind === "fee") {
-          feedback.broadcastError({
-            type: "CLAIM_FEE",
-            title: "Modal:confirm.claimError.fee.title",
-            description: "Modal:confirm.claimError.fee.desc",
-          });
+        } else if (error instanceof PortfolioClaimError && error.kind === "insufficient") {
+          feedback.broadcastError({ ...BROADCAST_ERROR_VALUE.DEFAULT, title: "common:btn.insuffiBal" });
         } else if (!walletSubmissionStarted) {
           feedback.broadcastError({
             type: "CLAIM_PREFLIGHT",

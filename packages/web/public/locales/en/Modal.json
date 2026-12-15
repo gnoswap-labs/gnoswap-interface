@@ -61,10 +61,6 @@
       "title": "Claim"
     },
     "claimError": {
-      "fee": {
-        "title": "Insufficient GNOT",
-        "desc": "You don't have enough GNOT to pay the transaction fee."
-      },
       "preflight": {
         "title": "Unable to prepare claim",
         "desc": "Your claim could not be prepared. No transaction was sent."

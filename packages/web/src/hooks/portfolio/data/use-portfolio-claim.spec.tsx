@@ -179,7 +179,7 @@ it("returns a limit without asking for approval or broadcasting", async () => {
   expect(invalidate).not.toHaveBeenCalled();
 });
 
-it.each(["rpc", "simulation", "insufficient", "wallet", "fee"] as const)("reports a %s preflight failure without opening the wallet", async kind => {
+it.each(["rpc", "simulation", "insufficient", "wallet"] as const)("reports a %s preflight failure without opening the wallet", async kind => {
   jest.mocked(preparePortfolioClaim).mockRejectedValue(new PortfolioClaimError(kind, "preflight failed"));
   const { result, wallet, invalidate } = setup();
   await act(async () => {
@@ -188,17 +188,16 @@ it.each(["rpc", "simulation", "insufficient", "wallet", "fee"] as const)("report
   expect(wallet.sendTransaction).not.toHaveBeenCalled();
   expect(wallet.sign).not.toHaveBeenCalled();
   expect(showTransactionApprovalModal).not.toHaveBeenCalled();
-  const copy = kind === "fee" ? "fee" : "preflight";
   expect(mockFeedback.broadcastError).toHaveBeenCalledWith(expect.objectContaining({
-    title: `Modal:confirm.claimError.${copy}.title`,
-    description: `Modal:confirm.claimError.${copy}.desc`,
+    title: kind === "insufficient" ? "common:btn.insuffiBal" : "Modal:confirm.claimError.preflight.title",
+    description: kind === "insufficient" ? "Modal:confirm.general.failed.desc" : "Modal:confirm.claimError.preflight.desc",
   }));
   expect(invalidate).not.toHaveBeenCalled();
 });
 
 it.each([
-  ["insufficient funds to pay transaction fee", "fee", "Modal:confirm.claimError.fee.title"],
-  ["insufficient funds", "wallet", "Modal:confirm.general.failed.title"],
+  ["insufficient funds to pay transaction fee", "insufficient", "common:btn.insuffiBal"],
+  ["insufficient funds", "insufficient", "common:btn.insuffiBal"],
   ["wallet unavailable", "wallet", "Modal:confirm.general.failed.title"],
 ])("routes wallet failure %s without guessing from the generic response code", async (message, kind, title) => {
   const { result, wallet } = setup();

@@ -61,10 +61,6 @@
       "title": "索赔"
     },
     "claimError": {
-      "fee": {
-        "title": "GNOT 余额不足",
-        "desc": "您的 GNOT 余额不足以支付交易手续费。"
-      },
       "preflight": {
         "title": "无法准备领取",
         "desc": "无法准备领取操作。未发送任何交易。"

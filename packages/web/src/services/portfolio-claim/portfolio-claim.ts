@@ -26,7 +26,7 @@ const CLAIM_MEMO = "Executed through gnoswap.io";
 const PRICE_BUFFER = 1.2;
 const SIGNATURE_LENGTH = 64;
 
-export type PortfolioClaimErrorKind = "wallet" | "rpc" | "simulation" | "insufficient" | "fee" | "rejected" | "confirmation";
+export type PortfolioClaimErrorKind = "wallet" | "rpc" | "simulation" | "insufficient" | "rejected" | "confirmation";
 
 export class PortfolioClaimError extends Error {
   constructor(public readonly kind: PortfolioClaimErrorKind, message: string) {
@@ -138,9 +138,13 @@ export function isPortfolioClaimOutOfGas(error: unknown): boolean {
   return /(?:\/std\.OutOfGasError\b|\bout of gas\b)/i.test(errorText(error));
 }
 
+export function isInsufficientClaimBalance(message: string): boolean {
+  return /insufficient[\s\w-]*(?:funds|coins|balance|fees?)|(?:funds|coins|balance|fees?)[\s\w-]*insufficient/i.test(message);
+}
+
 function simulationError(error: unknown): PortfolioClaimError {
   const message = errorText(error);
-  const insufficient = /insufficient(?:\s|\w)*(?:funds|coins|balance)|(?:funds|coins|balance)(?:\s|\w)*insufficient/i.test(message);
+  const insufficient = isInsufficientClaimBalance(message);
   const kind = insufficient ? "insufficient" : message.startsWith("Failed to simulate the transaction:") ? "simulation" : "rpc";
   return new PortfolioClaimError(kind, message);
 }
@@ -239,12 +243,7 @@ export async function preparePortfolioClaim({
 
   // The actual offered fee and gas ceiling can themselves fail the ante handler
   // (for example, insufficient balance); check them before opening a wallet.
-  const finalSimulation = await simulate(document, gasWanted, gasFee).catch(error => {
-    if (gasFee !== "1" && error instanceof PortfolioClaimError && error.kind === "insufficient") {
-      throw new PortfolioClaimError("fee", error.message);
-    }
-    throw error;
-  });
+  const finalSimulation = await simulate(document, gasWanted, gasFee);
   if (finalSimulation.status === "limit") return finalSimulation;
   return { status: "ready", claim: { messages, document, gasWanted, gasFee } };
 }

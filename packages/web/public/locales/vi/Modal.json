@@ -61,10 +61,6 @@
       "title": "Yêu cầu"
     },
     "claimError": {
-      "fee": {
-        "title": "Không đủ GNOT",
-        "desc": "Bạn không có đủ GNOT để trả phí giao dịch."
-      },
       "preflight": {
         "title": "Không thể chuẩn bị yêu cầu nhận",
         "desc": "Không thể chuẩn bị yêu cầu nhận của bạn. Chưa có giao dịch nào được gửi."

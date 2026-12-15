@@ -200,7 +200,7 @@ it("checks affordability again with the exact fee before allowing submission", a
   provider.simulateTx
     .mockResolvedValueOnce({ gasUsed: "1000", storageDeposit: "0" })
     .mockRejectedValueOnce(new Error("Failed to simulate the transaction: /std.InsufficientFundsError"));
-  await expect(prepare()).rejects.toMatchObject({ kind: "fee" });
+  await expect(prepare()).rejects.toMatchObject({ kind: "insufficient" });
   expect(provider.simulateTx).toHaveBeenCalledTimes(2);
   const [estimate, priced] = provider.simulateTx.mock.calls.map(([tx]) => tx);
   expect(estimate.messages).toEqual(priced.messages);
