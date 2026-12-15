@@ -934,6 +934,44 @@ it("reconciles claimed sections on exponential offsets without broadcasting agai
   await act(async () => { await onEmit({ status: "SUCCESS" }); });
 });
 
+it("keeps the claim locked when a pre-confirmation read settles and the final refresh is pending", async () => {
+  jest.useFakeTimers();
+  const { result, queryClient, invalidate, wallet } = setup();
+  const key = rewardInvalidation[0].queryKey;
+  const data = rewardData("SWAP_FEES", target, "1");
+  queryClient.setQueryData(key, data);
+  const stale = createDeferred<PortfolioRewardsModel>();
+  const fresh = createDeferred<PortfolioRewardsModel>();
+  const initial = queryClient.fetchQuery({ queryKey: key, queryFn: () => stale.promise }).catch(() => undefined);
+  let attempts = 0;
+  invalidate.mockImplementation(async filters => {
+    if (invalidatedKey(filters)[0] !== QUERY_KEY.portfolioRewards) return;
+    await queryClient.fetchQuery({ queryKey: key, queryFn: async () => {
+      if (++attempts < 6) throw new Error("refresh unavailable");
+      return fresh.promise;
+    } });
+  });
+  let claim!: ClaimPromise;
+  act(() => { claim = result.current.claim([target], { claimAll: true }); });
+  await waitFor(() => expect(mockEventStore.addEvent).toHaveBeenCalledTimes(1));
+  const [, onUpdate] = mockEventStore.addEvent.mock.calls[0];
+  await act(async () => {
+    await onUpdate({ status: "SUCCESS" });
+    await claim;
+    stale.resolve(data);
+    await initial;
+    await jest.advanceTimersByTimeAsync(62_000);
+  });
+  expect([...result.current.refreshingTargetIds]).toEqual([target.id]);
+  await act(async () => {
+    await expect(result.current.claim([target], { claimAll: true })).rejects.toMatchObject({ kind: "wallet" });
+    fresh.resolve(data);
+    await jest.advanceTimersByTimeAsync(0);
+  });
+  expect([...result.current.refreshingTargetIds]).toEqual([]);
+  expect(wallet.sendTransaction).toHaveBeenCalledTimes(1);
+});
+
 it("releases an unchanged target after a later valid query update only for the captured wallet", async () => {
   jest.useFakeTimers();
   const { result, queryClient } = setup();

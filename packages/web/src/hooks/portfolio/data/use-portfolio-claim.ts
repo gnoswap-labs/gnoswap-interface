@@ -374,6 +374,10 @@ export function usePortfolioClaim() {
           return;
         }
         const scheduler = createRewardRefreshScheduler(rewardTargets.map(target => target.id), refreshRewards, publishRefreshState);
+        // Do not let reconciliation join a section read started before this receipt.
+        for (const section of new Set(rewardTargets.map(target => target.section))) {
+          void queryClient.cancelQueries({ queryKey: rewardQueryKey(currentChainId, account.address, section), exact: true });
+        }
         refreshSessions.current.add({ targets: rewardTargets, scheduler });
         scheduler.start();
       };
