@@ -5,6 +5,7 @@ export interface Event<T = unknown> {
   status: EventStatus;
   emitNumber: number | null;
   data: T | null;
+  errorType?: string;
   onUpdate: (event: Event<T>) => Promise<void>;
   onEmit: (event: Event<T>) => Promise<void>;
 }

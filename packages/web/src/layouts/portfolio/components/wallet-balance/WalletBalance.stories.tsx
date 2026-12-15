@@ -18,6 +18,7 @@ const idleClaimControls: PortfolioRewardClaimControls = {
   limitExceeded: false,
   limitedKeys: new Set(),
   limitNotice: 0,
+  refreshingTargetIds: new Set(),
   claimAll: fn(),
   claim: fn(),
 };

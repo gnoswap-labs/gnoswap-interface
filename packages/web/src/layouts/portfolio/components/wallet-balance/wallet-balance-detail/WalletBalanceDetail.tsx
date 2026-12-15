@@ -8,7 +8,10 @@ import Button, { ButtonHierarchy } from "@components/common/button/Button";
 import { IconTriangleWarningOutlined } from "@components/common/icons/IconTriangleWarningOutlined";
 import LoadingSpinner from "@components/common/loading-spinner/LoadingSpinner";
 import MissingLogo from "@components/common/missing-logo/MissingLogo";
-import type { PortfolioRewardClaimControls } from "@hooks/portfolio/ui/use-portfolio-reward-claim-controls";
+import {
+  hasUnrefreshedRewardTargets,
+  type PortfolioRewardClaimControls,
+} from "@hooks/portfolio/ui/use-portfolio-reward-claim-controls";
 import { PORTFOLIO_REWARD_SECTION_TYPES, type PortfolioRewardsModel } from "@models/portfolio/portfolio-rewards-model";
 import { TokenModel } from "@models/token/token-model";
 import { TokenPriceModel } from "@models/token/token-price-model";
@@ -102,6 +105,10 @@ const WalletBalanceDetail: React.FC<WalletBalanceDetailProps> = ({
   const rewards = connected && !isSwitchNetwork ? portfolioRewards : null;
   const hasClaimTargets = !!rewards && rewards.claimTargets.length > 0;
   const canClaimAll = hasClaimTargets && rewards.claimable.sections.length === PORTFOLIO_REWARD_SECTION_TYPES.length;
+  const claimAllUnrefreshed = !!rewards && hasUnrefreshedRewardTargets(
+    rewards.claimTargets,
+    claimControls.refreshingTargetIds,
+  );
 
   return (
     <WalletBalanceDetailWrapper>
@@ -225,7 +232,7 @@ const WalletBalanceDetail: React.FC<WalletBalanceDetailProps> = ({
               }}
               text={claimControls.isClaimingAll ? "" : t("Wallet:overral.claimAll.btn")}
               onClick={claimAll}
-              disabled={claimControls.isClaiming}
+              disabled={claimControls.isClaiming || claimAllUnrefreshed}
               leftIcon={
                 claimControls.isClaimingAll ? (
                   <LoadingSpinner className="loading-button" />

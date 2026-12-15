@@ -60,6 +60,12 @@
       },
       "title": "Yêu cầu"
     },
+    "claimError": {
+      "preflight": {
+        "title": "Không thể chuẩn bị yêu cầu nhận",
+        "desc": "Không thể chuẩn bị yêu cầu nhận của bạn. Chưa có giao dịch nào được gửi."
+      }
+    },
     "collectUndel": {
       "status": {
         "error": "<div>Không thể nhận {{tokenASymbol}}</div>",

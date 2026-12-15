@@ -123,7 +123,7 @@ export const useTransactionEventStore = () => {
       tokenBAmount?: string;
       target?: string;
     };
-    onUpdate?: (status: EventStatus, data: Event<string[]>["data"]) => Promise<void>;
+    onUpdate?: (status: EventStatus, data: Event<string[]>["data"], errorType?: string) => Promise<void>;
     onEmit?: (status: EventStatus) => Promise<void>;
     onSuccess?: () => Promise<void>;
   }) {
@@ -163,7 +163,8 @@ export const useTransactionEventStore = () => {
         if (!requireMountedScope || isCurrentAccountScope()) {
           enqueue(message, makeSnackbarConfig(messageType, TX_RESULT_SNACKBAR_TIMEOUT));
         }
-        await onUpdate(event.status, event.data);
+        if (event.errorType) await onUpdate(event.status, event.data, event.errorType);
+        else await onUpdate(event.status, event.data);
 
         if (visibleEmitResult && event.status === "SUCCESS" && (!requireMountedScope || isCurrentAccountScope())) {
           // Show updating snackbar after TX_RESULT_SNACKBAR_TIMEOUT

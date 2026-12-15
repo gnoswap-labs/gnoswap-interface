@@ -80,11 +80,6 @@ export class GnoProvider extends GnoJSONRPCProvider {
     }
   }
 
-  /** The block and transaction limits active on this provider's chain. */
-  public async getCurrentConsensusParams() {
-    return (await this.client.consensusParams()).consensusParams;
-  }
-
   /** Returns a bank balance without the SDK's conversion through a JS number. */
   public async getBalanceRaw(address: string, denomination: string, height = 0): Promise<string> {
     const response = await this.abciQuery({

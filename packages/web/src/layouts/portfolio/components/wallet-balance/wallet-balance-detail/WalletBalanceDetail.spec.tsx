@@ -122,6 +122,7 @@ describe("WalletBalanceDetail Component", () => {
       limitExceeded: false,
       limitedKeys: new Set(),
       limitNotice: 0,
+      refreshingTargetIds: new Set(),
       claimAll: jest.fn(),
       claim: jest.fn(),
     },

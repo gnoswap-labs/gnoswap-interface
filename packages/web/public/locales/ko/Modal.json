@@ -60,6 +60,12 @@
       },
       "title": "청구하기"
     },
+    "claimError": {
+      "preflight": {
+        "title": "청구를 준비할 수 없습니다",
+        "desc": "청구를 준비하지 못했습니다. 트랜잭션은 전송되지 않았습니다."
+      }
+    },
     "collectUndel": {
       "status": {
         "error": "<div>청구 실패 {{tokenASymbol}}</div>",

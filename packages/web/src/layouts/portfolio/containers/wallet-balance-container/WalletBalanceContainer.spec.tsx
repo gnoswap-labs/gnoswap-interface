@@ -128,7 +128,11 @@ jest.mock("@hooks/common/use-window-size", () => ({
 }));
 jest.mock("@hooks/token/data/use-token-data", () => ({ useTokenData: () => tokenData }));
 jest.mock("@hooks/portfolio/data/use-portfolio-claim", () => ({
-  usePortfolioClaim: () => ({ claim, isClaiming: false }),
+  usePortfolioClaim: () => ({
+    claim,
+    isClaiming: false,
+    refreshingTargetIds: new Set(),
+  }),
 }));
 jest.mock("@query/positions", () => ({
   useGetPositionSummary: jest.requireActual("@query/positions/use-get-position-summary").useGetPositionSummary,
@@ -391,7 +395,7 @@ describe("WalletBalanceContainer independent principal and reward requests", () 
     await waitFor(() => expect(container.querySelector(".amount")).toHaveTextContent("-"));
     expect(detailRow("Wallet:overral.stakedPosi.label").querySelector(".value")).toHaveTextContent("-");
     fireEvent.click(button);
-    expect(claim).toHaveBeenCalledWith([feeTarget], { usdValue: "7" });
+    expect(claim).toHaveBeenCalledWith([feeTarget], { usdValue: "7", claimAll: true });
   });
 
   it("warns on Claim All after a transaction limit and keeps it available to retry", async () => {
@@ -495,7 +499,7 @@ describe("WalletBalanceContainer independent principal and reward requests", () 
     renderBalance();
 
     fireEvent.click(await screen.findByRole("button", { name: "Wallet:overral.claimAll.btn" }));
-    expect(claim).toHaveBeenCalledWith([feeTarget], { usdValue: "7.004999999999999999" });
+    expect(claim).toHaveBeenCalledWith([feeTarget], { usdValue: "7.004999999999999999", claimAll: true });
   });
 
   it("allows a claim to be retried after rejection", async () => {

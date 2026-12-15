@@ -6,7 +6,10 @@ import { useTranslation } from "react-i18next";
 import { IconTriangleWarningOutlined } from "@components/common/icons/IconTriangleWarningOutlined";
 import MissingLogo from "@components/common/missing-logo/MissingLogo";
 import { LoadButton } from "@components/wallet/asset-button/AssetButton.styles";
-import type { PortfolioRewardClaimControls } from "@hooks/portfolio/ui/use-portfolio-reward-claim-controls";
+import {
+  hasUnrefreshedRewardTargets,
+  type PortfolioRewardClaimControls,
+} from "@hooks/portfolio/ui/use-portfolio-reward-claim-controls";
 import { useGnotToGnot } from "@hooks/token/data/use-gnot-wugnot";
 import {
   PortfolioRewardBucketModel,
@@ -103,24 +106,27 @@ const RewardBreakdownTooltipContent: React.FC<RewardBreakdownTooltipContentProps
       </span>
     );
 
-  // The visible text stays "Claim"; the hidden subject keeps every button's name unique.
+  // The hidden subject keeps every button's name unique.
   const renderClaimButton = (
     claimControls: PortfolioRewardClaimControls,
     action: RewardClaimAction,
     subject: string,
     claimLabel = subject,
-  ) => (
-    <LoadButton
-      type="button"
-      className="claim-button"
-      disabled={claimControls.isClaiming}
-      aria-busy={claimControls.claimingKey === action.key || undefined}
-      onClick={() => claimControls.claim(action.key, action.targets, action.usdValue, claimLabel)}
-    >
-      <span className="claim-badge">{t("Wallet:overral.rewardBreakdown.claim")}</span>
-      <VisuallyHidden> {subject}</VisuallyHidden>
-    </LoadButton>
-  );
+  ) => {
+    const refreshing = action.targets.some(target => claimControls.refreshingTargetIds.has(target.id));
+    return (
+      <LoadButton
+        type="button"
+        className="claim-button"
+        disabled={claimControls.isClaiming || refreshing}
+        aria-busy={claimControls.claimingKey === action.key || refreshing || undefined}
+        onClick={() => claimControls.claim(action.key, action.targets, action.usdValue, claimLabel)}
+      >
+        <span className="claim-badge">{t("Wallet:overral.rewardBreakdown.claim")}</span>
+        <VisuallyHidden> {subject}</VisuallyHidden>
+      </LoadButton>
+    );
+  };
 
   const renderRow = (token: PortfolioRewardTokenModel) => {
     const display = displayToken(token.tokenPath);
@@ -149,17 +155,24 @@ const RewardBreakdownTooltipContent: React.FC<RewardBreakdownTooltipContentProps
     );
   };
 
-  // Only a section whose own claim exceeded the limit is split, and only when there is
-  // more than one target to split it into. Nothing is claimed until a button is pressed.
+  // Split a limited or partially refreshing section so unaffected targets remain claimable.
   const renderSectionLimit = (
     limitControls: PortfolioRewardClaimControls,
     sectionClaim: RewardSectionClaim,
     section: PortfolioRewardSectionModel,
     sectionLabel: string,
   ) => {
-    if (!limitControls.limitedKeys.has(sectionClaim.action.key)) return null;
+    const limited = limitControls.limitedKeys.has(sectionClaim.action.key);
+    const unrefreshed = hasUnrefreshedRewardTargets(
+      sectionClaim.action.targets,
+      limitControls.refreshingTargetIds,
+    );
+    const allRefreshing = sectionClaim.action.targets.every(target => limitControls.refreshingTargetIds.has(target.id));
+    if (allRefreshing || (!limited && !unrefreshed)) {
+      return limited ? <div className="section-limit">{renderItemLimit(limitControls, sectionClaim.action)}</div> : null;
+    }
     if (sectionClaim.targetActions.length === 1) {
-      return <div className="section-limit">{renderItemLimit(limitControls, sectionClaim.action)}</div>;
+      return limited ? <div className="section-limit">{renderItemLimit(limitControls, sectionClaim.action)}</div> : null;
     }
     const byPosition = section.section === "SWAP_FEES" || section.section === "POSITION_STAKING_REWARDS";
     const positionTokens = new Map<string, { path: string; decimals: number; label: string }[]>();

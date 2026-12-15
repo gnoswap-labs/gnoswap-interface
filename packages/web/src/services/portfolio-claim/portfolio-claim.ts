@@ -5,7 +5,6 @@ import { GnoProvider } from "@common/clients/gno-provider/gno-provider";
 import { AccountInfo, TransactionMessage } from "@common/clients/wallet-client/protocols";
 import { DEFAULT_GAS_WANTED, GAS_WANTED_BUFFER_SAFE_MARGIN } from "@common/values";
 import { Tx } from "@gnolang/tm2-js-client";
-import type { BlockParams } from "@gnolang/tm2-rpc";
 import { PortfolioRewardClaimTarget } from "@models/portfolio/portfolio-rewards-model";
 import {
   makeCollectEmissionRewardMessages,
@@ -25,6 +24,7 @@ import { Document } from "src/types/transaction-messages.types";
 const CLAIM_MEMO = "Executed through gnoswap.io";
 const PRICE_BUFFER = 1.2;
 const SIGNATURE_LENGTH = 64;
+const MAX_CLAIM_TX_BYTES = 1_000_000;
 
 export type PortfolioClaimErrorKind = "wallet" | "rpc" | "simulation" | "insufficient" | "rejected" | "confirmation";
 
@@ -134,17 +134,23 @@ function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
+export function isPortfolioClaimOutOfGas(error: unknown): boolean {
+  return /(?:\/std\.OutOfGasError\b|\bout of gas\b)/i.test(errorText(error));
+}
+
+export function isInsufficientClaimBalance(message: string): boolean {
+  return /insufficient[\s\w-]*(?:funds|coins|balance|fees?)|(?:funds|coins|balance|fees?)[\s\w-]*insufficient/i.test(message);
+}
+
 function simulationError(error: unknown): PortfolioClaimError {
   const message = errorText(error);
-  const insufficient = /insufficient(?:\s|\w)*(?:funds|coins|balance)|(?:funds|coins|balance)(?:\s|\w)*insufficient/i.test(message);
+  const insufficient = isInsufficientClaimBalance(message);
   const kind = insufficient ? "insufficient" : message.startsWith("Failed to simulate the transaction:") ? "simulation" : "rpc";
   return new PortfolioClaimError(kind, message);
 }
 
 /**
  * Simulate the selected actions together, then the exact atomic transaction, without signing.
- * Consensus parameters come from the same provider as the simulation. They are
- * chain limits, not a promise that a wallet or node has no stricter limits.
  */
 export async function preparePortfolioClaim({
   targets,
@@ -152,10 +158,12 @@ export async function preparePortfolioClaim({
   memo = CLAIM_MEMO,
   provider,
   transactionService,
+  claimAll = false,
 }: {
   targets: PortfolioRewardClaimTarget[];
   account: AccountInfo;
   memo?: string;
+  claimAll?: boolean;
   provider: GnoProvider;
   transactionService: TransactionService;
 }): Promise<PortfolioClaimPreflight> {
@@ -167,25 +175,15 @@ export async function preparePortfolioClaim({
   }
 
   const groups = await buildPortfolioClaimGroups(targets, account.address, provider);
-  let limits: BlockParams;
   let gasPrice: BigNumber;
   try {
-    const [params, price] = await Promise.all([provider.getCurrentConsensusParams(), provider.getGasPriceExact()]);
-    limits = params.block;
-    gasPrice = BigNumber(price);
+    gasPrice = BigNumber(await provider.getGasPriceExact());
   } catch (error) {
     throw new PortfolioClaimError("rpc", errorText(error));
   }
-  if (!Number.isSafeInteger(limits.maxTxBytes) || limits.maxTxBytes <= 0 ||
-      !Number.isSafeInteger(limits.maxDataBytes) || limits.maxDataBytes <= 0 ||
-      !Number.isSafeInteger(limits.maxGas) || (limits.maxGas <= 0 && limits.maxGas !== -1) ||
-      !gasPrice.isFinite() || !gasPrice.isGreaterThan(0)) {
-    throw new PortfolioClaimError("rpc", "Unable to read the active chain transaction limits or gas price");
+  if (!gasPrice.isFinite() || !gasPrice.isGreaterThan(0)) {
+    throw new PortfolioClaimError("rpc", "Unable to read the active gas price");
   }
-
-  const maxBytes = Math.min(limits.maxTxBytes, limits.maxDataBytes);
-  const maxGas = limits.maxGas > 0 ? limits.maxGas : undefined;
-  const simulationGas = maxGas ?? DEFAULT_GAS_WANTED;
   const transactionAccount = {
     address: account.address,
     accountNumber: account.accountNumber,
@@ -194,7 +192,7 @@ export async function preparePortfolioClaim({
 
   const simulate = async (document: Document, gasWanted: number | string, gasFee: string) => {
     const priced = withGasFee(document, gasWanted, gasFee);
-    if (signedSize(priced, publicKey) > maxBytes) return { status: "limit" as const };
+    if (signedSize(priced, publicKey) > MAX_CLAIM_TX_BYTES) return { status: "limit" as const };
     try {
       const result = await provider.simulateTx(documentToDefaultTx(priced, publicKey));
       const gasUsed = BigNumber(result.gasUsed);
@@ -203,8 +201,8 @@ export async function preparePortfolioClaim({
       }
       return { status: "ready" as const, gasUsed };
     } catch (error) {
-      if (maxGas !== undefined && BigNumber(gasWanted).isEqualTo(maxGas) &&
-          /^Failed to simulate the transaction: \/std\.OutOfGasError$/.test(errorText(error))) {
+      if (/^Failed to simulate the transaction: \/std\.OutOfGasError$/.test(errorText(error)) &&
+          (claimAll || Number(gasWanted) === DEFAULT_GAS_WANTED)) {
         return { status: "limit" as const };
       }
       if (error instanceof PortfolioClaimError) throw error;
@@ -217,13 +215,13 @@ export async function preparePortfolioClaim({
     ...(await transactionService.createDocument({ messages, memo, account: transactionAccount })),
     chain_id: account.chainId,
   };
-  const estimate = await simulate(document, simulationGas, "1");
+  const estimate = await simulate(document, DEFAULT_GAS_WANTED, "1");
   if (estimate.status === "limit") return estimate;
-  if (maxGas !== undefined && estimate.gasUsed.isGreaterThan(maxGas)) return { status: "limit" };
+  if (estimate.gasUsed.isGreaterThan(DEFAULT_GAS_WANTED)) return { status: "limit" };
 
   const gasWanted = BigNumber.minimum(
     estimate.gasUsed.multipliedBy(GAS_WANTED_BUFFER_SAFE_MARGIN).integerValue(BigNumber.ROUND_CEIL),
-    maxGas ?? Number.MAX_SAFE_INTEGER,
+    DEFAULT_GAS_WANTED,
   ).toFixed(0);
   const fee = BigNumber(gasWanted).multipliedBy(gasPrice).multipliedBy(PRICE_BUFFER).integerValue(BigNumber.ROUND_CEIL);
   if (!fee.isGreaterThan(0) || fee.isGreaterThan(Number.MAX_SAFE_INTEGER)) {

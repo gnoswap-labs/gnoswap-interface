@@ -60,6 +60,12 @@
       },
       "title": "索赔"
     },
+    "claimError": {
+      "preflight": {
+        "title": "无法准备领取",
+        "desc": "无法准备领取操作。未发送任何交易。"
+      }
+    },
     "collectUndel": {
       "status": {
         "error": "<div>索赔失败{{tokenASymbol}}</div>",
