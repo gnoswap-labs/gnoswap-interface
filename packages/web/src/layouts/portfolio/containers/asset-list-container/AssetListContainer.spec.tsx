@@ -1,5 +1,7 @@
 import React from "react";
-import { render, screen, fireEvent, within } from "@testing-library/react";
+import { act, render, screen, fireEvent, within } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { useGnoswapContext } from "@hooks/common/use-gnoswap-context";
 import { createStore, Provider as JotaiProvider } from "jotai";
 
 import { GNOT_TOKEN_DEFAULT, GNS_TOKEN, WUGNOT_TOKEN, XGNS_TOKEN } from "@common/values/token-constant";
@@ -7,6 +9,8 @@ import GnoswapThemeProvider from "@providers/gnoswap-theme-provider/GnoswapTheme
 import { TokenModel } from "@models/token/token-model";
 
 import AssetListContainer from "./AssetListContainer";
+
+jest.mock("@hooks/common/use-gnoswap-context", () => ({ useGnoswapContext: jest.fn() }));
 
 jest.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
@@ -238,6 +242,37 @@ describe("AssetListContainer unverified token filtering", () => {
     expect(screen.getByText(/UnverifiedBal/)).toBeInTheDocument();
     expect(screen.getByText(/VerifiedZero/)).toBeInTheDocument();
     expect(screen.getByText(/UnverifiedZero/)).toBeInTheDocument();
+  });
+
+  it("keeps verified assets visible when the unverified response arrives after switching back", async () => {
+    const client = new QueryClient();
+    let finishUnverified!: () => void;
+    const delayed = new Promise<void>(resolve => { finishUnverified = resolve; });
+    const getTokens = jest.fn(async (include: boolean) => {
+      if (include) await delayed;
+      return { tokens: include ? ALL_TEST_TOKENS : [verifiedWithBalance, verifiedZero] };
+    });
+    (useGnoswapContext as jest.Mock).mockReturnValue({ tokenRepository: { getTokens } });
+    useGetTokens.mockImplementation(jest.requireActual("@query/token/use-get-tokens").useGetTokens);
+    const view = render(
+      <QueryClientProvider client={client}>
+        <JotaiProvider store={createStore()}>
+          <GnoswapThemeProvider><AssetListContainer /></GnoswapThemeProvider>
+        </JotaiProvider>
+      </QueryClientProvider>,
+    );
+    await screen.findByText(/VerifiedBal/);
+    fireEvent.click(getShowUnverifiedToggle());
+    expect(getTokens).toHaveBeenCalledWith(true);
+    fireEvent.click(getShowUnverifiedToggle());
+    expect(screen.getByText(/VerifiedBal/)).toBeInTheDocument();
+    await act(async () => finishUnverified());
+    expect(getShowUnverifiedToggle()).not.toBeChecked();
+    expect(screen.queryByText(/UnverifiedBal/)).not.toBeInTheDocument();
+    fireEvent.click(getShowUnverifiedToggle());
+    expect(screen.getByText(/UnverifiedBal/)).toBeInTheDocument();
+    view.unmount();
+    client.clear();
   });
 
   it.each([

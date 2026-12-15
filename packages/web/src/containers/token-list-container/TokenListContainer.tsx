@@ -162,7 +162,7 @@ const TokenListContainer: React.FC = () => {
     sortOption.direction,
   ]);
   const [pagination, setPagination] = useState({ filterKey, page: 1 });
-  const [knownPageCount, setKnownPageCount] = useState({ filterKey, totalPage: 0 });
+  const [knownPageCount, setKnownPageCount] = useState<{ filterKey: string; totalPage: number } | null>(null);
   const page = pagination.filterKey === filterKey ? pagination.page : 1;
   const { breakpoint } = useWindowSize();
   const { getGnotPath } = useGnotToGnot();
@@ -186,19 +186,27 @@ const TokenListContainer: React.FC = () => {
     sortBy: SORT_BY[sortOption.key] ?? "volume24h",
     order: sortOption.direction,
   });
+  const responsePages = data && Math.ceil(data.totalCount / MAIN_TOKEN_LIST_SIZE);
+  const confirmed = isFetchedAfterMount && !error;
+  const totalPage =
+    knownPageCount?.filterKey === filterKey && (!confirmed || responsePages === undefined)
+      ? knownPageCount.totalPage
+      : responsePages ?? 0;
+  const awaitingEmptyPage = !error && !confirmed && data?.tokens.length === 0 && page <= totalPage;
 
   useEffect(() => {
-    if (data && isFetchedAfterMount && !error) {
-      const totalPage = Math.ceil(data.totalCount / MAIN_TOKEN_LIST_SIZE);
+    if (responsePages !== undefined && confirmed) {
       setKnownPageCount(previous =>
-        previous.filterKey === filterKey && previous.totalPage === totalPage ? previous : { filterKey, totalPage },
+        previous?.filterKey === filterKey && previous.totalPage === responsePages
+          ? previous
+          : { filterKey, totalPage: responsePages },
       );
-      const lastPage = Math.max(1, totalPage);
+      const lastPage = Math.max(1, responsePages);
       if (page > lastPage) {
         setPagination({ filterKey, page: lastPage });
       }
     }
-  }, [data, error, filterKey, isFetchedAfterMount, page]);
+  }, [confirmed, filterKey, page, responsePages]);
 
   const changeTokenType = useCallback((newType: string) => {
     setTokenType(newType === TOKEN_TYPE.GRC20 ? TOKEN_TYPE.GRC20 : TOKEN_TYPE.ALL);
@@ -210,9 +218,10 @@ const TokenListContainer: React.FC = () => {
 
   const movePage = useCallback(
     (newPage: number) => {
+      setKnownPageCount({ filterKey, totalPage });
       setPagination({ filterKey, page: newPage });
     },
-    [filterKey],
+    [filterKey, totalPage],
   );
 
   const toggleShowUnverifiedTokens = useCallback(() => {
@@ -302,7 +311,7 @@ const TokenListContainer: React.FC = () => {
   return (
     <TokenList
       tokens={rows}
-      isFetched={isFetchedTokens && isFetchedAfterMount}
+      isFetched={isFetchedTokens && !awaitingEmptyPage}
       error={rows.length ? null : error}
       onRetry={() => void refetch()}
       tokenType={tokenType}
@@ -311,13 +320,7 @@ const TokenListContainer: React.FC = () => {
       search={search}
       keyword={keyword}
       currentPage={page}
-      totalPage={
-        data && isFetchedAfterMount && !error
-          ? Math.ceil(data.totalCount / MAIN_TOKEN_LIST_SIZE)
-          : knownPageCount.filterKey === filterKey
-          ? knownPageCount.totalPage
-          : 0
-      }
+      totalPage={totalPage}
       movePage={movePage}
       isSortOption={isSortOption}
       sort={sort}

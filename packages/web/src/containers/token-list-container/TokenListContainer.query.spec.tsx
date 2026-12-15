@@ -125,6 +125,33 @@ describe("token market queries", () => {
     client.clear();
   });
 
+  it("keeps navigation on a failed second page reached during cached filter revalidation", async () => {
+    let refreshing = false;
+    let failSecond!: (error: Error) => void;
+    mockGetMarketTokens.mockImplementation(({ page, showUnverified }: MarketTokenListRequest) => {
+      if (page === 2) return new Promise((_, reject) => { failSecond = reject; });
+      if (refreshing) return new Promise(() => {});
+      return Promise.resolve({
+        tokens: [{ token: showUnverified ? second : first, price, poolTokens: [] }],
+        totalCount: showUnverified ? 1 : 21,
+      });
+    });
+    const { client, unmount } = renderMarket();
+    await screen.findByText("First token");
+    fireEvent.click(screen.getByRole("checkbox"));
+    await screen.findByText("Second token");
+    refreshing = true;
+    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.click(screen.getByRole("button", { name: "2" }));
+    expect(screen.getByRole("button", { name: "2" })).toHaveClass("selected");
+    await act(async () => failSecond(new Error("unavailable")));
+    await screen.findByRole("alert");
+    fireEvent.click(screen.getByRole("button", { name: "1" }));
+    expect(await screen.findByText("First token")).toBeInTheDocument();
+    unmount();
+    client.clear();
+  });
+
   it("retries the active failed page and restores its rows", async () => {
     let failPageTwo = true;
     mockGetMarketTokens.mockImplementation((params: MarketTokenListRequest) => {
