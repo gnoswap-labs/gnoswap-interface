@@ -8,12 +8,15 @@ import { TransactionGroupsType } from "@models/notification";
 
 const REFETCH_INTERVAL = 5_000;
 
+export const notificationsQueryKey = (chainId: string | undefined, address: string | undefined) =>
+  [QUERY_KEY.notifications, chainId, address] as const;
+
 export const useGetNotifications = (options?: UseQueryOptions<TransactionGroupsType[], Error>) => {
   const { notificationRepository } = useGnoswapContext();
   const { account, availNetwork, currentChainId } = useWallet();
 
   return useQuery<TransactionGroupsType[], Error>({
-    queryKey: [QUERY_KEY.notifications, currentChainId, account?.address],
+    queryKey: notificationsQueryKey(currentChainId, account?.address),
     queryFn: () => {
       if (!account?.address) {
         return [];

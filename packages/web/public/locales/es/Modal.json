@@ -342,6 +342,8 @@
       }
     },
     "clear": "Limpiar todo",
+    "clearFailed": "No se pudieron borrar las notificaciones. Inténtalo de nuevo.",
+    "clearing": "Borrando notificaciones…",
     "empty": "Sin datos",
     "group": {
       "greaterMonth": "Hace más de un mes",

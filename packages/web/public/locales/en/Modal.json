@@ -342,6 +342,8 @@
       }
     },
     "clear": "Clear All",
+    "clearFailed": "Could not clear notifications. Please try again.",
+    "clearing": "Clearing notifications…",
     "empty": "No Data",
     "group": {
       "greaterMonth": "More than a month ago",
