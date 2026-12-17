@@ -132,11 +132,9 @@ const PoolInfo: React.FC<PoolInfoProps> = ({ pool, routeItem, breakpoint }) => {
   );
 
   const tvlDisplay = useMemo(() => {
-    const tvlBN = BigNumber(tvl || "0");
-    const safeTvl = tvlBN.isFinite() ? tvlBN : BigNumber(0);
-    const decimals = safeTvl.isLessThan(1) ? 2 : 0;
-    return formatPoolValue(safeTvl.toString(), tokenA, tokenB, decimals);
-  }, [tvl, tokenA, tokenB]);
+    const value = BigNumber(tvl);
+    return value.isFinite() ? formatOtherPrice(value, { isKMB: false, decimals: value.lt(1) ? 2 : 0 }) : "-";
+  }, [tvl]);
 
   const volume24hDisplay = useMemo(() => {
     return formatPoolValue(volume24h, tokenA, tokenB);

@@ -1,6 +1,7 @@
 import React from "react";
 import { useTranslation } from "react-i18next";
 
+import Button, { ButtonHierarchy } from "@components/common/button/Button";
 import LoadingSpinner from "@components/common/loading-spinner/LoadingSpinner";
 import { PoolPositionModel } from "@models/position/pool-position-model";
 
@@ -18,6 +19,7 @@ interface SelectLiquidityProps {
   isLoading: boolean;
   disabled: boolean;
   isError: boolean;
+  onRetry: () => void;
 }
 
 const SelectLiquidityList: React.FC<SelectLiquidityProps> = ({
@@ -30,6 +32,7 @@ const SelectLiquidityList: React.FC<SelectLiquidityProps> = ({
   isLoading,
   disabled,
   isError,
+  onRetry,
 }) => {
   const { t } = useTranslation();
 
@@ -62,7 +65,12 @@ const SelectLiquidityList: React.FC<SelectLiquidityProps> = ({
             <LoadingSpinner />
           </div>
         )}
-        {isError && <div role="alert" className="no-position">{t("Error:issues")}</div>}
+        {isError && (
+          <div role="alert" className="no-position" style={{ flexDirection: "column", gap: 12 }}>
+            <span>{t("Error:issues")}</span>
+            <Button text={t("Modal:connectWallet.tryAgain")} style={{ hierarchy: ButtonHierarchy.Gray }} onClick={onRetry} />
+          </div>
+        )}
         {!isLoading &&
           unstakedPositions
             .filter(item => item.closed === false)

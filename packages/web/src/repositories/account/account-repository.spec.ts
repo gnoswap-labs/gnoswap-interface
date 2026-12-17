@@ -20,8 +20,8 @@ const defaultAccountInfo = {
     "@type": "----",
     value: "----",
   },
-  accountNumber: 1,
-  sequence: 1,
+  accountNumber: "1",
+  sequence: "1",
   chainId: "test3",
 };
 
@@ -54,6 +54,19 @@ describe("get account", () => {
     expect(account).toBeTruthy();
     expect(typeof account).toBe("object");
     expect(typeof account?.address).toBe("string");
+  });
+
+  it("keeps the account number and sequence as exact strings", async () => {
+    walletClient.getAccount = jest.fn().mockResolvedValue({
+      code: 0,
+      status: "success",
+      type: "GET_ACCOUNT",
+      message: "Get account.",
+      data: { ...defaultAccountInfo, accountNumber: "9007199254740993", sequence: "9007199254740995" },
+    });
+    const account = await accountRepository.getAccount();
+    expect(account.accountNumber).toBe("9007199254740993");
+    expect(account.sequence).toBe("9007199254740995");
   });
 
   it("not connected wallet error", async () => {
@@ -163,8 +176,8 @@ describe("add establish site in wallet", () => {
     });
 
     const response = await accountRepository.sendTransaction({
-      gasFee: 1,
-      gasWanted: 1,
+      gasFee: "1",
+      gasWanted: "1",
       messages: [],
     });
 

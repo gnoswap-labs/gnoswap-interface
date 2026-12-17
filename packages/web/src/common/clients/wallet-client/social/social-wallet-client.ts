@@ -6,6 +6,8 @@ import {
   SocialGoogleConfigure,
   SocialTwitterConfigure,
   WalletResponseExecuteType,
+  WalletResponseFailureType,
+  makeResponseMessage,
   makeAddPackageMessage,
   makeMsgCallMessage,
   makeMsgRunMessage,
@@ -13,7 +15,14 @@ import {
   TransactionBuilder,
 } from "@adena-wallet/sdk";
 import { MsgAddPackage, MsgCall, MsgRun, MsgSend } from "@gnolang/gno-js-client";
-import { base64ToUint8Array, Provider, Tx, TxSignature } from "@gnolang/tm2-js-client";
+import {
+  base64ToUint8Array,
+  Provider,
+  Secp256k1PubKeyType,
+  Tx,
+  TxSignature,
+  uint8ArrayToBase64,
+} from "@gnolang/tm2-js-client";
 
 import { createTimeout } from "@common/utils/client-util";
 import { DEFAULT_GAS_WANTED } from "@common/values";
@@ -41,6 +50,7 @@ import { getSocialWalletConfig } from "./config";
 import { GNOT_UNIT_DENOM } from "@common/values/token-constant";
 import { AUTH_STORE_KEY } from "@hooks/common/use-auto-disconnect";
 import { ContractMessage, Document } from "src/types/transaction-messages.types";
+import { toIntegerString, toPositiveSafeInteger, toSafeInteger } from "@utils/integer-utils";
 
 /**
  * Converts a document message into an SDK message.
@@ -86,8 +96,8 @@ export const documentToSDKTx = (document: Document) => {
 
   return TransactionBuilder.create()
     .messages(...document.msgs.map(toSDKMessage))
-    .gasWanted(Number(document.fee.gas) || DEFAULT_GAS_WANTED)
-    .fee(Number(gasFee?.amount) || 0, gasFee?.denom || GNOT_UNIT_DENOM)
+    .gasWanted(toSafeInteger(document.fee.gas || DEFAULT_GAS_WANTED, "gas wanted"))
+    .fee(toPositiveSafeInteger(gasFee?.amount, "Transaction fee"), gasFee?.denom || GNOT_UNIT_DENOM)
     .memo(document.memo || "")
     .build();
 };
@@ -217,7 +227,16 @@ export class SocialWalletClient implements WalletClient {
   }
 
   public async getAccount(): Promise<WalletResponse<AccountInfo>> {
-    const accountInfo = (await createTimeout(this.getSocialWallet().getAccount())) as WalletResponse<AccountInfo>;
+    const wallet = this.getSocialWallet().getWallet();
+    if (!wallet) return makeResponseMessage(WalletResponseFailureType.NOT_CONNECTED);
+
+    const address = await wallet.getAddress();
+    const provider = wallet.getProvider();
+    // Read a single account snapshot; the SDK convenience method converts the counters to numbers first.
+    const account = await createTimeout(provider.getAccount(address)).catch((error: unknown) => {
+      if (error instanceof Error && error.name === "AccountNotInitializedError") return null;
+      throw error;
+    });
 
     let email = "";
     if (this.sdk) {
@@ -229,8 +248,7 @@ export class SocialWalletClient implements WalletClient {
       }
     }
 
-    if (!accountInfo.data && accountInfo.type === "NO_ACCOUNT") {
-      const newAddress = await this.provider?.getWallet()?.getAddress();
+    if (!account) {
       return {
         status: "success",
         code: 0,
@@ -239,18 +257,29 @@ export class SocialWalletClient implements WalletClient {
         data: {
           ...DEFAULT_ACCOUNT_INFO,
           chainId: DEFAULT_CHAIN_ID || "",
-          address: newAddress || "",
+          address,
           email,
         },
       };
     }
 
-    if (accountInfo.data && !!accountInfo.data.address) {
-      this.address = accountInfo.data?.address;
-      accountInfo.data.email = email;
-    }
-
-    return accountInfo;
+    const baseAccount = account.BaseAccount;
+    const [chainId, signingKey] = await Promise.all([
+      createTimeout(provider.getStatus()).then(response => response.node_info.network),
+      wallet.getSigner().getPublicKey(),
+    ]);
+    const data: AccountInfo = {
+      status: "ACTIVE",
+      address,
+      coins: baseAccount.coins,
+      chainId,
+      publicKey: { "@type": Secp256k1PubKeyType, value: uint8ArrayToBase64(signingKey) },
+      accountNumber: toIntegerString(baseAccount.account_number, "account number"),
+      sequence: toIntegerString(baseAccount.sequence, "sequence"),
+      email,
+    };
+    this.address = address;
+    return makeResponseMessage(WalletResponseExecuteType.GET_ACCOUNT, data);
   }
 
   public addEstablishedSite = async (sitename: string): Promise<WalletResponse> => {
@@ -296,8 +325,8 @@ export class SocialWalletClient implements WalletClient {
 
     const tx = TransactionBuilder.create()
       .messages(...messages)
-      .gasWanted(transaction.gasWanted || DEFAULT_GAS_WANTED)
-      .fee(transaction.gasFee || 1000000, GNOT_UNIT_DENOM)
+      .gasWanted(toSafeInteger(transaction.gasWanted ?? DEFAULT_GAS_WANTED, "gas wanted"))
+      .fee(toPositiveSafeInteger(transaction.gasFee, "Transaction fee"), GNOT_UNIT_DENOM)
       .memo(transaction.memo || "")
       .build();
 

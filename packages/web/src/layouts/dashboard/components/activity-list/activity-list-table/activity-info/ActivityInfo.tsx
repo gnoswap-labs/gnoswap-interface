@@ -1,3 +1,4 @@
+import BigNumber from "bignumber.js";
 import dayjs from "dayjs";
 import relativeTime from "dayjs/plugin/relativeTime";
 import { TFunction } from "i18next";
@@ -157,14 +158,14 @@ const formatActivity = (res: ActivityData, t: TFunction<"translation", undefined
   const tokenASymbol = tokenA.symbol;
   const tokenBSymbol = tokenB.symbol;
   const shouldShowTokenAAmount =
-    (res.actionType !== DexEvent.CLAIM_FEE || (!!res.tokenAAmount && !!Number(res.tokenAAmount))) &&
+    (res.actionType !== DexEvent.CLAIM_FEE || (!!res.tokenAAmount && !BigNumber(res.tokenAAmount).isZero())) &&
     res.actionType !== DexEvent.PROPOSE_TEXT &&
     res.actionType !== DexEvent.PROPOSE_COMM_POOL_SPEND &&
     res.actionType !== DexEvent.PROPOSE_PARAM_CHANGE &&
     res.actionType !== DexEvent.EXECUTE_PROPOSAL &&
     res.actionType !== DexEvent.CANCEL_PROPOSAL;
   const shouldShowTokenBAmount =
-    res.actionType !== DexEvent.CLAIM_FEE || (!!res.tokenBAmount && !!Number(res.tokenBAmount));
+    res.actionType !== DexEvent.CLAIM_FEE || (!!res.tokenBAmount && !BigNumber(res.tokenBAmount).isZero());
 
   const isGovernanceEvent = (actionType: string) => {
     return (

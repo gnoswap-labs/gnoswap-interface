@@ -4,7 +4,7 @@ import { Provider as JotaiProvider } from "jotai";
 import React from "react";
 
 import type { TokenModel } from "@models/token/token-model";
-import { useGetPoolList } from "@query/pools";
+import { useGetPoolPage } from "@query/pools/use-get-pool-page";
 
 import { useDcaOrderHandler } from "./use-dca-order-handler";
 
@@ -123,7 +123,7 @@ jest.mock("@query/order", () => ({
     return { data, isFetching: false, refetch: mockState.refetchSchedule ?? (() => Promise.resolve({ data })) };
   },
 }));
-jest.mock("@query/pools", () => ({ useGetPoolList: jest.fn() }));
+jest.mock("@query/pools/use-get-pool-page", () => ({ useGetPoolPage: jest.fn() }));
 // The router always finds a (possibly multi-hop) route.
 jest.mock("@query/router", () => ({
   useGetRoutes: (request: { tokenAmount: string } | null) => ({
@@ -177,10 +177,20 @@ const renderWithPair = (output: TokenModel) => {
   return result;
 };
 
-const mockPoolList = (value: { data?: { poolPath: string }[]; isError: boolean; refetch?: () => unknown }) =>
-  jest
-    .mocked(useGetPoolList)
-    .mockReturnValue({ refetch: jest.fn(), ...value } as unknown as ReturnType<typeof useGetPoolList>);
+const mockPoolList = (value: { data?: { poolPath: string }[]; isError: boolean; refetch?: () => unknown }) => {
+  const refetch = value.refetch ?? jest.fn();
+  jest.mocked(useGetPoolPage).mockImplementation(params => {
+    const matching = value.data?.filter(({ poolPath }) => {
+      const [a, b] = poolPath.split(":");
+      return (a === params.tokenPath && b === params.tokenPathB) || (b === params.tokenPath && a === params.tokenPathB);
+    });
+    return {
+      data: matching && { items: matching.slice(0, params.limit), totalCount: matching.length },
+      isError: value.isError,
+      refetch,
+    } as unknown as ReturnType<typeof useGetPoolPage>;
+  });
+};
 
 describe("useDcaOrderHandler whitelisted pool requirement", () => {
   beforeEach(() => {
@@ -190,7 +200,7 @@ describe("useDcaOrderHandler whitelisted pool requirement", () => {
 
   it("does not read the pool list while the config reports the whitelist", () => {
     renderWithPair(tokenB);
-    expect(jest.mocked(useGetPoolList).mock.calls.at(-1)?.[0]).toMatchObject({ enabled: false });
+    expect(jest.mocked(useGetPoolPage).mock.calls.at(-1)?.[1]).toMatchObject({ enabled: false });
   });
 
   it("allows Place Order for a pair with a whitelisted pool", () => {
@@ -262,7 +272,13 @@ describe("useDcaOrderHandler with an order-api from before the whitelist", () =>
     expect(renderWithPair(tokenB).current.buttonState).toBe("PLACE_ORDER");
     expect(renderWithPair(tokenD).current.buttonState).toBe("PLACE_ORDER");
     expect(renderWithPair(tokenC).current.buttonState).toBe("NO_WHITELISTED_POOL");
-    expect(jest.mocked(useGetPoolList).mock.calls.at(-1)?.[0]).toMatchObject({ enabled: true });
+    expect(jest.mocked(useGetPoolPage).mock.calls.at(-1)?.[0]).toMatchObject({
+      page: 1,
+      limit: 1,
+      tokenPath: tokenA.path,
+      tokenPathB: tokenC.path,
+    });
+    expect(jest.mocked(useGetPoolPage).mock.calls.at(-1)?.[1]).toMatchObject({ enabled: true });
   });
 
   it("retries the pool list when it fails without a cached list", () => {

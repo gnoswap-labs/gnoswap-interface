@@ -53,16 +53,14 @@ const bubbleToken = createOriginToken(bubbleExtension, wrappedBubbleToken);
 
 const route: EstimatedRoute = {
   quote: 1,
-  amountIn: 1_000_000n,
-  amountOut: 2_000_000n,
+  amountIn: "1000000",
+  amountOut: "2000000",
   pools: [
     {
       tokenA: "token_in",
       tokenB: "token_out",
       fee: 3000,
       price: 1,
-      tokenABalance: 0,
-      tokenBBalance: 0,
       poolPath: "pool_path",
     },
   ],
@@ -79,7 +77,7 @@ describe("swap-router.message.ts", () => {
     const caller = "caller";
     const inputToken = createTokenModel("token_in");
     const outputToken = createTokenModel("token_out");
-    const fetchAllowance = jest.fn(async () => 0);
+    const fetchAllowance = jest.fn(async () => 0n);
 
     const messages = await makeExactInSwapRouteMessageWithApproves(
       {
@@ -109,11 +107,38 @@ describe("swap-router.message.ts", () => {
     });
   });
 
+  it.each([
+    ["EXACT_IN", "62354110696.583154", "62354110696583154"],
+    ["EXACT_OUT", "62980785175.9458", "62980785175945800"],
+  ] as const)("uses the exact %s atomic limit in the signed message", async (direction, limit, rawLimit) => {
+    const createMessages =
+      direction === "EXACT_IN" ? makeExactInSwapRouteMessageWithApproves : makeExactOutSwapRouteMessageWithApproves;
+    const messages = await createMessages(
+      {
+        inputToken: createTokenModel("token_in"),
+        outputToken: createTokenModel("token_out"),
+        tokenAmount: "1",
+        estimatedRoutes: [route],
+        tokenAmountLimit: limit,
+        deadline: 123,
+        caller: "caller",
+        referrerAddress: null,
+      },
+      async () => 0n,
+    );
+    expect(messages).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        func: `${direction === "EXACT_IN" ? "ExactIn" : "ExactOut"}SwapRoute`,
+        args: ["token_in", "token_out", "1000000", "token_in:token_out:3000", "1", rawLimit, "123", ""],
+      }),
+    ]));
+  });
+
   it("approves only input token for exact-in swaps using exact input amount", async () => {
     const caller = "caller";
     const inputToken = createTokenModel("token_in");
     const outputToken = createTokenModel("token_out");
-    const fetchAllowance = jest.fn(async () => 0);
+    const fetchAllowance = jest.fn(async () => 0n);
 
     const messages = await makeExactInSwapRouteMessageWithApproves(
       {
@@ -154,7 +179,7 @@ describe("swap-router.message.ts", () => {
     const caller = "caller";
     const inputToken = createTokenModel("token_in");
     const outputToken = createTokenModel("token_out");
-    const fetchAllowance = jest.fn(async () => 0);
+    const fetchAllowance = jest.fn(async () => 0n);
 
     const messages = await makeExactOutSwapRouteMessageWithApproves(
       {
@@ -195,7 +220,7 @@ describe("swap-router.message.ts", () => {
     const caller = "caller";
     const inputToken = routedNativeGnot;
     const outputToken = createTokenModel("token_out");
-    const fetchAllowance = jest.fn(async () => 0);
+    const fetchAllowance = jest.fn(async () => 0n);
 
     const exactInMessages = await makeExactInSwapRouteMessageWithApproves(
       {

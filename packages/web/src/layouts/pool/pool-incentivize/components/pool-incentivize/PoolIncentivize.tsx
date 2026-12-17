@@ -15,7 +15,9 @@ import { DistributionPeriodDate } from "@states/earn";
 
 import Disclaimer from "./disclaimer/Disclaimer";
 import PoolIncentivizeDetails from "./pool-incentivize-details/PoolIncentivizeDetails";
-import PoolIncentivizeSelectPool from "./pool-incentivize-select-pool/PoolIncentivizeSelectPool";
+import PoolIncentivizeSelectPool, {
+  PoolSelectorPagination,
+} from "./pool-incentivize-select-pool/PoolIncentivizeSelectPool";
 import SelectDistributionPeriod from "./select-distribution-period/SelectDistributionPeriod";
 
 import { PoolIncentivizeWrapper } from "./PoolIncentivize.styles";
@@ -28,6 +30,7 @@ interface PoolIncentivizeProps {
   selectedPool: PoolModel | null;
   pools: PoolModel[];
   selectPool: (poolId: string) => void;
+  poolPagination?: PoolSelectorPagination;
   startDate?: DistributionPeriodDate;
   setStartDate: (date: DistributionPeriodDate) => void;
   period: number;
@@ -43,16 +46,11 @@ interface PoolIncentivizeProps {
   isDisabledSelect?: boolean;
 }
 
-const customSort = (a: PoolSelectItemInfo, b: PoolSelectItemInfo) => {
-  const liquidityA = parseFloat(a.liquidityAmount);
-  const liquidityB = parseFloat(b.liquidityAmount);
-  return liquidityB - liquidityA;
-};
-
 const PoolIncentivize: React.FC<PoolIncentivizeProps> = ({
   pools,
   selectedPool,
   selectPool,
+  poolPagination,
   startDate,
   setStartDate,
   period,
@@ -79,29 +77,29 @@ const PoolIncentivize: React.FC<PoolIncentivizeProps> = ({
   }, [selectedItem]);
 
   const poolSelectItems = useMemo((): PoolSelectItemInfo[] => {
-    return pools
-      .map(PoolMapper.toPoolSelectItemInfo)
-      .map((item: PoolSelectItemInfo) => {
-        return {
-          ...item,
-          tokenA: {
-            ...item.tokenA,
-            symbol: getGnotPath(item.tokenA).symbol,
-            displaySymbol: getGnotPath(item.tokenA).displaySymbol,
-            logoURI: getGnotPath(item.tokenA).logoURI,
-            path: getGnotPath(item.tokenA).path,
-          },
-          tokenB: {
-            ...item.tokenB,
-            symbol: getGnotPath(item.tokenB).symbol,
-            displaySymbol: getGnotPath(item.tokenB).displaySymbol,
-            logoURI: getGnotPath(item.tokenB).logoURI,
-            path: getGnotPath(item.tokenB).path,
-          },
-        };
-      })
-      .sort(customSort);
-  }, [pools]);
+    return pools.map(pool => {
+      const item = PoolMapper.toPoolSelectItemInfo(pool);
+      const tokenA = getGnotPath(item.tokenA);
+      const tokenB = getGnotPath(item.tokenB);
+      return {
+        ...item,
+        tokenA: {
+          ...item.tokenA,
+          symbol: tokenA.symbol,
+          displaySymbol: tokenA.displaySymbol,
+          logoURI: tokenA.logoURI,
+          path: tokenA.path,
+        },
+        tokenB: {
+          ...item.tokenB,
+          symbol: tokenB.symbol,
+          displaySymbol: tokenB.displaySymbol,
+          logoURI: tokenB.logoURI,
+          path: tokenB.path,
+        },
+      };
+    });
+  }, [pools, getGnotPath]);
 
   return (
     <PoolIncentivizeWrapper>
@@ -111,6 +109,7 @@ const PoolIncentivize: React.FC<PoolIncentivizeProps> = ({
           pools={poolSelectItems}
           selectedPool={selectedItem}
           select={selectPool}
+          pagination={poolPagination}
           isDisabled={isDisabledSelect}
         />
       </article>

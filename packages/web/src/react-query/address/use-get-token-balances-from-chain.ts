@@ -8,11 +8,11 @@ export const useGetTokenBalancesFromChain = (
   chainId: string,
   address: string | undefined,
   key: string,
-  options?: UseQueryOptions<number | null, Error>,
+  options?: UseQueryOptions<string | null, Error>,
 ) => {
   const { accountRepository } = useGnoswapContext();
 
-  return useQuery<number | null, Error>({
+  return useQuery<string | null, Error>({
     queryKey: [QUERY_KEY.accountGnotTokenBalance, chainId, address || "", key],
     queryFn: () => accountRepository.getBalanceByKey(address || "", key),
     ...options,

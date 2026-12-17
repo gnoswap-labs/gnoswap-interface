@@ -11,13 +11,22 @@ type PoolCachePhase = "rpc" | "indexed" | "all";
 export function invalidatePoolQueries(
   queryClient: QueryClient,
   poolPaths: readonly string[],
-  { phase = "all", priceChanged = true }: { phase?: PoolCachePhase; priceChanged?: boolean } = {},
+  { chainId, phase = "all", priceChanged = true }: {
+    chainId: string | null | undefined;
+    phase?: PoolCachePhase;
+    priceChanged?: boolean;
+  },
 ) {
   const paths = new Set(poolPaths.filter(Boolean).map(encryptId));
   if (paths.size === 0) return Promise.resolve();
 
   return queryClient.invalidateQueries({
-    predicate: ({ queryKey: [key, path] }) => {
+    predicate: ({ queryKey: [key, scopeOrPath, detailPath] }) => {
+      if (key === QUERY_KEY.poolDetail) {
+        return phase !== "rpc" && scopeOrPath === chainId &&
+          typeof detailPath === "string" && paths.has(encryptId(detailPath));
+      }
+      const path = scopeOrPath;
       if (key === QUERY_KEY.rpcPools) {
         return phase !== "indexed" && Array.isArray(path) && path.some(poolPath => paths.has(encryptId(poolPath)));
       }
@@ -30,7 +39,6 @@ export function invalidatePoolQueries(
           return phase !== "indexed";
         case QUERY_KEY.poolLiquidityTicks:
         case QUERY_KEY.poolFromDb:
-        case QUERY_KEY.poolDetail:
           return phase !== "rpc";
         case QUERY_KEY.prices:
           return phase !== "rpc" && priceChanged;
@@ -63,14 +71,14 @@ export function createPoolMutationRefresh(
     onUpdate: async (status: EventStatus) => {
       if (status !== "SUCCESS") return;
       await Promise.all([
-        invalidatePoolQueries(queryClient, paths, { phase: "rpc", priceChanged }),
+        invalidatePoolQueries(queryClient, paths, { chainId, phase: "rpc", priceChanged }),
         updateBalances(),
       ]);
     },
     onEmit: async (status: EventStatus) => {
       if (status !== "SUCCESS") return;
       await Promise.all([
-        invalidatePoolQueries(queryClient, paths, { phase: "indexed", priceChanged }),
+        invalidatePoolQueries(queryClient, paths, { chainId, phase: "indexed", priceChanged }),
         queryClient.invalidateQueries([QUERY_KEY.pools]),
         queryClient.invalidateQueries({
           predicate: query => query.queryKey[0] === QUERY_KEY.positionDetail &&

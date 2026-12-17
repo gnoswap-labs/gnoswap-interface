@@ -23,9 +23,6 @@ jest.mock("@hooks/common/use-custom-router", () => ({
   }),
 }));
 jest.mock("@hooks/pool/data/use-position-data", () => ({ usePositionData: jest.fn() }));
-jest.mock("@hooks/pool/data/use-pool-data", () => ({
-  usePoolData: () => ({ pools: [], isFetchedPools: true }),
-}));
 jest.mock("./containers/my-liquidity-container/use-my-liquidity-pages", () => ({
   POSITION_PAGE_SIZE: 20,
   useMyLiquidityPages: ({ targetPosition }: { targetPosition: PoolPositionModel | null }) => ({
@@ -77,7 +74,10 @@ jest.mock("./containers/pool-pair-information-container/PoolPairInformationConta
   __esModule: true,
   default: () => null,
 }));
-jest.mock("./containers/staking-container/StakingContainer", () => ({ __esModule: true, default: () => null }));
+jest.mock("./containers/staking-container/StakingContainer", () => ({
+  __esModule: true,
+  default: () => <div data-testid="staking-section" />,
+}));
 jest.mock("./components/my-liquidity/my-liquidity-content/MyLiquidityContent", () => ({
   __esModule: true,
   default: () => null,
@@ -124,12 +124,17 @@ function supplyPositions(open: PoolPositionModel[], closed: PoolPositionModel[] 
   const all = [...closed, ...open];
   const result = (positions: PoolPositionModel[], totalPositionCount: number) => ({
     positions,
+    rawPositions: [],
+    isPositionMembershipReady: true,
     totalPositionCount,
     loading: false,
     isFetchedPosition: true,
     refetch: jest.fn(),
+    refetchPools: jest.fn(),
     availableStake: false,
     isError: false,
+    isPoolError: false,
+    isPoolMissing: false,
     hasPositionData: true,
     isFetchingWithoutData: false,
     isFetchingPosition: false,
@@ -219,4 +224,19 @@ it("scrolls to a rendered legacy hash target without enabling closed positions",
   expect(screen.queryByText("Position 2")).not.toBeInTheDocument();
   expect(scrollIntoView.mock.contexts).toContain(document.getElementById("1"));
   expect(scrollIntoView.mock.contexts).not.toContain(document.getElementById("liquidity-wrapper"));
+});
+
+it("keeps the staking section when authoritative membership exists but pool hydration fails", () => {
+  const staked = { ...position(1), staked: true };
+  supplyPositions([staked]);
+  const original = jest.mocked(usePositionData).getMockImplementation()!;
+  jest.mocked(usePositionData).mockImplementation(options => {
+    const result = original(options);
+    return options?.staked
+      ? { ...result, rawPositions: [staked], positions: [], isError: true, isPoolError: true }
+      : result;
+  });
+
+  render(<PoolDetail />, { wrapper });
+  expect(screen.getByTestId("staking-section")).toBeInTheDocument();
 });

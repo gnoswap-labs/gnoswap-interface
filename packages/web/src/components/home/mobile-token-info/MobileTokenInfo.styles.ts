@@ -115,7 +115,9 @@ export const TableColumn = styled.div<{ tdWidth: number }>`
   }
 
   .token-index {
-    padding: 0px 16px 0px 8px;
+    min-width: 32px;
+    padding-right: 8px;
+    flex-shrink: 0;
   }
 
   .fee-rate,

@@ -61,4 +61,14 @@ describe("swap Max with a balance above Number.MAX_SAFE_INTEGER", () => {
     expect(makeDisplayTokenAmountString(USDC, "abc")).toBeNull();
     expect(makeDisplayTokenAmountString(USDC, 1000000)).toBe("1");
   });
+
+  it("rejects an already-rounded numeric raw balance rather than presenting it as exact", () => {
+    expect(makeDisplayTokenAmountString(USDC, Number(ON_CHAIN_RAW_BALANCE))).toBeNull();
+  });
+
+  it("rejects a non-finite or already-rounded display amount before constructing raw units", () => {
+    expect(makeRawTokenAmount(USDC, Infinity)).toBeNull();
+    expect(makeRawTokenAmount(USDC, Number(ON_CHAIN_RAW_BALANCE))).toBeNull();
+    expect(makeRawTokenAmount(USDC, ON_CHAIN_RAW_BALANCE)).toBe("62667447936264477000000");
+  });
 });

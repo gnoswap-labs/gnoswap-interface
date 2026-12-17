@@ -1,4 +1,5 @@
 import React from "react";
+import { useTranslation } from "react-i18next";
 
 import { PoolDetailModel } from "@models/pool/pool-detail-model";
 import { PoolStakingModel } from "@models/pool/pool-staking";
@@ -15,6 +16,10 @@ interface StakingProps {
   pool: PoolDetailModel | null;
   totalApr: string;
   stakedPosition: PoolPositionModel[];
+  hasStakedPositions: boolean;
+  hasPositionError: boolean;
+  positionsUnavailable: boolean;
+  onRetryPositions: () => void;
   poolStakings: PoolStakingModel[];
   stakingSummary: PoolStakingSummaryModel | null;
   stakingSummaryLoading: boolean;
@@ -34,6 +39,10 @@ const Staking: React.FC<StakingProps> = ({
   pool,
   totalApr,
   stakedPosition,
+  hasStakedPositions,
+  hasPositionError,
+  positionsUnavailable,
+  onRetryPositions,
   poolStakings,
   stakingSummary,
   stakingSummaryLoading,
@@ -48,6 +57,8 @@ const Staking: React.FC<StakingProps> = ({
   hasPoolStaking,
   onOpenVideoGuide,
 }) => {
+  const { t } = useTranslation();
+
   return (
     <>
       <StakingAnchor id="staking" />
@@ -57,24 +68,34 @@ const Staking: React.FC<StakingProps> = ({
           isDisabledButton={isDisabledButton}
           handleClickStakeRedirect={handleClickStakeRedirect}
           handleClickUnStakeRedirect={handleClickUnStakeRedirect}
-          canUnstake={stakedPosition.length > 0}
+          canUnstake={hasStakedPositions}
           isOtherPosition={isOtherPosition}
           canStake={(pool?.rewardTokens?.length || 0) > 0}
           onOpenVideoGuide={onOpenVideoGuide}
         />
-        <StakingContent
-          pool={pool}
-          totalApr={totalApr}
-          stakedPosition={stakedPosition}
-          poolStakings={poolStakings}
-          stakingSummary={stakingSummary}
-          stakingSummaryLoading={stakingSummaryLoading}
-          breakpoint={breakpoint}
-          mobile={mobile}
-          type={type}
-          loading={loading}
-          hasPoolStaking={hasPoolStaking}
-        />
+        {hasPositionError && (
+          <div role="alert">
+            {t("Error:issues")}{" "}
+            <button type="button" onClick={onRetryPositions}>
+              {t("Pool:chart.retry")}
+            </button>
+          </div>
+        )}
+        {!positionsUnavailable && (
+          <StakingContent
+            pool={pool}
+            totalApr={totalApr}
+            stakedPosition={stakedPosition}
+            poolStakings={poolStakings}
+            stakingSummary={stakingSummary}
+            stakingSummaryLoading={stakingSummaryLoading}
+            breakpoint={breakpoint}
+            mobile={mobile}
+            type={type}
+            loading={loading}
+            hasPoolStaking={hasPoolStaking}
+          />
+        )}
       </StakingWrapper>
     </>
   );

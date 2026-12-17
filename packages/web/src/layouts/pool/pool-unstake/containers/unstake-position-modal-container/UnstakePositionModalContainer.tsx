@@ -1,6 +1,7 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 
 import { useClearModal } from "@hooks/common/use-clear-modal";
+import { type PrimitiveAtom, useAtomValue } from "jotai";
 import useRouter from "@hooks/common/use-custom-router";
 import { useGnoswapContext } from "@hooks/common/use-gnoswap-context";
 import { useInvalidateQueries } from "@hooks/common/use-invalidate-queries";
@@ -10,7 +11,7 @@ import { usePositionsRewards } from "@hooks/pool/data/use-positions-rewards";
 import { useTokenData } from "@hooks/token/data/use-token-data";
 import { useWallet } from "@hooks/wallet/data/use-wallet";
 import { PoolPositionModel } from "@models/position/pool-position-model";
-import { useGetPoolList, useRefetchGetPoolDetailByPath } from "@query/pools";
+import { useRefetchGetPoolDetailByPath } from "@query/pools";
 import { QUERY_KEY } from "@query/query-keys";
 import { DexEvent } from "@repositories/common";
 import { UnstakePositionsRequest } from "@repositories/position/request";
@@ -22,13 +23,28 @@ import UnstakePositionModal from "../../components/unstake-position-modal/Unstak
 interface UnstakePositionModalContainerProps {
   positions: PoolPositionModel[];
   refetchPositions: () => Promise<void>;
+  openedAddress: string | undefined;
+  openedChainId: string;
+  openedPoolPath: string | null;
+  openedPositionId: string | null;
+  eligibilityAtom: PrimitiveAtom<boolean>;
+  isSelectionEligible: (ids: number[]) => boolean;
 }
+
+const EMPTY_POSITIONS: PoolPositionModel[] = [];
 
 const UnstakePositionModalContainer = ({
   positions,
   refetchPositions,
+  openedAddress,
+  openedChainId,
+  openedPoolPath,
+  openedPositionId,
+  eligibilityAtom,
+  isSelectionEligible,
 }: UnstakePositionModalContainerProps) => {
-  const { account, currentChainId } = useWallet();
+  const selectionEligible = useAtomValue(eligibilityAtom);
+  const { account, connected, currentChainId } = useWallet();
   const initialScope = useRef({ address: account?.address, chainId: currentChainId });
   const currentScope = useRef(initialScope.current);
   const mounted = useRef(true);
@@ -45,14 +61,18 @@ const UnstakePositionModalContainer = ({
 
   const router = useRouter();
   const clearModal = useClearModal();
+  const scopeMatches = connected && !!openedAddress && account?.address === openedAddress &&
+    currentChainId === openedChainId && router.getPoolPath() === openedPoolPath &&
+    router.getPositionId() === openedPositionId;
+  const selectedIds = useMemo(() => positions.map(position => position.id), [positions]);
+  const visiblePositions = scopeMatches ? positions : EMPTY_POSITIONS;
   const { enqueueEvent } = useTransactionEventStore();
 
   // Refetch functions
   const { updateBalances } = useTokenData(true);
-  const { refetch: refetchPools } = useGetPoolList();
   const { refetch: refetchPoolDetails } = useRefetchGetPoolDetailByPath(positions?.[0]?.poolPath);
 
-  const { pooledTokenInfos } = usePositionsRewards({ positions });
+  const { pooledTokenInfos } = usePositionsRewards({ positions: visiblePositions });
 
   const closeAfterSuccess = () => {
     clearModal();
@@ -66,7 +86,9 @@ const UnstakePositionModalContainer = ({
 
   const unstakeOnSubmit = async (): Promise<void> => {
     const { address } = currentScope.current;
-    if (!mounted.current || !address || submitting.current) {
+    if (!mounted.current || !address || !scopeMatches || submitting.current) return;
+    if (!isSelectionEligible(selectedIds)) {
+      clearModal();
       return;
     }
 
@@ -120,10 +142,10 @@ const UnstakePositionModalContainer = ({
         checkWugnotTransfer: true,
         formatData: () => messageData,
         onEmit: async () => {
-          refetchPools();
           refetchPositions();
           refetchPoolDetails();
           invalidateQueryKey("UnstakePosition", [
+            [QUERY_KEY.pools],
             [QUERY_KEY.positions, currentChainId, address],
             [QUERY_KEY.positionSummary, currentChainId, address],
             [QUERY_KEY.poolStakingSummary],
@@ -136,7 +158,14 @@ const UnstakePositionModalContainer = ({
     }
   };
 
-  return <UnstakePositionModal positions={positions} close={clearModal} onSubmit={unstakeOnSubmit} />;
+  return (
+    <UnstakePositionModal
+      positions={visiblePositions}
+      close={clearModal}
+      onSubmit={unstakeOnSubmit}
+      disabled={!scopeMatches || !selectionEligible || !isSelectionEligible(selectedIds)}
+    />
+  );
 };
 
 export default UnstakePositionModalContainer;

@@ -2,6 +2,7 @@ import {
   IChainResponse,
   ITokenDetailResponse,
   ITokenResponse,
+  MarketTokenListResponse,
   TokenListResponse,
   TokenPriceListResponse,
   TokenRepository,
@@ -42,6 +43,8 @@ export class TokenRepositoryMock implements TokenRepository {
     void showUnverified;
     return { tokens: [] };
   };
+
+  public getMarketTokens = async (): Promise<MarketTokenListResponse> => ({ tokens: [], totalCount: 0 });
 
   public getTokenByPath = async (path: string): Promise<ITokenResponse> => {
     return { ...TokenByPath, path: path } as ITokenResponse;

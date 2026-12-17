@@ -3733,7 +3733,7 @@ __metadata:
     "@jest/globals": "npm:29.7.0"
     "@lobehub/i18n-cli": "npm:1.29.3"
     "@mdx-js/react": "npm:1.6.22"
-    "@noble/hashes": "npm:1.8.0"
+    "@noble/hashes": "npm:1.8.2"
     "@storybook/addon-docs": "npm:9.1.21"
     "@storybook/addon-links": "npm:9.1.21"
     "@storybook/nextjs": "npm:^9.1.10"
@@ -3774,12 +3774,12 @@ __metadata:
     ms: "npm:^2.1.3"
     next: "npm:^15.5.7"
     next-i18next: "npm:^15.3.0"
-    prettier: "npm:3.10.1"
+    prettier: "npm:3.10.2"
     qrcode.react: "npm:^3.1.0"
     react: "npm:18.3.1"
     react-docgen-typescript-loader: "npm:3.7.2"
     react-dom: "npm:18.3.1"
-    react-hook-form: "npm:7.92.0"
+    react-hook-form: "npm:7.93.0"
     react-i18next: "npm:^14.1.2"
     react-markdown: "npm:^9.0.1"
     remark-gfm: "npm:^4.0.0"
@@ -5051,6 +5051,13 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@noble/hashes@npm:1.8.2":
+  version: 1.8.2
+  resolution: "@noble/hashes@npm:1.8.2"
+  checksum: 10/8ca636a15ba4d8e30110f5aabf1d4a3339502c9146f47bc068962adc826b9ca1aad8d302c758f6551cefeeb9aa7559fc3c8f5238d09c239354c801fcc528ca1e
+  languageName: node
+  linkType: hard
+
 "@noble/hashes@npm:2.4.0, @noble/hashes@npm:^2.0.1, @noble/hashes@npm:^2.4.0":
   version: 2.4.0
   resolution: "@noble/hashes@npm:2.4.0"
@@ -5306,7 +5313,14 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@scure/base@npm:2.4.0, @scure/base@npm:^2.0.0":
+"@scure/base@npm:2.5.1":
+  version: 2.5.1
+  resolution: "@scure/base@npm:2.5.1"
+  checksum: 10/ffa0b0fc8a0aee34f814366b7db513a5aaf299c1267f5fd3e945a53d7e142b5933b382f10cc8b08cbcec01fa3e4941a8d1ef58ccabb0528c5e43b77a0b36b4e6
+  languageName: node
+  linkType: hard
+
+"@scure/base@npm:^2.0.0":
   version: 2.4.0
   resolution: "@scure/base@npm:2.4.0"
   checksum: 10/acf3f04119fdba33365e387110edc01585616fe81e96b1b9685fc2e3970736c204613f94614d7b8f4a63d1d31b8b155405eed0ac7afb27d57cdaaf5ea76eb857
@@ -19677,12 +19691,12 @@ __metadata:
   languageName: node
   linkType: hard
 
-"prettier@npm:3.10.1":
-  version: 3.10.1
-  resolution: "prettier@npm:3.10.1"
+"prettier@npm:3.10.2":
+  version: 3.10.2
+  resolution: "prettier@npm:3.10.2"
   bin:
     prettier: bin/prettier.cjs
-  checksum: 10/ab4fc7bbee5823eb99200f89172e1dc360a8225facc19db336f30aa4e089bd8576f141ca8e129ce6ce850f1d7beb4d6e8b7630c2522b3b2fdc62330114f828b2
+  checksum: 10/c8fcdb1d94dcbd1c1b5a3b78b4a40ddc7b449b67859210e1b4ee4892bb50d328842f6b917ae63592bb98fb1e53a067ab27eeb77ef740e807546c00508b312111
   languageName: node
   linkType: hard
 
@@ -20109,16 +20123,16 @@ __metadata:
   languageName: node
   linkType: hard
 
-"react-hook-form@npm:7.92.0":
-  version: 7.92.0
-  resolution: "react-hook-form@npm:7.92.0"
+"react-hook-form@npm:7.93.0":
+  version: 7.93.0
+  resolution: "react-hook-form@npm:7.93.0"
   peerDependencies:
     "@types/react": "*"
     react: ^16.8.0 || ^17 || ^18 || ^19
   peerDependenciesMeta:
     "@types/react":
       optional: true
-  checksum: 10/902034af23c4d1b3828c77d08f31f1762db10fcc5e04dad7064b66850dbb5bd9179cb115a83cfe5cb4f67bf2a3334026f829c83154460acff155b5ef2da2c52f
+  checksum: 10/323bdebbda67e8c447632a71c3ed12c6213274d15548087bcc86830aa878e34290655f906f726a12bbd4b708c6d0afd90ec773883bd7a943ac1e99c582a26fe0
   languageName: node
   linkType: hard
 

@@ -65,7 +65,7 @@ jest.mock("@hooks/common/use-referral", () => ({
 jest.mock("@hooks/common/use-invalidate-queries", () => ({ useInvalidateQueries: () => ({}) }));
 jest.mock("@hooks/common/use-transaction-event-store", () => jest.requireActual("@test/tx-flow").eventStore);
 jest.mock("@hooks/token/data/use-token-data", () => ({ useTokenData: () => ({}) }));
-jest.mock("@query/pools", () => ({ useGetPoolList: () => ({}), useRefetchGetPoolDetailByPath: () => ({}) }));
+jest.mock("@query/pools", () => ({ useRefetchGetPoolDetailByPath: () => ({}) }));
 
 const onDeselect = jest.fn();
 

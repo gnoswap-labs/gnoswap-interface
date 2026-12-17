@@ -269,6 +269,10 @@ const balanceDetailInfo: BalanceDetailInfo = {
   totalClaimedRewards: "8942",
 };
 
+const idleRewardRefresh = {
+  refreshingTargetIds: new Set<string>(),
+};
+
 const idleClaimControls: PortfolioRewardClaimControls = {
   isClaiming: false,
   isClaimingAll: false,
@@ -276,6 +280,7 @@ const idleClaimControls: PortfolioRewardClaimControls = {
   limitExceeded: false,
   limitedKeys: new Set(),
   limitNotice: 0,
+  ...idleRewardRefresh,
   claimAll: fn(),
   claim: fn(),
 };
@@ -296,7 +301,7 @@ const useStoryClaimExecutor = (
     },
     [onSuccess],
   );
-  return { claim, isClaiming };
+  return { claim, isClaiming, ...idleRewardRefresh };
 };
 
 const ClaimLimitPreview = (props: WalletBalanceDetailProps) => {
@@ -441,6 +446,10 @@ export default meta;
 type Story = StoryObj<typeof WalletBalanceDetail>;
 
 export const Default: Story = {};
+
+export const RefreshingClaim: Story = {
+  args: { claimControls: { ...idleClaimControls, refreshingTargetIds: new Set([claimTargets[0].id]) } },
+};
 
 /** Claim All exceeds the limit; section claims run entirely in the local simulator. */
 export const ClaimLimit: Story = {

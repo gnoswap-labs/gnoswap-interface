@@ -1,3 +1,4 @@
+import BigNumber from "bignumber.js";
 import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 
 import { ERROR_VALUE } from "@common/errors/adena";
@@ -6,7 +7,6 @@ import useRouter from "@hooks/common/use-custom-router";
 import { useInvalidateQueries } from "@hooks/common/use-invalidate-queries";
 import { useMessage } from "@hooks/common/use-message";
 import { useWindowSize } from "@hooks/common/use-window-size";
-import { usePoolData } from "@hooks/pool/data/use-pool-data";
 import { buildClaimAllInputFromPositions, usePosition } from "@hooks/pool/data/use-position";
 import { usePositionData } from "@hooks/pool/data/use-position-data";
 import { PoolDetailPositionContext, usePoolDetailRoute } from "@hooks/pool/ui/use-pool-detail-route";
@@ -53,14 +53,9 @@ const MyLiquidityContainer: React.FC<MyLiquidityContainerProps> = ({ isStakable,
   const { breakpoint } = useWindowSize();
   const { connected: connectedWallet, isSwitchNetwork, account, currentChainId } = useWallet();
   const [currentIndex, setCurrentIndex] = useState(1);
-  const { pools, isFetchedPools } = usePoolData();
   const normalizedAddress = useMemo(() => (address || "").toLowerCase(), [address]);
   const [isShowClosePosition, setIsShowClosedPosition] = useState(isPositionLink);
   const [hasLoadedPositionOnce, setHasLoadedPositionOnce] = useState(false);
-
-  const positionScopeIdPrefix = useMemo(() => {
-    return ["my-liquidity", currentChainId || "", address || "", poolPath || ""].join("-");
-  }, [currentChainId, address, poolPath]);
 
   useEffect(() => {
     setHasLoadedPositionOnce(false);
@@ -72,7 +67,6 @@ const MyLiquidityContainer: React.FC<MyLiquidityContainerProps> = ({ isStakable,
     page: 1,
     limit: POSITION_PAGE_SIZE,
     withClosed: false,
-    scopeId: `${positionScopeIdPrefix}-open`,
     queryOption: {
       enabled: !!poolPath,
     },
@@ -84,7 +78,6 @@ const MyLiquidityContainer: React.FC<MyLiquidityContainerProps> = ({ isStakable,
     page: 1,
     limit: POSITION_PAGE_SIZE,
     withClosed: true,
-    scopeId: `${positionScopeIdPrefix}-all`,
     queryOption: {
       enabled: !!poolPath,
     },
@@ -105,13 +98,7 @@ const MyLiquidityContainer: React.FC<MyLiquidityContainerProps> = ({ isStakable,
     firstPageFetched: activePositionData.isFetchedPosition,
     targetPosition,
   });
-  const { data: additionalPositions } = useMakePoolPositions(
-    pageData.positions,
-    pools,
-    true,
-    isFetchedPools,
-    `${positionScopeIdPrefix}-${isShowClosePosition}`,
-  );
+  const { data: additionalPositions } = useMakePoolPositions(pageData.positions, true);
 
   const positionPageNumbers = useMemo(() => {
     const result = new Map(pageData.pageNumbers);
@@ -239,7 +226,7 @@ const MyLiquidityContainer: React.FC<MyLiquidityContainerProps> = ({ isStakable,
         .filter(item => !item.closed)
         .sort((a, b) =>
           (positionPageNumbers.get(a.lpTokenId) ?? 1) - (positionPageNumbers.get(b.lpTokenId) ?? 1) ||
-          Number(b.positionUsdValue) - Number(a.positionUsdValue),
+          (BigNumber(b.positionUsdValue || 0).comparedTo(a.positionUsdValue || 0) ?? 0),
         ) ?? []
     );
   }, [address, accountPositions, positionPageNumbers]);
@@ -249,7 +236,7 @@ const MyLiquidityContainer: React.FC<MyLiquidityContainerProps> = ({ isStakable,
       const { broadcastSuccess, broadcastError, broadcastRejected, broadcastLoading } = beginBroadcast();
       if (!position) return;
 
-      const amount = position.rewards.reduce((acc, item) => acc + Number(item.claimableUsd || 0), 0);
+      const amount = position.rewards.reduce((acc, item) => acc.plus(item.claimableUsd || 0), BigNumber(0));
 
       const messageData = {
         tokenAAmount: formatOtherPrice(amount, { isKMB: false }),
@@ -301,7 +288,7 @@ const MyLiquidityContainer: React.FC<MyLiquidityContainerProps> = ({ isStakable,
     const amount = openedPosition
       .filter(item => !item.closed)
       .flatMap(item => item.rewards)
-      .reduce((acc, item) => acc + Number(item.claimableUsd), 0);
+      .reduce((acc, item) => acc.plus(item.claimableUsd || 0), BigNumber(0));
 
     const messageData = {
       tokenAAmount: formatOtherPrice(amount, { isKMB: false }),

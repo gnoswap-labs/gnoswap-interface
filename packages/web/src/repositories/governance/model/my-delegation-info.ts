@@ -1,3 +1,5 @@
+import BigNumber from "bignumber.js";
+
 export interface MyDelegationInfo {
   availableBalance: string;
   claimableGovernanceRewards: ClaimableRewards[];
@@ -23,6 +25,9 @@ export interface ClaimableRewards {
   path: string;
   type: ClaimableRewardType;
 }
+
+export const hasPositiveClaimableReward = (rewards: ClaimableRewards[]): boolean =>
+  rewards.some(reward => BigNumber(reward.amount || 0).isGreaterThan(0));
 
 export const nullMyDelegationInfo: MyDelegationInfo = {
   availableBalance: "0",

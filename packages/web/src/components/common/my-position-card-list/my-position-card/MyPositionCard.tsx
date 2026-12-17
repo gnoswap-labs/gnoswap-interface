@@ -1,3 +1,4 @@
+import BigNumber from "bignumber.js";
 import React, { useCallback, useMemo, useState } from "react";
 import { RANGE_STATUS_OPTION, SwapFeeTierInfoMap } from "@constants/option.constant";
 import Badge, { BADGE_TYPE } from "@components/common/badge/Badge";
@@ -289,17 +290,9 @@ const MyPositionCard: React.FC<MyPositionCardProps> = ({
   };
 
   const claimableUSD = useMemo(() => {
-    const result = position.rewards.reduce((acc: number | null, cur) => {
-      if (acc === -1 || !cur.claimableUsd || cur.claimableUsd === "") return -1;
-
-      if (acc === null) return Number(cur.claimableUsd);
-
-      return Number(cur.claimableUsd) + acc;
-    }, null);
-
-    if (result === null || result === -1) return "-";
-
-    return formatOtherPrice(result);
+    if (position.rewards.length === 0 || position.rewards.some(reward => !reward.claimableUsd)) return "-";
+    const total = position.rewards.reduce((sum, reward) => sum.plus(reward.claimableUsd), BigNumber(0));
+    return formatOtherPrice(total);
   }, [position.rewards]);
 
   const claimedRewardsUSD =

@@ -16,6 +16,8 @@ export const Default: Story = {
   args: {
     tokens: createDummyTokenList(),
     isFetched: true,
+    error: null,
+    onRetry: () => undefined,
   },
 };
 
@@ -23,6 +25,8 @@ export const Skeleton: Story = {
   args: {
     tokens: [],
     isFetched: false,
+    error: null,
+    onRetry: () => undefined,
   },
 };
 
@@ -30,5 +34,7 @@ export const NotFound: Story = {
   args: {
     tokens: [],
     isFetched: true,
+    error: null,
+    onRetry: () => undefined,
   },
 };

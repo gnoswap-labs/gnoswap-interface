@@ -85,6 +85,46 @@ describe("getTokens", () => {
   });
 });
 
+describe("getMarketTokens", () => {
+  it("sends encoded filters to the paginated market endpoint and normalizes pool metadata", async () => {
+    const extension = swapExtensions[0];
+    const item = {
+      token: { path: extension.grc20WrappedTokenPath, symbol: "BUBBLE", displaySymbol: "BUBBLE" },
+      price: { usd: "1" },
+      poolTokens: [{ path: extension.grc20WrappedTokenPath, symbol: "BUBBLE", displaySymbol: "BUBBLE" }],
+    };
+    const get = jest.fn().mockResolvedValue({ data: { message: "Success", data: { tokens: [item], totalCount: 41 } } });
+    const repository = new TokenRepositoryImpl({ get } as unknown as NetworkClient, localStorageClient);
+
+    const response = await repository.getMarketTokens({
+      page: 2, limit: 20, keyword: "A & B", showUnverified: true, type: "grc20", sortBy: "price", order: "asc",
+    });
+
+    const url = get.mock.calls[0][0].url as string;
+    const [path, query] = url.split("?");
+    expect(path).toBe("/tokens");
+    expect(Object.fromEntries(new URLSearchParams(query))).toEqual({
+      page: "2", limit: "20", keyword: "A & B", showUnverified: "true",
+      tradable: "true", type: "grc20", sortBy: "price", order: "asc",
+    });
+    expect(response.totalCount).toBe(41);
+    expect(response.tokens[0].token.displaySymbol).toBe("wBUBBLE");
+    expect(response.tokens[0].poolTokens[0].displaySymbol).toBe("wBUBBLE");
+    expect(response.tokens[0].price).toEqual(item.price);
+  });
+
+  it("omits the type filter for All and returns an empty server page", async () => {
+    const get = jest.fn().mockResolvedValue({ data: { data: { tokens: [], totalCount: 0 } } });
+    const repository = new TokenRepositoryImpl({ get } as unknown as NetworkClient, localStorageClient);
+    await expect(repository.getMarketTokens({
+      page: 1, limit: 20, keyword: "", showUnverified: false, sortBy: "volume24h", order: "desc",
+    })).resolves.toEqual({ tokens: [], totalCount: 0 });
+    const query = new URLSearchParams((get.mock.calls[0][0].url as string).split("?")[1]);
+    expect(query.has("type")).toBe(false);
+    expect(query.get("tradable")).toBe("true");
+  });
+});
+
 describe("getGrc20BalancesByAddress", () => {
   it.each([
     { path: "token", amount: "10", updatedBlockHeight: 100 },

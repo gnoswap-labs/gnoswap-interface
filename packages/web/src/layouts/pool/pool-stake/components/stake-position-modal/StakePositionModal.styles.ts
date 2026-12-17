@@ -6,6 +6,8 @@ import mixins from "@styles/mixins";
 export const StakePositionModalWrapper = styled.div`
   ${mixins.flexbox("column", "flex-start", "flex-start")};
   width: 460px;
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
   padding: 24px;
   gap: 16px;
   .modal-body {

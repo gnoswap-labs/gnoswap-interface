@@ -50,6 +50,7 @@ describe("WalletBalance Component", () => {
         limitExceeded: false,
         limitedKeys: new Set<string>(),
         limitNotice: 0,
+        refreshingTargetIds: new Set<string>(),
         claimAll: jest.fn(),
         claim: jest.fn(),
       },

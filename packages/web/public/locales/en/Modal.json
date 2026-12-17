@@ -60,6 +60,12 @@
       },
       "title": "Claim"
     },
+    "claimError": {
+      "preflight": {
+        "title": "Unable to prepare claim",
+        "desc": "Your claim could not be prepared. No transaction was sent."
+      }
+    },
     "collectUndel": {
       "status": {
         "error": "<div>Failed to claim {{tokenASymbol}}</div>",

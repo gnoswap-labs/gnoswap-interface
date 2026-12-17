@@ -2,7 +2,7 @@ import BigNumber from "bignumber.js";
 import { PoolLiquiditySegmentModel } from "@models/pool/pool-liquidity-model";
 import { TokenPriceModel } from "@models/token/token-price-model";
 import { TokenModel } from "@models/token/token-model";
-import { derivePoolLiquidityTokenAmounts } from "@utils/pool-liquidity-utils";
+import { derivePoolLiquidityTokenAmounts, getLiquidityTokenAValueShare } from "@utils/pool-liquidity-utils";
 import { makeDisplayPrice } from "@utils/pool-utils";
 import { checkGnotPath } from "@utils/common";
 import { convertToKMBWithPrefix, formatTokenExchangeRate } from "@utils/stake-position-utils";
@@ -260,6 +260,10 @@ export const createPoolGraphBins = ({
       sourceMaxTick: segment.maxTick,
       reserveTokenMap: toFiniteNumber(segment.graphHeightRatio) * boundsHeight,
       positionReserveTokenMap: positionHeightRatio * boundsHeight,
+      tokenAValueShare: segment.tokenAValueShare,
+      positionTokenAValueShare: positionAmounts
+        ? getLiquidityTokenAValueShare(positionAmounts, tokenBPerTokenA)
+        : undefined,
       reserveTokenAMyAmount,
       reserveTokenBMyAmount,
       reserveTokenAVisible,

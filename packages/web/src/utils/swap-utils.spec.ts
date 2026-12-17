@@ -5,9 +5,14 @@ import {
   calculateSlippageLimitAmount,
   feeBoostRateByPrices,
   formatRouterFeeStr,
+  getDepositAmountsByAmountA,
+  getDepositAmountsByAmountB,
   isEndTickBy,
   priceToBoundedTick,
   priceToNearTick,
+  priceToSqrtX96,
+  priceX96ToNearTick,
+  sqrtPriceX96ToTick,
   priceToTick,
   tickToPrice,
 } from "./swap-utils";
@@ -67,8 +72,8 @@ describe("price convert to tick", () => {
     expect(priceToTick(price)).toBe(5000);
   });
 
-  test("1.6487624878732252 to 5001", () => {
-    const price = 1.6487624878732252;
+  test("a price above the 5000/5001 midpoint rounds to 5001", () => {
+    const price = 1.6487624878733;
     expect(priceToTick(price)).toBe(5001);
   });
 
@@ -85,10 +90,9 @@ describe("price convert to near tick", () => {
     expect(priceToNearTick(price, tickSpacing)).toBe(0);
   });
 
-  test("1.6486800559311758 to 5002", () => {
-    const price = 1.6489273641220126;
-    const tickSpacing = 1;
-    expect(priceToNearTick(price, tickSpacing)).toBe(5002);
+  test("distinguishes exact prices just below and above the 5001/5002 midpoint", () => {
+    expect(priceToNearTick("1.6489273641220126", 1)).toBe(5001);
+    expect(priceToNearTick("1.6489273641220127", 1)).toBe(5002);
   });
 
   test("0.60651549714 to -5001", () => {
@@ -101,6 +105,49 @@ describe("price convert to near tick", () => {
     const price = 0.60651549714;
     const tickSpacing = 4;
     expect(priceToNearTick(price, tickSpacing)).toBe(-5000);
+  });
+});
+
+describe("fixed point transaction price math", () => {
+  it("takes the integer square root without a floating-point price round trip", () => {
+    expect(priceToSqrtX96("1")).toBe(79228162514264337593543950336n);
+    expect(priceToSqrtX96("4")).toBe(158456325028528675187087900672n);
+    expect(priceToSqrtX96("1.0000000000000000000000000001")).toBe(79228162514264337593543950339n);
+    expect(priceToSqrtX96("9007199254740993")).toBeGreaterThan(priceToSqrtX96("9007199254740992"));
+    expect(priceToSqrtX96("NaN")).toBe(0n);
+  });
+
+  it("selects ticks on either side of a sub-number-precision midpoint", () => {
+    expect(priceToTick("1.0000499987500624960940233")).toBe(0);
+    expect(priceToTick("1.0000499987500624960940235")).toBe(1);
+    expect(priceToNearTick(tickToPrice(-60), 60)).toBe(-60);
+    expect(priceToNearTick(tickToPrice(-887220), 60)).toBe(-887220);
+    expect(priceToNearTick(tickToPrice(887220), 60)).toBe(887220);
+    expect(priceToNearTick(tickToPrice(60), 60)).toBe(60);
+  });
+
+  it.each([0, -1, NaN, Infinity])("rejects an invalid lower price %s rather than pricing at tick zero", price => {
+    expect(() => getDepositAmountsByAmountA(1, tickToSqrtPriceX96(0), price, 2, 1n)).toThrow(RangeError);
+  });
+
+  it("uses the on-chain sqrt ratio, including exact boundaries, for liquidity amounts", () => {
+    const lower = tickToPrice(-100);
+    const upper = tickToPrice(100);
+    const middle = tickToSqrtPriceX96(0);
+    const deposit = getDepositAmountsByAmountA(1000, middle, lower, upper, 10000000000000001n);
+    expect(deposit.amountA).toBe(10000000000000001n);
+    expect(deposit.amountB).toBeGreaterThan(0n);
+    expect(getDepositAmountsByAmountA(1, tickToSqrtPriceX96(100), lower, upper, 1n))
+      .toEqual({ amountA: 0n, amountB: 0n });
+    expect(getDepositAmountsByAmountB(1, tickToSqrtPriceX96(-100), lower, upper, 1n))
+      .toEqual({ amountA: 0n, amountB: 0n });
+  });
+
+  it("maps raw Q96 prices to protocol ticks without conversion through number", () => {
+    const ratio = tickToSqrtPriceX96(5000);
+    expect(sqrtPriceX96ToTick(ratio)).toBe(5000);
+    expect(sqrtPriceX96ToTick(ratio - 1n)).toBe(4999);
+    expect(priceX96ToNearTick(tickToSqrtPriceX96(-120), 60)).toBe(-120);
   });
 });
 
@@ -254,6 +301,11 @@ describe("calculateSlippageLimitAmount", () => {
     expect(calculateSlippageLimitAmount("62667447936.264477", 0.5, "EXACT_IN", 6)).toBe("62354110696.583154");
     // 62667447936.264477 * 1.005 = 62980785175.945799385 -> rounded up at 6 decimals
     expect(calculateSlippageLimitAmount("62667447936.264477", 0.5, "EXACT_OUT", 6)).toBe("62980785175.9458");
+  });
+
+  it("preserves a fractional slippage too small for 100 minus slippage in JS", () => {
+    expect(calculateSlippageLimitAmount("100000000000000000000", 1e-15, "EXACT_IN", 0))
+      .toBe("99999999999999999000");
   });
 
   it("returns 0 for invalid input", () => {

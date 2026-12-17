@@ -38,7 +38,6 @@ export enum QUERY_KEY {
   incentiveCreationDeposit = "incentiveCreationDeposit",
   poolDetail = "pool_details",
   prices = "prices",
-  incentivizePools = "incentivizePools",
   allowedExternalRewardTokenPaths = "allowed_external_reward_token_paths",
   poolWithdrawalFee = "pool_withdrawal_fee",
   unstakingFee = "unstaking_fee",
@@ -71,6 +70,7 @@ export enum QUERY_KEY {
   // token
   tokens = "tokens",
   tradableTokens = "tradable_tokens",
+  marketTokens = "market_tokens",
   tokenPrices = "token_prices",
   tokenPricesByPath = "token_prices_by_path",
   tokenDetails = "token_details",

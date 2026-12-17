@@ -2,7 +2,7 @@ import BigNumber from "bignumber.js";
 import { buildPricePrefix } from "./common";
 import { toKMBFormat } from "./number-utils";
 
-export const removeTrailingZeros = (value: string) => value.replace(/\.?0+$/, "");
+export const removeTrailingZeros = (value: string) => value.replace(/(\.\d*?)0+$/, "$1").replace(/\.$/, "");
 
 export const formatPoolPairAmount = (
   amount?: number | BigNumber | string | null,
@@ -120,9 +120,9 @@ export const formatTokenAmount = (
 
   if (inputAsNumber.isNaN()) return amount.toString();
 
-  if (amount === 0) return "0" + internalSuffix;
+  if (inputAsNumber.isZero()) return "0" + internalSuffix;
 
-  const internalMinLimit = minLimit || (decimals ? 1 / Math.pow(10, decimals) : null);
+  const internalMinLimit = minLimit || (decimals !== undefined ? 1 / Math.pow(10, decimals) : null);
 
   if (internalMinLimit && inputAsNumber.isLessThan(internalMinLimit)) {
     return `<${internalMinLimit}${internalSuffix}`;
@@ -132,7 +132,7 @@ export const formatTokenAmount = (
     const kmbNumber = toKMBFormat(inputAsNumber);
     if (kmbNumber) return kmbNumber;
   }
-  if (decimals) {
+  if (decimals !== undefined) {
     return `${inputAsNumber.toFormat(decimals, BigNumber.ROUND_DOWN)}${internalSuffix}`;
   }
 
@@ -248,10 +248,6 @@ export const formatOtherPrice = (
   }
 
   const [integer, fraction] = absValue.toFormat(decimals, BigNumber.ROUND_DOWN).split(".");
-  let newFraction = "";
-  if (fraction && Number(fraction) > 0) {
-    newFraction = Number(`0.${fraction}`).toString().split(".")[1];
-  }
-
-  return negativeSign + prefix + integer + (newFraction ? `.${newFraction.toString()}` : "");
+  const trimmedFraction = fraction?.replace(/0+$/, "");
+  return negativeSign + prefix + integer + (trimmedFraction ? `.${trimmedFraction}` : "");
 };

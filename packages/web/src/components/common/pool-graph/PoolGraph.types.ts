@@ -28,6 +28,8 @@ export interface ReservedBin {
   sourceMaxTick: number;
   reserveTokenMap: number;
   positionReserveTokenMap: number;
+  tokenAValueShare?: number;
+  positionTokenAValueShare?: number;
   reserveTokenAMyAmount: string | null;
   reserveTokenBMyAmount: string | null;
   reserveTokenAVisible: boolean;

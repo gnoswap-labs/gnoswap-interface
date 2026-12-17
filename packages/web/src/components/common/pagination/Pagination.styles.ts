@@ -26,7 +26,7 @@ export const Button = styled.button<{
   height: 36px;
   transition: all 0.3s ease;
   &.selected,
-  &:not(:disabled):hover {
+  &:not(:disabled):not([aria-disabled="true"]):hover {
     color: ${({ theme }) => theme.color.text12};
     background-color: ${({ theme }) => theme.color.background13};
     border: 1px solid ${({ theme }) => theme.color.border08};

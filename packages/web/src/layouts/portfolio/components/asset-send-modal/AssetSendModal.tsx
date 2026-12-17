@@ -61,16 +61,10 @@ function isAmount(str: string) {
   return regex.test(str);
 }
 
-/**
- * Parses the string-numeric form of amount as a number.
- * All values other than undefined, NaN, and 0 are treated as 0.
- */
-const parseAmount = (amount: string | number | undefined): number => Number(amount) || 0;
-
-/**
- * Checks if it is a valid (greater than 0) amount.
- */
-const isValidAmount = (amount: string | number | undefined): boolean => parseAmount(amount) > 0;
+const isValidAmount = (amount: string): boolean => {
+  const value = BigNumber(amount);
+  return value.isFinite() && value.gt(0);
+};
 
 /**
  * compares the amount and availableBalance to a BigNumber
@@ -155,10 +149,13 @@ const AssetSendModal: React.FC<Props> = ({
 
   const currentAvailableBalance = useMemo(() => {
     if (!connected || isSwitchNetwork || !account?.address || !withdrawInfo) return null;
-    return displayBalanceStringMap[withdrawInfo.path] ?? displayBalanceStringMap[withdrawInfo.priceID] ?? null;
+    const pathBalance = displayBalanceStringMap[withdrawInfo.path];
+    return pathBalance === undefined ? (displayBalanceStringMap[withdrawInfo.priceID] ?? null) : pathBalance;
   }, [account?.address, connected, displayBalanceStringMap, isSwitchNetwork, withdrawInfo]);
 
-  const hasTokenBalance = currentAvailableBalance != null && BigNumber(currentAvailableBalance).isGreaterThan(0);
+  const availableBalance = currentAvailableBalance === null ? null : BigNumber(currentAvailableBalance);
+  const hasTokenBalance = availableBalance !== null && availableBalance.isGreaterThan(0);
+  const hasDisplayableBalance = availableBalance !== null && (hasTokenBalance || availableBalance.isZero());
 
   const { getMaxAmount, loading: loadingMaxAmount, pendingBalance } = useMaxNativeAmount({
     token: withdrawInfo ?? null,
@@ -192,10 +189,10 @@ const AssetSendModal: React.FC<Props> = ({
     // Determine the correct price key and retrieve USD price
     const tokenPath = withdrawInfo.wrappedPath || withdrawInfo.path;
     const rawPrice = tokenPrices?.[tokenPath]?.usd;
-    const priceInUsd = Number(rawPrice ?? "0");
+    const priceInUsd = BigNumber(rawPrice ?? "0");
 
     // If price is zero or missing, show placeholder
-    if (priceInUsd === 0) {
+    if (!priceInUsd.isFinite() || priceInUsd.isZero()) {
       return "-";
     }
 
@@ -214,7 +211,7 @@ const AssetSendModal: React.FC<Props> = ({
     if (!currentAvailableBalance) return;
 
     const maxAmount = await getMaxAmount({
-      balance: `${currentAvailableBalance}`,
+      balance: currentAvailableBalance,
       makeMessages:
         walletRepository && withdrawInfo
           ? tokenAmount =>
@@ -246,7 +243,7 @@ const AssetSendModal: React.FC<Props> = ({
     }
     if (
       (currentAvailableBalance && BigNumber(amount).isGreaterThan(BigNumber(currentAvailableBalance))) ||
-      !Number(amount ?? 0)
+      !isValidAmount(amount)
     ) {
       return t("common:btn.insuffiBal");
     }
@@ -302,7 +299,7 @@ const AssetSendModal: React.FC<Props> = ({
                   <div className="balance-wrapper">
                     {connected && <IconWallet />}
                     <span className="balance-text">{` ${
-                      currentAvailableBalance
+                      hasDisplayableBalance
                         ? formatPrice(currentAvailableBalance, {
                             isKMB: false,
                             usd: false,

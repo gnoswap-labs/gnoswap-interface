@@ -1,5 +1,4 @@
 import { useQueryClient } from "@tanstack/react-query";
-import BigNumber from "bignumber.js";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { useClearModal } from "@hooks/common/use-clear-modal";
@@ -8,7 +7,6 @@ import { useGnoswapContext } from "@hooks/common/use-gnoswap-context";
 import { useTransactionEventStore } from "@hooks/common/use-transaction-event-store";
 import { useTxOutcomeFeedback } from "@hooks/common/use-tx-outcome-feedback";
 import { usePositionData } from "@hooks/pool/data/use-position-data";
-import { usePoolData } from "@hooks/pool/data/use-pool-data";
 import { usePositionsRewards } from "@hooks/pool/data/use-positions-rewards";
 import { useTokenData } from "@hooks/token/data/use-token-data";
 import { useWallet } from "@hooks/wallet/data/use-wallet";
@@ -25,7 +23,7 @@ import RemovePositionModal from "../../components/remove-position-modal/RemovePo
 
 interface RemovePositionModalContainerProps {
   poolPath: string | null;
-  selectedIds: number[];
+  selectedIds: string[];
   openedAddress: string | undefined;
   openedChainId: string;
   openedPositionId: string | null;
@@ -43,7 +41,6 @@ const RemovePositionModalContainer = ({
   const { account, connected, currentChainId } = useWallet();
   const [invalidated, setInvalidated] = useState(false);
   const [confirmationQueryScope, setConfirmationQueryScope] = useState(() => ++nextConfirmationQueryScope);
-  const { isError: isPoolError, updatePools } = usePoolData();
   const { positionRepository } = useGnoswapContext();
   const queryClient = useQueryClient();
 
@@ -58,7 +55,7 @@ const RemovePositionModalContainer = ({
     currentChainId === openedChainId &&
     router.getPoolPath() === poolPath &&
     router.getPositionId() === openedPositionId;
-  const { positions, loading, isError, isPositionDataAvailable } = usePositionData({
+  const { positions, loading, isError, isPoolError, isPositionDataAvailable, refetchPools } = usePositionData({
     poolPath,
     withClosed: false,
     staked: false,
@@ -72,7 +69,7 @@ const RemovePositionModalContainer = ({
     () =>
       PositionConverter.convertPositions(
         scopeMatches && !invalidated
-          ? positions.filter(position => position.poolPath === poolPath && !position.staked && !position.closed && selectedIdSet.has(position.id))
+          ? positions.filter(position => position.poolPath === poolPath && !position.staked && !position.closed && selectedIdSet.has(position.lpTokenId))
           : [],
       ),
     [invalidated, positions, poolPath, scopeMatches, selectedIdSet],
@@ -108,13 +105,13 @@ const RemovePositionModalContainer = ({
     const current = currentConfirmation.current;
     if (!mounted.current || !current.scopeMatches || current.invalidated || !current.isError ||
       current.confirmationQueryScope !== confirmationQueryScope) return;
-    if (current.isPoolError) void updatePools();
+    if (current.isPoolError) void refetchPools();
     setConfirmationQueryScope(++nextConfirmationQueryScope);
   };
   const positionLiquidities = useMemo(
     () =>
       Object.fromEntries(
-        selectedPositions.map(position => [position.lpTokenId, BigNumber(position.liquidity.toString())]),
+        selectedPositions.map(position => [position.lpTokenId, position.liquidity.toString()]),
       ),
     [selectedPositions],
   );
@@ -198,7 +195,7 @@ const RemovePositionModalContainer = ({
       });
       const fullyRemovedPositions = selectedPositions.filter(
         position =>
-          position.liquidity > 0n && positionLiquidities[position.lpTokenId]?.eq(position.liquidity.toString()),
+          position.liquidity > 0n && positionLiquidities[position.lpTokenId] === position.liquidity.toString(),
       );
       enqueueEvent({
         txHash,

@@ -363,3 +363,76 @@ it.each(["1.123456789", "1.000000123"])(
     expect(within(container).getByText("2.654321", { exact: true })).toBeInTheDocument();
   },
 );
+
+it("sums position balances and claimable rewards exactly before formatting", () => {
+  const positions = ["0.7", "0.1"].map((value, index) => ({
+    ...position,
+    id: index + 1,
+    positionUsdValue: value,
+    usdValue: Number(value),
+    tokenABalance: value,
+    tokenBBalance: value,
+    rewards: [
+      {
+        rewardToken: { ...usdc, rewardType: "SWAP_FEE" as const },
+        totalAmount: value,
+        claimableAmount: value,
+        claimableUsd: value,
+        apr: null,
+      },
+    ],
+  }));
+  const { container } = render(
+    <MyLiquidityContent
+      {...baseProps}
+      positions={positions}
+      tokenPrices={
+        { USDC: { usd: "1" }, ATOM: { usd: "1" } } as unknown as ComponentProps<
+          typeof MyLiquidityContent
+        >["tokenPrices"]
+      }
+    />,
+    { wrapper },
+  );
+  const [balanceSection, , claimableSection] = container.querySelectorAll("section");
+
+  expect(balanceSection.querySelector(".content-value")).toHaveTextContent("$0.8");
+  expect(balanceSection).toHaveTextContent("0.8");
+  expect(balanceSection).not.toHaveTextContent("0.799999");
+  expect(claimableSection.querySelector(".content-value")).toHaveTextContent("$0.8");
+  const rewardRow = within(claimableSection).getByText("USDC", { selector: "span.position" }).closest(".list");
+  expect(rewardRow).toHaveTextContent("0.8");
+});
+
+it.each([
+  ["", "-"],
+  ["0", "$0"],
+])("distinguishes a missing claimable USD value from zero (%s)", (claimableUsd, expected) => {
+  const { container } = render(
+    <MyLiquidityContent
+      {...baseProps}
+      positions={[
+        {
+          ...position,
+          rewards: [
+            {
+              rewardToken: { ...usdc, rewardType: "SWAP_FEE" },
+              totalAmount: "1",
+              claimableAmount: "1",
+              claimableUsd,
+              apr: null,
+            },
+          ],
+        },
+      ]}
+      tokenPrices={
+        { USDC: { usd: "1" }, ATOM: { usd: "1" } } as unknown as ComponentProps<
+          typeof MyLiquidityContent
+        >["tokenPrices"]
+      }
+    />,
+    { wrapper },
+  );
+
+  expect(container.querySelectorAll("section")[2].querySelector(".content-value")).toHaveTextContent(expected);
+});

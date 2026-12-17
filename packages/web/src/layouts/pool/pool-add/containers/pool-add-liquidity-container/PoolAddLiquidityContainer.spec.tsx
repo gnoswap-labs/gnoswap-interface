@@ -71,7 +71,6 @@ jest.mock("@hooks/wallet/data/use-wallet", () => ({
 jest.mock("@hooks/wallet/ui/use-connect-wallet-modal", () => ({
   useConnectWalletModal: () => ({ openModal: jest.fn() }),
 }));
-jest.mock("@hooks/pool/data/use-pool-data", () => ({ usePoolData: () => ({ updatePools: jest.fn() }) }));
 jest.mock("@hooks/pool/data/use-pool", () => ({
   usePool: () => ({
     pools: mockPools,

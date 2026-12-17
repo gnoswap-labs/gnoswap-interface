@@ -40,12 +40,12 @@ export class WalletRepositoryImpl implements WalletRepository {
 
     const messages = this.makeTransferGNOTTokenMessages(requests);
 
-    const gasWanted = Number(gasUsed) || DEFAULT_GAS_WANTED;
+    const gasWanted = gasUsed || DEFAULT_GAS_WANTED;
 
     return sendGuardedTransaction(this.walletClient, {
       messages,
-      gasFee: Number(gasFee) || DEFAULT_GAS_FEE,
-      gasWanted: Number(gasWanted.toFixed()),
+      gasFee: gasFee || DEFAULT_GAS_FEE,
+      gasWanted,
     });
   }
 
@@ -63,12 +63,12 @@ export class WalletRepositoryImpl implements WalletRepository {
 
     const messages = makeTransferGRC20TokenMessages({ ...requests });
 
-    const gasWanted = Number(gasUsed) || DEFAULT_GAS_WANTED;
+    const gasWanted = gasUsed || DEFAULT_GAS_WANTED;
 
     return sendGuardedTransaction(this.walletClient, {
       messages,
-      gasFee: Number(gasFee) || DEFAULT_GAS_FEE,
-      gasWanted: Number(gasWanted.toFixed()),
+      gasFee: gasFee || DEFAULT_GAS_FEE,
+      gasWanted,
     });
   }
 }

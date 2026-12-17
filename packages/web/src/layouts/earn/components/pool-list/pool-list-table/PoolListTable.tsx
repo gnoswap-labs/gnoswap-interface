@@ -21,6 +21,7 @@ interface PoolListTableProps {
   pools: PoolListInfo[];
   isFetched: boolean;
   isError: boolean;
+  onRetry: () => void;
   sortOption: PoolSortOption | undefined;
   sort: (head: TABLE_HEAD) => void;
   isSortOption: (head: TABLE_HEAD) => boolean;
@@ -33,6 +34,7 @@ const PoolListTable: React.FC<PoolListTableProps> = ({
   pools,
   isFetched,
   isError,
+  onRetry,
   sortOption,
   sort,
   isSortOption,
@@ -117,8 +119,17 @@ const PoolListTable: React.FC<PoolListTableProps> = ({
         })}
       </div>
       <div className="pool-list-body">
+        {isError && (
+          <div css={noDataText} role="alert">
+            {t("Error:issues")}{" "}
+            <button type="button" onClick={onRetry}>
+              {t("Pool:chart.retry")}
+            </button>
+          </div>
+        )}
         {isFetched && !isError && pools.length === 0 && <div css={noDataText}>{t("Earn:poolList.noPool")}</div>}
         {isFetched &&
+          !isError &&
           pools.length > 0 &&
           pools.map((pool, idx) => (
             <PoolInfo pool={pool} key={idx} routeItem={routeItem} themeKey={themeKey} breakpoint={breakpoint} />

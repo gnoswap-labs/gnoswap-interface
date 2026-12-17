@@ -611,6 +611,7 @@ const PoolPairInfoContent: React.FC<PoolPairInfoContentProps> = ({
                     width={chartWidth || fallbackGraphWidth}
                     height={isMobile ? 208 : 350}
                     mouseover
+                    showLegend
                     themeKey={themeKey}
                     position="top"
                     offset={40}

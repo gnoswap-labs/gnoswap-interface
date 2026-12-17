@@ -60,6 +60,12 @@
       },
       "title": "Réclamation"
     },
+    "claimError": {
+      "preflight": {
+        "title": "Impossible de préparer la réclamation",
+        "desc": "Votre réclamation n'a pas pu être préparée. Aucune transaction n'a été envoyée."
+      }
+    },
     "collectUndel": {
       "status": {
         "error": "<div>Absence de demande {{tokenASymbol}}</div>",

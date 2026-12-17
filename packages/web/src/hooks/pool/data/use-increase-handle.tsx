@@ -1,8 +1,7 @@
 import BigNumber from "bignumber.js";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { PriceRangeMeta, RANGE_STATUS_OPTION, SwapFeeTierInfoMap } from "@constants/option.constant";
-import { MAX_PRICE, MIN_PRICE } from "@constants/swap.constant";
+import { PriceRangeMeta, RANGE_STATUS_OPTION, SwapFeeTierInfoMap, SwapFeeTierMaxPriceRangeMap } from "@constants/option.constant";
 import { TransactionMessage } from "@common/clients/wallet-client/protocols";
 import useCustomRouter from "@hooks/common/use-custom-router";
 import { useGnoswapContext } from "@hooks/common/use-gnoswap-context";
@@ -14,6 +13,8 @@ import { useTokenData } from "@hooks/token/data/use-token-data";
 import { useTokenAmountInput } from "@hooks/token/data/use-token-amount-input";
 import { useWallet } from "@hooks/wallet/data/use-wallet";
 import { TokenModel } from "@models/token/token-model";
+import { checkGnotPath } from "@utils/common";
+import { tickToSqrtPriceX96 } from "@utils/math.utils";
 import { makeDisplayPrice } from "@utils/pool-utils";
 import type { ReadyPoolState } from "@utils/pool-state-utils";
 import {
@@ -21,16 +22,10 @@ import {
   getDepositAmountsByAmountB,
   isEndTickBy,
   makeSwapFeeTier,
-  priceToTick,
   tickToPrice,
   tickToPriceStr,
 } from "@utils/swap-utils";
-import {
-  makeDisplayTokenAmount,
-  makeDisplayTokenAmountString,
-  makeRawTokenAmount,
-  withTokenRouteMetadata,
-} from "@utils/token-utils";
+import { makeDisplayTokenAmountString, makeRawTokenAmount, withTokenRouteMetadata } from "@utils/token-utils";
 
 export interface IPriceRange {
   tokenARatioStr: string;
@@ -163,25 +158,18 @@ export const useIncreaseHandle = () => {
     selectPool.setMaxPosition(tickToPrice(selectedPosition?.tickUpper));
   }, [selectedPosition?.tickLower, selectedPosition?.tickUpper, selectedPosition?.pool.fee, selectPool, tokenA]);
 
-  const currentTick = useMemo(() => {
-    return currentPrice ? priceToTick(currentPrice) : (selectedPosition?.pool.currentTick ?? null);
-  }, [currentPrice, selectedPosition?.pool.currentTick]);
-
+  // Keep inputs visible while pool state is unavailable; quoting still requires a fresh pool state.
   const isDepositTokenA = useMemo(() => {
-    if (selectedPosition?.tickUpper === undefined || currentTick === null) {
-      return false;
-    }
-
-    return selectedPosition.tickUpper > currentTick;
-  }, [selectedPosition?.tickUpper, currentTick]);
+    if (selectedPosition?.tickUpper === undefined) return false;
+    if (!sqrtPriceX96) return true;
+    return sqrtPriceX96 < tickToSqrtPriceX96(selectedPosition.tickUpper);
+  }, [selectedPosition?.tickUpper, sqrtPriceX96]);
 
   const isDepositTokenB = useMemo(() => {
-    if (selectedPosition?.tickLower === undefined || currentTick === null) {
-      return false;
-    }
-
-    return selectedPosition.tickLower < currentTick;
-  }, [selectedPosition?.tickLower, currentTick]);
+    if (selectedPosition?.tickLower === undefined) return false;
+    if (!sqrtPriceX96) return true;
+    return sqrtPriceX96 > tickToSqrtPriceX96(selectedPosition.tickLower);
+  }, [selectedPosition?.tickLower, sqrtPriceX96]);
 
   const priceRangeSummary: IPriceRange = useMemo(() => {
     let tokenARatioStr = "-";
@@ -218,20 +206,12 @@ export const useIncreaseHandle = () => {
   }, [positionKey, setAmountA, setAmountB]);
 
   const minPrice = useMemo(() => {
-    if (selectPool.selectedFullRange || !selectPool.minPrice) {
-      return MIN_PRICE;
-    }
-
-    return selectPool.minPrice;
-  }, [selectPool.minPrice, selectPool.selectedFullRange]);
+    return selectPool.minPrice ?? SwapFeeTierMaxPriceRangeMap[feeTier ?? "NONE"].minPrice;
+  }, [selectPool.minPrice, feeTier]);
 
   const maxPrice = useMemo(() => {
-    if (selectPool.selectedFullRange || !selectPool.maxPrice) {
-      return MAX_PRICE;
-    }
-
-    return selectPool.maxPrice;
-  }, [selectPool.maxPrice, selectPool.selectedFullRange]);
+    return selectPool.maxPrice ?? SwapFeeTierMaxPriceRangeMap[feeTier ?? "NONE"].maxPrice;
+  }, [selectPool.maxPrice, feeTier]);
 
   const changeTokenAAmount = useCallback(
     (amount: string) => {
@@ -252,18 +232,35 @@ export const useIncreaseHandle = () => {
   const editedAmount = editedSide === "A" ? amountA : amountB;
   const canDepositEditedSide = editedSide === "A" ? isDepositTokenA : isDepositTokenB;
   const pairedAmount = useMemo(() => {
-    if (!canDepositEditedSide || !currentPrice || !sqrtPriceX96 || !tokenA || !tokenB || !(Number(editedAmount) > 0)) {
+    const orientedSqrt = selectPool.orientedSqrtPriceX96;
+    const amount = BigNumber(editedAmount || "0");
+    if (
+      !canDepositEditedSide || !currentPrice || !orientedSqrt || !tokenA || !tokenB ||
+      !amount.isFinite() || !amount.isGreaterThan(0)
+    ) {
       return "0";
     }
-    if (editedSide === "A") {
-      const raw = BigInt(makeRawTokenAmount(tokenA, editedAmount) || "0");
-      const { amountB } = getDepositAmountsByAmountA(currentPrice, sqrtPriceX96, minPrice, maxPrice, raw);
-      return makeDisplayTokenAmountString(tokenB, amountB) || "0";
-    }
-    const raw = BigInt(makeRawTokenAmount(tokenB, editedAmount) || "0");
-    const { amountA } = getDepositAmountsByAmountB(currentPrice, sqrtPriceX96, minPrice, maxPrice, raw);
-    return makeDisplayTokenAmountString(tokenA, amountA) || "0";
-  }, [canDepositEditedSide, currentPrice, sqrtPriceX96, tokenA, tokenB, editedAmount, editedSide, minPrice, maxPrice]);
+    const isTokenACompare = checkGnotPath(selectPool.compareToken?.path ?? tokenA.path) === checkGnotPath(tokenA.path);
+    const inputIsCompare = (editedSide === "A") === isTokenACompare;
+    const inputToken = editedSide === "A" ? tokenA : tokenB;
+    const outputToken = editedSide === "A" ? tokenB : tokenA;
+    const raw = BigInt(makeRawTokenAmount(inputToken, editedAmount) || "0");
+    const amounts = (inputIsCompare ? getDepositAmountsByAmountA : getDepositAmountsByAmountB)(
+      currentPrice, orientedSqrt, minPrice, maxPrice, raw,
+    );
+    return makeDisplayTokenAmountString(outputToken, inputIsCompare ? amounts.amountB : amounts.amountA) ?? "0";
+  }, [
+    canDepositEditedSide,
+    currentPrice,
+    selectPool.orientedSqrtPriceX96,
+    selectPool.compareToken?.path,
+    tokenA,
+    tokenB,
+    editedAmount,
+    editedSide,
+    minPrice,
+    maxPrice,
+  ]);
 
   const displayedPair = editedSide === "A" ? amountB : amountA;
   const setDisplayedPair = editedSide === "A" ? setAmountB : setAmountA;
@@ -274,7 +271,7 @@ export const useIncreaseHandle = () => {
   // Bind the visible amounts to the query values that produced them, not a new cache read.
   const quotePoolPath = selectedPosition?.poolPath;
   const pairIsReady =
-    !!currentPrice && canDepositEditedSide && Number(editedAmount) > 0 && displayedPair === pairedAmount;
+    !!currentPrice && canDepositEditedSide && BigNumber(editedAmount || "0").isGreaterThan(0) && displayedPair === pairedAmount;
   const quotedPoolState = useMemo<ReadyPoolState | null>(() => {
     if (!quotePoolPath || !poolFromDb || liquidity === undefined || !sqrtPriceX96 || !pairIsReady) return null;
     return {
@@ -301,27 +298,29 @@ export const useIncreaseHandle = () => {
           !selectPool.currentPrice ||
           !tokenA ||
           !tokenB ||
-          !sqrtPriceX96 ||
+          !selectPool.orientedSqrtPriceX96 ||
           !account?.address ||
           !isFetchedTokens
         ) {
           return [];
         }
 
-        const pairAmounts =
-          deposited === "A"
-            ? getDepositAmountsByAmountA(selectPool.currentPrice, sqrtPriceX96, minPrice, maxPrice, BigInt(rawAmount))
-            : getDepositAmountsByAmountB(selectPool.currentPrice, sqrtPriceX96, minPrice, maxPrice, BigInt(rawAmount));
-
-        const rawAmountA = deposited === "A" ? rawAmount : pairAmounts.amountA.toString();
-        const rawAmountB = deposited === "B" ? rawAmount : pairAmounts.amountB.toString();
+        const isTokenACompare = checkGnotPath(selectPool.compareToken?.path ?? tokenA.path) === checkGnotPath(tokenA.path);
+        const orientedSqrt = selectPool.orientedSqrtPriceX96;
+        const depositIsCompare = (deposited === "A") === isTokenACompare;
+        const pairAmounts = (depositIsCompare ? getDepositAmountsByAmountA : getDepositAmountsByAmountB)(
+          selectPool.currentPrice, orientedSqrt, minPrice, maxPrice, BigInt(rawAmount),
+        );
+        const pairedRaw = depositIsCompare ? pairAmounts.amountB : pairAmounts.amountA;
+        const rawAmountA = deposited === "A" ? rawAmount : pairedRaw.toString();
+        const rawAmountB = deposited === "B" ? rawAmount : pairedRaw.toString();
 
         return positionRepository.makeIncreaseLiquidityMessages({
           lpTokenId: selectedPosition.lpTokenId,
           tokenA: withTokenRouteMetadata(tokenA, tokens),
           tokenB: withTokenRouteMetadata(tokenB, tokens),
-          tokenAAmount: Number(makeDisplayTokenAmount(tokenA, rawAmountA) || 0),
-          tokenBAmount: Number(makeDisplayTokenAmount(tokenB, rawAmountB) || 0),
+          tokenAAmount: makeDisplayTokenAmountString(tokenA, rawAmountA) ?? "0",
+          tokenBAmount: makeDisplayTokenAmountString(tokenB, rawAmountB) ?? "0",
           slippage,
           caller: account.address,
           deadline: (Math.floor(Date.now() / 1000) + INCREASE_DEADLINE_SEC).toString(),
@@ -334,7 +333,7 @@ export const useIncreaseHandle = () => {
       sqrtPriceX96,
       account?.address,
       isFetchedTokens,
-      selectPool.currentPrice,
+      selectPool,
       minPrice,
       maxPrice,
       positionRepository,
@@ -349,15 +348,15 @@ export const useIncreaseHandle = () => {
    * so a MAX still in flight no longer answers the position on screen.
    */
   const maxAmountDependsOn = useMemo(
-    () => [selectedPosition?.id, selectPool.currentPrice, sqrtPriceX96, minPrice, maxPrice, slippage],
-    [selectedPosition?.id, selectPool.currentPrice, sqrtPriceX96, minPrice, maxPrice, slippage],
+    () => [selectedPosition?.id, selectPool.currentPrice, sqrtPriceX96, selectPool.compareToken?.path, minPrice, maxPrice, slippage],
+    [selectedPosition?.id, selectPool.currentPrice, sqrtPriceX96, selectPool.compareToken?.path, minPrice, maxPrice, slippage],
   );
 
   const buttonType: INCREASE_BUTTON_TYPE = useMemo(() => {
     if (
       !quotedPoolState ||
-      (isDepositTokenA && !Number(tokenAAmountInput.amount)) ||
-      (isDepositTokenB && !Number(tokenBAmountInput.amount))
+      (isDepositTokenA && !BigNumber(tokenAAmountInput.amount || "0").isGreaterThan(0)) ||
+      (isDepositTokenB && !BigNumber(tokenBAmountInput.amount || "0").isGreaterThan(0))
     ) {
       return "ENTER_AMOUNT";
     }
@@ -365,10 +364,10 @@ export const useIncreaseHandle = () => {
     if (
       (isDepositTokenA &&
         !!tokenA &&
-        Number(tokenAAmountInput.amount) > Number(tokenAAmountInput.balance.replace(/,/g, ""))) ||
+        BigNumber(tokenAAmountInput.amount).isGreaterThan(tokenAAmountInput.balance.replace(/,/g, ""))) ||
       (isDepositTokenB &&
         !!tokenB &&
-        Number(tokenBAmountInput.amount) > Number(tokenBAmountInput.balance.replace(/,/g, "")))
+        BigNumber(tokenBAmountInput.amount).isGreaterThan(tokenBAmountInput.balance.replace(/,/g, "")))
     ) {
       return "INSUFFICIENT_BALANCE";
     }
@@ -379,11 +378,11 @@ export const useIncreaseHandle = () => {
   const loading = useMemo(() => {
     return (
       !selectedPosition ||
-      !Number.isFinite(currentTick) ||
+      (!sqrtPriceX96 && selectPool.renderState() === "LOADING") ||
       selectedPosition?.tickUpper === undefined ||
       selectedPosition?.tickLower === undefined
     );
-  }, [selectedPosition, currentTick]);
+  }, [selectedPosition, sqrtPriceX96, selectPool.renderState]);
 
   const changePriceRange = useCallback((priceRange: PriceRangeMeta) => {
     setPriceRange(priceRange);

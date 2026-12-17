@@ -35,7 +35,7 @@ import { makeDisplayPrice, makePoolPath } from "@utils/pool-utils";
 import { sortTokenPaths } from "@utils/sort-utils";
 import { formatTokenExchangeRate } from "@utils/stake-position-utils";
 import { priceToNearTick } from "@utils/swap-utils";
-import { makeDisplayTokenAmount } from "@utils/token-utils";
+import { makeDisplayTokenAmountString } from "@utils/token-utils";
 
 import { BROADCAST_ERROR_VALUE } from "@common/errors/broadcast/broadcast-error";
 import { useAddress } from "@hooks/common/use-address";
@@ -62,7 +62,7 @@ export interface EarnAddLiquidityConfirmModalProps {
     tokenAAmount: string;
     tokenBAmount: string;
     swapFeeTier: SwapFeeTierType;
-    startPrice: string;
+    startTick: number;
     minTick: number;
     maxTick: number;
     slippage: number;
@@ -91,7 +91,7 @@ function hasRequiredBalances({
   tokenBAmount,
 }: {
   balances: Record<string, string | null>;
-  creationFee: number | undefined;
+  creationFee: string | undefined;
   isCreate: boolean;
   tokenA: TokenModel;
   tokenB: TokenModel;
@@ -158,7 +158,7 @@ export const usePoolAddLiquidityConfirmModal = ({
   const store = useStore();
 
   const router = useRouter();
-  const { displayBalanceMap, displayBalanceStringMap } = useTokenData(true);
+  const { displayBalanceStringMap } = useTokenData(true);
   const { data: creationFee, refetch: refetchGetPoolCreationFee } = useGetPoolCreationFee();
   const balanceQuerySnapshot = getWalletBalanceQuerySnapshot(queryClient, account, tokenA?.path, tokenB?.path);
   const currentWallet = useRef({ account, isSwitchNetwork, displayBalanceStringMap, creationFee, balanceQuerySnapshot });
@@ -173,10 +173,10 @@ export const usePoolAddLiquidityConfirmModal = ({
   const [, setModalContent] = useAtom(CommonState.modalContent);
 
   function depositAmount(input: TokenAmountInputModel) {
-    const { depositRatio, compareToken } = selectPool;
-    if (depositRatio === null || compareToken?.path === undefined) return "0";
-    const ordered = compareToken.path === input.token?.path;
-    return (ordered && depositRatio === 0) || (!ordered && depositRatio === 100) ? "0" : input.amount;
+    const { depositAvailability, compareToken } = selectPool;
+    if (!depositAvailability || compareToken?.path === undefined) return "0";
+    const isBase = checkGnotPath(compareToken.path) === checkGnotPath(input.token?.path ?? "");
+    return (isBase ? depositAvailability.base : depositAvailability.quote) ? input.amount : "0";
   }
   const tokenAAmount = depositAmount(tokenAAmountInput);
   const tokenBAmount = depositAmount(tokenBAmountInput);
@@ -289,6 +289,7 @@ export const usePoolAddLiquidityConfirmModal = ({
     if (!tokenA || !tokenB || !swapFeeTier || !isTokenTradable(tokenA) || !isTokenTradable(tokenB)) {
       return;
     }
+    if (selectPool.isCreate && selectPool.startTick == null) return;
     const poolStateBeforeRefresh = selectPool.isCreate
       ? null
       : getReadyPoolState(queryClient, selectPool.poolPath, currentChainId);
@@ -344,15 +345,12 @@ export const usePoolAddLiquidityConfirmModal = ({
     }
 
     const { minTick, maxTick } = toPositionTicks(selectPool, tokenA, tokenB);
+    if (!Number.isInteger(minTick) || !Number.isInteger(maxTick)) return;
     const messageData = {
       tokenASymbol: tokenA.displaySymbol,
       tokenBSymbol: tokenB.displaySymbol,
-      tokenAAmount: Number(tokenAAmount).toLocaleString("en-US", {
-        maximumFractionDigits: tokenA.decimals,
-      }),
-      tokenBAmount: Number(tokenBAmount).toLocaleString("en-US", {
-        maximumFractionDigits: tokenB.decimals,
-      }),
+      tokenAAmount: BigNumber(tokenAAmount).decimalPlaces(tokenA.decimals).toFormat(),
+      tokenBAmount: BigNumber(tokenBAmount).decimalPlaces(tokenB.decimals).toFormat(),
     };
     showPending(messageData);
 
@@ -365,7 +363,7 @@ export const usePoolAddLiquidityConfirmModal = ({
             minTick,
             maxTick,
             slippage,
-            startPrice: `${selectPool.startPrice || 1}`,
+            startTick: selectPool.startTick!,
             swapFeeTier,
           })
         : addLiquidity({
@@ -433,21 +431,23 @@ export const usePoolAddLiquidityConfirmModal = ({
       feeRate: SwapFeeTierInfoMap[swapFeeTier].rateStr,
     };
 
-    let totalGnsAmount = makeDisplayTokenAmount(GNS_TOKEN, creationFee || 0) || 0;
-    const gnsBalance = displayBalanceMap[GNS_TOKEN.priceID] || 0;
+    let totalGnsAmount = BigNumber(makeDisplayTokenAmountString(GNS_TOKEN, creationFee ?? "0") ?? "0");
+    const gnsBalance = displayBalanceStringMap[GNS_TOKEN.path] ?? displayBalanceStringMap[GNS_TOKEN.priceID] ?? "0";
 
-    if (tokenA.priceID === GNS_TOKEN_PATH) {
-      totalGnsAmount += Number(tokenAAmount);
+    if (tokenA.path === GNS_TOKEN_PATH) {
+      totalGnsAmount = totalGnsAmount.plus(tokenAAmount);
     }
 
-    if (tokenB.priceID === GNS_TOKEN_PATH) {
-      totalGnsAmount += Number(tokenBAmount);
+    if (tokenB.path === GNS_TOKEN_PATH) {
+      totalGnsAmount = totalGnsAmount.plus(tokenBAmount);
     }
 
     const feeInfo = {
       token: GNS_TOKEN,
-      fee: `${makeDisplayTokenAmount(GNS_TOKEN, creationFee || 0)}`,
-      errorMsg: totalGnsAmount > gnsBalance ? t("AddPosition:confirmAddModal.info.feeError.InsufBal") : undefined,
+      fee: makeDisplayTokenAmountString(GNS_TOKEN, creationFee ?? "0") ?? "0",
+      errorMsg: totalGnsAmount.isGreaterThan(gnsBalance)
+        ? t("AddPosition:confirmAddModal.info.feeError.InsufBal")
+        : undefined,
     };
 
     // The stored element identifies this opening, even when another dialog replaces it.

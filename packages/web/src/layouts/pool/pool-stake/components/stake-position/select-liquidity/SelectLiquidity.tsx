@@ -17,6 +17,7 @@ interface SelectLiquidityProps {
   isLoading: boolean;
   disabled: boolean;
   isError: boolean;
+  onRetry: () => void;
 }
 
 const SelectLiquidity: React.FC<SelectLiquidityProps> = ({
@@ -30,6 +31,7 @@ const SelectLiquidity: React.FC<SelectLiquidityProps> = ({
   isLoading,
   disabled,
   isError,
+  onRetry,
 }) => {
   return (
     <section css={wrapper}>
@@ -44,6 +46,7 @@ const SelectLiquidity: React.FC<SelectLiquidityProps> = ({
         isLoading={isLoading}
         disabled={disabled}
         isError={isError}
+        onRetry={onRetry}
       />
     </section>
   );
