@@ -2,7 +2,7 @@ import { SwapRouteRequest } from "@repositories/swap-router/request/swap-route-r
 import { TokenModel } from "@models/token/token-model";
 import BigNumber from "bignumber.js";
 
-import { getAmountsForLiquidity } from "./liquidity-utils";
+import { getAmountsForLiquidity, getLiquidityForAmount0, getLiquidityForAmount1 } from "./liquidity-utils";
 import { Q96, tickToSqrtPriceX96 } from "./math.utils";
 import { toShiftBitInt } from "./number-utils";
 import { calculateSlippageLimitAmount, getDepositAmountsByAmountA, getDepositAmountsByAmountB, priceToTick } from "./swap-utils";
@@ -55,6 +55,43 @@ export function getRepositionAmountsByPriceRange(
   return {
     amountA: makeDisplayTokenAmountString(tokenA, (totalValue * sample0) / sampleValue) ?? "0",
     amountB: makeDisplayTokenAmountString(tokenB, (totalValue * sample1) / sampleValue) ?? "0",
+  };
+}
+
+/** Converts available balances to the rounded-up token amounts the pool would actually mint. */
+export function getNoSwapRepositionAmounts(
+  sqrtPriceX96: bigint,
+  minTick: number,
+  maxTick: number,
+  tokenA: TokenModel,
+  tokenB: TokenModel,
+  available: RepositionAmounts,
+): RepositionAmounts | null {
+  const rawA = makeRawTokenAmount(tokenA, available.amountA);
+  const rawB = makeRawTokenAmount(tokenB, available.amountB);
+  if (rawA === null || rawB === null) return null;
+  const [balanceA, balanceB] = [BigInt(rawA), BigInt(rawB)];
+  if (balanceA < 0n || balanceB < 0n) return null;
+
+  const lower = tickToSqrtPriceX96(minTick);
+  const upper = tickToSqrtPriceX96(maxTick);
+  const startA = sqrtPriceX96 > lower ? sqrtPriceX96 : lower;
+  const endB = sqrtPriceX96 < upper ? sqrtPriceX96 : upper;
+  const usesA = startA < upper;
+  const usesB = lower < endB;
+  const liquidityA = usesA ? getLiquidityForAmount0(startA, upper, balanceA) : null;
+  const liquidityB = usesB ? getLiquidityForAmount1(lower, endB, balanceB) : null;
+  const liquidity =
+    liquidityA === null ? liquidityB : liquidityB === null || liquidityA < liquidityB ? liquidityA : liquidityB;
+  if (!liquidity) return null;
+
+  // A positive liquidity delta rounds the required token amounts up, unlike a withdrawal.
+  const divideUp = (numerator: bigint, denominator: bigint) => (numerator + denominator - 1n) / denominator;
+  const amountA = usesA ? divideUp((liquidity << 96n) * (upper - startA), upper * startA) : 0n;
+  const amountB = usesB ? divideUp(liquidity * (endB - lower), Q96) : 0n;
+  return {
+    amountA: rawToDisplayString(amountA, tokenA.decimals),
+    amountB: rawToDisplayString(amountB, tokenB.decimals),
   };
 }
 
