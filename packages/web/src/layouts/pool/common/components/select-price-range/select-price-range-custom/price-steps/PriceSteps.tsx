@@ -124,9 +124,13 @@ const PriceSteps = forwardRef<PriceStepsRef, PriceStepsProps>(
         return;
       }
       setChanged(false);
-      const currentValue = BigNumber(displayValue).shiftedBy(-(priceRatio || 0));
+      const currentValue = BigNumber(displayValue).shiftedBy(-(priceRatio || 0)).toNumber();
+      if (!Number.isFinite(currentValue)) {
+        formatControllerValue(current);
+        return;
+      }
 
-      const nearPrice = findNearPrice(currentValue.toNumber(), tickSpacing);
+      const nearPrice = findNearPrice(currentValue, tickSpacing);
 
       if (nearPrice !== current) {
         changePrice(nearPrice);
