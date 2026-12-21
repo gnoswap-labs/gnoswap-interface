@@ -239,6 +239,39 @@ describe("WalletBalanceContainer independent principal and reward requests", () 
   });
   afterEach(() => jest.restoreAllMocks());
 
+  it("offers a preselected GNOT/GNS position after confirming that the wallet has no positions", async () => {
+    getRewardsByAddress.mockResolvedValue(rewards);
+    getPositionSummaryByAddress.mockResolvedValue({ stakedUsd: "0", unstakedUsd: "0", stakedCount: 0, unstakedCount: 0 });
+    renderBalance();
+
+    expect(screen.queryByText("Wallet:gotoEarnAdd")).not.toBeInTheDocument();
+    const link = await screen.findByRole("link", { name: "common:clickHere" });
+    const url = new URL(link.getAttribute("href")!, "https://gnoswap.io");
+    expect(url.pathname).toBe("/earn/add");
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      tokenA: "ugnot",
+      tokenB: GNS_TOKEN.path,
+      fee_tier: "3000",
+    });
+  });
+
+  it.each([
+    { stakedCount: 1, unstakedCount: 0 },
+    { stakedCount: 0, unstakedCount: 1 },
+    null,
+  ])("does not show the first-position prompt for an existing or unknown position state: %j", async counts => {
+    getRewardsByAddress.mockResolvedValue(rewards);
+    if (counts) {
+      getPositionSummaryByAddress.mockResolvedValue({ ...summary, ...counts });
+    } else {
+      getPositionSummaryByAddress.mockRejectedValue(new Error("Position summary unavailable"));
+    }
+    const { queryClient } = renderBalance();
+
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+    expect(screen.queryByText("Wallet:gotoEarnAdd")).not.toBeInTheDocument();
+  });
+
   it("adds wallet, staked, unstaked and claimable balances from independent endpoints", async () => {
     getRewardsByAddress.mockResolvedValue(rewards);
     getPositionSummaryByAddress.mockResolvedValue(summary);
