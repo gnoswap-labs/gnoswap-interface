@@ -5,9 +5,10 @@ import { useGetPoolPage } from "@query/pools/use-get-pool-page";
 import EarnMyPositionContainer from "./EarnMyPositionContainer";
 
 const mockRefetch = jest.fn();
+const mockMovePage = jest.fn();
 jest.mock("jotai", () => ({ ...jest.requireActual("jotai"), useAtom: () => [false, jest.fn()], useAtomValue: () => "light" }));
 jest.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
-jest.mock("@hooks/common/use-custom-router", () => ({ __esModule: true, default: () => ({ movePage: jest.fn() }) }));
+jest.mock("@hooks/common/use-custom-router", () => ({ __esModule: true, default: () => ({ movePage: mockMovePage }) }));
 jest.mock("@hooks/common/use-window-size", () => ({ useWindowSize: () => ({ width: 1280 }) }));
 jest.mock("@hooks/pool/data/use-position-data", () => ({ usePositionData: jest.fn() }));
 jest.mock("@hooks/wallet/data/use-wallet", () => ({
@@ -19,11 +20,17 @@ jest.mock("@query/pools/use-get-pool-page", () => ({ useGetPoolPage: jest.fn(() 
 jest.mock("@services/converters/position", () => ({ PositionConverter: { convertPositions: (positions: unknown) => positions } }));
 jest.mock("../../components/earn-my-positions/EarnMyPositions", () => ({
   __esModule: true,
-  default: ({ positions, loading, fetched, highestApr }: {
-    positions: Array<{ poolPath: string }>; loading: boolean; fetched: boolean; highestApr: number;
+  default: ({ positions, loading, fetched, highestApr, availableStake, movePoolDetail }: {
+    positions: Array<{ id: number; poolPath: string }>; loading: boolean; fetched: boolean; highestApr: number;
+    availableStake: boolean; movePoolDetail: (poolPath: string, positionId: number) => void;
   }) => (
     <div data-testid="positions" data-loading={String(loading)} data-fetched={String(fetched)} data-apr={highestApr}>
-      {positions.map(position => position.poolPath).join(",")}
+      {positions.map(position => (
+        <button key={position.id} type="button" onClick={() => movePoolDetail(position.poolPath, position.id)}>
+          {position.poolPath}
+        </button>
+      ))}
+      <button type="button" disabled={!availableStake}>stake</button>
     </div>
   ),
 }));
@@ -78,6 +85,37 @@ it("keeps cached positions visible and offers retry after a background failure",
   expect(screen.getByRole("alert")).toHaveTextContent("Error:issues");
   fireEvent.click(screen.getByRole("button", { name: "Pool:chart.retry" }));
   expect(mockRefetch).toHaveBeenCalledTimes(1);
+});
+
+it("shows available rows and retry while disabling bulk stake until all pool details recover", () => {
+  const recoveredPosition = { id: 102, poolPath: "pool-102", closed: false, positionUsdValue: "2" };
+  let incomplete = true;
+  mockRefetch.mockImplementationOnce(() => { incomplete = false; });
+  mockUsePositionData.mockImplementation(options => (options?.includePoolDetails === false
+    ? { ...countResult, totalPositionCount: 2 }
+    : {
+      isError: incomplete, hasPositionData: true, isPositionDataAvailable: !incomplete,
+      isFetchedPosition: !incomplete, isFetchingWithoutData: false, loading: false,
+      positions: incomplete ? (options?.allowPartialPoolDetails ? [position] : []) : [position, recoveredPosition],
+      totalPositionCount: 2, refetch: mockRefetch,
+    }) as never);
+
+  const { rerender } = render(<EarnMyPositionContainer onOpenVideoGuide={jest.fn()} />);
+  expect(screen.getByRole("button", { name: "pool-101" })).toBeInTheDocument();
+  expect(screen.getByTestId("positions")).toHaveAttribute("data-fetched", "false");
+  expect(screen.getByTestId("positions")).toHaveAttribute("data-loading", "false");
+  expect(screen.getByRole("button", { name: "stake" })).toBeDisabled();
+  expect(screen.getByRole("alert")).toHaveTextContent("Error:issues");
+  fireEvent.click(screen.getByRole("button", { name: "pool-101" }));
+  expect(mockMovePage).toHaveBeenCalledWith("POOL", expect.any(Object), 101);
+
+  fireEvent.click(screen.getByRole("button", { name: "Pool:chart.retry" }));
+  expect(mockRefetch).toHaveBeenCalledTimes(1);
+  rerender(<EarnMyPositionContainer onOpenVideoGuide={jest.fn()} />);
+  expect(screen.getByRole("button", { name: "pool-101" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "pool-102" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "stake" })).toBeEnabled();
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 });
 
 it("waits for the highest APR before rendering the empty position state", () => {

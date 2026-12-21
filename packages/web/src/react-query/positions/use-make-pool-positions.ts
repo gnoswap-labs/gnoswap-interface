@@ -63,6 +63,7 @@ export const useMakePoolPositions = (
   positions: PositionModel[] | undefined,
   isPositionDataAvailable: boolean,
   retryMissing = false,
+  allowPartial = false,
 ) => {
   const { poolRepository } = useGnoswapContext();
   const { currentChainId } = useWallet();
@@ -118,7 +119,7 @@ export const useMakePoolPositions = (
   queriesRef.current = queries;
 
   const data = useMemo(() => {
-    if (!isFetched) return [];
+    if (!isFetched && !allowPartial) return [];
 
     const poolsByPath = new Map<string, PoolModel>();
     for (const pool of pools) {
@@ -130,7 +131,7 @@ export const useMakePoolPositions = (
       if (pool) joined.push(makeDisplayPoolPosition(position, pool));
     }
     return joined;
-  }, [isFetched, positions, pools]);
+  }, [allowPartial, isFetched, positions, pools]);
 
   const refetch = useCallback(async (includeMissing = false) => {
     await Promise.all(poolPaths.map((path, index) => {

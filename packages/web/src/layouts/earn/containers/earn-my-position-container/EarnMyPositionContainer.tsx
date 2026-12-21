@@ -81,6 +81,7 @@ const EarnMyPositionContainer: React.FC<EarnMyPositionContainerProps> = ({
     page,
     limit,
     withClosed: isClosed,
+    allowPartialPoolDetails: true,
   });
 
   const hasClosedPositions =
@@ -333,7 +334,7 @@ const EarnMyPositionContainer: React.FC<EarnMyPositionContainerProps> = ({
         visiblePositions={visiblePositions}
         positionLength={hasPositionData ? totalPositionCount : undefined}
         connected={connected}
-        availableStake={true}
+        availableStake={isPositionDataAvailable}
         connect={connect}
         loading={
           (isOtherPosition || connected) &&

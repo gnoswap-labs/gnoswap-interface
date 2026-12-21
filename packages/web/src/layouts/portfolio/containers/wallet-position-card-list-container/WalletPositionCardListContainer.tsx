@@ -50,6 +50,7 @@ const WalletPositionCardListContainer: React.FC<WalletPositionCardListContainerP
     withClosed: isClosed,
     page,
     limit,
+    allowPartialPoolDetails: true,
   });
 
   const isLoadingPosition = useMemo(() => connected && loadingPositions, [connected, loadingPositions]);
@@ -250,7 +251,7 @@ const WalletPositionCardListContainer: React.FC<WalletPositionCardListContainerP
       </button>
     </div>
   );
-  if (connected && isError && !isPositionDataAvailable) return errorNotice;
+  if (connected && isError && !isPositionDataAvailable && positionsData.length === 0) return errorNotice;
 
   if (connected && isPositionDataAvailable && !isLoadingPosition && totalPositionCount === 0) {
     return (

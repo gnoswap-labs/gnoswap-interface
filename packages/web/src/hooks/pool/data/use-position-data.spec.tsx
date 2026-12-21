@@ -69,7 +69,7 @@ describe("usePositionData", () => {
     expect(screen.getByTestId("is-data-available")).toHaveTextContent("true");
     expect(screen.getByTestId("position-count")).toHaveTextContent("43");
     expect(screen.getByTestId("mapped-position-count")).toHaveTextContent("1");
-    expect(mockUseMakePoolPositions).toHaveBeenCalledWith(previousPositions, true, undefined);
+    expect(mockUseMakePoolPositions).toHaveBeenCalledWith(previousPositions, true, undefined, undefined);
   });
 
   it("does not mark failed initial position data as available", () => {
@@ -85,7 +85,7 @@ describe("usePositionData", () => {
 
     expect(screen.getByTestId("is-fetched")).toHaveTextContent("false");
     expect(screen.getByTestId("is-data-available")).toHaveTextContent("false");
-    expect(mockUseMakePoolPositions).toHaveBeenCalledWith([], false, undefined);
+    expect(mockUseMakePoolPositions).toHaveBeenCalledWith([], false, undefined, undefined);
   });
 
   it("exposes settled position membership independently of pool-detail hydration", () => {
@@ -176,6 +176,6 @@ describe("usePositionData", () => {
     const { result } = renderHook(() => usePositionData({ includePoolDetails: false }));
     expect(result.current.isPositionDataAvailable).toBe(true);
     expect(result.current.totalPositionCount).toBe(43);
-    expect(mockUseMakePoolPositions).toHaveBeenCalledWith(previousPositions, false, undefined);
+    expect(mockUseMakePoolPositions).toHaveBeenCalledWith(previousPositions, false, undefined, undefined);
   });
 });
