@@ -22,6 +22,8 @@ export interface UsePositionDataOption {
   includePoolDetails?: boolean;
   /** Allow a missing pool detail to be retried when this view mounts. */
   retryMissingPoolDetails?: boolean;
+  /** Allow display of hydrated rows while other pool details are unavailable. */
+  allowPartialPoolDetails?: boolean;
   queryScope?: number;
   queryOption?: Omit<UseQueryOptions<GetPositionsByAddressResult, Error>, "queryKey" | "queryFn">;
 }
@@ -77,6 +79,7 @@ export const usePositionData = (options?: UsePositionDataOption) => {
     rawPositions,
     isPositionDataAvailable && options?.includePoolDetails !== false,
     options?.retryMissingPoolDetails,
+    options?.allowPartialPoolDetails,
   );
   const isFetchedPoolPositions = options?.includePoolDetails === false || arePoolDetailsFetched;
 

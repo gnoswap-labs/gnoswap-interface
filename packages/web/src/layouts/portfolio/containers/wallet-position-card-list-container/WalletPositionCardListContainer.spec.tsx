@@ -5,6 +5,8 @@ import { usePositionData } from "@hooks/pool/data/use-position-data";
 
 import WalletPositionCardListContainer from "./WalletPositionCardListContainer";
 
+const mockMovePageWithPoolPath = jest.fn();
+
 jest.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }));
@@ -16,8 +18,16 @@ jest.mock("jotai", () => ({
 
 jest.mock("@components/common/my-position-card-list/MyPositionCardList", () => ({
   __esModule: true,
-  default: ({ address, positions }: { address?: string; positions: Array<{ poolPath: string }> }) => (
-    <div data-testid="my-position-card-list" data-address={address}>{positions.map(position => position.poolPath).join(",")}</div>
+  default: ({ address, positions, movePoolDetail }: {
+    address?: string; positions: Array<{ poolPath: string }>; movePoolDetail: (poolPath: string) => void;
+  }) => (
+    <div data-testid="my-position-card-list" data-address={address}>
+      {positions.map(position => (
+        <button key={position.poolPath} type="button" onClick={() => movePoolDetail(position.poolPath)}>
+          {position.poolPath}
+        </button>
+      ))}
+    </div>
   ),
 }));
 
@@ -25,7 +35,7 @@ jest.mock("@hooks/common/use-custom-router", () => ({
   __esModule: true,
   default: () => ({
     getPoolPath: jest.fn(),
-    movePageWithPoolPath: jest.fn(),
+    movePageWithPoolPath: mockMovePageWithPoolPath,
   }),
 }));
 
@@ -141,5 +151,34 @@ describe("WalletPositionCardListContainer", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("Error:issues");
     fireEvent.click(screen.getByRole("button", { name: "Pool:chart.retry" }));
     expect(refetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows available rows with retry and restores the other pool after recovery", () => {
+    const healthy = { id: 101, poolPath: "pool-101", closed: false, positionUsdValue: "1" };
+    const recovered = { id: 102, poolPath: "pool-102", closed: false, positionUsdValue: "2" };
+    let incomplete = true;
+    const refetch = jest.fn(() => { incomplete = false; });
+    mockUsePositionData.mockImplementation(options => ({
+      isError: incomplete,
+      isPositionDataAvailable: !incomplete,
+      loading: false,
+      positions: incomplete ? (options?.allowPartialPoolDetails ? [healthy] : []) : [healthy, recovered],
+      totalPositionCount: 2,
+      refetch,
+    }));
+
+    const { rerender } = render(<GnoswapThemeProvider><WalletPositionCardListContainer isClosed={false} /></GnoswapThemeProvider>);
+    expect(screen.getByRole("button", { name: "pool-101" })).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("Error:issues");
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "pool-101" }));
+    expect(mockMovePageWithPoolPath).toHaveBeenCalledWith("POOL", "pool-101");
+
+    fireEvent.click(screen.getByRole("button", { name: "Pool:chart.retry" }));
+    expect(refetch).toHaveBeenCalledTimes(1);
+    rerender(<GnoswapThemeProvider><WalletPositionCardListContainer isClosed={false} /></GnoswapThemeProvider>);
+    expect(screen.getByRole("button", { name: "pool-101" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "pool-102" })).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 });
