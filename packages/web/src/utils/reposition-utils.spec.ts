@@ -55,20 +55,20 @@ describe("reposition amounts precision", () => {
     expect(amounts).toEqual({ amountA: "0", amountB: "2.000000000001" });
   });
 
-  it("route request carries the exact remainder of a large balance", () => {
-    const currentAmounts = {
-      amountA: makeDisplayTokenAmountString(tokenA, LARGE_RAW_BALANCE)!,
-      amountB: "0",
-    };
-    // The new range needs 1 raw unit less of token A than the current position holds
-    const target = { amountA: "62667447936.264476", amountB: "0" };
+  it.each([true, false])("quotes the exact large-balance surplus in either direction (A to B: %s)", isSwapAtoB => {
+    const balance = makeDisplayTokenAmountString(tokenA, LARGE_RAW_BALANCE)!;
+    const currentAmounts = isSwapAtoB ? { amountA: balance, amountB: "0" } : { amountA: "0", amountB: balance };
+    const target = isSwapAtoB
+      ? { amountA: "62667447936.264476", amountB: "0.000001" }
+      : { amountA: "0.000001", amountB: "62667447936.264476" };
 
     const request = makeRepositionSwapEstimateRequest(tokenA, tokenB, currentAmounts, target);
 
-    expect(request.inputToken).toBe(tokenA);
+    expect(request.inputToken).toBe(isSwapAtoB ? tokenA : tokenB);
+    expect(request.outputToken).toBe(isSwapAtoB ? tokenB : tokenA);
     expect(request.exactType).toBe("EXACT_IN");
     expect(request.tokenAmount).toBe("0.000001");
-    expect(makeRawTokenAmount(tokenA, request.tokenAmount!)).toBe("1");
+    expect(makeRawTokenAmount(request.inputToken, request.tokenAmount!)).toBe("1");
   });
 
   it("route request carries the exact large balance when everything must be swapped", () => {
@@ -85,6 +85,15 @@ describe("reposition amounts precision", () => {
     const amounts = { amountA: "1", amountB: "1" };
 
     expect(makeRepositionSwapEstimateRequest(tokenA, tokenB, amounts, amounts).tokenAmount).toBeNull();
+  });
+
+  it.each([
+    { amountA: "1", amountB: "1.000001" },
+    { amountA: "1.000001", amountB: "1" },
+    { amountA: "1.000001", amountB: "1.000001" },
+  ])("does not quote rounding leftovers when both targets are covered (%j)", current => {
+    const target = { amountA: "1", amountB: "1" };
+    expect(makeRepositionSwapEstimateRequest(tokenA, tokenB, current, target).tokenAmount).toBeNull();
   });
 
   it("swap request uses the exact large balance and string limits", () => {

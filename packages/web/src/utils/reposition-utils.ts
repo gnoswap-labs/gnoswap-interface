@@ -2,7 +2,7 @@ import { SwapRouteRequest } from "@repositories/swap-router/request/swap-route-r
 import { TokenModel } from "@models/token/token-model";
 import BigNumber from "bignumber.js";
 
-import { getAmountsForLiquidity } from "./liquidity-utils";
+import { getAmountsForLiquidity, getLiquidityForAmount0, getLiquidityForAmount1 } from "./liquidity-utils";
 import { Q96, tickToSqrtPriceX96 } from "./math.utils";
 import { toShiftBitInt } from "./number-utils";
 import { calculateSlippageLimitAmount, getDepositAmountsByAmountA, getDepositAmountsByAmountB, priceToTick } from "./swap-utils";
@@ -55,6 +55,46 @@ export function getRepositionAmountsByPriceRange(
   return {
     amountA: makeDisplayTokenAmountString(tokenA, (totalValue * sample0) / sampleValue) ?? "0",
     amountB: makeDisplayTokenAmountString(tokenB, (totalValue * sample1) / sampleValue) ?? "0",
+  };
+}
+
+/** Returns the no-swap mint amounts, or null when the submitted caps cannot reproduce the planned liquidity. */
+export function getNoSwapRepositionAmounts(
+  sqrtPriceX96: bigint,
+  minTick: number,
+  maxTick: number,
+  tokenA: TokenModel,
+  tokenB: TokenModel,
+  available: RepositionAmounts,
+): RepositionAmounts | null {
+  const rawA = makeRawTokenAmount(tokenA, available.amountA);
+  const rawB = makeRawTokenAmount(tokenB, available.amountB);
+  if (rawA === null || rawB === null) return null;
+  const [balanceA, balanceB] = [BigInt(rawA), BigInt(rawB)];
+  if (balanceA < 0n || balanceB < 0n) return null;
+
+  const lower = tickToSqrtPriceX96(minTick);
+  const upper = tickToSqrtPriceX96(maxTick);
+  const startA = sqrtPriceX96 > lower ? sqrtPriceX96 : lower;
+  const endB = sqrtPriceX96 < upper ? sqrtPriceX96 : upper;
+  const usesA = startA < upper;
+  const usesB = lower < endB;
+  const liquidityA = usesA ? getLiquidityForAmount0(startA, upper, balanceA) : null;
+  const liquidityB = usesB ? getLiquidityForAmount1(lower, endB, balanceB) : null;
+  const liquidity =
+    liquidityA === null ? liquidityB : liquidityB === null || liquidityA < liquidityB ? liquidityA : liquidityB;
+  if (!liquidity) return null;
+
+  // A positive liquidity delta rounds the required token amounts up, unlike a withdrawal.
+  const divideUp = (numerator: bigint, denominator: bigint) => (numerator + denominator - 1n) / denominator;
+  const amountA = usesA ? divideUp((liquidity << 96n) * (upper - startA), upper * startA) : 0n;
+  // The contract floors startA * upper / Q96 before deriving liquidity from the cap.
+  // A rounded-up token debit can still be too small to reproduce the planned liquidity.
+  if (usesA && getLiquidityForAmount0(startA, upper, amountA) < liquidity) return null;
+  const amountB = usesB ? divideUp(liquidity * (endB - lower), Q96) : 0n;
+  return {
+    amountA: rawToDisplayString(amountA, tokenA.decimals),
+    amountB: rawToDisplayString(amountB, tokenB.decimals),
   };
 }
 
@@ -164,8 +204,8 @@ export interface RepositionSwapEstimateRequest {
 }
 
 /**
- * Builds the route lookup request for the remainder that must be swapped to reach the
- * new position ratio. Amounts are decimal strings; a zero or invalid remainder is `null`.
+ * Builds a route lookup only when one token has a surplus and the other has a shortfall.
+ * Rounding leftovers alone do not require a swap.
  */
 export function makeRepositionSwapEstimateRequest(
   tokenA: TokenModel,
@@ -176,14 +216,15 @@ export function makeRepositionSwapEstimateRequest(
   const { amountA, amountB } = currentAmounts;
   const { amountA: repositionAmountA, amountB: repositionAmountB } = initialEstimatedRepositionAmounts;
 
-  const isSwapAtoB = BigNumber(amountA).isGreaterThan(repositionAmountA);
-  const amount = isSwapAtoB
-    ? BigNumber(amountA).minus(repositionAmountA)
-    : BigNumber(amountB).minus(repositionAmountB);
+  const deltaA = BigNumber(amountA).minus(repositionAmountA);
+  const deltaB = BigNumber(amountB).minus(repositionAmountB);
+  const isSwapAtoB = deltaA.gt(0) && deltaB.lt(0);
+  const isSwapBtoA = deltaB.gt(0) && deltaA.lt(0);
+  const amount = isSwapAtoB ? deltaA : isSwapBtoA ? deltaB : null;
   return {
     inputToken: isSwapAtoB ? tokenA : tokenB,
     outputToken: isSwapAtoB ? tokenB : tokenA,
-    tokenAmount: amount.isFinite() && amount.isGreaterThan(0) ? amount.toFixed() : null,
+    tokenAmount: amount && deltaA.isFinite() && deltaB.isFinite() ? amount.toFixed() : null,
     exactType: "EXACT_IN",
   };
 }
