@@ -365,10 +365,7 @@ export const useRepositionHandle = () => {
     }
 
     if (estimateSwapRequest?.tokenAmount === null) {
-      return {
-        amountA: currentAmounts.amountA.toString(),
-        amountB: currentAmounts.amountB.toString(),
-      };
+      return initialEstimatedRepositionAmounts;
     }
 
     if (!estimateSwapRequest?.inputToken || isEstimatedRemainSwapLoading || !estimatedSwapResult) {
@@ -557,7 +554,7 @@ export const useRepositionHandle = () => {
     if (
       !address ||
       !estimatedSwapResult ||
-      !estimateSwapRequest ||
+      !estimateSwapRequest?.tokenAmount ||
       !isFetchedTokens ||
       !availNetwork ||
       !isCurrentWallet(store, account, walletClient)

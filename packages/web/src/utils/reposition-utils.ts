@@ -164,8 +164,8 @@ export interface RepositionSwapEstimateRequest {
 }
 
 /**
- * Builds the route lookup request for the remainder that must be swapped to reach the
- * new position ratio. Amounts are decimal strings; a zero or invalid remainder is `null`.
+ * Builds a route lookup only when one token has a surplus and the other has a shortfall.
+ * Rounding leftovers alone do not require a swap.
  */
 export function makeRepositionSwapEstimateRequest(
   tokenA: TokenModel,
@@ -176,14 +176,15 @@ export function makeRepositionSwapEstimateRequest(
   const { amountA, amountB } = currentAmounts;
   const { amountA: repositionAmountA, amountB: repositionAmountB } = initialEstimatedRepositionAmounts;
 
-  const isSwapAtoB = BigNumber(amountA).isGreaterThan(repositionAmountA);
-  const amount = isSwapAtoB
-    ? BigNumber(amountA).minus(repositionAmountA)
-    : BigNumber(amountB).minus(repositionAmountB);
+  const deltaA = BigNumber(amountA).minus(repositionAmountA);
+  const deltaB = BigNumber(amountB).minus(repositionAmountB);
+  const isSwapAtoB = deltaA.gt(0) && deltaB.lt(0);
+  const isSwapBtoA = deltaB.gt(0) && deltaA.lt(0);
+  const amount = isSwapAtoB ? deltaA : isSwapBtoA ? deltaB : null;
   return {
     inputToken: isSwapAtoB ? tokenA : tokenB,
     outputToken: isSwapAtoB ? tokenB : tokenA,
-    tokenAmount: amount.isFinite() && amount.isGreaterThan(0) ? amount.toFixed() : null,
+    tokenAmount: amount && deltaA.isFinite() && deltaB.isFinite() ? amount.toFixed() : null,
     exactType: "EXACT_IN",
   };
 }

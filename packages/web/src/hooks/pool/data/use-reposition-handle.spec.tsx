@@ -265,6 +265,26 @@ describe("useRepositionHandle raw position units", () => {
     expect(result.current.repositionAmounts).toEqual({ amountA: "196678.919822", amountB: "813141.175833" });
   });
 
+  it("repositions without a quote when rounding leaves an extra raw unit", async () => {
+    (useManagedPosition as jest.Mock).mockReturnValue({
+      selectedPosition: { ...position, tokenABalance: "2", tokenBBalance: "2" },
+      status: "ready",
+      refetch: jest.fn(),
+    });
+    (useSelectPool as jest.Mock).mockReturnValue({ ...poolState, maxPrice: tickToPrice(200) });
+    const { result } = renderReposition();
+
+    expect(result.current.isSkipSwap).toBe(true);
+    expect(result.current.repositionAmounts).toEqual({ amountA: "0.000002", amountB: "0.000001" });
+
+    await act(async () => {
+      await result.current.reposition(null, null);
+    });
+    expect(mockRepositionLiquidity).toHaveBeenCalledWith(
+      expect.objectContaining({ tokenAAmount: "0.000002", tokenBAmount: "0.000001" }),
+    );
+  });
+
   it("keeps confirmed removal fresh after a later rejection and modal exit", async () => {
     const rpcKey = [QUERY_KEY.poolLiquidity, poolPath];
     const dbKey = [QUERY_KEY.poolFromDb, poolPath];
@@ -345,6 +365,7 @@ describe("useRepositionHandle raw position units", () => {
       isLoading: false,
       isError: false,
     });
+    (useSelectPool as jest.Mock).mockReturnValue({ ...poolState, maxPrice: tickToPrice(200) });
     rpcReceipt = null;
     mockSendSwap.mockResolvedValue(walletResult("swap"));
     const { result } = renderReposition();
