@@ -314,7 +314,7 @@ export const LANGUAGES = [
   { code: "zh", name: "中文" },
 ];
 
-export const DEFAULT_POOL_ADD_URI = `/earn/add?tokenA=gnot&tokenB=${GNS_TOKEN_PATH}&fee_tier=3000`;
+export const DEFAULT_POOL_ADD_URI = `/earn/add?tokenA=ugnot&tokenB=${GNS_TOKEN_PATH}&fee_tier=3000`;
 
 export const DEFAULT_TOKEN_PAIR = [WRAPPED_GNOT_PATH, GNS_TOKEN_PATH];
 
