@@ -58,7 +58,7 @@ export function getRepositionAmountsByPriceRange(
   };
 }
 
-/** Converts available balances to the rounded-up token amounts the pool would actually mint. */
+/** Returns the no-swap mint amounts, or null when the submitted caps cannot reproduce the planned liquidity. */
 export function getNoSwapRepositionAmounts(
   sqrtPriceX96: bigint,
   minTick: number,
@@ -88,6 +88,9 @@ export function getNoSwapRepositionAmounts(
   // A positive liquidity delta rounds the required token amounts up, unlike a withdrawal.
   const divideUp = (numerator: bigint, denominator: bigint) => (numerator + denominator - 1n) / denominator;
   const amountA = usesA ? divideUp((liquidity << 96n) * (upper - startA), upper * startA) : 0n;
+  // The contract floors startA * upper / Q96 before deriving liquidity from the cap.
+  // A rounded-up token debit can still be too small to reproduce the planned liquidity.
+  if (usesA && getLiquidityForAmount0(startA, upper, amountA) < liquidity) return null;
   const amountB = usesB ? divideUp(liquidity * (endB - lower), Q96) : 0n;
   return {
     amountA: rawToDisplayString(amountA, tokenA.decimals),
