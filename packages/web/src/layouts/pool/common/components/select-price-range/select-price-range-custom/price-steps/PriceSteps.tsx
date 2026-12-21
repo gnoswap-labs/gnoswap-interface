@@ -6,7 +6,7 @@ import IconRemove from "@components/common/icons/IconRemove";
 import { SwapFeeTierMaxPriceRangeMap, SwapFeeTierType } from "@constants/option.constant";
 import { isNumber, subscriptFormat } from "@utils/number-utils";
 import { convertToKMB, formatTokenExchangeRate } from "@utils/stake-position-utils";
-import { findNearPrice } from "@utils/swap-utils";
+import { findNearPrice, makeSwapFeeTierByTickSpacing } from "@utils/swap-utils";
 
 import { PriceStepsWrapper } from "./PriceSteps.styles";
 
@@ -76,9 +76,7 @@ const PriceSteps = forwardRef<PriceStepsRef, PriceStepsProps>(
     }, [increase, setIsChangeMinMax]);
 
     const onChangeValue = useCallback((event: React.ChangeEvent<HTMLInputElement>) => {
-      const value = event.target.value;
-      const formattedValue = value.replace(/[^0-9.]/, "");
-      setDisplayValue(formattedValue);
+      setDisplayValue(event.target.value);
       setChanged(true);
     }, []);
 
@@ -124,9 +122,15 @@ const PriceSteps = forwardRef<PriceStepsRef, PriceStepsProps>(
         return;
       }
       setChanged(false);
-      const currentValue = BigNumber(displayValue).shiftedBy(-(priceRatio || 0));
+      if (!/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(displayValue)) {
+        formatControllerValue(current);
+        return;
+      }
 
-      const nearPrice = findNearPrice(currentValue.toNumber(), tickSpacing);
+      const currentValue = BigNumber(displayValue).shiftedBy(-(priceRatio || 0));
+      const { maxPrice } = SwapFeeTierMaxPriceRangeMap[makeSwapFeeTierByTickSpacing(tickSpacing)];
+      const boundedPrice = currentValue.isGreaterThan(maxPrice) ? maxPrice : currentValue.toNumber();
+      const nearPrice = findNearPrice(boundedPrice, tickSpacing);
 
       if (nearPrice !== current) {
         changePrice(nearPrice);
