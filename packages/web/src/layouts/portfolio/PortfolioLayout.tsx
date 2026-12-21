@@ -1,7 +1,9 @@
 import React from "react";
+import Link from "next/link";
 import { useTranslation } from "react-i18next";
-import { getCanScrollUpId } from "@constants/common.constant";
-import { PortfolioLayoutWrapper } from "./PortfolioLayout.styles";
+import IconStrokeArrowRight from "@components/common/icons/IconStrokeArrowRight";
+import { DEFAULT_POOL_ADD_URI, getCanScrollUpId } from "@constants/common.constant";
+import { LinkButton, PortfolioLayoutWrapper } from "./PortfolioLayout.styles";
 
 interface PortfolioProps {
   header: React.ReactNode;
@@ -20,7 +22,15 @@ const Portfolio: React.FC<PortfolioProps> = ({ header, balance, assets, position
       <section className="wallet-summary-section">
         <div className="summary-container">
           <h3 className="title-wrapper">{t("business:pageHeader.wallet")}</h3>
-          <div className="balance-container">{balance}</div>
+          <div>
+            <div className="balance-container">{balance}</div>
+            <LinkButton>
+              <span>{t("Wallet:gotoEarnAdd")}</span>
+              <Link href={DEFAULT_POOL_ADD_URI}>
+                {t("common:clickHere")} <IconStrokeArrowRight className="link-icon" />
+              </Link>
+            </LinkButton>
+          </div>
         </div>
       </section>
       <div className="background-wrapper" id={getCanScrollUpId("asset-list")}>

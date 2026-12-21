@@ -30,24 +30,25 @@ export const PortfolioLayoutWrapper = styled.div`
     width: 100%;
     padding: 0px 40px;
     gap: 36px;
+    > div {
+      ${mixins.flexbox("column", "flex-start", "flex-start")};
+      width: 100%;
+      gap: 22px;
+    }
     ${media.tablet} {
       gap: 24px;
     }
     ${media.mobile} {
       padding: 24px 0px 0px 0px;
+      > div {
+        gap: 16px;
+      }
     }
   }
   .assets,
   .positions,
   .balance-container {
     width: 100%;
-  }
-  .balance-container {
-    ${mixins.flexbox("column", "flex-start", "flex-start")};
-    gap: 22px;
-    ${media.mobile} {
-      gap: 16px;
-    }
   }
   .wallet-detail-section {
     ${mixins.flexbox("column", "center", "flex-start")};

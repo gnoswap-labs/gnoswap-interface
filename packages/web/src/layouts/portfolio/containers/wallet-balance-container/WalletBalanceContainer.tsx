@@ -1,12 +1,9 @@
 import BigNumber from "bignumber.js";
-import Link from "next/link";
 import React, { useCallback, useMemo, useState } from "react";
-import { useTranslation } from "react-i18next";
 
 import { GNOT_TOKEN, XGNS_TOKEN } from "@common/values/token-constant";
-import IconStrokeArrowRight from "@components/common/icons/IconStrokeArrowRight";
 import AssetReceiveModal from "@components/wallet/asset-receive-modal/AssetReceiveModal";
-import { GNS_TOKEN_PATH, WRAPPED_GNOT_PATH } from "@constants/environment.constant";
+import { WRAPPED_GNOT_PATH } from "@constants/environment.constant";
 import { usePreventScroll } from "@hooks/common/use-prevent-scroll";
 import { useWindowSize } from "@hooks/common/use-window-size";
 import { usePortfolioClaim } from "@hooks/portfolio/data/use-portfolio-claim";
@@ -25,13 +22,11 @@ import { isEmptyObject } from "@utils/validation-utils";
 import useSendAsset from "@hooks/wallet/data/useSendAsset";
 import { BalanceDetailInfo } from "@layouts/portfolio/components/wallet-balance/wallet-balance-detail/WalletBalanceDetail";
 import { BalanceSummaryInfo } from "@layouts/portfolio/components/wallet-balance/wallet-balance-summary/wallet-balance-summary-info/WalletBalanceSummaryInfo";
-import { LinkButton } from "../../PortfolioLayout.styles";
 import AssetSendModal from "../../components/asset-send-modal/AssetSendModal";
 import WalletBalance from "../../components/wallet-balance/WalletBalance";
 import { getXgnsValue } from "../../xgns-valuation";
 
 const WalletBalanceContainer: React.FC = () => {
-  const { t } = useTranslation();
   const { connected, isSwitchNetwork, loadingConnect, account, walletType, currentChainId } = useWallet();
   const [address] = useState("");
   const { breakpoint } = useWindowSize();
@@ -59,18 +54,8 @@ const WalletBalanceContainer: React.FC = () => {
     isFetching: fetchingPortfolioRewards,
     isSuccess: portfolioRewardsSucceeded,
   } = useGetPortfolioRewards();
-  const {
-    data: positionSummary,
-    isLoading: loadingPositionSummary,
-    isSuccess: positionSummarySucceeded,
-  } = useGetPositionSummary();
+  const { data: positionSummary, isLoading: loadingPositionSummary } = useGetPositionSummary();
   const isPositionDataAvailable = !!positionSummary;
-  const showFirstPositionLink =
-    connected &&
-    !isSwitchNetwork &&
-    positionSummarySucceeded &&
-    positionSummary?.stakedCount === 0 &&
-    positionSummary.unstakedCount === 0;
 
   const isLoadingPosition = connected && !positionSummary && loadingPositionSummary;
   const isLoadingRewards = connected && !portfolioRewards && loadingPortfolioRewards;
@@ -298,14 +283,6 @@ const WalletBalanceContainer: React.FC = () => {
         tokenPrices={tokenPrices}
         walletType={walletType}
       />
-      {showFirstPositionLink && (
-        <LinkButton>
-          <span>{t("Wallet:gotoEarnAdd")}</span>
-          <Link href={`/earn/add?tokenA=${GNOT_TOKEN.path}&tokenB=${GNS_TOKEN_PATH}&fee_tier=3000`}>
-            {t("common:clickHere")} <IconStrokeArrowRight className="link-icon" />
-          </Link>
-        </LinkButton>
-      )}
       {isShowDepositModal && (
         <AssetReceiveModal
           breakpoint={breakpoint}
