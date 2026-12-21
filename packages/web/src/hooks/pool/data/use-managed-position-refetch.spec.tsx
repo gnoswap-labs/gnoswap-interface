@@ -9,6 +9,7 @@ import { useManagedPosition } from "./use-managed-position";
 jest.mock("@hooks/common/use-gnoswap-context", () => ({
   useGnoswapContext: () => ({ positionRepository: mockPositionRepository, poolRepository: mockPoolRepository }),
 }));
+jest.mock("@hooks/wallet/data/use-wallet", () => ({ useWallet: () => ({ currentChainId: "test-chain" }) }));
 jest.mock("@hooks/common/use-custom-router", () => ({ __esModule: true, default: () => ({ movePage: jest.fn() }) }));
 
 const poolPath = "token-a:token-b:3000";

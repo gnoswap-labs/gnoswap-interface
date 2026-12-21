@@ -1,4 +1,5 @@
 import { useTheme } from "@emotion/react";
+import BigNumber from "bignumber.js";
 import React, { Dispatch, SetStateAction, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -28,8 +29,8 @@ import {
 } from "./MyDelegationModals.styles";
 
 interface MyDelegationUndelegateModalProps {
-  currentDelegatedAmount: number;
-  totalDelegatedAmount: number;
+  currentDelegatedAmount: string;
+  totalDelegatedAmount: string;
   apy?: string;
   delegatedInfos: DelegationItemInfo[];
   isWalletConnected: boolean;
@@ -57,7 +58,7 @@ const MyDelegationUndelegateModal: React.FC<MyDelegationUndelegateModalProps> = 
       let accumed = false;
       for (const accumedItem of acc) {
         if (accumedItem.address === item.address) {
-          accumedItem.amount += item.amount;
+          accumedItem.amount = BigNumber(accumedItem.amount).plus(item.amount).toFixed();
           accumed = true;
           break;
         }
@@ -70,18 +71,20 @@ const MyDelegationUndelegateModal: React.FC<MyDelegationUndelegateModalProps> = 
   }, [delegatedInfos]);
 
   const [selectedDelegatedInfo, setSelectedDelegatedInfo] = useState<DelegationItemInfo>(
-    accumedDelegationInfo.sort((a, b) => b.amount - a.amount)[0] || nullDelegationItemInfo,
+    () => accumedDelegationInfo.sort((a, b) => BigNumber(b.amount).comparedTo(a.amount) ?? 0)[0] || nullDelegationItemInfo,
   );
 
   const calculatedValues = useMemo(() => {
-    const inputAmount = Number(gnsAmountInput.amount) || 0;
-    const remainingAmount = Math.max(0, currentDelegatedAmount - inputAmount);
-    const newTotalDelegated = Math.max(0, totalDelegatedAmount - inputAmount);
+    const inputAmount = BigNumber(gnsAmountInput.amount);
+    const total = BigNumber(totalDelegatedAmount);
+    const current = BigNumber(currentDelegatedAmount);
+    const remainingAmount = BigNumber.maximum(0, current.minus(inputAmount));
+    const newTotalDelegated = BigNumber.maximum(0, total.minus(inputAmount));
 
     return {
       remainingAmount,
-      newVotingWeight: newTotalDelegated > 0 ? (remainingAmount * 100) / newTotalDelegated : 0,
-      currentVotingWeight: totalDelegatedAmount > 0 ? (currentDelegatedAmount * 100) / totalDelegatedAmount : 0,
+      newVotingWeight: newTotalDelegated.isGreaterThan(0) ? remainingAmount.times(100).dividedBy(newTotalDelegated) : 0,
+      currentVotingWeight: total.isGreaterThan(0) ? current.times(100).dividedBy(total) : 0,
     };
   }, [gnsAmountInput.amount, currentDelegatedAmount, totalDelegatedAmount]);
 
@@ -93,8 +96,8 @@ const MyDelegationUndelegateModal: React.FC<MyDelegationUndelegateModalProps> = 
   };
 
   const isSubmitDisabled = useMemo(() => {
-    const amount = Number(gnsAmountInput.amount);
-    return amount === 0 || amount > selectedDelegatedInfo.amount || !selectedDelegatedInfo.address;
+    const amount = BigNumber(gnsAmountInput.amount);
+    return !amount.isGreaterThan(0) || amount.isGreaterThan(selectedDelegatedInfo.amount) || !selectedDelegatedInfo.address;
   }, [gnsAmountInput.amount, selectedDelegatedInfo.amount, selectedDelegatedInfo.address]);
 
   const showDelegateInfo = () => (
@@ -117,7 +120,7 @@ const MyDelegationUndelegateModal: React.FC<MyDelegationUndelegateModalProps> = 
           token={XGNS_TOKEN}
           connected={isWalletConnected}
           changeAmount={gnsAmountInput.changeAmount}
-          balance={selectedDelegatedInfo.amount.toString()}
+          balance={selectedDelegatedInfo.amount}
           changeToken={() => {}}
           style={{ padding: "16px" }}
         />
@@ -159,7 +162,9 @@ const MyDelegationUndelegateModal: React.FC<MyDelegationUndelegateModalProps> = 
           </div>
           <div className="value">
             {`${formatXgnsApr(apy)} -> ${
-              currentDelegatedAmount <= Number(gnsAmountInput.amount) ? formatXgnsApr("0") : formatXgnsApr(apy)
+              BigNumber(currentDelegatedAmount).isLessThanOrEqualTo(gnsAmountInput.amount)
+                ? formatXgnsApr("0")
+                : formatXgnsApr(apy)
             }`}
           </div>
         </div>

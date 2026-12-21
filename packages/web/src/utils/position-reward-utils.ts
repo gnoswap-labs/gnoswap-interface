@@ -54,8 +54,10 @@ export const buildClaimedRewardInfo = (
         rewardType,
         token,
         // Historical USD remains useful even if delisted token decimals are unavailable.
-        amount: knownToken ? Number(AmountConverter.convertSingle(knownToken, item.amount)) : null,
-        usd: Number(item.usdValue),
+        amount: null,
+        usd: null,
+        amountExact: knownToken ? AmountConverter.convertSingle(knownToken, item.amount) : null,
+        usdExact: item.usdValue,
         accumulatedRewardOf1d: null,
         accumulatedRewardOf1dUsd: null,
       };

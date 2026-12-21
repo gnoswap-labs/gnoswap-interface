@@ -14,6 +14,7 @@ interface TokenListProps {
   pools: PoolListInfo[];
   isFetched: boolean;
   isError: boolean;
+  onRetry: () => void;
   poolType?: POOL_TYPE;
   changePoolType: (newType: string) => void;
   search: (e: React.ChangeEvent<HTMLInputElement>) => void;
@@ -36,6 +37,7 @@ const PoolList: React.FC<TokenListProps> = ({
   pools,
   isFetched,
   isError,
+  onRetry,
   poolType = POOL_TYPE.ALL,
   changePoolType,
   search,
@@ -69,6 +71,7 @@ const PoolList: React.FC<TokenListProps> = ({
         pools={pools}
         isFetched={isFetched}
         isError={isError}
+        onRetry={onRetry}
         sort={sort}
         sortOption={sortOption}
         isSortOption={isSortOption}

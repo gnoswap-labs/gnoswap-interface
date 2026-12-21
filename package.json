@@ -15,11 +15,11 @@
   },
   "resolutions": {
     "@storybook/nextjs-docgen-typescript-plugin": "npm:react-docgen-typescript-plugin@1.0.8",
-    "@cosmjs/encoding/@scure/base": "2.4.0"
+    "@cosmjs/encoding/@scure/base": "2.5.1"
   },
   "devDependencies": {
-    "@babel/core": "7.29.17",
-    "@babel/runtime": "7.29.17",
+    "@babel/core": "7.29.19",
+    "@babel/runtime": "7.29.19",
     "@eslint/eslintrc": "^3.3.1",
     "@typescript-eslint/eslint-plugin": "^8.0.0",
     "@typescript-eslint/parser": "^8.0.0",

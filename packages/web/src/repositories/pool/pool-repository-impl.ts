@@ -13,10 +13,10 @@ import { PoolStakingMapper } from "@models/pool/mapper/pool-staking-mapper";
 import { PoolStakingSummaryMapper } from "@models/pool/mapper/pool-staking-summary-mapper";
 import { PoolDetailModel } from "@models/pool/pool-detail-model";
 import { PoolLiquidityTickModel } from "@models/pool/pool-liquidity-model";
-import { IncentivizePoolModel, PoolModel } from "@models/pool/pool-model";
 import { PoolStakingModel } from "@models/pool/pool-staking";
 import { PoolStakingSummaryModel } from "@models/pool/pool-staking-summary";
 import {
+  evaluateExpressionToIntegerString,
   evaluateExpressionToNumber,
   evaluateExpressionToObject,
   evaluateExpressionToStrings,
@@ -26,7 +26,10 @@ import {
 import { sendGuardedTransaction } from "@utils/transaction-utils";
 import {
   AllowedExternalRewardTokensResponse,
-  PoolListResponse,
+  PoolDetailRequestOptions,
+  PoolPage,
+  PoolPageParams,
+  PoolPageResponse,
   PoolPricesResponse,
   PoolRepository,
   PoolResponse,
@@ -76,20 +79,17 @@ export class PoolRepositoryImpl implements PoolRepository {
     }
   };
 
-  getCreationFee = async (): Promise<number> => {
-    try {
-      if (!PACKAGE_POOL_PATH || !this.rpcProvider) {
-        throw new CommonError("FAILED_INITIALIZE_ENVIRONMENT");
-      }
-
-      const param = makeABCIParams("GetPoolCreationFee", []);
-      const response = await this.rpcProvider.evaluateExpression(PACKAGE_POOL_PATH, param);
-
-      return evaluateExpressionToNumber(response);
-    } catch (error) {
-      console.error(error);
-      return 0;
+  getCreationFee = async (): Promise<string> => {
+    if (!PACKAGE_POOL_PATH || !this.rpcProvider) {
+      throw new CommonError("FAILED_INITIALIZE_ENVIRONMENT");
     }
+    const param = makeABCIParams("GetPoolCreationFee", []);
+    const response = await this.rpcProvider.evaluateExpression(PACKAGE_POOL_PATH, param);
+    const fee = evaluateExpressionToIntegerString(response);
+    if (fee === null || fee.startsWith("-")) {
+      throw new Error("Invalid pool creation fee");
+    }
+    return fee;
   };
 
   getIncentiveCreationDeposit = async (): Promise<string> => {
@@ -214,41 +214,33 @@ export class PoolRepositoryImpl implements PoolRepository {
     }
   };
 
-  getPools = async (): Promise<PoolModel[]> => {
+  getPoolPage = async (params: PoolPageParams): Promise<PoolPage> => {
     if (!this.networkClient) {
       throw new Error("Pool API unavailable");
     }
-    const response = await this.networkClient.get<PoolListResponse>({
-      url: "/pools",
+
+    const query = new URLSearchParams();
+    Object.entries(params).forEach(([key, value]) => {
+      if (value !== undefined) query.set(key === "incentivized" ? "incentiveFilter" : key, String(value));
     });
-    if (!Array.isArray(response?.data?.data)) {
-      throw new Error("Invalid pool list response");
+    query.set("sortBy", params.sortBy ?? "tvl");
+    query.set("sortDir", params.sortDir ?? "desc");
+    const response = await this.networkClient.get<PoolPageResponse>({ url: `/pools?${query}` });
+    const data = response?.data;
+    if (!data || !Array.isArray(data.data) || typeof data.totalCount !== "number") {
+      throw new Error("Invalid pool page response");
     }
-    return response.data.data.map(PoolMapper.fromResponse);
+    return { items: data.data.map(PoolMapper.fromResponse), totalCount: data.totalCount };
   };
 
-  getIncentivizePools = async (address?: string): Promise<IncentivizePoolModel[]> => {
-    if (!this.networkClient) {
-      return [];
-    }
-    const url = address
-      ? `/pools?incentivized=true&address=${encodeURIComponent(address)}`
-      : "/pools?incentivized=true";
-    const response = await this.networkClient.get<PoolListResponse>({
-      url,
-    });
-
-    const pools = response?.data?.data ? response.data.data.map(PoolMapper.toIncentivePool) : [];
-    return pools;
-  };
-
-  getPoolDetailByPoolPath = async (poolPath: string): Promise<PoolDetailModel> => {
+  getPoolDetailByPoolPath = async (poolPath: string, options?: PoolDetailRequestOptions): Promise<PoolDetailModel> => {
     if (!this.networkClient) {
       throw new CommonError("FAILED_INITIALIZE_PROVIDER");
     }
     const pool = await this.networkClient
       .get<{ data: PoolResponse }>({
         url: "/pools/" + encodeURIComponent(poolPath),
+        ...options,
       })
       .then(response => PoolMapper.detailFromResponse(response.data.data));
     return pool;
@@ -384,12 +376,12 @@ export class PoolRepositoryImpl implements PoolRepository {
 
     const messages = [...createPoolMessages, ...mintMessages];
 
-    const gasWanted = Number(gasUsed) || DEFAULT_GAS_WANTED;
+    const gasWanted = gasUsed || DEFAULT_GAS_WANTED;
 
     return sendGuardedTransaction(this.walletClient, {
       messages,
-      gasFee: Number(gasFee) || DEFAULT_GAS_FEE,
-      gasWanted: Number(gasWanted.toFixed()),
+      gasFee: gasFee || DEFAULT_GAS_FEE,
+      gasWanted,
     });
   };
 
@@ -410,12 +402,12 @@ export class PoolRepositoryImpl implements PoolRepository {
 
     const messages = await this.makeAddLiquidityMessages(requests);
 
-    const gasWanted = Number(gasUsed) || DEFAULT_GAS_WANTED;
+    const gasWanted = gasUsed || DEFAULT_GAS_WANTED;
 
     return sendGuardedTransaction(this.walletClient, {
       messages,
-      gasFee: Number(gasFee) || DEFAULT_GAS_FEE,
-      gasWanted: Number(gasWanted.toFixed()),
+      gasFee: gasFee || DEFAULT_GAS_FEE,
+      gasWanted,
     });
   };
 
@@ -442,12 +434,12 @@ export class PoolRepositoryImpl implements PoolRepository {
       (tokenKey, owner, spender) => getGRC20Allowance(this.rpcProvider!, tokenKey, owner, spender),
     );
 
-    const gasWanted = Number(gasUsed) || DEFAULT_GAS_WANTED;
+    const gasWanted = gasUsed || DEFAULT_GAS_WANTED;
 
     return sendGuardedTransaction(this.walletClient, {
       messages,
-      gasFee: Number(gasFee) || DEFAULT_GAS_FEE,
-      gasWanted: Number(gasWanted.toFixed()),
+      gasFee: gasFee || DEFAULT_GAS_FEE,
+      gasWanted,
     });
   };
 
@@ -474,12 +466,12 @@ export class PoolRepositoryImpl implements PoolRepository {
       (tokenKey, owner, spender) => getGRC20Allowance(this.rpcProvider!, tokenKey, owner, spender),
     );
 
-    const gasWanted = Number(gasUsed) || DEFAULT_GAS_WANTED;
+    const gasWanted = gasUsed || DEFAULT_GAS_WANTED;
 
     return sendGuardedTransaction(this.walletClient, {
       messages,
-      gasFee: Number(gasFee) || DEFAULT_GAS_FEE,
-      gasWanted: Number(gasWanted.toFixed()),
+      gasFee: gasFee || DEFAULT_GAS_FEE,
+      gasWanted,
     });
   };
 
@@ -503,12 +495,12 @@ export class PoolRepositoryImpl implements PoolRepository {
       (tokenKey, owner, spender) => getGRC20Allowance(this.rpcProvider!, tokenKey, owner, spender),
     );
 
-    const gasWanted = Number(gasUsed) || DEFAULT_GAS_WANTED;
+    const gasWanted = gasUsed || DEFAULT_GAS_WANTED;
 
     return sendGuardedTransaction(this.walletClient, {
       messages,
-      gasFee: Number(gasFee) || DEFAULT_GAS_FEE,
-      gasWanted: Number(gasWanted.toFixed()),
+      gasFee: gasFee || DEFAULT_GAS_FEE,
+      gasWanted,
     });
   };
 

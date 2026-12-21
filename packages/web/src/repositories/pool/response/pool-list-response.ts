@@ -2,13 +2,12 @@ import { IPoolPriceRatio } from "@models/pool/pool-model";
 import { RewardTokenModel } from "@models/position/reward-model";
 import { TokenModel } from "@models/token/token-model";
 
-export interface PoolListResponse {
-  meta: {
-    height: number;
-    timestamp: string;
-  };
+export interface PoolPageResponse {
+  message: string;
   data: PoolResponse[];
+  totalCount: number;
 }
+
 export interface PoolResponse {
   poolPath: string;
 
@@ -58,7 +57,7 @@ export interface PoolResponse {
 
   feeApr: string;
 
-  stakingApr: string;
+  stakingApr?: string;
 
   // TODO Remove later
 

@@ -119,11 +119,12 @@ const controls: PortfolioRewardClaimControls = {
     `${deposit5.id} ${deposit6.id}`,
   ]),
   limitNotice: 1,
+  refreshingTargetIds: new Set(),
   claimAll: jest.fn(),
   claim: jest.fn(),
 };
 
-const renderIn = async (language: string) => {
+const renderIn = async (language: string, claimControls = controls) => {
   await i18nReady;
   await i18n.changeLanguage(language);
   return render(
@@ -134,7 +135,7 @@ const renderIn = async (language: string) => {
             label="Claimable"
             bucket={bucket}
             tokens={[usdc]}
-            claim={{ targets: claimTargets, controls }}
+            claim={{ targets: claimTargets, controls: claimControls }}
           />
         </I18nextProvider>
       </GnoswapThemeProvider>

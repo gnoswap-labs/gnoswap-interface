@@ -19,6 +19,7 @@ import { SwapRouteMessagesRequest, SwapRouteRequest } from "./request/swap-route
 import { UnwrapTokenRequest } from "./request/unwrap-token-request";
 import { WrapTokenMessagesRequest, WrapTokenRequest } from "./request/wrap-token-request";
 import { GetRoutesResponse } from "./response/get-routes-response";
+import { normalizeGetRoutesResponse, parseGetRoutesResponse, RouteApiResponse } from "./response/parse-get-routes-response";
 import { SwapRouteFailedResponse, SwapRouteSuccessResponse } from "./response/swap-route-response";
 import { SwapRouterRepository } from "./swap-router-repository";
 import {
@@ -65,9 +66,10 @@ export class SwapRouterRepositoryImpl implements SwapRouterRepository {
         exactType: string;
         amount: string;
       },
-      GetRoutesResponse
+      RouteApiResponse
     >({
       url: "v1/api/route",
+      responseParser: parseGetRoutesResponse,
       body: {
         inputTokenPath,
         outputTokenPath,
@@ -80,15 +82,20 @@ export class SwapRouterRepositoryImpl implements SwapRouterRepository {
       throw new SwapError("SWAP_FAILED");
     }
 
-    return response.data;
+    return normalizeGetRoutesResponse(response.data);
   };
 
-  private calculateGasWanted(gasUsed?: number): number {
-    if (!gasUsed || isNaN(Number(gasUsed)) || Number(gasUsed) <= 0) {
-      return DEFAULT_GAS_WANTED;
+  private calculateGasWanted(gasUsed?: string): string {
+    if (!gasUsed || !/^\d+$/.test(gasUsed) || BigInt(gasUsed) <= 0n) {
+      return String(DEFAULT_GAS_WANTED);
     }
 
-    return Number(gasUsed);
+    return gasUsed;
+  }
+
+  private calculateGasFee(gasFee?: string): string {
+    const fee = BigNumber(gasFee ?? 0);
+    return fee.isFinite() && !fee.isZero() ? fee.toFixed() : String(DEFAULT_GAS_FEE);
   }
 
   public makeExactInSwapRouteMessages = async (request: SwapRouteMessagesRequest): Promise<TransactionMessage[]> => {
@@ -122,12 +129,12 @@ export class SwapRouterRepositoryImpl implements SwapRouterRepository {
 
     const messages = await this.makeExactInSwapRouteMessages(requests);
 
-    const gasWanted = this.calculateGasWanted(Number(gasUsed));
+    const gasWanted = this.calculateGasWanted(gasUsed);
 
     return sendGuardedTransaction(this.walletClient, {
       messages,
       gasWanted,
-      gasFee: Number(gasFee) || DEFAULT_GAS_FEE,
+      gasFee: this.calculateGasFee(gasFee),
     });
   };
 
@@ -138,12 +145,12 @@ export class SwapRouterRepositoryImpl implements SwapRouterRepository {
 
     const messages = await this.makeExactOutSwapRouteMessages(requests);
 
-    const gasWanted = this.calculateGasWanted(Number(gasUsed));
+    const gasWanted = this.calculateGasWanted(gasUsed);
 
     return sendGuardedTransaction(this.walletClient, {
       messages,
       gasWanted,
-      gasFee: Number(gasFee) || DEFAULT_GAS_FEE,
+      gasFee: this.calculateGasFee(gasFee),
     });
   };
 
@@ -158,12 +165,12 @@ export class SwapRouterRepositoryImpl implements SwapRouterRepository {
 
     const messages = await this.makeWrapTokenMessages(requests);
 
-    const gasWanted = this.calculateGasWanted(Number(gasUsed));
+    const gasWanted = this.calculateGasWanted(gasUsed);
 
     return sendGuardedTransaction(this.walletClient, {
       messages,
       gasWanted,
-      gasFee: Number(gasFee) || DEFAULT_GAS_FEE,
+      gasFee: this.calculateGasFee(gasFee),
     });
   };
 
@@ -174,12 +181,12 @@ export class SwapRouterRepositoryImpl implements SwapRouterRepository {
 
     const messages = makeUnwrapTokenMessages({ ...requests, caller: address });
 
-    const gasWanted = this.calculateGasWanted(Number(gasUsed));
+    const gasWanted = this.calculateGasWanted(gasUsed);
 
     return sendGuardedTransaction(this.walletClient, {
       messages,
       gasWanted,
-      gasFee: Number(gasFee) || DEFAULT_GAS_FEE,
+      gasFee: this.calculateGasFee(gasFee),
       withNotification,
       isVisibleResult,
     });

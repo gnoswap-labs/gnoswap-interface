@@ -1,6 +1,7 @@
 import type { TokenModel } from "@models/token/token-model";
 import { makeDisplayPrice } from "@utils/pool-utils";
-import { resolvePoolAddStartingPrice, snapPoolAddRawStartingPrice } from "./EarnAddLiquidityContainer.utils";
+import { tickToPrice } from "@utils/swap-utils";
+import { resolvePoolAddStartingTick, snapPoolAddStartingTick } from "./EarnAddLiquidityContainer.utils";
 
 const makeToken = (symbol: string, decimals: number, path = `gno.land/r/demo/${symbol.toLowerCase()}`): TokenModel => ({
   path,
@@ -14,6 +15,11 @@ const makeToken = (symbol: string, decimals: number, path = `gno.land/r/demo/${s
   createdAt: "",
   priceID: symbol,
 });
+
+const resolvePoolAddStartingPrice = (price: string, tokenA: TokenModel, tokenB: TokenModel, tickSpacing: number) => {
+  const tick = resolvePoolAddStartingTick(price, tokenA, tokenB, tickSpacing);
+  return tick === null ? null : tickToPrice(tick);
+};
 
 describe("pool add starting price conversion", () => {
   const foo = makeToken("FOO", 4, "gno.land/r/demo/defi/foo20");
@@ -39,18 +45,22 @@ describe("pool add starting price conversion", () => {
     expect(displayPrice).not.toBeCloseTo(10_000);
   });
 
-  it("does not apply display-to-raw conversion again when resnapping an existing raw price", () => {
-    const rawStartingPrice = resolvePoolAddStartingPrice("1", gnot, foo, 60);
+  it("resnaps the original exact pool tick without applying the decimal conversion again", () => {
+    const tick = resolvePoolAddStartingTick("1", gnot, foo, 60);
+    expect(tick).not.toBeNull();
+    expect(snapPoolAddStartingTick(tick!, 60)).toBe(tick);
+  });
 
-    const resnappedRawStartingPrice = snapPoolAddRawStartingPrice(rawStartingPrice ?? 0, 60);
-
-    expect(resnappedRawStartingPrice).toBeCloseTo(rawStartingPrice ?? 0);
-    expect(resnappedRawStartingPrice).not.toBeCloseTo(0.010019462316315);
+  it("snaps prices that differ below JS number precision to opposite ticks", () => {
+    const a = makeToken("A", 6, "gno.land/r/demo/a");
+    const b = makeToken("B", 6, "gno.land/r/demo/b");
+    expect(resolvePoolAddStartingPrice("1.0000499987500624960940233", a, b, 1)).toBe(1);
+    expect(resolvePoolAddStartingPrice("1.0000499987500624960940235", a, b, 1)).toBeGreaterThan(1);
   });
 
   it("rejects empty or invalid starting prices", () => {
     expect(resolvePoolAddStartingPrice("", gnot, foo, 60)).toBeNull();
     expect(resolvePoolAddStartingPrice("0", gnot, foo, 60)).toBeNull();
-    expect(snapPoolAddRawStartingPrice(0, 60)).toBeNull();
+    expect(resolvePoolAddStartingTick("1", gnot, foo, 0)).toBeNull();
   });
 });

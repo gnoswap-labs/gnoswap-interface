@@ -86,23 +86,33 @@ describe("gasFeeFloor", () => {
 describe("priceReserve", () => {
   it("prices the fee from the measured gas, above the floor", () => {
     // 1e9 gas x 1.5 margin x 0.001 = 1_500_000 ugnot.
-    const priced = priceReserve({ gasUsed: 1_000_000_000, storageDeposit: 0 }, GAS_PRICE, OFFERED_GAS_FEE);
+    const priced = priceReserve({ gasUsed: "1000000000", storageDeposit: "0" }, GAS_PRICE, OFFERED_GAS_FEE);
 
     expect(priced.gasFee).toBe("1500000");
     expect(priced.total).toBe("1510000");
   });
 
   it("keeps the floor when the measured gas prices under it", () => {
-    const priced = priceReserve({ gasUsed: 1_000_000, storageDeposit: 0 }, GAS_PRICE, OFFERED_GAS_FEE);
+    const priced = priceReserve({ gasUsed: "1000000", storageDeposit: "0" }, GAS_PRICE, OFFERED_GAS_FEE);
 
     expect(priced.gasFee).toBe(OFFERED_GAS_FEE);
   });
 
   it("pads the storage deposit and adds it on top", () => {
-    const priced = priceReserve({ gasUsed: 1_000_000_000, storageDeposit: 200_000 }, GAS_PRICE, OFFERED_GAS_FEE);
+    const priced = priceReserve({ gasUsed: "1000000000", storageDeposit: "200000" }, GAS_PRICE, OFFERED_GAS_FEE);
 
     expect(priced.storageDeposit).toBe("300000");
     expect(priced.total).toBe("1810000");
+  });
+
+  it("prices large gas and deposit values as exact integers", () => {
+    const priced = priceReserve(
+      { gasUsed: "9007199254740993", storageDeposit: "9007199254740993" },
+      "0.001",
+      "0",
+    );
+    expect(priced.gasFee).toBe("13510798882112");
+    expect(priced.storageDeposit).toBe("13510798882111490");
   });
 });
 

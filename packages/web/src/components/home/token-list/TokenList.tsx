@@ -10,6 +10,7 @@ interface TokenItem {
   tokens: Token[];
   isFetched: boolean;
   error: Error | null;
+  onRetry: () => void;
   tokenType?: TOKEN_TYPE;
   sortOption?: SortOption;
   changeTokenType: (newType: string) => void;
@@ -21,9 +22,6 @@ interface TokenItem {
   isSortOption: (item: TABLE_HEAD) => boolean;
   sort: (item: TABLE_HEAD) => void;
   breakpoint: DEVICE_TYPE;
-  searchIcon: boolean;
-  onTogleSearch: () => void;
-  searchRef: React.RefObject<HTMLDivElement>;
   showUnverifiedTokens: boolean;
   toggleShowUnverifiedTokens: () => void;
 }
@@ -31,6 +29,8 @@ interface TokenItem {
 const TokenList: React.FC<TokenItem> = ({
   tokens,
   isFetched,
+  error,
+  onRetry,
   tokenType = TOKEN_TYPE.ALL,
   sortOption,
   changeTokenType,
@@ -42,9 +42,6 @@ const TokenList: React.FC<TokenItem> = ({
   isSortOption,
   sort,
   breakpoint,
-  searchIcon,
-  onTogleSearch,
-  searchRef,
   showUnverifiedTokens,
   toggleShowUnverifiedTokens,
 }) => {
@@ -56,15 +53,14 @@ const TokenList: React.FC<TokenItem> = ({
         search={search}
         keyword={keyword}
         breakpoint={breakpoint}
-        searchIcon={searchIcon}
-        onTogleSearch={onTogleSearch}
-        searchRef={searchRef}
         showUnverifiedTokens={showUnverifiedTokens}
         toggleShowUnverifiedTokens={toggleShowUnverifiedTokens}
       />
       <TokenListTable
         tokens={tokens}
         isFetched={isFetched}
+        error={error}
+        onRetry={onRetry}
         sortOption={sortOption}
         isSortOption={isSortOption}
         sort={sort}

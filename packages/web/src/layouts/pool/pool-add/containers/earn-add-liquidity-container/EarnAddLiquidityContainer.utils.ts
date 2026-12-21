@@ -1,5 +1,4 @@
 export {
-  makePoolAddSortedRawPrice,
-  resolvePoolAddStartingPrice,
-  snapPoolAddRawStartingPrice,
+  resolvePoolAddStartingTick,
+  snapPoolAddStartingTick,
 } from "../pool-add-starting-price.utils";

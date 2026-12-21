@@ -1,5 +1,5 @@
 import { PoolDetailModel } from "@models/pool/pool-detail-model";
-import { IncentivizePoolModel, PoolModel } from "@models/pool/pool-model";
+import { PoolModel } from "@models/pool/pool-model";
 import { AddLiquidityMessagesRequest, AddLiquidityRequest } from "./request/add-liquidity-request";
 import { CreatePoolRequest } from "./request/create-pool-request";
 import { CreateExternalIncentiveRequest } from "./request/create-external-incentive-request";
@@ -14,10 +14,33 @@ import { PoolPricesResponse } from "./response";
 import { CHART_DAY_SCOPE_TYPE } from "@constants/option.constant";
 import { PoolLiquidityTickModel } from "@models/pool/pool-liquidity-model";
 
-export interface PoolRepository {
-  getPools: () => Promise<PoolModel[]>;
+export interface PoolPageParams {
+  page: number;
+  limit: number;
+  search?: string;
+  incentivized?: boolean;
+  sortBy?: "name" | "pairName" | "tvl" | "volume24h" | "fees24h" | "apr" | "stakingApr";
+  sortDir?: "asc" | "desc";
+  tokenPath?: string;
+  tokenPathB?: string;
+  minTvl?: number;
+  address?: string;
+}
 
-  getCreationFee: () => Promise<number>;
+export interface PoolPage {
+  items: PoolModel[];
+  totalCount: number;
+}
+
+export interface PoolDetailRequestOptions {
+  signal?: AbortSignal;
+  timeout?: number;
+}
+
+export interface PoolRepository {
+  getPoolPage: (params: PoolPageParams) => Promise<PoolPage>;
+
+  getCreationFee: () => Promise<string>;
 
   getIncentiveCreationDeposit: () => Promise<string>;
 
@@ -29,7 +52,7 @@ export interface PoolRepository {
 
   getLatestBlockHeight: () => Promise<string>;
 
-  getPoolDetailByPoolPath: (poolPath: string) => Promise<PoolDetailModel>;
+  getPoolDetailByPoolPath: (poolPath: string, options?: PoolDetailRequestOptions) => Promise<PoolDetailModel>;
 
   getLiquidityTicksOfPoolByPath: (poolPath: string) => Promise<PoolLiquidityTickModel[]>;
 
@@ -45,8 +68,6 @@ export interface PoolRepository {
   addLiquidity: (
     request: AddLiquidityRequest,
   ) => Promise<WalletResponse<AddLiquiditySuccessResponse | AddLiquidityFailedResponse>>;
-
-  getIncentivizePools: (address?: string) => Promise<IncentivizePoolModel[]>;
 
   createExternalIncentive: (
     request: CreateExternalIncentiveRequest,

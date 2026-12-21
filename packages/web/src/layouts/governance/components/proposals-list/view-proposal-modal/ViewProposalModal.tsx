@@ -1,3 +1,4 @@
+import BigNumber from "bignumber.js";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import ReactMarkdown from "react-markdown";
@@ -16,7 +17,7 @@ import { nullProposalDetailsInfo, nullUserVotingInfo, PROPOSAL_TYPE } from "@rep
 import { DEVICE_TYPE } from "@styles/media";
 import { useGetProposalDetails } from "@query/governance";
 import { isQuorumReached } from "@utils/governance-utils";
-import { rawToDisplayAmount } from "@utils/number-utils";
+import { makeDisplayTokenAmountString } from "@utils/token-utils";
 
 import StatusBadge from "../../status-badge/StatusBadge";
 import TokenChip from "../../token-chip/TokenChip";
@@ -45,7 +46,7 @@ export interface ViewProposalModalProps {
   setIsModalOpen: (isOpen: boolean) => void;
   isConnected: boolean;
   isSwitchNetwork: boolean;
-  getTooltipTextI18nKey: (status: string, isMajorityVoted: boolean, yesVotes: number, noVotes: number) => string;
+  getTooltipTextI18nKey: (status: string, isMajorityVoted: boolean, yesAtLeastNo: boolean) => string;
   connectWallet: () => void;
   switchNetwork: () => void;
   voteProposal: (proposalId: number, voteYes: boolean) => void;
@@ -91,53 +92,29 @@ const ViewProposalModal: React.FC<ViewProposalModalProps> = ({
     return proposalDetail.content;
   }, [proposalDetail]);
 
-  const { numericVotingInfo, userVotingInfo } = useMemo(() => {
-    const {
-      votingInfo: { maxVotingWeight, yesVotingWeight, noVotingWeight, quorumAmount },
-      userVotingInfo = nullUserVotingInfo,
-    } = proposalDetail;
-
-    return {
-      numericVotingInfo: {
-        maxVotingWeight: Number(maxVotingWeight) || 0,
-        yesVotingWeight: Number(yesVotingWeight) || 0,
-        noVotingWeight: Number(noVotingWeight) || 0,
-        quorumAmount: Number(quorumAmount) || 0,
-      },
-      userVotingInfo,
-    };
-  }, [proposalDetail]);
+  const { userVotingInfo = nullUserVotingInfo } = proposalDetail;
+  const { yesVotingWeight, noVotingWeight, quorumAmount } = proposalDetail.votingInfo;
+  const yes = BigNumber(yesVotingWeight || "0").shiftedBy(-XGNS_TOKEN.decimals);
+  const no = BigNumber(noVotingWeight || "0").shiftedBy(-XGNS_TOKEN.decimals);
+  const quorum = BigNumber(quorumAmount || "0").shiftedBy(-XGNS_TOKEN.decimals);
 
   const { t } = useTranslation();
   const { isMobile } = useWindowSize();
   const [selectedVote, setSelectedVote] = useState(userVotingInfo?.voteType || "");
 
-  const hasVoted = useMemo(() => {
-    const { yesVotingWeight, noVotingWeight } = numericVotingInfo;
-    return Boolean(yesVotingWeight) || Boolean(noVotingWeight);
-  }, [numericVotingInfo]);
+  const hasVoted = yes.isGreaterThan(0) || no.isGreaterThan(0);
 
   const isMajorityVoted = useMemo(() => {
     return isQuorumReached(proposalDetail.votingInfo);
   }, [proposalDetail.votingInfo]);
 
-  const { yesVotes, noVotes } = useMemo(() => {
-    if (proposalDetail.status === "CANCELLED") {
-      return { yesVotes: 0, noVotes: 0 };
-    }
-    return {
-      yesVotes: numericVotingInfo.yesVotingWeight,
-      noVotes: numericVotingInfo.noVotingWeight,
-    };
-  }, [proposalDetail.status, numericVotingInfo]);
-
-  const proposalUserVotingWeight = useMemo(() => {
-    return Number(proposalDetail.userVotingWeight) || 0;
-  }, [proposalDetail.userVotingWeight]);
-
-  const tooltipTextI18nKey = React.useMemo(() => {
-    return getTooltipTextI18nKey(proposalDetail.status, isMajorityVoted, yesVotes, noVotes);
-  }, [proposalDetail.status, getTooltipTextI18nKey, isMajorityVoted, yesVotes, noVotes]);
+  const voteTotal = proposalDetail.status === "CANCELLED" ? BigNumber(0) : yes.plus(no);
+  const proposalUserVotingWeight = BigNumber(proposalDetail.userVotingWeight || "0");
+  const tooltipTextI18nKey = getTooltipTextI18nKey(
+    proposalDetail.status,
+    isMajorityVoted,
+    proposalDetail.status === "CANCELLED" || yes.isGreaterThanOrEqualTo(no),
+  );
 
   if (!proposalDetail) return null;
 
@@ -235,7 +212,7 @@ const ViewProposalModal: React.FC<ViewProposalModalProps> = ({
                 </div>
                 <div className="variable">
                   <div className="variable-type">{t("Governance:detailModal.content.amount")}</div>
-                  {rawToDisplayAmount(proposalDetailContent.amount, GNS_TOKEN.decimals)} {GNS_TOKEN.symbol}
+                  {makeDisplayTokenAmountString(GNS_TOKEN, proposalDetailContent.amount)} {GNS_TOKEN.symbol}
                 </div>
               </>
             )}
@@ -270,16 +247,16 @@ const ViewProposalModal: React.FC<ViewProposalModalProps> = ({
               >
                 <span className={isMajorityVoted ? "passed" : ""}>
                   {isMajorityVoted && <IconPassed />}
-                  {rawToDisplayAmount(yesVotes + noVotes, XGNS_TOKEN.decimals).toLocaleString()}
+                  {voteTotal.decimalPlaces(3).toFormat()}
                 </span>
               </Tooltip>
-              /<div>{rawToDisplayAmount(numericVotingInfo.quorumAmount, XGNS_TOKEN.decimals).toLocaleString()}</div>
+              /<div>{quorum.decimalPlaces(3).toFormat()}</div>
             </div>
           </div>
           <VotingProgressBar
-            yes={numericVotingInfo.yesVotingWeight}
-            no={numericVotingInfo.noVotingWeight}
-            max={numericVotingInfo.quorumAmount}
+            yes={yes}
+            no={no}
+            max={quorum}
             isMajorityVoted={isMajorityVoted}
             hideNumber
           />
@@ -289,8 +266,8 @@ const ViewProposalModal: React.FC<ViewProposalModalProps> = ({
           votedType={userVotingInfo.voteType || ""}
           isVoted={userVotingInfo.isVoted}
           isClickable={proposalDetail.status === "ACTIVE"}
-          yesCount={rawToDisplayAmount(numericVotingInfo.yesVotingWeight, XGNS_TOKEN.decimals)}
-          noCount={rawToDisplayAmount(numericVotingInfo.noVotingWeight, XGNS_TOKEN.decimals)}
+          yesCount={yes.toFormat(0)}
+          noCount={no.toFormat(0)}
           selectedVote={selectedVote}
           setSelectedVote={setSelectedVote}
         />
@@ -309,7 +286,9 @@ const ViewProposalModal: React.FC<ViewProposalModalProps> = ({
                 </Tooltip>
               </span>
               <div>
-                <div className="power-value">{rawToDisplayAmount(proposalUserVotingWeight, XGNS_TOKEN.decimals).toLocaleString()}</div>
+                <div className="power-value">
+                  {proposalUserVotingWeight.shiftedBy(-XGNS_TOKEN.decimals).decimalPlaces(3).toFormat()}
+                </div>
                 <TokenChip tokenInfo={XGNS_TOKEN} />
               </div>
             </VotingPowerWrapper>
@@ -319,7 +298,7 @@ const ViewProposalModal: React.FC<ViewProposalModalProps> = ({
               isSwitchNetwork={isSwitchNetwork}
               voteType={userVotingInfo.voteType}
               voteWeigth={userVotingInfo.votingWeight}
-              myVotingWeight={proposalUserVotingWeight}
+              hasVotingWeight={proposalUserVotingWeight.isGreaterThan(0)}
               status={proposalDetail.status}
               selectedVote={selectedVote}
               handleVote={() => {

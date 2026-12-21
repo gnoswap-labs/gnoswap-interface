@@ -8,7 +8,12 @@ import {
   HttpPutRequestParam,
   HttpResponse,
 } from "@common/clients/network-client/protocols";
-import { PoolListResponse, PoolRepository, PoolRepositoryImpl, PoolRepositoryMock } from ".";
+import { PoolRepository, PoolRepositoryImpl, PoolRepositoryMock } from ".";
+
+jest.mock("@constants/environment.constant", () => ({
+  ...jest.requireActual("@constants/environment.constant"),
+  PACKAGE_POOL_PATH: "gno.land/r/test/pool",
+}));
 
 class MockNetworkClient implements NetworkClient {
   public getCalls: HttpGetRequestParam[] = [];
@@ -18,7 +23,7 @@ class MockNetworkClient implements NetworkClient {
   public async get<R>(params: HttpGetRequestParam): Promise<HttpResponse<R>> {
     this.getCalls.push(params);
 
-    const defaultResponse: PoolListResponse = {
+    const defaultResponse = {
       meta: {
         height: 0,
         timestamp: "",
@@ -77,17 +82,12 @@ beforeEach(() => {
   poolRepository = new PoolRepositoryMock();
 });
 
-describe("getPools", () => {
-  it("returns an empty list only when the API explicitly returns an empty list", async () => {
-    const repository = new PoolRepositoryImpl(new MockNetworkClient({ data: [] }), null, null);
-
-    await expect(repository.getPools()).resolves.toEqual([]);
-  });
-
-  it("rejects a successful response without pool data", async () => {
-    const repository = new PoolRepositoryImpl(new MockNetworkClient({ meta: {} }), null, null);
-
-    await expect(repository.getPools()).rejects.toThrow("Invalid pool list response");
+describe("getCreationFee", () => {
+  it("preserves raw integer digits above 2^53 and rejects an invalid RPC response", async () => {
+    const evaluateExpression = jest.fn().mockResolvedValueOnce("(9007199254740993 uint64)").mockResolvedValueOnce("invalid");
+    const repository = new PoolRepositoryImpl(null, { evaluateExpression } as unknown as GnoProvider, null);
+    await expect(repository.getCreationFee()).resolves.toBe("9007199254740993");
+    await expect(repository.getCreationFee()).rejects.toThrow("Invalid pool creation fee");
   });
 });
 
@@ -96,34 +96,6 @@ describe("getPoolDetail", () => {
     const pools = await poolRepository.getPoolDetailByPoolPath("");
 
     expect(pools).not.toBeNull();
-  });
-});
-
-describe("getIncentivizePools", () => {
-  it("requests incentivized pools without address by default", async () => {
-    const networkClient = new MockNetworkClient();
-    const repository = new PoolRepositoryImpl(networkClient, null, null);
-
-    await repository.getIncentivizePools();
-
-    expect(networkClient.getCalls).toEqual([
-      {
-        url: "/pools?incentivized=true",
-      },
-    ]);
-  });
-
-  it("adds an encoded address to the incentivized pool request", async () => {
-    const networkClient = new MockNetworkClient();
-    const repository = new PoolRepositoryImpl(networkClient, null, null);
-
-    await repository.getIncentivizePools("g1abc/?:");
-
-    expect(networkClient.getCalls).toEqual([
-      {
-        url: "/pools?incentivized=true&address=g1abc%2F%3F%3A",
-      },
-    ]);
   });
 });
 

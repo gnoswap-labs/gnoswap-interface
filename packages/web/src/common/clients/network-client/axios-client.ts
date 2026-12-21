@@ -16,15 +16,18 @@ export class AxiosClient implements NetworkClient {
   }
 
   public get = <R>(params: HttpGetRequestParam): Promise<HttpResponse<R>> => {
-    const { url, timeout } = params;
+    const { url, timeout, signal } = params;
     const headers = this.createHeaders();
-    return this.client.get(url, { headers, timeout }).then(this.createResponse);
+    return this.client.get(url, { headers, timeout, signal }).then(this.createResponse);
   };
 
   public post = async <T, R>(params: HttpPostRequestParam<T>): Promise<HttpResponse<R>> => {
-    const { url, body } = params;
+    const { url, body, responseParser } = params;
     const headers = this.createHeaders();
-    return this.client.post(url, body, { headers }).then(this.createResponse);
+    const options = responseParser
+      ? { headers, responseType: "text" as const, transformResponse: [responseParser] }
+      : { headers };
+    return this.client.post(url, body, options).then(this.createResponse);
   };
 
   public put = async <T, R>(params: HttpPutRequestParam<T>): Promise<HttpResponse<R>> => {

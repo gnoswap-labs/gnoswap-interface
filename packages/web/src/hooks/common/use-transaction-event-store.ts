@@ -12,7 +12,6 @@ import { useWallet } from "@hooks/wallet/data/use-wallet";
 import { useGetNotifications } from "@query/common";
 import { delay, makeRandomId } from "@utils/common";
 import { formatRate } from "@utils/new-number-utils";
-import { makeDisplayTokenAmount } from "@utils/token-utils";
 import BigNumber from "bignumber.js";
 import useCustomRouter from "./use-custom-router";
 import { useGnoswapContext } from "./use-gnoswap-context";
@@ -124,7 +123,7 @@ export const useTransactionEventStore = () => {
       tokenBAmount?: string;
       target?: string;
     };
-    onUpdate?: (status: EventStatus, data: Event<string[]>["data"]) => Promise<void>;
+    onUpdate?: (status: EventStatus, data: Event<string[]>["data"], errorType?: string) => Promise<void>;
     onEmit?: (status: EventStatus) => Promise<void>;
     onSuccess?: () => Promise<void>;
   }) {
@@ -164,7 +163,8 @@ export const useTransactionEventStore = () => {
         if (!requireMountedScope || isCurrentAccountScope()) {
           enqueue(message, makeSnackbarConfig(messageType, TX_RESULT_SNACKBAR_TIMEOUT));
         }
-        await onUpdate(event.status, event.data);
+        if (event.errorType) await onUpdate(event.status, event.data, event.errorType);
+        else await onUpdate(event.status, event.data);
 
         if (visibleEmitResult && event.status === "SUCCESS" && (!requireMountedScope || isCurrentAccountScope())) {
           // Show updating snackbar after TX_RESULT_SNACKBAR_TIMEOUT
@@ -258,9 +258,7 @@ export const useTransactionEventStore = () => {
         const balance = new BigNumber(wugnotBalance.amount);
         if (!balance.isFinite() || balance.isLessThanOrEqualTo(0)) return;
 
-        const tokenAAmount = (makeDisplayTokenAmount(GNOT_TOKEN, wugnotBalance.amount) || 0).toLocaleString("en-US", {
-          maximumFractionDigits: GNOT_TOKEN.decimals,
-        });
+        const tokenAAmount = balance.shiftedBy(-GNOT_TOKEN.decimals).toFormat();
         enqueue(
           getReceiveWugnotMessage(txHash, tokenAAmount, () =>
             isCurrentAccountScope() || !mountedRef.current ? unwrapAll(txHash) : null,

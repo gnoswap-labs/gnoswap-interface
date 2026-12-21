@@ -9,14 +9,15 @@ import {
   requestApproval,
   resetTxFlowMocks,
 } from "@test/tx-flow";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { atom, useSetAtom } from "jotai";
 
 import { ERROR_VALUE } from "@common/errors/adena";
 import { GNOT_TOKEN, WUGNOT_TOKEN } from "@common/values/token-constant";
 import ModalContainer from "@containers/modal-container/ModalContainer";
+import { PoolPositionModel } from "@models/position/pool-position-model";
 import { useUnstakePositionModal } from "@hooks/pool/ui/use-unstake-position-modal";
 import { initialDetailPool } from "@models/pool/pool-detail-model";
-import type { PoolPositionModel } from "@models/position/pool-position-model";
 import { DexEvent } from "@repositories/common";
 
 import UnstakePositionModal from "../../components/unstake-position-modal/UnstakePositionModal";
@@ -24,6 +25,25 @@ import UnstakePositionContainer from "../unstake-position-container/UnstakePosit
 
 const getPositionData = jest.fn();
 const unstakePositions = jest.fn();
+const mockScopeAtom = atom({
+  address: "caller",
+  poolPath: "pool",
+  chainId: "test",
+  positionId: "42",
+  connected: true,
+});
+let mockEligible = true;
+
+const selectedPosition = {
+  id: 42,
+  lpTokenId: "42",
+  poolPath: "pool",
+  pool: { tokenA: GNOT_TOKEN, tokenB: WUGNOT_TOKEN, fee: "3000" },
+  liquidity: 100n,
+  staked: true,
+  rewards: [],
+  positionUsdValue: "0",
+} as unknown as PoolPositionModel;
 
 const pooledTokenInfos = [
   { token: { symbol: "A", path: "a" }, displayAmount: "<0.01" },
@@ -59,23 +79,19 @@ const ownedPosition: PoolPositionModel = {
   stakedUsdValue: "2",
 };
 
-let mockWalletAddress = "caller";
-const mockWalletListeners = new Set<() => void>();
 jest.mock("@hooks/wallet/data/use-wallet", () => ({
   useWallet: () => {
-    // Subscribes the mounted modal so a wallet change re-renders it like the real hook.
-    jest.requireActual("react").useSyncExternalStore(
-      (listener: () => void) => {
-        mockWalletListeners.add(listener);
-        return () => mockWalletListeners.delete(listener);
-      },
-      () => mockWalletAddress,
-    );
-    return { ...jest.requireActual("@test/tx-flow").walletMock().useWallet(), account: { address: mockWalletAddress } };
+    const scope = jest.requireActual("jotai").useAtomValue(mockScopeAtom);
+    return {
+      ...jest.requireActual("@test/tx-flow").walletMock(scope.connected).useWallet(),
+      connected: scope.connected,
+      account: { address: scope.address },
+      currentChainId: scope.chainId,
+    };
   },
 }));
 jest.mock("@hooks/common/use-gnoswap-context", () => ({
-  useGnoswapContext: () => ({ positionRepository: { unstakePositions }, poolRepository: { getPools: async () => [] } }),
+  useGnoswapContext: () => ({ positionRepository: { unstakePositions } }),
 }));
 jest.mock("@hooks/common/use-snackbar", () => jest.requireActual("@test/tx-flow").snackbar);
 jest.mock("@hooks/common/use-gnoscan-url", () => jest.requireActual("@test/tx-flow").gnoscan);
@@ -87,7 +103,15 @@ jest.mock("react-i18next", () => jest.requireActual("@test/tx-flow").i18n(["curr
 jest.mock("@hooks/common/use-message", () => jest.requireActual("@test/tx-flow").message);
 jest.mock("@hooks/common/use-custom-router", () => ({
   __esModule: true,
-  default: () => ({ asPath: "/pool/example/unstake", push, getPositionId: () => "42", getPoolPath: () => "pool" }),
+  default: () => {
+    const scope = jest.requireActual("jotai").useAtomValue(mockScopeAtom);
+    return {
+      asPath: "/pool/example/unstake",
+      push,
+      getPositionId: () => scope.positionId,
+      getPoolPath: () => scope.poolPath,
+    };
+  },
 }));
 jest.mock("@hooks/common/use-transaction-event-store", () => jest.requireActual("@test/tx-flow").eventStore);
 jest.mock("@hooks/token/data/use-token-data", () => ({ useTokenData: () => ({}) }));
@@ -107,7 +131,9 @@ function UnstakePage({ positions = [ownedPosition] }: { positions?: PoolPosition
   const { openModal } = useUnstakePositionModal({
     positions,
     selectedIds: positions.map(position => position.id),
+    canSelect: true,
     refetchPositions: jest.fn(),
+    isSelectionEligible: () => mockEligible,
   });
   return <button onClick={openModal}>Unstake</button>;
 }
@@ -131,18 +157,12 @@ function openUnstakeForm(positions?: PoolPositionModel[]) {
   confirmUnstake();
 }
 
-function changeWallet(address: string) {
-  act(() => {
-    mockWalletAddress = address;
-    mockWalletListeners.forEach(listener => listener());
-  });
-}
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockEligible = true;
   resetTxFlowMocks();
   unstakePositions.mockReset();
-  mockWalletAddress = "caller";
 });
 afterEach(() => jest.restoreAllMocks());
 
@@ -201,6 +221,38 @@ it("shows an error before contacting the wallet when pooled token info is empty"
   closeResultAndExpectToStay("UnstakePosition:confStakeModal.title", false);
 });
 
+it.each([
+  ["account", { address: "other" }],
+  ["pool", { poolPath: "other-pool" }],
+  ["chain", { chainId: "other-chain" }],
+  ["position", { positionId: "7" }],
+  ["connection", { connected: false }],
+])("disables an open confirmation after its %s changes", (_scope, change) => {
+  const ChangeScope = () => {
+    const setScope = useSetAtom(mockScopeAtom);
+    return <button onClick={() => setScope(previous => ({ ...previous, ...change }))}>Change scope</button>;
+  };
+  render(<><UnstakePage /><ModalContainer /><ChangeScope /></>, { wrapper: Providers });
+  fireEvent.click(screen.getByRole("button", { name: "Unstake" }));
+  const confirm = screen.getByRole("button", { name: "UnstakePosition:confStakeModal.title" });
+  expect(confirm).toBeEnabled();
+
+  fireEvent.click(screen.getByRole("button", { name: "Change scope" }));
+  expect(confirm).toBeDisabled();
+  fireEvent.click(confirm);
+  expect(unstakePositions).not.toHaveBeenCalled();
+});
+
+it("checks eligibility again when confirming an already open modal", () => {
+  const page = () => <><UnstakePage /><ModalContainer /></>;
+  render(page(), { wrapper: Providers });
+  fireEvent.click(screen.getByRole("button", { name: "Unstake" }));
+  const confirm = screen.getByRole("button", { name: "UnstakePosition:confStakeModal.title" });
+  mockEligible = false;
+  fireEvent.click(confirm);
+  expect(unstakePositions).not.toHaveBeenCalled();
+});
+
 it("waits for the URL position before opening unstake confirmation", () => {
   const position = {
     id: 42,
@@ -222,7 +274,11 @@ it("waits for the URL position before opening unstake confirmation", () => {
   expect(button).toBeDisabled();
   expect(button).toHaveAccessibleName("UnstakePosition:btn.selectPosi");
 
-  getPositionData.mockReturnValue({ loading: false, positions: [{ ...position, id: 7 }] });
+  getPositionData.mockReturnValue({
+    loading: false, isFetchedPosition: true, isPositionMembershipReady: true,
+    rawPositions: [position, { ...position, id: 7, lpTokenId: "7" }],
+    positions: [{ ...position, id: 7, lpTokenId: "7" }],
+  });
   rerender(page());
   expect(button).toBeDisabled();
   fireEvent.click(button);
@@ -233,12 +289,44 @@ it("waits for the URL position before opening unstake confirmation", () => {
   expect(button).toBeDisabled();
   expect(button).toHaveAccessibleName("UnstakePosition:btn.selectPosi");
 
-  getPositionData.mockReturnValue({ loading: false, positions: [position] });
+  getPositionData.mockReturnValue({
+    loading: false, isFetchedPosition: true, isPositionMembershipReady: true,
+    rawPositions: [position], positions: [position],
+  });
   rerender(page());
   expect(button).toBeEnabled();
   expect(button).toHaveAccessibleName("UnstakePosition:title");
   fireEvent.click(button);
   expect(screen.getByRole("button", { name: "UnstakePosition:confStakeModal.title" })).toBeVisible();
+});
+
+it("reactively disables confirmation when loaded positions become unavailable", () => {
+  const page = () => <><UnstakePositionContainer /><ModalContainer /></>;
+  const healthy = {
+    loading: false, isError: false, isFetchedPosition: true, isPositionMembershipReady: true,
+    rawPositions: [selectedPosition], positions: [selectedPosition], refetch: jest.fn(),
+  };
+  getPositionData.mockReturnValue(healthy);
+  const { rerender } = render(page(), { wrapper: Providers });
+  fireEvent.click(screen.getByRole("button", { name: "UnstakePosition:title" }));
+  const confirm = screen.getByRole("button", { name: "UnstakePosition:confStakeModal.title" });
+  expect(confirm).toBeEnabled();
+
+  getPositionData.mockReturnValue({ ...healthy, isError: true });
+  rerender(page());
+  expect(confirm).toBeDisabled();
+  fireEvent.click(confirm);
+  expect(unstakePositions).not.toHaveBeenCalled();
+
+  getPositionData.mockReturnValue(healthy);
+  rerender(page());
+  expect(confirm).toBeEnabled();
+
+  getPositionData.mockReturnValue({ ...healthy, positions: [] });
+  rerender(page());
+  expect(confirm).toBeDisabled();
+  fireEvent.click(confirm);
+  expect(unstakePositions).not.toHaveBeenCalled();
 });
 
 it("shows empty total and fee APRs for an empty unstake", () => {
@@ -292,13 +380,17 @@ it("does not submit selected positions owned by another wallet", async () => {
   closeResultAndExpectToStay("UnstakePosition:confStakeModal.title", false);
 });
 
-it("does not submit stale positions after the wallet changes while the form is open", async () => {
-  renderUnstakePage();
+it("does not submit stale positions after the wallet changes while the form is open", () => {
+  const ChangeWallet = () => {
+    const setScope = useSetAtom(mockScopeAtom);
+    return <button onClick={() => setScope(previous => ({ ...previous, address: "another-wallet" }))}>Change wallet</button>;
+  };
+  render(<><UnstakePage /><ModalContainer /><ChangeWallet /></>, { wrapper: Providers });
   fireEvent.click(screen.getByRole("button", { name: "Unstake" }));
-  changeWallet("another-wallet");
-  fireEvent.click(screen.getByRole("button", { name: "UnstakePosition:confStakeModal.title" }));
-
-  expect(await screen.findByText("Modal:confirm.general.failed.title")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Change wallet" }));
+  const confirm = screen.getByRole("button", { name: "UnstakePosition:confStakeModal.title" });
+  expect(confirm).toBeDisabled();
+  fireEvent.click(confirm);
   expect(unstakePositions).not.toHaveBeenCalled();
 });
 

@@ -6,6 +6,12 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Gnoswap Interface is a DEX (decentralized exchange) frontend powered by Gno.land. It's a Next.js 15 monorepo using Yarn Berry 4.10.3 workspaces, with the main application in `packages/web/`.
 
+## Branch and Pull Request Workflow
+
+- If the authenticated account has write access to `gnoswap-labs/gnoswap-interface`, push a topic branch to that repository and open the PR against `develop`. Do not use a personal fork by default.
+- The fork steps in [CONTRIBUTING.md](CONTRIBUTING.md#how-to-contribute) are for external contributors without write access. Check repository permissions rather than inferring write access from `CODEOWNERS`.
+- Never push directly to `develop`, `staging`, or `main`.
+
 ## Commands
 
 ```bash

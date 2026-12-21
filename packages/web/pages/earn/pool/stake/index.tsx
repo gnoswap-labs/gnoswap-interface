@@ -14,7 +14,7 @@ import PoolStake from "@layouts/pool/pool-stake/PoolStake";
 export async function getStaticProps({ locale }: { locale: string }) {
   return {
     props: {
-      ...(await serverSideTranslations(locale, [...DEFAULT_I18N_NS, "StakePosition"])),
+      ...(await serverSideTranslations(locale, [...DEFAULT_I18N_NS, "StakePosition", "Pool"])),
     },
   };
 }

@@ -6,8 +6,8 @@ export interface Route {
 
 export interface EstimatedRoute extends Route {
   quote: number;
-  amountIn: bigint;
-  amountOut: bigint;
+  amountIn: string;
+  amountOut: string;
 }
 
 export interface SwapRouteInfo {
@@ -23,7 +23,5 @@ export interface RoutePoolInfo {
   tokenB: string;
   fee: number;
   price: number;
-  tokenABalance: number;
-  tokenBBalance: number;
   poolPath: string;
 }

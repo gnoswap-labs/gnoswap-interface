@@ -8,6 +8,7 @@ import { invalidatePoolQueries } from "@utils/pool-cache";
 
 const usedPool = "gno.land/r/demo/a:gno.land/r/demo/b:3000";
 const otherFeePool = "gno.land/r/demo/a:gno.land/r/demo/b:500";
+const chain = "chain";
 
 describe("invalidatePoolQueries", () => {
   let client: QueryClient;
@@ -25,13 +26,14 @@ describe("invalidatePoolQueries", () => {
       [QUERY_KEY.poolTicks, usedPool, false, -100, 100],
       [QUERY_KEY.poolLiquidityTicks, usedPool, "segments", 40],
       [QUERY_KEY.poolFromDb, encryptId(usedPool)],
-      [QUERY_KEY.poolDetail, encryptId(usedPool)],
+      [QUERY_KEY.poolDetail, chain, encryptId(usedPool)],
       [QUERY_KEY.prices, encryptId(usedPool), "1D"],
       [QUERY_KEY.rpcPools, [otherFeePool, usedPool]],
     ];
     const untouchedKeys = [
       [QUERY_KEY.poolSqrtPriceX96, otherFeePool],
       [QUERY_KEY.poolFromDb, encryptId(otherFeePool)],
+      [QUERY_KEY.poolDetail, "other-chain", usedPool],
       [QUERY_KEY.rpcPools, [otherFeePool]],
       [QUERY_KEY.pools],
       [QUERY_KEY.poolTickSpacing, usedPool],
@@ -39,7 +41,7 @@ describe("invalidatePoolQueries", () => {
     ];
     [...usedKeys, ...untouchedKeys].forEach(key => client.setQueryData(key, "cached"));
 
-    await invalidatePoolQueries(client, [usedPool, usedPool]);
+    await invalidatePoolQueries(client, [usedPool, usedPool], { chainId: chain });
 
     usedKeys.forEach(key => expect(client.getQueryState(key)?.isInvalidated).toBe(true));
     untouchedKeys.forEach(key => expect(client.getQueryState(key)?.isInvalidated).toBe(false));
@@ -48,7 +50,7 @@ describe("invalidatePoolQueries", () => {
   it("fetches the post-swap price on immediate mount instead of reusing a fresh pre-swap price", async () => {
     const queryKey = [QUERY_KEY.poolSqrtPriceX96, usedPool];
     client.setQueryData(queryKey, 100n);
-    await invalidatePoolQueries(client, [usedPool]);
+    await invalidatePoolQueries(client, [usedPool], { chainId: chain });
 
     const observer = new QueryObserver(client, {
       queryKey,
@@ -75,10 +77,10 @@ describe("invalidatePoolQueries", () => {
     });
     const unsubscribe = observer.subscribe(() => {});
     try {
-      await invalidatePoolQueries(client, [usedPool]);
+      await invalidatePoolQueries(client, [usedPool], { chainId: chain });
       expect(observer.getCurrentResult().data?.price).toBe(1);
       indexedPrice = 1.21;
-      await invalidatePoolQueries(client, [usedPool]);
+      await invalidatePoolQueries(client, [usedPool], { chainId: chain });
       expect(observer.getCurrentResult().data?.price).toBe(1.21);
     } finally {
       unsubscribe();

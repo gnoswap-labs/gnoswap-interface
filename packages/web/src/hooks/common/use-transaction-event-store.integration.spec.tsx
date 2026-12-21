@@ -58,11 +58,10 @@ function setup(response: IGrc20BalanceReceiptWireResponse = applied()) {
     address: "g1user",
     chainId: "chain-1",
     status: "ACTIVE" as const,
-    balances: [],
     publicKeyType: "",
     publicKeyValue: "",
-    accountNumber: 1,
-    sequence: 1,
+    accountNumber: "1",
+    sequence: "1",
     email: "",
   };
   const store = createStore();

@@ -291,3 +291,18 @@ describe.each<Variant>(["detailed", "common"])("%s position claimed rewards", va
     }
   });
 });
+
+it("sums common-card claimable rewards before choosing the display unit", () => {
+  const previousRewards = position.rewards;
+  position.rewards = [
+    { ...previousRewards[0], claimableUsd: "999.999999999999999998" },
+    { ...previousRewards[0], claimableUsd: "0.000000000000000001" },
+  ];
+  try {
+    renderCard("common");
+    expect(screen.getByText("$999.99")).toBeInTheDocument();
+    expect(screen.queryByText("$1.00K")).not.toBeInTheDocument();
+  } finally {
+    position.rewards = previousRewards;
+  }
+});

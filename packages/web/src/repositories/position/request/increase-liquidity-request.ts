@@ -7,9 +7,9 @@ export interface IncreaseLiquidityRequest {
 
   tokenB: TokenModel;
 
-  tokenAAmount: number;
+  tokenAAmount: string;
 
-  tokenBAmount: number;
+  tokenBAmount: string;
 
   caller: string;
 

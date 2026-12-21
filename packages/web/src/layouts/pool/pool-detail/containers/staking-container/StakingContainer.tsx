@@ -5,7 +5,6 @@ import useCustomRouter from "@hooks/common/use-custom-router";
 import { usePositionData } from "@hooks/pool/data/use-position-data";
 import { usePoolDetailRoute } from "@hooks/pool/ui/use-pool-detail-route";
 import { useWindowSize } from "@hooks/common/use-window-size";
-import { usePoolData } from "@hooks/pool/data/use-pool-data";
 import { useGnotToGnot } from "@hooks/token/data/use-gnot-wugnot";
 import { useWallet } from "@hooks/wallet/data/use-wallet";
 import { PoolPositionModel } from "@models/position/pool-position-model";
@@ -29,12 +28,19 @@ const StakingContainer: React.FC<StakingContainerProps> = ({ hasPoolStaking, onO
   const { breakpoint } = useWindowSize();
   const [mobile, setMobile] = useState(false);
   const { connected: connectedWallet, isSwitchNetwork, account } = useWallet();
-  const { loading: isLoadingPool } = usePoolData();
   const [type, setType] = useState(3);
   const router = useCustomRouter();
   const { poolPath, address } = usePoolDetailRoute();
 
-  const { positions: allPositions, loading: isLoadingPosition } = usePositionData({
+  const {
+    positions: allPositions,
+    rawPositions,
+    loading: isLoadingPosition,
+    isError: isPositionError,
+    isPoolMissing,
+    hasPositionData,
+    refetch: refetchPositions,
+  } = usePositionData({
     address,
     poolPath,
     withClosed: false,
@@ -65,6 +71,9 @@ const StakingContainer: React.FC<StakingContainerProps> = ({ hasPoolStaking, onO
     enabled: !!poolPath,
   });
   const stakedPositions = useMemo(() => allPositions.filter(item => item.staked), [allPositions]);
+  const hasStakedPositions = rawPositions.some(position => position.staked);
+  const hasPositionError = isPositionError || isPoolMissing;
+  const positionsUnavailable = hasPositionError && (!hasPositionData || allPositions.length < rawPositions.length);
   const pool = useMemo(() => {
     if (!data) return null;
     return {
@@ -98,8 +107,8 @@ const StakingContainer: React.FC<StakingContainerProps> = ({ hasPoolStaking, onO
   };
 
   const isDisabledButton = useMemo(() => {
-    return isSwitchNetwork || !connectedWallet || stakedPositions.length == 0;
-  }, [isSwitchNetwork, connectedWallet, stakedPositions]);
+    return isSwitchNetwork || !connectedWallet || !hasStakedPositions;
+  }, [isSwitchNetwork, connectedWallet, hasStakedPositions]);
 
   const totalApr = useMemo(() => {
     return formatRate(pool?.stakingApr, { decimals: 0 });
@@ -164,6 +173,10 @@ const StakingContainer: React.FC<StakingContainerProps> = ({ hasPoolStaking, onO
       pool={pool}
       totalApr={totalApr}
       stakedPosition={stakedPositions}
+      hasStakedPositions={hasStakedPositions}
+      hasPositionError={hasPositionError}
+      positionsUnavailable={positionsUnavailable}
+      onRetryPositions={() => void refetchPositions(true)}
       poolStakings={convertedPoolStakings}
       stakingSummary={stakingSummary}
       stakingSummaryLoading={isLoadingStakingSummary}
@@ -173,7 +186,7 @@ const StakingContainer: React.FC<StakingContainerProps> = ({ hasPoolStaking, onO
       type={type}
       handleClickStakeRedirect={handleClickStakeRedirect}
       handleClickUnStakeRedirect={handleClickUnStakeRedirect}
-      loading={isLoadingPool || isLoadingPosition}
+      loading={isLoadingPosition}
       isOtherPosition={!!((address && account?.address && address !== account?.address) || !account?.address)}
       hasPoolStaking={hasPoolStaking}
       onOpenVideoGuide={onOpenVideoGuide}

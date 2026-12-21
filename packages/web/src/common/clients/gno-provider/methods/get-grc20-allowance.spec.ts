@@ -20,6 +20,6 @@ describe("getGRC20Allowance", () => {
     );
     const provider = { evaluateExpression } as unknown as GnoProvider;
 
-    await expect(getGRC20Allowance(provider, tokenKey, "owner", "spender")).resolves.toBe(42);
+    await expect(getGRC20Allowance(provider, tokenKey, "owner", "spender")).resolves.toBe(42n);
   });
 });

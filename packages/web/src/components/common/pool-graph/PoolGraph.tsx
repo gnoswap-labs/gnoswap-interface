@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as uuid from "uuid";
+import { useTheme } from "@emotion/react";
 
 import { FloatingPosition } from "@hooks/common/use-floating-tooltip";
 import { useGetAllTokenPrices } from "@query/token";
@@ -8,6 +9,7 @@ import { TokenModel } from "@models/token/token-model";
 import { formatTokenExchangeRate } from "@utils/stake-position-utils";
 import FloatingTooltip from "../tooltip/FloatingTooltip";
 
+import { getLiquidityBarColors, LiquidityBarLegend } from "./LiquidityBar";
 import PoolGraphSVG from "./pool-graph-svg/PoolGraphSVG";
 import PoolGraphTooltip from "./pool-graph-tooltip/PoolGraphTooltip";
 import { PoolGraphWrapper } from "./PoolGraph.styles";
@@ -27,7 +29,7 @@ export interface PoolGraphProps {
   currentSqrtPriceX96?: bigint | null;
   currentPrice?: number | null;
   mouseover?: boolean;
-  visibleLabel?: boolean;
+  showLegend?: boolean;
   width: number;
   height: number;
   margin?: {
@@ -57,6 +59,7 @@ const PoolGraph: React.FC<PoolGraphProps> = ({
   currentSqrtPriceX96 = null,
   currentPrice = null,
   mouseover,
+  showLegend = false,
   width,
   height,
   margin = {
@@ -77,6 +80,7 @@ const PoolGraph: React.FC<PoolGraphProps> = ({
   disabled = true,
   disableBlackBars = true,
 }) => {
+  const { color } = useTheme();
   const graphIdRef = useRef(uuid.v4());
   const graphId = graphIdRef.current.toString();
   const getBinId = useCallback((index: number) => `pool-graph-bin-${graphId}-${index}`, [graphId]);
@@ -382,6 +386,13 @@ const PoolGraph: React.FC<PoolGraphProps> = ({
 
   return (
     <PoolGraphWrapper>
+      {showLegend && !disabled && reservedBins.some(bin => bin.tokenAValueShare !== undefined) && (
+        <LiquidityBarLegend
+          tokenA={tokenA.displaySymbol}
+          tokenB={tokenB.displaySymbol}
+          colors={getLiquidityBarColors(color)}
+        />
+      )}
       <FloatingTooltip
         className="chart-tooltip"
         isHiddenArrow

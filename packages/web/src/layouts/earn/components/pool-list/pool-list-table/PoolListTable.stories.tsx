@@ -34,6 +34,7 @@ export const Default: Story = {
   args: {
     pools: [listInfo],
     isFetched: true,
+    onRetry: fn(),
     routeItem: fn(),
     sortOption: undefined,
     sort: fn(),
@@ -45,6 +46,7 @@ export const Skeleton: Story = {
   args: {
     pools: [],
     isFetched: false,
+    onRetry: fn(),
     routeItem: fn(),
     sortOption: undefined,
     sort: fn(),
@@ -56,6 +58,7 @@ export const NotFound: Story = {
   args: {
     pools: [],
     isFetched: true,
+    onRetry: fn(),
     routeItem: fn(),
     sortOption: undefined,
     sort: fn(),

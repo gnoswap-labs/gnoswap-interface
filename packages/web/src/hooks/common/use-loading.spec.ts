@@ -2,7 +2,6 @@ import { renderHook } from "@testing-library/react";
 
 import { useGetDashboardVolume } from "@query/dashboard";
 import { useGetLaunchpadActiveProjects } from "@query/launchpad/use-get-launchpad-active-projects";
-import { useGetPoolList } from "@query/pools";
 import { useGetAllTokenPrices, useGetChainInfo, useGetTokens } from "@query/token";
 
 import { useLoading } from "./use-loading";
@@ -15,10 +14,6 @@ jest.mock("@query/launchpad/use-get-launchpad-active-projects", () => ({
   useGetLaunchpadActiveProjects: jest.fn(),
 }));
 
-jest.mock("@query/pools", () => ({
-  useGetPoolList: jest.fn(),
-}));
-
 jest.mock("@query/token", () => ({
   useGetChainInfo: jest.fn(),
   useGetTokens: jest.fn(),
@@ -28,7 +23,6 @@ jest.mock("@query/token", () => ({
 const mockUseGetChainInfo = useGetChainInfo as jest.Mock;
 const mockUseGetTokens = useGetTokens as jest.Mock;
 const mockUseGetAllTokenPrices = useGetAllTokenPrices as jest.Mock;
-const mockUseGetPoolList = useGetPoolList as jest.Mock;
 const mockUseGetDashboardVolume = useGetDashboardVolume as jest.Mock;
 const mockUseGetLaunchpadActiveProjects = useGetLaunchpadActiveProjects as jest.Mock;
 
@@ -37,7 +31,6 @@ describe("useLoading", () => {
     mockUseGetChainInfo.mockReturnValue({ isFetched: false });
     mockUseGetTokens.mockReturnValue({ isFetched: false });
     mockUseGetAllTokenPrices.mockReturnValue({ isFetched: false });
-    mockUseGetPoolList.mockReturnValue({ isFetched: false });
     mockUseGetDashboardVolume.mockReturnValue({ isFetched: false });
     mockUseGetLaunchpadActiveProjects.mockReturnValue({ isFetched: false });
   });
@@ -52,9 +45,7 @@ describe("useLoading", () => {
     expect(result.current).toEqual({
       isLoading: false,
       isLoadingTokens: true,
-      isLoadingPools: true,
       isLoadingTrendingTokens: true,
-      isLoadingHighestAPRPools: true,
       isLoadingChainData: true,
       isLoadingDashboardStats: true,
       isLoadingLaunchpadProjectList: true,
@@ -63,7 +54,6 @@ describe("useLoading", () => {
     mockUseGetChainInfo.mockReturnValue({ isFetched: true });
     mockUseGetTokens.mockReturnValue({ isFetched: true });
     mockUseGetAllTokenPrices.mockReturnValue({ isFetched: true });
-    mockUseGetPoolList.mockReturnValue({ isFetched: true });
     mockUseGetDashboardVolume.mockReturnValue({ isFetched: true });
     mockUseGetLaunchpadActiveProjects.mockReturnValue({ isFetched: true });
 
@@ -72,9 +62,7 @@ describe("useLoading", () => {
     expect(result.current).toEqual({
       isLoading: false,
       isLoadingTokens: false,
-      isLoadingPools: false,
       isLoadingTrendingTokens: false,
-      isLoadingHighestAPRPools: false,
       isLoadingChainData: false,
       isLoadingDashboardStats: false,
       isLoadingLaunchpadProjectList: false,

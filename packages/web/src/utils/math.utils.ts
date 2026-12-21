@@ -5,7 +5,7 @@ const MAX_UINT256 = 115792089237316195423570985008687907853269984665640564039457
 export const MAX_INT64_STR = "9223372036854775807";
 
 export function tickToSqrtPriceX96(tick: number): bigint {
-  const absTick = BigInt(Math.abs(tick || 0));
+  const absTick = BigInt(Math.abs(tick));
 
   let ratio = 0x100000000000000000000000000000000n;
   if (Number(absTick & 0x1n) !== 0) {

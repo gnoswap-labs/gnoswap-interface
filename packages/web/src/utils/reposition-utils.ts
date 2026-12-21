@@ -2,11 +2,12 @@ import { SwapRouteRequest } from "@repositories/swap-router/request/swap-route-r
 import { TokenModel } from "@models/token/token-model";
 import BigNumber from "bignumber.js";
 
+import { getAmountsForLiquidity, getLiquidityForAmount0, getLiquidityForAmount1 } from "./liquidity-utils";
+import { Q96, tickToSqrtPriceX96 } from "./math.utils";
 import { toShiftBitInt } from "./number-utils";
-import { calculateSlippageLimitAmount, getDepositAmountsByAmountA, getDepositAmountsByAmountB } from "./swap-utils";
-import { makeDisplayTokenAmountString } from "./token-utils";
+import { calculateSlippageLimitAmount, getDepositAmountsByAmountA, getDepositAmountsByAmountB, priceToTick } from "./swap-utils";
+import { makeDisplayTokenAmountString, makeRawTokenAmount } from "./token-utils";
 
-const DEPOSIT_AMOUNT_10_POW_8 = 100_000_000n;
 
 /** Decimal-string pair of token amounts. Amounts stay strings so values above 2^53 raw units are exact. */
 export interface RepositionAmounts {
@@ -20,7 +21,7 @@ function rawToDisplayString(amount: bigint | number | string, decimals: number):
 }
 
 export function getRepositionAmountsByPriceRange(
-  currentPrice: number,
+  _currentPrice: number,
   sqrtPriceX96: bigint,
   repositionMinPrice: number,
   repositionMaxPrice: number,
@@ -28,62 +29,72 @@ export function getRepositionAmountsByPriceRange(
   originMaxPrice: number,
   originToken0Balance: string,
   originToken1Balance: string,
+  tokenA: TokenModel,
+  tokenB: TokenModel,
 ): RepositionAmounts {
-  const originDepositAmounts =
-    currentPrice <= originMaxPrice
-      ? getDepositAmountsByAmountA(currentPrice, sqrtPriceX96, originMinPrice, originMaxPrice, DEPOSIT_AMOUNT_10_POW_8)
-      : getDepositAmountsByAmountB(currentPrice, sqrtPriceX96, originMinPrice, originMaxPrice, DEPOSIT_AMOUNT_10_POW_8);
-
-  const newDepositAmounts =
-    currentPrice <= repositionMaxPrice
-      ? getDepositAmountsByAmountA(
-          currentPrice,
-          sqrtPriceX96,
-          repositionMinPrice,
-          repositionMaxPrice,
-          DEPOSIT_AMOUNT_10_POW_8,
-        )
-      : getDepositAmountsByAmountB(
-          currentPrice,
-          sqrtPriceX96,
-          repositionMinPrice,
-          repositionMaxPrice,
-          DEPOSIT_AMOUNT_10_POW_8,
-        );
-
-  const originAmountA = BigNumber(originDepositAmounts.amountA.toString());
-  const originAmountB = BigNumber(originDepositAmounts.amountB.toString());
-  const newAmountA = BigNumber(newDepositAmounts.amountA.toString());
-  const newAmountB = BigNumber(newDepositAmounts.amountB.toString());
-
-  const originDepositRatioBN = originAmountA.dividedBy(originAmountA.plus(originAmountB));
-  const newDepositRatioBN = newAmountA.dividedBy(newAmountA.plus(newAmountB));
-
-  const amountARatioBN = newDepositRatioBN.dividedBy(originDepositRatioBN);
-  const amountBRatioBN = BigNumber(1).minus(newDepositRatioBN).dividedBy(BigNumber(1).minus(originDepositRatioBN));
-
-  if (originDepositRatioBN.isEqualTo(0)) {
-    const amountBBN = BigNumber(originToken1Balance).multipliedBy(amountBRatioBN);
-    const amountABN = amountBBN.multipliedBy(newAmountA).div(newAmountB);
-
-    return {
-      amountA: newAmountB.isZero() ? "Infinity" : amountABN.decimalPlaces(6).toFixed(),
-      amountB: amountBBN.decimalPlaces(6).toFixed(),
-    };
+  const lowerTick = priceToTick(repositionMinPrice);
+  const upperTick = priceToTick(repositionMaxPrice);
+  if (lowerTick === priceToTick(originMinPrice) && upperTick === priceToTick(originMaxPrice)) {
+    return { amountA: originToken0Balance, amountB: originToken1Balance };
   }
-  if (originDepositRatioBN.isEqualTo(1)) {
-    const amountABN = BigNumber(originToken0Balance).multipliedBy(amountARatioBN);
-    const amountBBN = amountABN.multipliedBy(newAmountB).div(newAmountA);
 
-    return {
-      amountA: amountABN.decimalPlaces(6).toFixed(),
-      amountB: newAmountA.isZero() ? "Infinity" : amountBBN.decimalPlaces(6).toFixed(),
-    };
-  }
+  const amount0 = BigInt(makeRawTokenAmount(tokenA, originToken0Balance) ?? "0");
+  const amount1 = BigInt(makeRawTokenAmount(tokenB, originToken1Balance) ?? "0");
+  const { amount0: sample0, amount1: sample1 } = getAmountsForLiquidity(
+    sqrtPriceX96,
+    tickToSqrtPriceX96(lowerTick),
+    tickToSqrtPriceX96(upperTick),
+    1n << 128n,
+  );
+  const priceNumerator = sqrtPriceX96 * sqrtPriceX96;
+  const priceDenominator = Q96 * Q96;
+  const totalValue = amount0 * priceNumerator + amount1 * priceDenominator;
+  const sampleValue = sample0 * priceNumerator + sample1 * priceDenominator;
+  if (sampleValue === 0n) return { amountA: "0", amountB: "0" };
 
   return {
-    amountA: BigNumber(originToken0Balance).multipliedBy(amountARatioBN).toFixed(),
-    amountB: BigNumber(originToken1Balance).multipliedBy(amountBRatioBN).toFixed(),
+    amountA: makeDisplayTokenAmountString(tokenA, (totalValue * sample0) / sampleValue) ?? "0",
+    amountB: makeDisplayTokenAmountString(tokenB, (totalValue * sample1) / sampleValue) ?? "0",
+  };
+}
+
+/** Returns the no-swap mint amounts, or null when the submitted caps cannot reproduce the planned liquidity. */
+export function getNoSwapRepositionAmounts(
+  sqrtPriceX96: bigint,
+  minTick: number,
+  maxTick: number,
+  tokenA: TokenModel,
+  tokenB: TokenModel,
+  available: RepositionAmounts,
+): RepositionAmounts | null {
+  const rawA = makeRawTokenAmount(tokenA, available.amountA);
+  const rawB = makeRawTokenAmount(tokenB, available.amountB);
+  if (rawA === null || rawB === null) return null;
+  const [balanceA, balanceB] = [BigInt(rawA), BigInt(rawB)];
+  if (balanceA < 0n || balanceB < 0n) return null;
+
+  const lower = tickToSqrtPriceX96(minTick);
+  const upper = tickToSqrtPriceX96(maxTick);
+  const startA = sqrtPriceX96 > lower ? sqrtPriceX96 : lower;
+  const endB = sqrtPriceX96 < upper ? sqrtPriceX96 : upper;
+  const usesA = startA < upper;
+  const usesB = lower < endB;
+  const liquidityA = usesA ? getLiquidityForAmount0(startA, upper, balanceA) : null;
+  const liquidityB = usesB ? getLiquidityForAmount1(lower, endB, balanceB) : null;
+  const liquidity =
+    liquidityA === null ? liquidityB : liquidityB === null || liquidityA < liquidityB ? liquidityA : liquidityB;
+  if (!liquidity) return null;
+
+  // A positive liquidity delta rounds the required token amounts up, unlike a withdrawal.
+  const divideUp = (numerator: bigint, denominator: bigint) => (numerator + denominator - 1n) / denominator;
+  const amountA = usesA ? divideUp((liquidity << 96n) * (upper - startA), upper * startA) : 0n;
+  // The contract floors startA * upper / Q96 before deriving liquidity from the cap.
+  // A rounded-up token debit can still be too small to reproduce the planned liquidity.
+  if (usesA && getLiquidityForAmount0(startA, upper, amountA) < liquidity) return null;
+  const amountB = usesB ? divideUp(liquidity * (endB - lower), Q96) : 0n;
+  return {
+    amountA: rawToDisplayString(amountA, tokenA.decimals),
+    amountB: rawToDisplayString(amountB, tokenB.decimals),
   };
 }
 
@@ -193,8 +204,8 @@ export interface RepositionSwapEstimateRequest {
 }
 
 /**
- * Builds the route lookup request for the remainder that must be swapped to reach the
- * new position ratio. Amounts are decimal strings; a zero or invalid remainder is `null`.
+ * Builds a route lookup only when one token has a surplus and the other has a shortfall.
+ * Rounding leftovers alone do not require a swap.
  */
 export function makeRepositionSwapEstimateRequest(
   tokenA: TokenModel,
@@ -205,21 +216,15 @@ export function makeRepositionSwapEstimateRequest(
   const { amountA, amountB } = currentAmounts;
   const { amountA: repositionAmountA, amountB: repositionAmountB } = initialEstimatedRepositionAmounts;
 
-  const toRequestAmount = (amount: BigNumber) => (amount.isFinite() && !amount.isZero() ? amount.toFixed() : null);
-
-  const isSwapAtoB = BigNumber(amountA).isGreaterThan(repositionAmountA);
-  if (isSwapAtoB) {
-    return {
-      inputToken: tokenA,
-      outputToken: tokenB,
-      tokenAmount: toRequestAmount(BigNumber(amountA).minus(repositionAmountA)),
-      exactType: "EXACT_IN",
-    };
-  }
+  const deltaA = BigNumber(amountA).minus(repositionAmountA);
+  const deltaB = BigNumber(amountB).minus(repositionAmountB);
+  const isSwapAtoB = deltaA.gt(0) && deltaB.lt(0);
+  const isSwapBtoA = deltaB.gt(0) && deltaA.lt(0);
+  const amount = isSwapAtoB ? deltaA : isSwapBtoA ? deltaB : null;
   return {
-    inputToken: tokenB,
-    outputToken: tokenA,
-    tokenAmount: toRequestAmount(BigNumber(amountB).minus(repositionAmountB)),
+    inputToken: isSwapAtoB ? tokenA : tokenB,
+    outputToken: isSwapAtoB ? tokenB : tokenA,
+    tokenAmount: amount && deltaA.isFinite() && deltaB.isFinite() ? amount.toFixed() : null,
     exactType: "EXACT_IN",
   };
 }

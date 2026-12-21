@@ -98,8 +98,8 @@ export function isSubFeeBalance(balance: BigNumber.Value, offeredGasFee: string)
 export function planProbes(
   balance: BigNumber.Value,
   offeredGasFee: string,
-  gasWanted: number,
-  gasPrice: number,
+  gasWanted: string | number,
+  gasPrice: BigNumber.Value,
 ): ProbeStep[] {
   const available = BigNumber(balance);
   const realisticGasFee = ceilToUgnot(BigNumber(gasWanted).multipliedBy(gasPrice));
@@ -147,7 +147,7 @@ export function gasFeeFloor(balance: BigNumber.Value, offeredGasFee: string): st
  */
 export function priceReserve(
   { gasUsed, storageDeposit }: SimulateTxResult,
-  gasPrice: number,
+  gasPrice: BigNumber.Value,
   feeFloor: string,
 ): NativeAmountReserve {
   const priced = ceilToUgnot(BigNumber(gasUsed).multipliedBy(GAS_FEE_RESERVE_MARGIN).multipliedBy(gasPrice));

@@ -14,29 +14,28 @@ import { useTokenAmountInput } from "@hooks/token/data/use-token-amount-input";
 import { useTokenData } from "@hooks/token/data/use-token-data";
 import { useWallet } from "@hooks/wallet/data/use-wallet";
 import { useConnectWalletModal } from "@hooks/wallet/ui/use-connect-wallet-modal";
-import { PoolModel } from "@models/pool/pool-model";
 import { isNativeToken, isTokenTradable, TokenModel } from "@models/token/token-model";
 import { SwapState } from "@states/index";
 import { formatRate } from "@utils/new-number-utils";
 import { makeRouteUrl, replaceRouteUrlWithoutNavigation } from "@utils/page.utils";
-import { invertSqrtPriceX96, makeDisplayPrice } from "@utils/pool-utils";
+import { makeDisplayPrice } from "@utils/pool-utils";
 import { sortTokenPaths } from "@utils/sort-utils";
 import {
   getDepositAmountsByAmountA,
   getDepositAmountsByAmountB,
   makeSwapFeeTier,
   priceToBoundedTick,
-  priceToSqrtX96,
+  tickToPrice,
 } from "@utils/swap-utils";
-import { makeDisplayTokenAmount, makeRawTokenAmount } from "@utils/token-utils";
+import { makeDisplayTokenAmountString, makeRawTokenAmount } from "@utils/token-utils";
 
 import { useReferral } from "@hooks/common/use-referral";
 import { usePool } from "@hooks/pool/data/use-pool";
 import { usePoolAddLiquidityConfirmModal } from "@hooks/pool/ui/use-pool-add-liquidity-confirm-modal";
-import { isSameToken } from "@utils/common";
+import { checkGnotPath, isSameToken } from "@utils/common";
 import PoolAddLiquidity, { PriceRangeSummary } from "../../components/pool-add-liquidity/PoolAddLiquidity";
 import { makePriceRangesWithApr } from "../../../common/components/select-price-range/select-price-range.utils";
-import { resolvePoolAddStartingPrice, snapPoolAddRawStartingPrice } from "./EarnAddLiquidityContainer.utils";
+import { resolvePoolAddStartingTick, snapPoolAddStartingTick } from "./EarnAddLiquidityContainer.utils";
 
 export const SWAP_FEE_TIERS: SwapFeeTierType[] = ["FEE_100", "FEE_500", "FEE_3000", "FEE_10000"];
 
@@ -77,6 +76,8 @@ const EarnAddLiquidityContainer: React.FC = () => {
   const [initialized, setInitialized] = useState(false);
   const [defaultPrice, setDefaultPrice] = useState<number | null>(null);
   const initializedFeeTier = useRef<string>();
+  const selectedFeeTierPair = useRef<string>();
+  const lastPoolPathRef = useRef<string>();
   const initializedPriceRangeKey = useRef<string>();
 
   const { openModal: openConnectWalletModal } = useConnectWalletModal();
@@ -90,15 +91,17 @@ const EarnAddLiquidityContainer: React.FC = () => {
     loading: isLoadingTokens,
   } = useTokenData(true);
   const [createOption, setCreateOption] = useState<{
-    startPrice: number | null;
+    startTick: number | null;
     isCreate: boolean;
-  }>({ isCreate: false, startPrice: null });
+  }>({ isCreate: false, startTick: null });
+  const startPrice = createOption.startTick === null ? null : tickToPrice(createOption.startTick);
   const selectPool = useSelectPool({
     tokenA,
     tokenB,
     feeTier: swapFeeTier,
     isCreate: createOption.isCreate,
-    startPrice: createOption.startPrice,
+    startPrice,
+    startTick: createOption.startTick,
   });
 
   const priceRangesWithApr = useMemo(
@@ -151,18 +154,7 @@ const EarnAddLiquidityContainer: React.FC = () => {
 
   const { isLoading: isLoadingCommon } = useLoading();
 
-  const sqrtPriceX96 = useMemo(() => {
-    if (selectPool?.isOrderedPrice === undefined || selectPool?.isOrderedPrice === null) {
-      return null;
-    }
-
-    const sqrtPriceX96 = selectPool?.sqrtPriceX96 ?? 0n;
-    if (!selectPool.isOrderedPrice) {
-      return invertSqrtPriceX96(sqrtPriceX96);
-    }
-
-    return sqrtPriceX96;
-  }, [selectPool.isOrderedPrice, selectPool.sqrtPriceX96]);
+  const sqrtPriceX96 = selectPool.orientedSqrtPriceX96;
 
   const priceRangeSummary: PriceRangeSummary = useMemo(() => {
     let depositRatio = "-";
@@ -227,21 +219,21 @@ const EarnAddLiquidityContainer: React.FC = () => {
     if (selectPool.minPrice !== null && selectPool.maxPrice !== null && selectPool.minPrice >= selectPool.maxPrice) {
       return "INVALID_RANGE";
     }
-    if (!Number(tokenAAmountInput.amount) && !Number(tokenBAmountInput.amount)) {
+    if (!BigNumber(tokenAAmountInput.amount || "0").isGreaterThan(0) && !BigNumber(tokenBAmountInput.amount || "0").isGreaterThan(0)) {
       return "ENTER_AMOUNT";
     }
-    if (Number(tokenAAmountInput.amount) < 0.000001 && Number(tokenBAmountInput.amount) < 0.000001) {
+    if (BigNumber(tokenAAmountInput.amount || "0").isLessThan("0.000001") && BigNumber(tokenBAmountInput.amount || "0").isLessThan("0.000001")) {
       return "AMOUNT_TOO_LOW";
     }
-    if (Number(tokenAAmountInput.amount) > Number(parseFloat(tokenAAmountInput.balance.replace(/,/g, "")))) {
+    if (BigNumber(tokenAAmountInput.amount).isGreaterThan(tokenAAmountInput.balance.replace(/,/g, ""))) {
       return "INSUFFICIENT_BALANCE";
     }
-    if (Number(tokenBAmountInput.amount) > Number(parseFloat(tokenBAmountInput.balance.replace(/,/g, "")))) {
+    if (BigNumber(tokenBAmountInput.amount).isGreaterThan(tokenBAmountInput.balance.replace(/,/g, ""))) {
       return "INSUFFICIENT_BALANCE";
     }
-    const ordered = selectPool.compareToken?.path === tokenA?.path;
-    const checkTokenA = ordered ? selectPool.depositRatio !== 0 : selectPool.depositRatio !== 100;
-    const checkTokenB = ordered ? selectPool.depositRatio !== 100 : selectPool.depositRatio !== 0;
+    const ordered = checkGnotPath(selectPool.compareToken?.path ?? "") === checkGnotPath(tokenA.path);
+    const checkTokenA = ordered ? selectPool.depositAvailability?.base : selectPool.depositAvailability?.quote;
+    const checkTokenB = ordered ? selectPool.depositAvailability?.quote : selectPool.depositAvailability?.base;
     if (checkTokenA && !BigNumber(tokenAAmountInput.amount).isGreaterThan(0)) {
       return "ENTER_AMOUNT";
     }
@@ -261,21 +253,25 @@ const EarnAddLiquidityContainer: React.FC = () => {
     selectPool.minPrice,
     selectPool.maxPrice,
     selectPool.compareToken?.path,
-    selectPool.depositRatio,
+    selectPool.depositAvailability,
   ]);
 
   const selectSwapFeeTier = useCallback(
     (feeTier: SwapFeeTierType, options: { resetStartPrice?: boolean } = {}) => {
+      selectedFeeTierPair.current = [tokenA?.path, tokenB?.path]
+        .filter(item => item !== undefined)
+        .sort(sortTokenPaths)
+        .join(":");
       setSwapFeeTier(feeTier);
       const poolFeeTier = pools.map(pool => makeSwapFeeTier(pool.fee));
       const existPool = poolFeeTier.includes(feeTier);
 
       setCreateOption(prev => ({
         isCreate: !existPool,
-        startPrice: existPool || options.resetStartPrice ? null : prev.startPrice,
+        startTick: existPool || options.resetStartPrice ? null : prev.startTick,
       }));
     },
-    [pools],
+    [pools, tokenA?.path, tokenB?.path],
   );
 
   const changePriceRange = useCallback(
@@ -288,11 +284,11 @@ const EarnAddLiquidityContainer: React.FC = () => {
       }
 
       // If you've already set a starting price, update it to apply tick spacing.
-      if (createOption.isCreate && createOption.startPrice) {
+      if (createOption.isCreate && createOption.startTick !== null) {
         setCreateOption(prev => ({
           ...prev,
-          startPrice:
-            prev.startPrice === null ? null : snapPoolAddRawStartingPrice(prev.startPrice, selectPool.tickSpacing),
+          startTick:
+            prev.startTick === null ? null : snapPoolAddStartingTick(prev.startTick, selectPool.tickSpacing),
         }));
       }
     },
@@ -319,10 +315,12 @@ const EarnAddLiquidityContainer: React.FC = () => {
     setExactType("EXACT_IN");
     setSwapFeeTier(null);
     setPriceRange(null);
+    selectedFeeTierPair.current = undefined;
+    lastPoolPathRef.current = undefined;
     setPriceRangeTypeFromUrl(null);
     initializedPriceRangeKey.current = undefined;
     setDefaultPrice(null);
-    setCreateOption({ isCreate: false, startPrice: null });
+    setCreateOption({ isCreate: false, startTick: null });
     selectPool.resetRange();
     selectPool.setIsChangeMinMax(false);
   }, [selectPool, tokenAAmountInput, tokenBAmountInput]);
@@ -411,22 +409,22 @@ const EarnAddLiquidityContainer: React.FC = () => {
       if (price === "" || !swapFeeTier || !tokenA || !tokenB) {
         setCreateOption(prev => ({
           ...prev,
-          startPrice: null,
+          startTick: null,
         }));
         return;
       }
-      const startPrice = resolvePoolAddStartingPrice(price, tokenA, tokenB, selectPool.tickSpacing);
-      if (startPrice === null) {
+      const startTick = resolvePoolAddStartingTick(price, tokenA, tokenB, selectPool.tickSpacing);
+      if (startTick === null) {
         setCreateOption(prev => ({
           ...prev,
-          startPrice: null,
+          startTick: null,
         }));
         return;
       }
 
       setCreateOption(prev => ({
         ...prev,
-        startPrice,
+        startTick,
       }));
     },
     [selectPool.tickSpacing, swapFeeTier, tokenA, tokenB],
@@ -451,27 +449,24 @@ const EarnAddLiquidityContainer: React.FC = () => {
         return;
       }
 
-      const currentSqrtPriceX96 = selectPool.isCreate ? priceToSqrtX96(selectPool.currentPrice) : sqrtPriceX96;
+      const currentSqrtPriceX96 = sqrtPriceX96;
       if (!currentSqrtPriceX96) {
         return null;
       }
 
       const amountRaw = makeRawTokenAmount(tokenA, amount) || 0;
-      const { amountB } = getDepositAmountsByAmountA(
-        selectPool.currentPrice,
-        currentSqrtPriceX96,
-        selectPool.minPrice,
-        selectPool.maxPrice,
-        BigInt(amountRaw),
+      const compareIsTokenA = checkGnotPath(selectPool.compareToken?.path ?? tokenA.path) === checkGnotPath(tokenA.path);
+      const amounts = (compareIsTokenA ? getDepositAmountsByAmountA : getDepositAmountsByAmountB)(
+        selectPool.currentPrice, currentSqrtPriceX96, selectPool.minPrice, selectPool.maxPrice, BigInt(amountRaw),
       );
-      const expectedTokenAmount = makeDisplayTokenAmount(tokenB, amountB) || "0";
-      tokenBAmountInput.changeAmount(expectedTokenAmount.toString());
+      const pairedAmount = compareIsTokenA ? amounts.amountB : amounts.amountA;
+      tokenBAmountInput.changeAmount(makeDisplayTokenAmountString(tokenB, pairedAmount) ?? "0");
     },
     [
       selectPool.isCreate,
       selectPool.currentPrice,
       sqrtPriceX96,
-      selectPool.compareToken?.symbol,
+      selectPool.compareToken?.path,
       selectPool.minPrice,
       selectPool.maxPrice,
       tokenA,
@@ -499,26 +494,24 @@ const EarnAddLiquidityContainer: React.FC = () => {
         return;
       }
 
-      const currentSqrtPriceX96 = selectPool.isCreate ? priceToSqrtX96(selectPool.currentPrice) : sqrtPriceX96;
+      const currentSqrtPriceX96 = sqrtPriceX96;
       if (!currentSqrtPriceX96) {
         return null;
       }
 
       const amountRaw = makeRawTokenAmount(tokenB, amount) || 0;
-      const { amountA } = getDepositAmountsByAmountB(
-        selectPool.currentPrice,
-        currentSqrtPriceX96,
-        selectPool.minPrice,
-        selectPool.maxPrice,
-        BigInt(amountRaw),
+      const compareIsTokenA = checkGnotPath(selectPool.compareToken?.path ?? tokenA.path) === checkGnotPath(tokenA.path);
+      const amounts = (compareIsTokenA ? getDepositAmountsByAmountB : getDepositAmountsByAmountA)(
+        selectPool.currentPrice, currentSqrtPriceX96, selectPool.minPrice, selectPool.maxPrice, BigInt(amountRaw),
       );
-      const expectedTokenAmount = makeDisplayTokenAmount(tokenA, amountA) || "0";
-      tokenAAmountInput.changeAmount(expectedTokenAmount.toString());
+      const pairedAmount = compareIsTokenA ? amounts.amountA : amounts.amountB;
+      tokenAAmountInput.changeAmount(makeDisplayTokenAmountString(tokenA, pairedAmount) ?? "0");
     },
     [
       selectPool.isCreate,
       selectPool.currentPrice,
       sqrtPriceX96,
+      selectPool.compareToken?.path,
       selectPool.minPrice,
       selectPool.maxPrice,
       tokenA,
@@ -670,9 +663,10 @@ const EarnAddLiquidityContainer: React.FC = () => {
           }
           return false;
         }) === 1;
-      const priceOfMaxLiquidity =
-        pools.sort((pool1: PoolModel, pool2: PoolModel) => Number(pool2.liquidity) - Number(pool1.liquidity)).at(0)
-          ?.price || null;
+      const mostLiquidPool = pools.reduce((largest, pool) =>
+        Number(pool.liquidity) > Number(largest.liquidity) ? pool : largest,
+      );
+      const priceOfMaxLiquidity = mostLiquidPool.price || null;
       if (priceOfMaxLiquidity) {
         const maxPrice = reverse ? 1 / priceOfMaxLiquidity : priceOfMaxLiquidity;
         setDefaultPrice(makeDisplayPrice(maxPrice, tokenA, tokenB));
@@ -684,7 +678,6 @@ const EarnAddLiquidityContainer: React.FC = () => {
     }
   }, [pools, selectPool.compareToken, tokenA, tokenB]);
 
-  const lastPoolPathRef = useRef<string>();
 
   useEffect(() => {
     const pair = [tokenA?.path, tokenB?.path]
@@ -695,14 +688,16 @@ const EarnAddLiquidityContainer: React.FC = () => {
     const isDifferentPair = pair !== lastPoolPathRef.current;
 
     if (!!tokenA && !!tokenB && isFetchedPools) {
-      if (isDifferentPair) {
-        if (router.query?.fee_tier) {
-          selectSwapFeeTier(`FEE_${router.query?.fee_tier}` as SwapFeeTierType, { resetStartPrice: true });
-        } else {
-          selectSwapFeeTier("FEE_3000", { resetStartPrice: true });
-        }
-        lastPoolPathRef.current = pair;
+      if (isDifferentPair && selectedFeeTierPair.current !== pair) {
+        const initialTier = router.query?.fee_tier
+          ? (`FEE_${router.query.fee_tier}` as SwapFeeTierType)
+          : "FEE_3000";
+        selectSwapFeeTier(initialTier, { resetStartPrice: true });
+      } else if (swapFeeTier && swapFeeTier !== "NONE") {
+        const existPool = pools.some(pool => makeSwapFeeTier(pool.fee) === swapFeeTier);
+        setCreateOption(prev => (prev.isCreate === !existPool ? prev : { ...prev, isCreate: !existPool }));
       }
+      lastPoolPathRef.current = pair;
       setSwapValue(prev => ({
         ...prev,
         tokenA,
@@ -710,7 +705,7 @@ const EarnAddLiquidityContainer: React.FC = () => {
         type: "EXACT_IN",
       }));
     }
-  }, [tokenA, tokenB, isFetchedPools, router.query?.fee_tier, setSwapValue, selectSwapFeeTier]);
+  }, [tokenA, tokenB, isFetchedPools, pools, swapFeeTier, router.query?.fee_tier, setSwapValue, selectSwapFeeTier]);
 
   useEffect(() => {
     if (!initializedFeeTier.current) {
@@ -786,8 +781,8 @@ const EarnAddLiquidityContainer: React.FC = () => {
   ]);
 
   const showDim = useMemo(() => {
-    return isFetchedPools && !!(tokenA && tokenB && selectPool.isCreate && !createOption.startPrice);
-  }, [isFetchedPools, tokenA, tokenB, selectPool.isCreate, createOption.startPrice]);
+    return isFetchedPools && !!(tokenA && tokenB && selectPool.isCreate && createOption.startTick === null);
+  }, [isFetchedPools, tokenA, tokenB, selectPool.isCreate, createOption.startTick]);
 
   const isLoadingSelectFeeTier = useMemo(() => {
     return isFetchingFeetierOfLiquidityMap || isFetchingPools || isLoadingCommon;
@@ -827,7 +822,7 @@ const EarnAddLiquidityContainer: React.FC = () => {
       changeSlippage={changeSlippage}
       selectPool={selectPool}
       changeStartingPrice={changeStartingPrice}
-      createOption={createOption}
+      createOption={{ isCreate: createOption.isCreate, startPrice }}
       handleSwapValue={handleSwapValue}
       isKeepToken={isKeepToken}
       /// Update with provided price range, if receive undefine set to default price range

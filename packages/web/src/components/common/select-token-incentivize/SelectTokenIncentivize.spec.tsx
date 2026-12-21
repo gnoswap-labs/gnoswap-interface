@@ -43,14 +43,14 @@ describe("SelectToken Component", () => {
       decimals: 6,
       logoURI: "",
       createdAt: "",
-      priceID: "gno.land/r/football/world",
+      priceID: "different-price-id",
     };
 
     const args: SelectTokenIncentivizeProps = {
       keyword: "",
       defaultTokens: [],
       tokens: [token],
-      tokenPrices: {},
+      tokenPrices: { "gno.land/r/football/world": "9007199254740993" },
       changeKeyword: jest.fn(),
       changeToken: jest.fn(),
       close: jest.fn(),
@@ -66,6 +66,7 @@ describe("SelectToken Component", () => {
     );
 
     expect(await screen.findByText("FOOTBALL...")).toBeInTheDocument();
+    expect(screen.getByText("9,007,199,254.740993")).toBeInTheDocument();
     expect(screen.queryByText("FOOTBALL WORLD CUB")).not.toBeInTheDocument();
   });
 });

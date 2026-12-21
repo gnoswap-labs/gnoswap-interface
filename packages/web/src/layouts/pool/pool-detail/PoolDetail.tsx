@@ -55,13 +55,14 @@ const PoolDetail: React.FC = () => {
     };
   }, [urlAddress, connectAddress]);
 
-  const { isFetchedPosition, loading, positions } = usePositionData({
+  const { isFetchedPosition, loading, rawPositions } = usePositionData({
     address: urlAddress || connectAddress,
     poolPath,
     page: 1,
     limit: 1,
     withClosed: false,
     staked: true,
+    includePoolDetails: false,
     queryOption: {
       enabled: !!poolPath,
     },
@@ -80,13 +81,13 @@ const PoolDetail: React.FC = () => {
       return true;
     }
 
-    const stakedPositions = positions.filter(position => position.staked);
+    const stakedPositions = rawPositions.filter(position => position.staked);
     if (stakedPositions.length > 0) {
       return true;
     }
 
     return false;
-  }, [data?.incentivized, positions]);
+  }, [data?.incentivized, rawPositions]);
 
   const isElementInDOM = (element: HTMLElement | null): boolean => {
     return !!(element && document.body.contains(element));

@@ -21,6 +21,8 @@ interface UnstakeLiquidityProps {
   checkedAll: boolean;
   handleConfirmUnstake: () => void;
   isLoading: boolean;
+  isSelectionDisabled?: boolean;
+  isConfirmationDisabled?: boolean;
 }
 
 const UnstakeLiquidity: React.FC<UnstakeLiquidityProps> = ({
@@ -31,6 +33,8 @@ const UnstakeLiquidity: React.FC<UnstakeLiquidityProps> = ({
   checkedAll,
   handleConfirmUnstake,
   isLoading,
+  isSelectionDisabled,
+  isConfirmationDisabled,
 }) => {
   const { t } = useTranslation();
 
@@ -38,7 +42,7 @@ const UnstakeLiquidity: React.FC<UnstakeLiquidityProps> = ({
     return stakedPositions.filter(position => checkedList.includes(position.id));
   }, [checkedList, stakedPositions]);
 
-  const disabledUnstakeLiquidity = isLoading || selectedPositions.length === 0;
+  const disabledUnstakeLiquidity = isLoading || isSelectionDisabled || isConfirmationDisabled || selectedPositions.length === 0;
 
   return (
     <div css={wrapper}>
@@ -50,6 +54,7 @@ const UnstakeLiquidity: React.FC<UnstakeLiquidityProps> = ({
         onCheckedAll={onCheckedAll}
         checkedAll={checkedAll}
         isLoading={isLoading}
+        isSelectionDisabled={isSelectionDisabled}
       />
       <SelectUnstakeResult positions={selectedPositions} />
       {selectedPositions.length > 0 && (

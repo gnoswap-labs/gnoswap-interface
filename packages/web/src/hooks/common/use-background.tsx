@@ -29,14 +29,14 @@ export const useBackground = () => {
   const [isViewMoreActiveProjects, setIsViewMoreActiveProjects] = useAtom(LaunchpadState.isViewMoreActiveProjects);
   const { updateBalances, refetchSwapExtensionBalances } = useTokenData(true);
   const { scrollTo, getScrollHeight } = useScrollData();
-  const { isLoadingTokens, isLoadingPools, isLoadingLaunchpadProjectList } = useLoading();
+  const { isLoadingTokens, isLoadingLaunchpadProjectList } = useLoading();
   const [memorizedPath, setMemorizedPath] = useState<string | null>(null);
 
   useEffect(() => {
     if (memorizedPath === null) {
       return;
     }
-    if (isLoadingPools || isLoadingTokens) {
+    if (isLoadingTokens) {
       if (["/launchpad"].includes(router.pathname)) {
         switch (router.pathname) {
           case "/launchpad":
@@ -66,7 +66,7 @@ export const useBackground = () => {
           break;
       }
     }
-  }, [isLoadingPools, isLoadingTokens, isLoadingLaunchpadProjectList, memorizedPath, router.pathname]);
+  }, [isLoadingTokens, isLoadingLaunchpadProjectList, memorizedPath, router.pathname]);
 
   useEffect(() => {
     if (!router.pathname.startsWith("/earn") && isViewMorePositions) {

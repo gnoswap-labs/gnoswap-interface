@@ -53,6 +53,9 @@ interface HeaderProps {
   onSearchMenuToggle: () => void;
   tokens: Token[];
   isFetched: boolean;
+  isPoolFetched?: boolean;
+  isPoolError?: boolean;
+  onRetryPools?: () => void;
   error: Error | null;
   search: (e: React.ChangeEvent<HTMLInputElement>) => void;
   keyword: string;
@@ -70,7 +73,7 @@ interface HeaderProps {
   recents: Token[];
   moveTokenPage: (path: string) => void;
   movePoolPage: (path: string) => void;
-  gnotBalance?: number | null;
+  gnotBalance?: string | null;
   isLoadingGnotBalance?: boolean;
   gnotToken?: ITokenResponse;
   avgBlockTime: number;
@@ -90,6 +93,9 @@ const Header: React.FC<HeaderProps> = ({
   onSearchMenuToggle,
   tokens,
   isFetched,
+  isPoolFetched,
+  isPoolError,
+  onRetryPools,
   search,
   keyword,
   breakpoint,
@@ -295,6 +301,9 @@ const Header: React.FC<HeaderProps> = ({
             keyword={keyword}
             tokens={tokens}
             isFetched={isFetched}
+            isPoolFetched={isPoolFetched}
+            isPoolError={isPoolError}
+            onRetryPools={onRetryPools}
             breakpoint={breakpoint}
             mostLiquidity={mostLiquidity}
             popularTokens={popularTokens}

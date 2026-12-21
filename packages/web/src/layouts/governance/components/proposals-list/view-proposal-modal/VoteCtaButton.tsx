@@ -5,7 +5,7 @@ import Button, { ButtonHierarchy } from "@components/common/button/Button";
 import { DEVICE_TYPE } from "@styles/media";
 
 interface VoteCtaButtonProps {
-  myVotingWeight: number;
+  hasVotingWeight: boolean;
   breakpoint: DEVICE_TYPE;
   isWalletConnected: boolean;
   isSwitchNetwork: boolean;
@@ -19,7 +19,7 @@ interface VoteCtaButtonProps {
 }
 
 const VoteCtaButton: React.FC<VoteCtaButtonProps> = ({
-  myVotingWeight,
+  hasVotingWeight,
   breakpoint,
   isWalletConnected,
   isSwitchNetwork,
@@ -87,7 +87,7 @@ const VoteCtaButton: React.FC<VoteCtaButtonProps> = ({
         text: t("Governance:proposal.status.passed"),
         action: null,
       };
-    if (!myVotingWeight) {
+    if (!hasVotingWeight) {
       return {
         disabled: true,
         text: t("Governance:detailModal.btn.noVoteWeight"),
@@ -117,6 +117,7 @@ const VoteCtaButton: React.FC<VoteCtaButtonProps> = ({
     isWalletConnected,
     connectWallet,
     isSwitchNetwork,
+    hasVotingWeight,
     switchNetwork,
     voteType,
     selectedVote,

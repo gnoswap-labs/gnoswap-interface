@@ -11,6 +11,6 @@ export interface GetRoutesResponse {
    * Router fee as a raw integer string in units of the OUTPUT token, for both exact modes.
    * Pool fees are excluded. Already reflected in `amount`; it is for display only.
    */
-  feeAmount: string;
+  feeAmount?: string | null;
   status: "SUCCESS" | "NO_LIQUIDITY" | "INVALID_PARAMS";
 }

@@ -5,6 +5,7 @@ import {
   IChainResponse,
   ITokenDetailResponse,
   ITokenResponse,
+  MarketTokenListResponse,
   TokenListResponse,
   TokenPriceListResponse,
   TokenSearchLogListResponse,
@@ -16,8 +17,29 @@ import {
 } from "./response/balance-by-address-response";
 import { TokenExchangeRateGraphResponse } from "./response/token-exchange-rate-response";
 
+export type MarketTokenSort =
+  | "volume24h"
+  | "name"
+  | "price"
+  | "change1d"
+  | "change7d"
+  | "change30d"
+  | "marketCap"
+  | "liquidity";
+
+export interface MarketTokenListRequest {
+  page: number;
+  limit: number;
+  keyword: string;
+  showUnverified: boolean;
+  type?: "grc20";
+  sortBy: MarketTokenSort;
+  order: "asc" | "desc";
+}
+
 export interface TokenRepository {
   getTokens: (showUnverified: boolean, params?: GetTokensRequestParameters) => Promise<TokenListResponse>;
+  getMarketTokens: (params: MarketTokenListRequest) => Promise<MarketTokenListResponse>;
 
   getTokenByPath: (path: string) => Promise<ITokenResponse>;
 

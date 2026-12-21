@@ -6,9 +6,10 @@ import { PortfolioRewardClaimTarget } from "@models/portfolio/portfolio-rewards-
 export interface PortfolioRewardClaimExecutor {
   claim: (
     targets: PortfolioRewardClaimTarget[],
-    options: { usdValue: string | null; subject?: string },
+    options: { usdValue: string | null; subject?: string; claimAll?: boolean },
   ) => Promise<{ status: "success" | "limit" | "rechecked" }>;
   isClaiming: boolean;
+  refreshingTargetIds: ReadonlySet<string>;
 }
 
 export interface PortfolioRewardClaimControls {
@@ -23,6 +24,7 @@ export interface PortfolioRewardClaimControls {
   limitedKeys: ReadonlySet<string>;
   /** Increases when Claim All first exceeds the limit or a user clicks the warning again. */
   limitNotice: number;
+  refreshingTargetIds: ReadonlySet<string>;
   claimAll: (targets: PortfolioRewardClaimTarget[], usdValue: string | null) => void;
   claim: (key: string, targets: PortfolioRewardClaimTarget[], usdValue: string | null, subject?: string) => void;
 }
@@ -37,6 +39,11 @@ interface ClaimLimitState {
 const CLAIM_ALL_KEY = Symbol("claimAll");
 const NO_KEYS: ReadonlySet<string> = new Set();
 
+export const hasUnrefreshedRewardTargets = (
+  targets: readonly PortfolioRewardClaimTarget[],
+  refreshingTargetIds: ReadonlySet<string>,
+): boolean => targets.some(target => refreshingTargetIds.has(target.id));
+
 /**
  * Runs portfolio reward claims one at a time and remembers transaction limits for
  * the wallet `scope`; limits found for another wallet or chain never carry over.
@@ -46,7 +53,7 @@ export const usePortfolioRewardClaimControls = (
   executor: PortfolioRewardClaimExecutor,
   confirmedEmpty = false,
 ): PortfolioRewardClaimControls => {
-  const { claim: executeClaim, isClaiming } = executor;
+  const { claim: executeClaim, isClaiming, refreshingTargetIds } = executor;
   const [claimingKey, setClaimingKey] = useState<string | typeof CLAIM_ALL_KEY | null>(null);
   const [limits, setLimits] = useState<ClaimLimitState>({ scope, limitedAllSelection: null, keys: NO_KEYS, notice: 0 });
   const scopeRef = useRef(scope);
@@ -68,17 +75,16 @@ export const usePortfolioRewardClaimControls = (
 
   const run = useCallback(
     (key: string | typeof CLAIM_ALL_KEY, targets: PortfolioRewardClaimTarget[], usdValue: string | null, subject?: string) => {
-      if (inFlight.current || targets.length === 0) return;
+      if (inFlight.current || targets.length === 0 || hasUnrefreshedRewardTargets(targets, refreshingTargetIds)) return;
       const claimScope = scopeRef.current;
       const selection = key === CLAIM_ALL_KEY ? targets.map(target => target.id).sort().join("\0") : null;
-      if (selection !== null && limits.scope === claimScope && selection === limits.limitedAllSelection) {
-        setLimits(current => ({ ...current, notice: current.notice + 1 }));
-        return;
-      }
       inFlight.current = true;
       setClaimingKey(key);
       const claimGeneration = generation.current;
-      executeClaim(targets, subject === undefined ? { usdValue } : { usdValue, subject })
+      executeClaim(
+        targets,
+        key === CLAIM_ALL_KEY ? { usdValue, claimAll: true } : subject === undefined ? { usdValue } : { usdValue, subject },
+      )
         .then(({ status }) => {
           if (status === "rechecked") return;
           if (scopeRef.current !== claimScope || generation.current !== claimGeneration) return;
@@ -107,7 +113,7 @@ export const usePortfolioRewardClaimControls = (
           setClaimingKey(null);
         });
     },
-    [executeClaim, limits.scope, limits.limitedAllSelection],
+    [executeClaim, refreshingTargetIds],
   );
 
   const claimAll = useCallback(
@@ -123,6 +129,7 @@ export const usePortfolioRewardClaimControls = (
     limitExceeded: isCurrentScope && limits.limitedAllSelection !== null,
     limitedKeys: isCurrentScope ? limits.keys : NO_KEYS,
     limitNotice: limits.notice,
+    refreshingTargetIds,
     claimAll,
     claim: run,
   };

@@ -1,4 +1,4 @@
-import { act, renderHook, waitFor } from "@testing-library/react";
+import { act, render, renderHook, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createStore, Provider } from "jotai";
 import React from "react";
@@ -13,6 +13,7 @@ import { useManagedPosition } from "@hooks/pool/data/use-managed-position";
 import { useSelectPool } from "@hooks/pool/data/use-select-pool";
 import { useTokenData } from "@hooks/token/data/use-token-data";
 import { useWallet } from "@hooks/wallet/data/use-wallet";
+import SelectPriceRangeCustomReposition from "@layouts/pool/common/components/select-price-range/select-price-range-custom/SelectPriceRangeCustomReposition";
 import type { AccountModel } from "@models/account/account-model";
 import { initialPool } from "@models/pool/pool-model";
 import { PoolPositionModel } from "@models/position/pool-position-model";
@@ -20,12 +21,16 @@ import { TokenModel } from "@models/token/token-model";
 import { useGetRoutes } from "@query/router";
 import { QUERY_KEY } from "@query/query-keys";
 import { CommonState, WalletState } from "@states/index";
+import { encryptId } from "@utils/common";
+import { tickToSqrtPriceX96 } from "@utils/math.utils";
 import { tickToPrice } from "@utils/swap-utils";
 import { useRepositionHandle } from "./use-reposition-handle";
 
+jest.mock("@components/common/pool-selection-graph/PoolSelectionGraph", () => () => null);
 jest.mock("@states/index", () => {
   return {
     CommonState: jest.requireActual("@states/common"),
+    EarnState: jest.requireActual("@states/earn"),
     WalletState: jest.requireActual("@states/wallet"),
   };
 });
@@ -52,6 +57,11 @@ jest.mock("@hooks/common/use-transaction-event-store", () => ({
 }));
 jest.mock("@hooks/pool/data/use-managed-position", () => ({ useManagedPosition: jest.fn() }));
 jest.mock("@hooks/pool/data/use-select-pool", () => ({ useSelectPool: jest.fn() }));
+jest.mock("next/router", () => ({ useRouter: () => ({ pathname: "/earn/pool/position/reposition" }) }));
+jest.mock("@hooks/common/use-loading", () => ({ useLoading: () => ({ isLoading: false }) }));
+jest.mock("./use-pool-liquidity-segments-by-path", () => ({
+  usePoolLiquiditySegmentsByPath: () => ({ liquiditySegments: [], isLoading: false }),
+}));
 jest.mock("@hooks/token/data/use-gnot-wugnot", () => ({
   useGnotToGnot: () => ({ getGnotPath: (token: TokenModel) => token }),
 }));
@@ -132,6 +142,7 @@ const poolState = {
   feeBoost: null,
   isLoading: false,
   isChangeMinMax: false,
+  setCompareToken: jest.fn(),
   setMinPosition: jest.fn(),
   setMaxPosition: jest.fn(),
   resetRange: jest.fn(),
@@ -210,7 +221,7 @@ describe("useRepositionHandle raw position units", () => {
     (useManagedPosition as jest.Mock).mockReset().mockReturnValue({
       selectedPosition: position, status: "ready", refetch: jest.fn(),
     });
-    (useSelectPool as jest.Mock).mockReturnValue(poolState);
+    (useSelectPool as jest.Mock).mockReset().mockReturnValue(poolState);
     (useTokenData as jest.Mock).mockReturnValue({ tokens: [], isFetched: true, updateBalances: mockUpdateBalances });
     (useWallet as jest.Mock).mockReturnValue({
       connected: true,
@@ -230,7 +241,7 @@ describe("useRepositionHandle raw position units", () => {
 
     expect(result.current.selectedPosition).toBe(position);
     expect(result.current.currentAmounts).toEqual({ amountA: "196678.919822", amountB: "813141.175833" });
-    expect(result.current.repositionAmounts).toEqual({ amountA: "196678.919822", amountB: "813141.175833" });
+    expect(result.current.repositionAmounts).toEqual({ amountA: "196678.919822", amountB: "196678.919822" });
 
     await act(async () => {
       await result.current.reposition(null, null);
@@ -241,7 +252,7 @@ describe("useRepositionHandle raw position units", () => {
       expect.objectContaining({
         lpTokenId: "1",
         tokenAAmount: "196678.919822",
-        tokenBAmount: "813141.175833",
+        tokenBAmount: "196678.919822",
         slippage: 1.25,
         caller: "g1owner",
       }),
@@ -252,7 +263,93 @@ describe("useRepositionHandle raw position units", () => {
 
     expect(result.current.selectedPosition).toBe(position);
     expect(result.current.currentAmounts).toEqual({ amountA: "196678.919822", amountB: "813141.175833" });
-    expect(result.current.repositionAmounts).toEqual({ amountA: "196678.919822", amountB: "813141.175833" });
+    expect(result.current.repositionAmounts).toEqual({ amountA: "196678.919822", amountB: "196678.919822" });
+  });
+
+  it("keeps both required deposit caps positive for a one-unit in-range reposition", async () => {
+    (useManagedPosition as jest.Mock).mockReturnValue({
+      selectedPosition: { ...position, tokenABalance: "1", tokenBBalance: "1" },
+      status: "ready",
+      refetch: jest.fn(),
+    });
+    (useSelectPool as jest.Mock).mockReturnValue({ ...poolState, maxPrice: tickToPrice(200) });
+    const { result } = renderReposition();
+
+    expect(result.current.isSkipSwap).toBe(true);
+    expect(result.current.repositionAmounts).toEqual({ amountA: "0.000001", amountB: "0.000001" });
+
+    await act(async () => {
+      await result.current.reposition(null, null);
+    });
+    expect(mockRepositionLiquidity).toHaveBeenCalledWith(
+      expect.objectContaining({ tokenAAmount: "0.000001", tokenBAmount: "0.000001" }),
+    );
+  });
+
+  it("blocks removal when the selected no-swap range cannot mint liquidity", async () => {
+    (useManagedPosition as jest.Mock).mockReturnValue({
+      selectedPosition: { ...position, tokenABalance: "0", tokenBBalance: "1" },
+      status: "ready",
+      refetch: jest.fn(),
+    });
+    (useSelectPool as jest.Mock).mockReturnValue({ ...poolState, maxPrice: tickToPrice(200) });
+    const { result } = renderReposition();
+
+    expect(result.current.buttonType).toBe("INSUFFICIENT_LIQUIDITY");
+    await act(async () => {
+      await result.current.removePosition();
+    });
+    expect(mockRemoveLiquidity).not.toHaveBeenCalled();
+  });
+
+  it("allows a one-sided deposit when the price is above the entire new range", async () => {
+    (useManagedPosition as jest.Mock).mockReturnValue({
+      selectedPosition: { ...position, tokenABalance: "0", tokenBBalance: "1" },
+      status: "ready",
+      refetch: jest.fn(),
+    });
+    (useSelectPool as jest.Mock).mockReturnValue({ ...poolState, maxPrice: tickToPrice(-10) });
+    const { result } = renderReposition();
+
+    expect(result.current.isSkipSwap).toBe(true);
+    expect(result.current.repositionAmounts).toEqual({ amountA: "0", amountB: "0.000001" });
+    await act(async () => {
+      await result.current.reposition(null, null);
+    });
+    expect(mockRepositionLiquidity).toHaveBeenCalledWith(
+      expect.objectContaining({ tokenAAmount: "0", tokenBAmount: "0.000001" }),
+    );
+  });
+
+  it("blocks removal below a one-sided range when the final token A cap cannot mint", async () => {
+    const currentTick = -665040;
+    (useManagedPosition as jest.Mock).mockReturnValue({
+      selectedPosition: {
+        ...position,
+        tokenABalance: "1644230324796",
+        tokenBBalance: "0",
+        pool: { ...position.pool, currentTick },
+      },
+      status: "ready",
+      refetch: jest.fn(),
+    });
+    (useSelectPool as jest.Mock).mockReturnValue({
+      ...poolState,
+      tickSpacing: 60,
+      currentPrice: tickToPrice(currentTick),
+      sqrtPriceX96: tickToSqrtPriceX96(currentTick),
+      minPrice: tickToPrice(-664980),
+      maxPrice: tickToPrice(-664920),
+    });
+    const { result } = renderReposition();
+
+    expect(result.current.isSkipSwap).toBe(true);
+    expect(result.current.repositionAmounts).toBeNull();
+    expect(result.current.buttonType).toBe("INSUFFICIENT_LIQUIDITY");
+    await act(async () => {
+      await result.current.removePosition();
+    });
+    expect(mockRemoveLiquidity).not.toHaveBeenCalled();
   });
 
   it("keeps confirmed removal fresh after a later rejection and modal exit", async () => {
@@ -335,6 +432,7 @@ describe("useRepositionHandle raw position units", () => {
       isLoading: false,
       isError: false,
     });
+    (useSelectPool as jest.Mock).mockReturnValue({ ...poolState, maxPrice: tickToPrice(200) });
     rpcReceipt = null;
     mockSendSwap.mockResolvedValue(walletResult("swap"));
     const { result } = renderReposition();
@@ -477,5 +575,93 @@ describe("useRepositionHandle raw position units", () => {
     expect(mockRemoveLiquidity).not.toHaveBeenCalled();
     expect(mockSendSwap).not.toHaveBeenCalled();
     expect(mockRepositionLiquidity).not.toHaveBeenCalled();
+  });
+
+  it("submits pool-ordered ticks when the quote token is selected as the price base", async () => {
+    const asymmetric = { ...position, tickLower: -120, tickUpper: 250 };
+    (useManagedPosition as jest.Mock).mockReturnValue({
+      selectedPosition: asymmetric, status: "ready", refetch: jest.fn(),
+    });
+    (useSelectPool as jest.Mock).mockReturnValue({
+      ...poolState,
+      compareToken: tokenB,
+      minPrice: tickToPrice(-250),
+      maxPrice: tickToPrice(120),
+    });
+    const { result } = renderReposition();
+    await act(async () => { await result.current.reposition(null, null); });
+    expect(mockRepositionLiquidity).toHaveBeenCalledWith(expect.objectContaining({
+      minTick: -120,
+      maxTick: 250,
+      slippage: 1.25,
+    }));
+  });
+
+  it.each([
+    ["resetting the range", tokenA.path],
+    ["refetching the same position", tokenB.path],
+  ])("submits the original ticks after switching the price base and %s", async (action, expectedTokenPath) => {
+    const original = { ...position, tickLower: -120, tickUpper: 240 };
+    (useManagedPosition as jest.Mock).mockReturnValue({
+      selectedPosition: original,
+      status: "ready",
+      refetch: jest.fn(),
+    });
+    (useGnoswapContext as jest.Mock).mockReturnValue({
+      currentChainId: "chain-1",
+      positionRepository: { repositionLiquidity: mockRepositionLiquidity },
+    });
+    (useGetRoutes as jest.Mock).mockReturnValue({
+      data: { amount: "1000000", estimatedRoutes: [{ pools: [{ poolPath }] }] },
+      isLoading: false,
+      isError: false,
+    });
+    queryClient.setDefaultOptions({ queries: { staleTime: Infinity, retry: false } });
+    queryClient.setQueryData([QUERY_KEY.poolFromDb, encryptId(poolPath)], original.pool);
+    queryClient.setQueryData([QUERY_KEY.poolLiquidity, poolPath, "chain-1"], original.liquidity);
+    queryClient.setQueryData([QUERY_KEY.poolSqrtPriceX96, poolPath, "chain-1"], poolState.sqrtPriceX96);
+    (useSelectPool as jest.Mock).mockImplementation(jest.requireActual("./use-select-pool").useSelectPool);
+
+    const { result, rerender } = renderReposition();
+    await waitFor(() => expect(result.current.isLoadingPosition).toBe(false));
+    const rangeEditor = () => (
+      <SelectPriceRangeCustomReposition
+        tokenA={result.current.tokenA!}
+        tokenB={result.current.tokenB!}
+        selectPool={{ ...result.current.selectPool, renderState: () => "NONE" }}
+        priceRangeType="Custom"
+        changePriceRange={result.current.changePriceRange}
+        changeStartingPrice={jest.fn()}
+        showDim={false}
+        defaultPrice={null}
+        handleSwapValue={jest.fn()}
+        resetRange={result.current.resetRange}
+        isEmptyLiquidity={false}
+        isKeepToken={false}
+      />
+    );
+    const editor = render(rangeEditor());
+    act(() => {
+      const range = result.current.selectPool;
+      range.setCompareToken(tokenB);
+      range.setMinPosition(tickToPrice(-original.tickUpper));
+      range.setMaxPosition(tickToPrice(-original.tickLower));
+    });
+    expect(result.current.selectPool.compareToken?.path).toBe(tokenB.path);
+    if (action === "resetting the range") {
+      await act(async () => result.current.resetRange());
+    } else {
+      (useManagedPosition as jest.Mock).mockReturnValue({
+        selectedPosition: { ...original },
+        status: "ready",
+        refetch: jest.fn(),
+      });
+      rerender();
+      editor.rerender(rangeEditor());
+    }
+    await act(async () => { await result.current.reposition(null, null); });
+
+    expect(mockRepositionLiquidity).toHaveBeenCalledWith(expect.objectContaining({ minTick: -120, maxTick: 240 }));
+    expect(result.current.selectPool.compareToken?.path).toBe(expectedTokenPath);
   });
 });

@@ -21,8 +21,6 @@ export const Default: Story = {
     search: fn(),
     breakpoint: DEVICE_TYPE.WEB,
     keyword: "",
-    searchIcon: true,
-    onTogleSearch: fn(),
     showUnverifiedTokens: false,
     toggleShowUnverifiedTokens: fn(),
   },

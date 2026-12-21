@@ -1,3 +1,4 @@
+import BigNumber from "bignumber.js";
 import { useAtomValue } from "jotai";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -7,10 +8,7 @@ import IconInbox from "@components/common/icons/IconInbox";
 import useRouter from "@hooks/common/use-custom-router";
 import { usePositionData } from "@hooks/pool/data/use-position-data";
 import { useWindowSize } from "@hooks/common/use-window-size";
-import { usePoolData } from "@hooks/pool/data/use-pool-data";
-import { useGnotToGnot } from "@hooks/token/data/use-gnot-wugnot";
 import { useWallet } from "@hooks/wallet/data/use-wallet";
-import { PositionMapper } from "@models/position/mapper/position-mapper";
 import { PoolPositionModel } from "@models/position/pool-position-model";
 import { ThemeState } from "@states/index";
 import { PositionConverter } from "@services/converters/position";
@@ -23,8 +21,7 @@ interface WalletPositionCardListContainerProps {
 }
 
 const WalletPositionCardListContainer: React.FC<WalletPositionCardListContainerProps> = ({ isClosed }) => {
-  const { t } = useTranslation();
-  const { getGnotPath } = useGnotToGnot();
+  const { t } = useTranslation(["Wallet", "Error", "Pool"]);
   const [currentIndex, setCurrentIndex] = useState(1);
   const router = useRouter();
   const [mobile, setMobile] = useState(false);
@@ -43,6 +40,8 @@ const WalletPositionCardListContainer: React.FC<WalletPositionCardListContainerP
   }, [width]);
 
   const {
+    isError,
+    refetch,
     isPositionDataAvailable,
     loading: loadingPositions,
     positions: positionsData = [],
@@ -51,11 +50,11 @@ const WalletPositionCardListContainer: React.FC<WalletPositionCardListContainerP
     withClosed: isClosed,
     page,
     limit,
+    allowPartialPoolDetails: true,
   });
 
   const isLoadingPosition = useMemo(() => connected && loadingPositions, [connected, loadingPositions]);
 
-  const { pools, loading } = usePoolData();
   const themeKey = useAtomValue(ThemeState.themeKey);
   const divRef = useRef<HTMLDivElement | null>(null);
 
@@ -95,37 +94,12 @@ const WalletPositionCardListContainer: React.FC<WalletPositionCardListContainerP
     }
   }, [width]);
 
-  const poolPositions = useMemo(() => {
-    const mappedPositions: PoolPositionModel[] = [];
-    positionsData.forEach(position => {
-      const pool = pools.find(pool => pool.poolPath === position.poolPath);
-      if (pool) {
-        const temp = {
-          ...pool,
-          tokenA: {
-            ...pool.tokenA,
-            symbol: getGnotPath(pool.tokenA).symbol,
-            displaySymbol: getGnotPath(pool.tokenA).displaySymbol,
-            logoURI: getGnotPath(pool.tokenA).logoURI,
-          },
-          tokenB: {
-            ...pool.tokenB,
-            symbol: getGnotPath(pool.tokenB).symbol,
-            displaySymbol: getGnotPath(pool.tokenB).displaySymbol,
-            logoURI: getGnotPath(pool.tokenB).logoURI,
-          },
-        };
-        mappedPositions.push(PositionMapper.makePoolPosition(position, temp));
-      }
-    });
-
-    return mappedPositions;
-  }, [pools, positionsData, getGnotPath]);
+  const poolPositions = positionsData;
 
   const openPosition = useMemo(() => {
     return poolPositions
       .filter(item => !item.closed)
-      .sort((x, y) => Number(y.positionUsdValue) - Number(x.positionUsdValue));
+      .sort((x, y) => BigNumber(y.positionUsdValue).comparedTo(x.positionUsdValue) ?? 0);
   }, [poolPositions]);
 
   const closedPosition = useMemo(() => {
@@ -269,39 +243,55 @@ const WalletPositionCardListContainer: React.FC<WalletPositionCardListContainerP
     setPage(1);
   }, [isClosed]);
 
-  if (connected && isPositionDataAvailable && !loading && !isLoadingPosition && totalPositionCount === 0) {
+  const errorNotice = connected && isError && (
+    <div role="alert">
+      {t("Error:issues")}{" "}
+      <button type="button" onClick={() => { void refetch(); }}>
+        {t("Pool:chart.retry")}
+      </button>
+    </div>
+  );
+  if (connected && isError && !isPositionDataAvailable && positionsData.length === 0) return errorNotice;
+
+  if (connected && isPositionDataAvailable && !isLoadingPosition && totalPositionCount === 0) {
     return (
-      <div css={emptyPositions} role="status">
-        <span aria-hidden="true">
-          <IconInbox />
-        </span>
-        <span>{t("common:noDataFound")}</span>
-      </div>
+      <>
+        {errorNotice}
+        <div css={emptyPositions} role="status">
+          <span aria-hidden="true">
+            <IconInbox />
+          </span>
+          <span>{t("common:noDataFound")}</span>
+        </div>
+      </>
     );
   }
 
   return (
-    <MyPositionCardList
-      address={account?.address}
-      positions={mappedData}
-      loadMore={!isViewMorePositions}
-      isFetched={isPositionDataAvailable}
-      isLoading={loading || isLoadingPosition}
-      movePoolDetail={movePoolDetail}
-      currentIndex={currentIndex}
-      maxDisplayCount={maxDisplayCount}
-      mobile={mobile}
-      width={width}
-      showPositionIndicator={showPositionIndicator}
-      showLoadMore={showLoadMore}
-      themeKey={themeKey}
-      divRef={divRef}
-      onScroll={handleScroll}
-      onClickLoadMore={handleClickLoadMore}
-      currentPage={page}
-      totalPage={totalPage}
-      movePage={movePage}
-    />
+    <>
+      {errorNotice}
+      <MyPositionCardList
+        address={account?.address}
+        positions={mappedData}
+        loadMore={!isViewMorePositions}
+        isFetched={isPositionDataAvailable}
+        isLoading={isLoadingPosition}
+        movePoolDetail={movePoolDetail}
+        currentIndex={currentIndex}
+        maxDisplayCount={maxDisplayCount}
+        mobile={mobile}
+        width={width}
+        showPositionIndicator={showPositionIndicator}
+        showLoadMore={showLoadMore}
+        themeKey={themeKey}
+        divRef={divRef}
+        onScroll={handleScroll}
+        onClickLoadMore={handleClickLoadMore}
+        currentPage={page}
+        totalPage={totalPage}
+        movePage={movePage}
+      />
+    </>
   );
 };
 
