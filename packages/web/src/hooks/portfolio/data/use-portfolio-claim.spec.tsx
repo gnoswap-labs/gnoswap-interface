@@ -346,7 +346,6 @@ it("tracks the accepted transaction without Promise.withResolvers and waits for 
     expect(wallet.sign).not.toHaveBeenCalled();
     invalidate.mockClear();
     await act(async () => { await onEmit({ status: "SUCCESS" }); });
-    expect(invalidate).not.toHaveBeenCalledWith(...rewardInvalidation);
     expect(invalidate).toHaveBeenCalledWith({ queryKey: [QUERY_KEY.positions] });
   } finally {
     Object.defineProperty(Promise, "withResolvers", descriptor);
@@ -1055,9 +1054,19 @@ it("cancels scoped refresh timers and state when the wallet changes during an in
   await act(async () => { await onEmit({ status: "SUCCESS" }); });
 });
 
-it("stops scheduled reward queries when the hook unmounts without disturbing receipt handling", async () => {
+it.each(["unmount", "wallet change"])("refreshes the original wallet when indexing finishes after %s", async exit => {
   jest.useFakeTimers();
-  const { result, invalidate, unmount } = setup();
+  const { result, invalidate, queryClient, store, unmount } = setup();
+  invalidate.mockRestore();
+  const key = rewardInvalidation[0].queryKey;
+  const otherKey = [QUERY_KEY.portfolioRewards, "chain", "another-wallet", "SWAP_FEES", "", true];
+  const before = rewardData("SWAP_FEES", target, "1");
+  const after = rewardData("SWAP_FEES", { ...target, tokenAmounts: [] }, "0");
+  const queryFn = jest.fn().mockResolvedValue(before);
+  const otherQueryFn = jest.fn().mockResolvedValue(before);
+  await queryClient.fetchQuery({ queryKey: key, queryFn });
+  await queryClient.fetchQuery({ queryKey: otherKey, queryFn: otherQueryFn });
+
   let claim!: ClaimPromise;
   act(() => { claim = result.current.claim([target]); });
   await waitFor(() => expect(mockEventStore.addEvent).toHaveBeenCalledTimes(1));
@@ -1066,10 +1075,16 @@ it("stops scheduled reward queries when the hook unmounts without disturbing rec
     await onUpdate({ status: "SUCCESS" });
     await claim;
   });
-  unmount();
-  invalidate.mockClear();
+  if (exit === "unmount") unmount();
+  else act(() => {
+    store.set(WalletState.account, current => current ? { ...current, address: "another-wallet" } : current);
+  });
   await act(async () => { await jest.advanceTimersByTimeAsync(120_000); });
-  expect(invalidate).not.toHaveBeenCalled();
+  expect(queryClient.getQueryData(key)).toEqual(before);
+
+  queryFn.mockResolvedValue(after);
   await act(async () => { await onEmit({ status: "SUCCESS" }); });
-  expect(invalidate).toHaveBeenCalledWith({ queryKey: [QUERY_KEY.positions] });
+  await waitFor(() => expect(queryClient.getQueryData(key)).toEqual(after));
+  expect(otherQueryFn).toHaveBeenCalledTimes(1);
+  expect(queryClient.getQueryData(otherKey)).toEqual(before);
 });

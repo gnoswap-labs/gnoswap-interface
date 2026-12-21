@@ -356,24 +356,31 @@ export function usePortfolioClaim() {
           QUERY_KEY.launchpadParticipationInfos,
         ].map(key => queryClient.invalidateQueries({ queryKey: [key] })));
       };
-      const refreshRewards = async (remaining: ReadonlySet<string>) => {
-        const sections = new Set(rewardTargets.filter(target => remaining.has(target.id)).map(target => target.section));
-        await Promise.all([...sections].map(section =>
-          queryClient.invalidateQueries(
-            { queryKey: rewardQueryKey(currentChainId, account.address, section), exact: true },
+      const rewardTargetIds = new Set(rewardTargets.map(target => target.id));
+      const refreshRewards = async (remaining: ReadonlySet<string>, indexed = false) => {
+        const sections = new Set<PortfolioRewardSectionType>();
+        for (const target of rewardTargets) {
+          if (remaining.has(target.id)) sections.add(target.section);
+        }
+        await Promise.all([...sections].map(async section => {
+          const filters = { queryKey: rewardQueryKey(currentChainId, account.address, section), exact: true };
+          // Do not join a request that started before the indexer caught up.
+          if (indexed) await queryClient.cancelQueries(filters);
+          await queryClient.invalidateQueries(
+            indexed ? { ...filters, refetchType: "all" } : filters,
             { cancelRefetch: false, throwOnError: true },
-          ).catch(error => console.warn("Could not refresh confirmed claim rewards", error)),
-        ));
+          ).catch(error => console.warn("Could not refresh confirmed claim rewards", error));
+        }));
       };
       let reconciliationStarted = false;
       const reconcileRewards = () => {
         if (reconciliationStarted) return;
         reconciliationStarted = true;
         if (!refreshMounted.current || !isCurrentWallet(store, account, walletClient)) {
-          void refreshRewards(new Set(rewardTargets.map(target => target.id)));
+          void refreshRewards(rewardTargetIds);
           return;
         }
-        const scheduler = createRewardRefreshScheduler(rewardTargets.map(target => target.id), refreshRewards, publishRefreshState);
+        const scheduler = createRewardRefreshScheduler(rewardTargetIds, refreshRewards, publishRefreshState);
         // Do not let reconciliation join a section read started before this receipt.
         for (const section of new Set(rewardTargets.map(target => target.section))) {
           void queryClient.cancelQueries({ queryKey: rewardQueryKey(currentChainId, account.address, section), exact: true });
@@ -414,7 +421,8 @@ export function usePortfolioClaim() {
           },
           onEmit: async status => {
             if (status === "SUCCESS") {
-              reconcileRewards();
+              // The receipt's UI-scoped retries may already have stopped.
+              void refreshRewards(rewardTargetIds, true);
               void refreshRelated().catch(error => console.warn("Could not refresh indexed claim", error));
             }
             stopTracking?.();
