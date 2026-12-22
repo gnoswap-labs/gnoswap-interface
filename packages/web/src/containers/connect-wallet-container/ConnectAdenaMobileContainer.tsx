@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useStore } from "jotai";
 
 import { AdenaMobileError, AdenaMobileErrorCode, WalletErrorCode } from "@adena-wallet/sdk/mobile";
@@ -40,11 +40,24 @@ const ConnectAdenaMobileContainer = ({ connection: firstConnection }: ConnectAde
   const mobileState = useAdenaMobileState();
   const clearModal = useClearModal();
   const store = useStore();
+  const mounted = useRef(false);
+
+  // Escape, the backdrop and navigation remove the modal without `close`; an approval after that must not connect.
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      // Deferred, because StrictMode unmounts and mounts again at once.
+      queueMicrotask(() => {
+        if (!mounted.current) getAdenaMobile().cancelConnect();
+      });
+    };
+  }, []);
 
   useEffect(() => {
     connection.then(
       () => {
-        // The modal may have been closed and another wallet connected since.
+        // Another wallet may have been connected meanwhile.
         const client = store.get(WalletState.client);
         if (client?.getWalletType() !== "ADENA_MOBILE" && store.get(WalletState.account) === null) {
           connectAdenaMobileClient();

@@ -161,7 +161,7 @@ export const useWallet = () => {
         if (hasAdenaMobileSession()) {
           connectAdenaMobileClient();
         } else {
-          disconnectWallet();
+          await disconnectWallet();
         }
         return;
       }

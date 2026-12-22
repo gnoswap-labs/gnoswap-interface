@@ -30,7 +30,7 @@ jest.mock("@hooks/wallet/ui/use-connect-status-wallet-modal", () => ({
 jest.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 
 const setup = (connection: Promise<unknown>, store = createStore()) => {
-  render(
+  const { unmount } = render(
     <React.StrictMode>
       <Provider store={store}>
         <GnoswapThemeProvider>
@@ -39,7 +39,7 @@ const setup = (connection: Promise<unknown>, store = createStore()) => {
       </Provider>
     </React.StrictMode>,
   );
-  return store;
+  return { store, unmount };
 };
 
 describe("ConnectAdenaMobileContainer", () => {
@@ -58,6 +58,16 @@ describe("ConnectAdenaMobileContainer", () => {
     fireEvent.click(screen.getByText("common:action.cancel"));
     expect(mockMobile.cancelConnect).toHaveBeenCalledTimes(1);
     expect(mockClear).toHaveBeenCalledTimes(1);
+  });
+
+  it("cancels the pairing when the modal is removed without its close button", async () => {
+    const { unmount } = setup(new Promise(() => {}));
+    await act(async () => {});
+    expect(mockMobile.cancelConnect).not.toHaveBeenCalled();
+
+    unmount();
+    await act(async () => {});
+    expect(mockMobile.cancelConnect).toHaveBeenCalledTimes(1);
   });
 
   it("offers to open the wallet on the phone that has it", () => {
@@ -80,7 +90,7 @@ describe("ConnectAdenaMobileContainer", () => {
 
   it("does not take over from a wallet connected meanwhile", async () => {
     const approval = createDeferred<void>();
-    const store = setup(approval.promise);
+    const { store } = setup(approval.promise);
     store.set(WalletState.client, { getWalletType: () => "ADENA" } as WalletClient);
     store.set(WalletState.account, { address: "g1extension" } as AccountModel);
 
