@@ -68,6 +68,12 @@ export const UMAMI_SCRIPT_URL = process.env.NEXT_PUBLIC_UMAMI_SCRIPT_URL;
 export const UMAMI_WEBSITE_ID = process.env.NEXT_PUBLIC_UMAMI_WEBSITE_ID;
 export const ALLOWED_DOMAINS = process.env.NEXT_PUBLIC_ALLOWED_DOMAINS?.split(",") || [];
 
+// Adena Mobile Config
+/** Relay shared with the wallet: the SDK's production relay unless set, e.g. to the relay of QA wallets. */
+export const ADENA_MOBILE_RELAY_URL = process.env.NEXT_PUBLIC_ADENA_MOBILE_RELAY_URL || undefined;
+/** Site address shown by the wallet. The page's own origin unless set; an http page (local development) needs one. */
+export const ADENA_MOBILE_DAPP_URL = process.env.NEXT_PUBLIC_ADENA_MOBILE_DAPP_URL || undefined;
+
 // Social Wallet Config
 export const SOCIAL_WALLET_WEB3AUTH_CLIENT_ID = process.env.NEXT_PUBLIC_SOCIAL_WALLET_WEB3AUTH_CLIENT_ID || "";
 export const SOCIAL_WALLET_AUTH_CLIENT_ID = process.env.NEXT_PUBLIC_SOCIAL_WALLET_AUTH_CLIENT_ID || "";

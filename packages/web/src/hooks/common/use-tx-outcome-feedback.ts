@@ -4,6 +4,7 @@ import { BROADCAST_ERROR_VALUE } from "@common/errors/broadcast/broadcast-error"
 import type { DexEventType } from "@repositories/common";
 import { WalletState } from "@states/index";
 import type { TxOutcome } from "@utils/tx-outcome";
+import { isAdenaWalletType } from "src/types/wallet.types";
 
 import { useBroadcastHandler } from "./use-broadcast-handler";
 import { useClearModal } from "./use-clear-modal";
@@ -22,7 +23,7 @@ interface TxFeedbackOptions {
 
 /** Transaction feedback for one submission. */
 export interface TxFeedback {
-  /** Opens the pending modal for Adena only. The social wallet shows its own approval modal. */
+  /** Opens the pending modal for Adena (extension and mobile) only. The social wallet shows its own approval modal. */
   showPending(messageData: TxMessageData): void;
   /** Opens the result modal for the outcome. */
   showResult(outcome: TxOutcome, messageData?: TxMessageData): void;
@@ -49,7 +50,7 @@ export function useTxOutcomeFeedback({
     const { broadcastLoading, broadcastSuccess, broadcastError, broadcastRejected } = beginBroadcast();
 
     function showPending(messageData: TxMessageData) {
-      if (store.get(WalletState.client)?.getWalletType() !== "ADENA") {
+      if (!isAdenaWalletType(store.get(WalletState.client)?.getWalletType())) {
         return;
       }
       broadcastLoading(getMessage(event, "pending", messageData));

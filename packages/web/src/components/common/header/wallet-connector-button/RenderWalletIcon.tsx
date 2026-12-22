@@ -1,7 +1,7 @@
 import React from "react";
 import { useTheme } from "@emotion/react";
 
-import { WalletTypeState } from "src/types/wallet.types";
+import { isAdenaWalletType, WalletTypeState } from "src/types/wallet.types";
 
 import IconAdenaLogo from "@components/common/icons/defaultIcon/IconAdenaLogo";
 import IconGoogleLogo from "@components/common/icons/defaultIcon/IconGoogleLogo";
@@ -32,7 +32,7 @@ const RenderWalletIcon = ({ isSwitchNetwork, walletType }: RenderWalletIconProps
     }
   }
 
-  if (walletType.type === "ADENA") return <IconAdenaLogo className="render-wallet-icon" />;
+  if (isAdenaWalletType(walletType.type)) return <IconAdenaLogo className="render-wallet-icon" />;
 
   // UI while loading wallet information
   return <div style={{ width: 16, height: 16 }} />;

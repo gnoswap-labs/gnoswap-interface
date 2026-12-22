@@ -13,6 +13,7 @@ import { TransferGRC20TokenRequest, TransferNativeTokenRequest } from "@reposito
 import { CommonState, WalletState } from "@states/index";
 import { formatPoolPairAmount } from "@utils/new-number-utils";
 import { makeDisplayTokenAmountString } from "@utils/token-utils";
+import { isAdenaWalletType } from "src/types/wallet.types";
 
 type Request = TransferGRC20TokenRequest | TransferNativeTokenRequest;
 export type WithdrawResponse = {
@@ -72,7 +73,7 @@ const useSendAsset = () => {
     const walletType = walletClient?.getWalletType();
     const { tokenSymbol, tokenAmount } = buildTokenInfo(request);
 
-    if (walletType === "ADENA") {
+    if (isAdenaWalletType(walletType)) {
       broadcastLoading(
         getMessage(DexEvent.ASSET_SEND, "pending", {
           tokenASymbol: tokenSymbol,

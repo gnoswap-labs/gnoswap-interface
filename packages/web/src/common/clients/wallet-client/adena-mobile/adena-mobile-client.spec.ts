@@ -1,0 +1,97 @@
+import { AdenaMobile, AdenaMobileError } from "@adena-wallet/sdk/mobile";
+
+import { GnoProvider } from "@common/clients/gno-provider/gno-provider";
+import { toTxOutcome } from "@utils/tx-outcome";
+
+import { AdenaMobileClient } from "./adena-mobile-client";
+
+const ACCOUNT = { address: "g1mobile", publicKey: "A09OKtmcNNYLm6YoPJQxqEGK+Gcy", chainId: "dev.gnoswap", expiresAt: 1 };
+
+const setup = (account: typeof ACCOUNT | null = ACCOUNT) => {
+  const mobile = {
+    start: jest.fn(),
+    getState: () => ({ account }),
+    signAndBroadcast: jest.fn(),
+    signArbitrary: jest.fn(),
+    disconnect: jest.fn(),
+  };
+  return { mobile, client: new AdenaMobileClient("default memo", mobile as unknown as AdenaMobile) };
+};
+
+const MESSAGE = { caller: "g1mobile", send: "", pkg_path: "gno.land/r/demo", func: "Swap", args: [1, true, "x"] };
+const REQUEST = { messages: [MESSAGE], gasFee: "1000000", gasWanted: "10000000" };
+
+describe("AdenaMobileClient", () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  it("asks the wallet to send, leaving it the fee, and reports the hash", async () => {
+    const { client, mobile } = setup();
+    mobile.signAndBroadcast.mockResolvedValue({ hash: "HASH", height: "42", committed: true });
+
+    const response = await client.sendTransaction(REQUEST);
+
+    expect(mobile.signAndBroadcast).toHaveBeenCalledWith({
+      messages: [{ type: "/vm.m_call", value: { ...MESSAGE, max_deposit: "", args: ["1", "true", "x"] } }],
+      memo: "default memo",
+    });
+    expect(response).toMatchObject({ code: 0, status: "success", data: { hash: "HASH", height: "42" } });
+  });
+
+  it.each([
+    ["USER_REJECTED", undefined, "rejected", 4000],
+    ["TRANSACTION_FAILED", { hash: "H" }, "failed", 4001],
+    ["TRANSACTION_FAILED", undefined, "error", 4001],
+    // Sent: tracked by its hash, not offered to send again.
+    ["TRANSACTION_PENDING", { hash: "H" }, "success", 0],
+    ["REQUEST_EXPIRED", undefined, "error", 9000],
+    ["NOT_CONNECTED", undefined, "error", 1000],
+  ])("maps %s with %p to a %s outcome", async (code, data, kind, status) => {
+    const { client, mobile } = setup();
+    mobile.signAndBroadcast.mockRejectedValue(new AdenaMobileError(code, "message", data));
+
+    const response = await client.sendTransaction(REQUEST);
+
+    expect(response.code).toBe(status);
+    expect(toTxOutcome(response).kind).toBe(kind);
+  });
+
+  it("signs messages over the relay before the API stops accepting them", async () => {
+    const { client, mobile } = setup();
+    const request = { signer: "g1mobile", data: "text", purpose: "leaderboard.setHidden" };
+    const proof = { signed: {}, signature: {} };
+    mobile.signArbitrary.mockResolvedValueOnce(proof).mockRejectedValueOnce(new AdenaMobileError("USER_REJECTED", "no"));
+
+    expect(await client.signArbitrary(request)).toMatchObject({ code: 0, data: proof });
+    expect(mobile.signArbitrary).toHaveBeenCalledWith(request, { expiresInMs: 240_000 });
+    expect(await client.signArbitrary(request)).toMatchObject({ code: 4000, type: "SIGN_REJECTED", data: null });
+  });
+
+  it("reads the account from the chain", async () => {
+    const getAccount = jest.fn().mockResolvedValueOnce({
+      BaseAccount: { coins: "5ugnot", account_number: "7", sequence: "9007199254740993" },
+    });
+    jest.spyOn(GnoProvider, "create").mockResolvedValue({ getAccount } as unknown as GnoProvider);
+    const { client } = setup();
+
+    expect(await client.getAccount()).toMatchObject({
+      code: 0,
+      data: {
+        status: "ACTIVE", address: "g1mobile", chainId: "dev.gnoswap", accountNumber: "7", sequence: "9007199254740993",
+        publicKey: { "@type": "/tm.PubKeySecp256k1", value: ACCOUNT.publicKey },
+      },
+    });
+
+    getAccount.mockRejectedValueOnce(Object.assign(new Error("new"), { name: "AccountNotInitializedError" }));
+    expect(await client.getAccount()).toMatchObject({
+      code: 0, data: { status: "IN_ACTIVE", address: "g1mobile", chainId: "dev.gnoswap" },
+    });
+  });
+
+  it("reports a missing session instead of starting a pairing", async () => {
+    const { client } = setup(null);
+
+    expect(client.existsWallet()).toBe(false);
+    expect(await client.addEstablishedSite()).toMatchObject({ code: 1000, type: "NOT_CONNECTED" });
+    expect(await client.getAccount()).toMatchObject({ code: 1000, type: "NOT_CONNECTED" });
+  });
+});

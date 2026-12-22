@@ -4,7 +4,8 @@ import { QRCodeContainer } from "./QRCode.styled";
 type Props = {
   text: string;
   size: number;
-  logo: string;
+  /** Drawn over the center; none when left out. */
+  logo?: string;
 };
 
 export const QRCodeGenerator = ({ text, size = 200, logo }: Props) => {
@@ -13,14 +14,9 @@ export const QRCodeGenerator = ({ text, size = 200, logo }: Props) => {
       <QRCodeSVG
         value={text}
         size={size}
-        imageSettings={{
-          src: logo,
-          x: undefined,
-          y: undefined,
-          height: 24,
-          width: 24,
-          excavate: false,
-        }}
+        imageSettings={
+          logo ? { src: logo, x: undefined, y: undefined, height: 24, width: 24, excavate: false } : undefined
+        }
       />
     </QRCodeContainer>
   );
