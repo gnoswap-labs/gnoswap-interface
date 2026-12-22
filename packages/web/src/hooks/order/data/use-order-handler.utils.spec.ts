@@ -6,7 +6,6 @@ import {
   calculateMaxExecutionCount,
   calculateMakingAmount,
   calculateTakingAmount,
-  clampExecutionCount,
   getAvailableDcaIntervals,
   getAvailableExpiryOptions,
   getDcaEffectiveMinAmountPerExecution,
@@ -119,13 +118,6 @@ describe("use-order-handler.utils", () => {
       expect(calculateMaxExecutionCount("", 1000)).toBe(1000);
       expect(calculateMaxExecutionCount("0", 1000)).toBe(1000);
     });
-  });
-
-  it("clamps Over into [2, max]", () => {
-    expect(clampExecutionCount(1, 10)).toBe(2);
-    expect(clampExecutionCount(20, 10)).toBe(10);
-    expect(clampExecutionCount(5.7, 10)).toBe(5);
-    expect(clampExecutionCount(5, 1)).toBe(2);
   });
 
   describe("calculateAmountPerExecution", () => {

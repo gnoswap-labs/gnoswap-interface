@@ -40,6 +40,7 @@ const mockState: {
   realDebounce: boolean;
   /** Answers the schedule refetch made right before sending; resolves at once by default. */
   refetchSchedule: (() => Promise<unknown>) | null;
+  connected: boolean;
   balance: string;
   modalOpened: boolean;
   closeModal: jest.Mock;
@@ -56,6 +57,7 @@ const mockState: {
   scheduleIntervals: [],
   realDebounce: false,
   refetchSchedule: null,
+  connected: true,
   balance: "1000",
   modalOpened: false,
   closeModal: jest.fn(),
@@ -91,7 +93,7 @@ jest.mock("./use-order-form-common", () => ({
   getOrderButtonText: (state: string, _: unknown, placeOrderText: string) =>
     state === "PLACE_ORDER" ? placeOrderText : state,
   useOrderFormCommon: () => ({
-    connected: true,
+    connected: mockState.connected,
     isSwitchNetwork: false,
     switchNetwork: jest.fn(),
     copied: false,
@@ -162,6 +164,7 @@ const PRICE_LIMIT = { minOutputPerInputX128: "3402823669209384634633746074317682
 const SUPPORTED_PAIR = { minAmountPerExecution: "1", priceLimit: PRICE_LIMIT, supported: true };
 
 beforeEach(() => {
+  mockState.connected = true;
   mockState.pair = SUPPORTED_PAIR;
   mockState.pairError = false;
   mockState.refetchPair = jest.fn();
@@ -308,26 +311,29 @@ describe("useDcaOrderHandler execution count cap", () => {
     mockState.config = undefined;
   });
 
-  it("never schedules, confirms or sends a restored count above the realm max", async () => {
-    const result = renderWithPair(tokenB);
+  it.each(["", "0", "1", "11", "999999999999999999999999"])(
+    "preserves count %p without scheduling or confirming it",
+    count => {
+      const result = renderWithPair(tokenB);
+      mockState.scheduleCounts = [];
 
-    // A shared link restores `count` straight into the state, without the input's blur clamp.
-    act(() => result.current.setExecutionCountInput("11"));
+      act(() => result.current.setExecutionCountInput(count));
 
-    expect(result.current.executionCountInput).toBe("10");
-    expect(result.current.buttonState).toBe("PLACE_ORDER");
-    expect(Math.max(...mockState.scheduleCounts)).toBeLessThanOrEqual(10);
+      expect(result.current.executionCountInput).toBe(count);
+      expect(result.current.buttonState).toBe("INVALID_EXECUTION_COUNT");
+      expect(result.current.validationMessage).toBe("Swap:dca.over: 2–10");
+      expect(mockState.scheduleCounts).toEqual([]);
+      act(() => result.current.onClickButton());
+      render(<>{mockState.renderConfirm?.()}</>);
+      expect(mockState.confirmProps).toBeNull();
+      expect(mockSendCreateDcaOrder).not.toHaveBeenCalled();
 
-    render(<>{mockState.renderConfirm?.()}</>);
-    expect(mockState.confirmProps?.summary.executionCount).toBe(10);
-
-    await act(async () => {
-      mockState.confirmProps?.confirm();
-      await Promise.resolve();
-    });
-    expect(mockSendCreateDcaOrder).toHaveBeenCalledTimes(1);
-    expect(mockSendCreateDcaOrder.mock.calls[0][0]).toMatchObject({ executionCount: 10 });
-  });
+      act(() => result.current.changeExecutionCount("10"));
+      expect(result.current.buttonState).toBe("PLACE_ORDER");
+      expect(result.current.validationMessage).toBeUndefined();
+      expect(mockState.scheduleCounts).toContain(10);
+    },
+  );
 
   it("blocks a count above the sell-based cap as Amount Too Low", () => {
     const { result } = renderHook(() => useDcaOrderHandler(), { wrapper });
@@ -338,7 +344,23 @@ describe("useDcaOrderHandler execution count cap", () => {
     act(() => result.current.setExecutionCountInput("8"));
 
     expect(result.current.maxExecutionCount).toBe(5);
+    expect(result.current.executionCountInput).toBe("8");
     expect(result.current.buttonState).toBe("AMOUNT_TOO_LOW");
+    expect(result.current.validationMessage).toBe("Swap:dca.minTrading");
+  });
+
+  it("validates the minimum before login and clears the error once the amount fits", () => {
+    mockState.connected = false;
+    const result = renderWithPair(tokenB);
+    act(() => result.current.changeSellAmount("0.000005"));
+    act(() => result.current.changeExecutionCount("8"));
+
+    expect(result.current.buttonState).toBe("WALLET_LOGIN");
+    expect(result.current.validationMessage).toBe("Swap:dca.minTrading");
+
+    act(() => result.current.changeSellAmount("0.000008"));
+    expect(result.current.buttonState).toBe("WALLET_LOGIN");
+    expect(result.current.validationMessage).toBeUndefined();
   });
 });
 
@@ -561,7 +583,7 @@ describe("useDcaOrderHandler pair settings", () => {
     const result = renderOrder();
 
     expect(result.current.buttonState).toBe("AMOUNT_TOO_LOW");
-    expect(result.current.minTradingText).toBe("Swap:dca.minTrading");
+    expect(result.current.validationMessage).toBe("Swap:dca.minTrading");
     // floor(10,000,000 / 6,000,000) rounds fit the per-token minimum.
     expect(result.current.maxExecutionCount).toBe(1);
   });

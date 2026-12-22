@@ -52,18 +52,22 @@ export const Default: Story = {
     executionCountInput: "2",
     maxExecutionCount: 30,
     changeExecutionCount: fn(),
-    commitExecutionCount: fn(),
     summary: { ...STORY_DCA_ORDER_SUMMARY, sellAmount: "1500", executionCount: 2, amountPerOrder: "750" },
     buttonState: "PLACE_ORDER",
     buttonText: "Place Order",
-    minTradingText: "Minimum 0.000001 GNS per order",
     onClickButton: fn(),
   },
 };
 
 export const AmountTooLow: Story = {
   ...Default,
-  args: { ...Default.args, executionCountInput: "40", buttonState: "AMOUNT_TOO_LOW", buttonText: "Amount Too Low" },
+  args: {
+    ...Default.args,
+    executionCountInput: "40",
+    buttonState: "AMOUNT_TOO_LOW",
+    buttonText: "Amount Too Low",
+    validationMessage: "Minimum 50 GNS per order",
+  },
 };
 
 export const WalletLogin: Story = {

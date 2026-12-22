@@ -33,6 +33,7 @@ export type OrderButtonState =
   | "ORDER_PAUSED"
   | "SELECT_TOKEN"
   | "ENTER_AMOUNT"
+  | "INVALID_EXECUTION_COUNT"
   | "INSUFFICIENT_BALANCE"
   | "INSUFFICIENT_LIQUIDITY"
   | "NO_WHITELISTED_POOL"
@@ -69,6 +70,7 @@ export interface OrderButtonStateParams {
    */
   isPoolCheckFailed?: boolean;
   isAmountTooLow: boolean;
+  isExecutionCountInvalid?: boolean;
 }
 
 export function getOrderButtonState({
@@ -83,6 +85,7 @@ export function getOrderButtonState({
   hasWhitelistedPool = true,
   isPoolCheckFailed = false,
   isAmountTooLow,
+  isExecutionCountInvalid = false,
 }: OrderButtonStateParams): OrderButtonState {
   if (!connected) return "WALLET_LOGIN";
   if (isSwitchNetwork) return "SWITCH_NETWORK";
@@ -91,6 +94,7 @@ export function getOrderButtonState({
 
   const amountBN = BigNumber(amount || 0);
   if (!amountBN.isFinite() || amountBN.isLessThanOrEqualTo(0)) return "ENTER_AMOUNT";
+  if (isExecutionCountInvalid) return "INVALID_EXECUTION_COUNT";
 
   const requiredAmountBN = BigNumber(requiredAmount || 0);
   const balanceBN = BigNumber(`${balance}`.replace(/,/g, ""));
@@ -190,13 +194,6 @@ export function calculateMaxExecutionCount(
 /** Whether a DCA count is one the realm accepts: `[2, maxExecutionCount]`. */
 export function isExecutionCountWithinLimit(count: number, maxExecutionCount: number): boolean {
   return Number.isInteger(count) && count >= MIN_DCA_EXECUTION_COUNT && count <= maxExecutionCount;
-}
-
-/** Clamps an `Over` value into `[2, max]`. A max below 2 still allows 2 so the form can say why. */
-export function clampExecutionCount(count: number, maxExecutionCount: number): number {
-  if (!Number.isFinite(count)) return MIN_DCA_EXECUTION_COUNT;
-  const max = Math.max(MIN_DCA_EXECUTION_COUNT, maxExecutionCount);
-  return Math.min(max, Math.max(MIN_DCA_EXECUTION_COUNT, Math.floor(count)));
 }
 
 /** Raw amount sold per execution: `floor(total / count)`. The remainder is never sent. */

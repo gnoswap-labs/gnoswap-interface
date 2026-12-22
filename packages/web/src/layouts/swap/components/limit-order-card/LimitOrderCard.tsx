@@ -344,7 +344,7 @@ const LimitOrderCard: React.FC<LimitOrderCardProps> = ({
       <OrderFormButton
         state={buttonState}
         text={buttonText}
-        minTradingText={minTradingText}
+        validationMessage={buttonState === "AMOUNT_TOO_LOW" ? minTradingText : undefined}
         onClick={onClickButton}
         onClickMax={fillMaxAmount}
         loadingMaxAmount={loadingMaxAmount}

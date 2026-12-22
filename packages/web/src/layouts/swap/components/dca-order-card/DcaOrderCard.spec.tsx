@@ -126,11 +126,9 @@ const renderCard = (props: Partial<DcaOrderCardProps> = {}, { controlled = false
     executionCountInput: "2",
     maxExecutionCount: 30,
     changeExecutionCount: jest.fn(),
-    commitExecutionCount: jest.fn(),
     summary,
     buttonState: "PLACE_ORDER",
     buttonText: "Place Order",
-    minTradingText: "Minimum 0.000001 GNS per order",
     onClickButton: jest.fn(),
   };
   const element = (overrides: Partial<DcaOrderCardProps> = {}) => {
@@ -213,7 +211,12 @@ describe("DcaOrderCard", () => {
 
   it("disables the button and explains the minimum when the amount is too low", () => {
     const onClickButton = jest.fn();
-    renderCard({ buttonState: "AMOUNT_TOO_LOW", buttonText: "Amount Too Low", onClickButton });
+    renderCard({
+      buttonState: "AMOUNT_TOO_LOW",
+      buttonText: "Amount Too Low",
+      validationMessage: "Minimum 0.000001 GNS per order",
+      onClickButton,
+    });
 
     const button = screen.getByRole("button", { name: "Amount Too Low" });
     expect(button).toBeDisabled();
@@ -222,12 +225,24 @@ describe("DcaOrderCard", () => {
     expect(onClickButton).not.toHaveBeenCalled();
   });
 
-  it("commits the Over value on blur", () => {
-    const commitExecutionCount = jest.fn();
-    renderCard({ commitExecutionCount });
+  it("keeps an invalid Over value on blur and Enter and explains the minimum before wallet login", () => {
+    const onClickButton = jest.fn();
+    renderCard({
+      connectedWallet: false,
+      executionCountInput: "100",
+      buttonState: "WALLET_LOGIN",
+      buttonText: "Wallet Login",
+      validationMessage: "Minimum 0.000001 GNS per order",
+      onClickButton,
+    });
 
-    fireEvent.blur(screen.getByLabelText("Swap:dca.over"));
-    expect(commitExecutionCount).toHaveBeenCalled();
+    const over = screen.getByLabelText("Swap:dca.over");
+    fireEvent.keyDown(over, { key: "Enter" });
+    fireEvent.blur(over);
+    expect(over).toHaveValue("100");
+    expect(screen.getByRole("status")).toHaveTextContent("Minimum 0.000001 GNS per order");
+    fireEvent.click(screen.getByRole("button", { name: "Wallet Login" }));
+    expect(onClickButton).toHaveBeenCalledTimes(1);
   });
 
   it("offers no slippage setting, which a DCA order does not take", () => {

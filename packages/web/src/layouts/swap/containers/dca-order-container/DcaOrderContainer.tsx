@@ -60,11 +60,10 @@ const DcaOrderContainer: React.FC<DcaOrderContainerProps> = ({ swapType, changeS
       executionCountInput={handler.executionCountInput}
       maxExecutionCount={handler.maxExecutionCount}
       changeExecutionCount={handler.changeExecutionCount}
-      commitExecutionCount={handler.commitExecutionCount}
       summary={handler.summary}
       buttonState={handler.buttonState}
       buttonText={handler.buttonText}
-      minTradingText={handler.minTradingText}
+      validationMessage={handler.validationMessage}
       onClickButton={handler.onClickButton}
     />
   );

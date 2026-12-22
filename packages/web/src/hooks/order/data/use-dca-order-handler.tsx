@@ -31,7 +31,6 @@ import {
   calculateAmountPerExecution,
   calculateMaxExecutionCount,
   calculateUsdValue,
-  clampExecutionCount,
   DEFAULT_MAX_DCA_EXECUTION_COUNT,
   getAvailableDcaIntervals,
   getDcaEffectiveMinAmountPerExecution,
@@ -41,6 +40,7 @@ import {
   isDcaAmountTooLow,
   isDcaPairSupported,
   isExecutionCountWithinLimit,
+  MIN_DCA_EXECUTION_COUNT,
 } from "./use-order-handler.utils";
 import { useOrderTransaction } from "./use-order-transaction";
 
@@ -139,44 +139,30 @@ export const useDcaOrderHandler = () => {
     [config?.maxExecutionCount, minAmountPerExecution, sellAmountRaw],
   );
 
-  /**
-   * The realm's own cap. The input can hold any count (a shared link or restored
-   * state sets it without the blur clamp), so the effective count is clamped to
-   * it before anything is quoted, scheduled, confirmed or sent. The sell-based
-   * cap `floor(sell / minAmountPerExecution)` needs no clamp here: above it one
-   * execution sells less than the minimum, which AMOUNT_TOO_LOW already blocks.
-   */
   const realmMaxExecutionCount = config?.maxExecutionCount ?? DEFAULT_MAX_DCA_EXECUTION_COUNT;
-  const executionCount = clampExecutionCount(Math.floor(Number(executionCountInput)), realmMaxExecutionCount);
-
-  // Bring a restored count above the realm cap back into the field once the config is known.
-  useEffect(() => {
-    if (!config) return;
-    if (Number(executionCountInput) > realmMaxExecutionCount) {
-      setExecutionCountInput(`${realmMaxExecutionCount}`);
-    }
-  }, [config, executionCountInput, realmMaxExecutionCount, setExecutionCountInput]);
+  const executionCount = Number(executionCountInput);
+  const isExecutionCountValid = isExecutionCountWithinLimit(executionCount, realmMaxExecutionCount);
 
   const amountPerExecutionRaw = useMemo(() => {
-    if (!tokenA) return "0";
+    if (!tokenA || !isExecutionCountValid) return "0";
     return calculateAmountPerExecution(sellAmountRaw, executionCount);
-  }, [executionCount, sellAmountRaw, tokenA]);
+  }, [executionCount, isExecutionCountValid, sellAmountRaw, tokenA]);
 
   const amountPerExecution = tokenA ? toDisplayAmount(tokenA, amountPerExecutionRaw) : "0";
 
   /** What is escrowed. Differs from the typed amount when it does not split evenly. */
   const actualSellAmount = useMemo(() => {
-    if (!tokenA || !sellAmount) return null;
+    if (!tokenA || !sellAmount || !isExecutionCountValid) return null;
     const actual = makeDisplayTokenAmountString(tokenA, getDcaDepositAmount(amountPerExecutionRaw, executionCount));
     if (!actual || BigNumber(actual).isEqualTo(sellAmount)) return null;
     return actual;
-  }, [amountPerExecutionRaw, executionCount, sellAmount, tokenA]);
+  }, [amountPerExecutionRaw, executionCount, isExecutionCountValid, sellAmount, tokenA]);
 
   // Quote one execution to show the rate and detect a missing pool.
   const debouncedAmountPerExecution = useDebounce(amountPerExecution, INPUT_DEBOUNCE_MS);
   const quoteAmount = BigNumber(debouncedAmountPerExecution).isGreaterThan(0) ? debouncedAmountPerExecution : "1";
   const { data: routes } = useGetRoutes(
-    tokenA && tokenB && !isSameToken
+    tokenA && tokenB && !isSameToken && isExecutionCountValid
       ? { inputToken: tokenA, outputToken: tokenB, tokenAmount: quoteAmount, exactType: "EXACT_IN" }
       : null,
     { refetchInterval: QUOTE_REFETCH_INTERVAL },
@@ -254,7 +240,7 @@ export const useDcaOrderHandler = () => {
 
   const currentScheduleRequest = useMemo(
     () =>
-      tokenA && tokenB && !isSameToken
+      tokenA && tokenB && !isSameToken && isExecutionCountValid
         ? {
             inputToken: getSwapTokenPath(tokenA),
             outputToken: getSwapTokenPath(tokenB),
@@ -262,7 +248,7 @@ export const useDcaOrderHandler = () => {
             executionCount,
           }
         : null,
-    [executionCount, interval, isSameToken, tokenA, tokenB],
+    [executionCount, interval, isExecutionCountValid, isSameToken, tokenA, tokenB],
   );
   const scheduleRequest = useDebounce(currentScheduleRequest, INPUT_DEBOUNCE_MS);
   const {
@@ -286,13 +272,19 @@ export const useDcaOrderHandler = () => {
     MIN_GNOT_DEPOSIT_AMOUNT,
   );
   const isAmountTooLow =
-    BigNumber(sellAmount || 0).isGreaterThan(0) && isDcaAmountTooLow(amountPerExecutionRaw, minOrderAmountPerExecution);
-  const minTradingText = tokenA
-    ? t("Swap:dca.minTrading", {
-        amount: toDisplayAmount(tokenA, minOrderAmountPerExecution),
-        symbol: tokenA.displaySymbol,
-      })
-    : "";
+    isExecutionCountValid &&
+    BigNumber(sellAmount || 0).isGreaterThan(0) &&
+    isDcaAmountTooLow(amountPerExecutionRaw, minOrderAmountPerExecution);
+  const minTradingText =
+    isAmountTooLow && tokenA
+      ? t("Swap:dca.minTrading", {
+          amount: toDisplayAmount(tokenA, minOrderAmountPerExecution),
+          symbol: tokenA.displaySymbol,
+        })
+      : undefined;
+  const validationMessage = isExecutionCountValid
+    ? minTradingText
+    : `${t("Swap:dca.over")}: ${MIN_DCA_EXECUTION_COUNT}–${realmMaxExecutionCount}`;
 
   const buttonState = getOrderButtonState({
     connected,
@@ -306,6 +298,7 @@ export const useDcaOrderHandler = () => {
     hasWhitelistedPool: isPairOrderable !== false,
     isPoolCheckFailed,
     isAmountTooLow,
+    isExecutionCountInvalid: !isExecutionCountValid,
   });
 
   const buttonText = getOrderButtonText(buttonState, t, t("Swap:dca.placeOrder"));
@@ -314,7 +307,6 @@ export const useDcaOrderHandler = () => {
     // An unchecked pair (whitelist or pair settings still loading) is never submitted.
     if (buttonState !== "PLACE_ORDER" || !tokenA || !tokenB || !schedule || isPairOrderable !== true) return null;
     if (!isScheduleCurrent) return null;
-    if (!isExecutionCountWithinLimit(executionCount, realmMaxExecutionCount)) return null;
     return {
       inputToken: tokenA,
       outputToken: tokenB,
@@ -330,7 +322,6 @@ export const useDcaOrderHandler = () => {
     interval,
     isPairOrderable,
     isScheduleCurrent,
-    realmMaxExecutionCount,
     schedule,
     tokenA,
     tokenB,
@@ -340,7 +331,9 @@ export const useDcaOrderHandler = () => {
   // current request: while the debounce lags or the query shows the previous request's
   // slot, a CreateOrder built from it would fail simulation and fall back to the flat fee.
   const maxSchedule =
-    isScheduleCurrent && schedule && isSlotWithinInterval(schedule.slotOffset, interval) ? schedule : null;
+    currentScheduleRequest && isScheduleCurrent && schedule && isSlotWithinInterval(schedule.slotOffset, interval)
+      ? schedule
+      : null;
   const isMaxAmountReady = !!maxSchedule;
 
   /**
@@ -371,7 +364,7 @@ export const useDcaOrderHandler = () => {
   );
 
   const summary: DcaOrderSummary | null = useMemo(() => {
-    if (!tokenA || !tokenB) return null;
+    if (!tokenA || !tokenB || !isExecutionCountValid) return null;
     const formattedRate = formatRate(rate);
     return {
       inputToken: tokenA,
@@ -399,6 +392,7 @@ export const useDcaOrderHandler = () => {
     executionCount,
     formatRate,
     formatUsd,
+    isExecutionCountValid,
     interval,
     rate,
     schedule?.estimatedEndAt,
@@ -445,10 +439,6 @@ export const useDcaOrderHandler = () => {
     [setExecutionCountInput],
   );
 
-  const commitExecutionCount = useCallback(() => {
-    setExecutionCountInput(`${clampExecutionCount(Number(executionCountInput), maxExecutionCount)}`);
-  }, [executionCountInput, maxExecutionCount, setExecutionCountInput]);
-
   const copyURL = useCallback(
     () =>
       copyUrl({
@@ -457,9 +447,9 @@ export const useDcaOrderHandler = () => {
         to: tokenB?.path,
         amount: sellAmount,
         interval,
-        count: executionCount,
+        count: executionCountInput,
       }),
-    [copyUrl, executionCount, interval, sellAmount, tokenA?.path, tokenB?.path],
+    [copyUrl, executionCountInput, interval, sellAmount, tokenA?.path, tokenB?.path],
   );
 
   // The request of the latest render, to recheck the form after an await.
@@ -579,7 +569,7 @@ export const useDcaOrderHandler = () => {
     isLoadingConfig,
     buttonState,
     buttonText,
-    minTradingText,
+    validationMessage,
     copied,
     copyURL,
     changeTokenA,
@@ -588,7 +578,6 @@ export const useDcaOrderHandler = () => {
     changeSellAmount,
     changeInterval: setInterval,
     changeExecutionCount,
-    commitExecutionCount,
     setExecutionCountInput,
     onClickButton,
   };
