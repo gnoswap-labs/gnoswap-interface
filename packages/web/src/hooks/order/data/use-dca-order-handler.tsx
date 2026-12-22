@@ -445,7 +445,7 @@ export const useDcaOrderHandler = () => {
         type: SWAP_CARD_TYPE.DCA,
         from: tokenA?.path,
         to: tokenB?.path,
-        amount: sellAmount,
+        amount: sellAmount || undefined,
         interval,
         count: executionCountInput,
       }),
@@ -578,7 +578,6 @@ export const useDcaOrderHandler = () => {
     changeSellAmount,
     changeInterval: setInterval,
     changeExecutionCount,
-    setExecutionCountInput,
     onClickButton,
   };
 };
