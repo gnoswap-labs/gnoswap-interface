@@ -52,7 +52,7 @@ export const useOrderFormCommon = (tokenA: TokenModel | null, tokenB: TokenModel
 
   const copyUrl = useCallback(async (query: Record<string, string | number | null | undefined>) => {
     const params = Object.entries(query)
-      .filter(([, value]) => value !== null && value !== undefined && value !== "")
+      .filter(([, value]) => value !== null && value !== undefined)
       .map(([key, value]) => `${key}=${value}`)
       .join("&");
     await navigator.clipboard.writeText(`${window.location.host}/swap${params ? `?${params}` : ""}`);

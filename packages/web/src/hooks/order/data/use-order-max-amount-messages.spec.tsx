@@ -117,7 +117,7 @@ describe("order Max amount messages", () => {
     const { result } = renderHook(() => useDcaOrderHandler(), { wrapper });
     act(() => result.current.changeTokenA(tokenA));
     act(() => result.current.changeTokenB(tokenB));
-    act(() => result.current.setExecutionCountInput("4"));
+    act(() => result.current.changeExecutionCount("4"));
     // The mocked schedule's slot 120 belongs to a Day interval, not the default Minute.
     act(() => result.current.changeInterval(86400));
 

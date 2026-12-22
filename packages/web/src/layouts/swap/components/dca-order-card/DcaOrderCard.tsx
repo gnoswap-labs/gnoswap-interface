@@ -56,13 +56,11 @@ export interface DcaOrderCardProps {
   executionCountInput: string;
   maxExecutionCount: number;
   changeExecutionCount: (value: string) => void;
-  commitExecutionCount: () => void;
 
   summary: DcaOrderSummary | null;
   buttonState: OrderButtonState;
   buttonText: string;
-  /** Shown under an `Amount Too Low` button: the realm's minimum order. */
-  minTradingText: string;
+  validationMessage?: string;
   onClickButton: () => void;
 }
 
@@ -92,11 +90,10 @@ const DcaOrderCard: React.FC<DcaOrderCardProps> = ({
   executionCountInput,
   maxExecutionCount,
   changeExecutionCount,
-  commitExecutionCount,
   summary,
   buttonState,
   buttonText,
-  minTradingText,
+  validationMessage,
   onClickButton,
 }) => {
   const { t } = useTranslation();
@@ -181,7 +178,6 @@ const DcaOrderCard: React.FC<DcaOrderCardProps> = ({
               value={executionCountInput}
               maxExecutionCount={maxExecutionCount}
               changeValue={changeExecutionCount}
-              commitValue={commitExecutionCount}
             />
           </OrderFieldRow>
           {showDetail && summary && <DcaOrderDetail summary={summary} />}
@@ -190,7 +186,7 @@ const DcaOrderCard: React.FC<DcaOrderCardProps> = ({
       <OrderFormButton
         state={buttonState}
         text={buttonText}
-        minTradingText={minTradingText}
+        validationMessage={validationMessage}
         onClick={onClickButton}
         onClickMax={fillMaxAmount}
         loadingMaxAmount={loadingMaxAmount}
