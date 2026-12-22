@@ -17,6 +17,9 @@ import {
 interface NotificationListProps {
   txsGroupsInformation: TransactionGroupsType[];
   onClearAll: () => void;
+  canClear: boolean;
+  isClearing: boolean;
+  clearFailed: boolean;
   onListToggle: () => void;
   breakpoint: DEVICE_TYPE;
 }
@@ -26,6 +29,9 @@ const NotificationList: React.FC<NotificationListProps> = ({
   onListToggle,
   breakpoint,
   onClearAll,
+  canClear,
+  isClearing,
+  clearFailed,
 }) => {
   const { t } = useTranslation();
   const listRef = useRef<HTMLDivElement | null>(null);
@@ -33,14 +39,18 @@ const NotificationList: React.FC<NotificationListProps> = ({
   return (
     <>
       <NotificationListWrapper
-        emptyData={txsGroupsInformation.length === 0 || !txsGroupsInformation}
+        emptyData={txsGroupsInformation.length === 0}
+        aria-busy={isClearing}
         ref={listRef}
         width={window?.innerWidth}
       >
         <NotificationHeader>
           <span className="notification-title">{t("Modal:notif.title")}</span>
-          <ClearButton onClick={onClearAll}>{t("Modal:notif.clear")}</ClearButton>
+          <ClearButton type="button" onClick={onClearAll} disabled={!canClear}>
+            {t("Modal:notif.clear")}
+          </ClearButton>
         </NotificationHeader>
+        {clearFailed && <NoDataText role="alert">{t("Modal:notif.clearFailed")}</NoDataText>}
         {txsGroupsInformation.length > 0 ? (
           <div className="list-container">
             <div className="list-content">
@@ -50,9 +60,7 @@ const NotificationList: React.FC<NotificationListProps> = ({
             </div>
           </div>
         ) : (
-          <>
-            <NoDataText>{t("Modal:notif.empty")}</NoDataText>
-          </>
+          <NoDataText role="status">{t(isClearing ? "Modal:notif.clearing" : "Modal:notif.empty")}</NoDataText>
         )}
       </NotificationListWrapper>
       <Overlay onClick={onListToggle} />

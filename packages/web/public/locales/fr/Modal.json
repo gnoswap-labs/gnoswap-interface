@@ -342,6 +342,8 @@
       }
     },
     "clear": "Tout effacer",
+    "clearFailed": "Impossible d’effacer les notifications. Réessayez.",
+    "clearing": "Effacement des notifications…",
     "empty": "Pas de données",
     "group": {
       "greaterMonth": "Il y a plus d'un mois",

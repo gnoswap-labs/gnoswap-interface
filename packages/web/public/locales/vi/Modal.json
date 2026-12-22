@@ -342,6 +342,8 @@
       }
     },
     "clear": "Xóa tất cả",
+    "clearFailed": "Không thể xóa thông báo. Vui lòng thử lại.",
+    "clearing": "Đang xóa thông báo…",
     "empty": "Không có dữ liệu",
     "group": {
       "greaterMonth": "Hơn một tháng trước",

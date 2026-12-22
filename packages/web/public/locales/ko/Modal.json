@@ -342,6 +342,8 @@
       }
     },
     "clear": "모두 지우기",
+    "clearFailed": "알림을 지우지 못했습니다. 다시 시도해 주세요.",
+    "clearing": "알림을 지우는 중…",
     "empty": "데이터 없음",
     "group": {
       "greaterMonth": "한 달 이상 전",

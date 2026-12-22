@@ -342,6 +342,8 @@
       }
     },
     "clear": "清除全部",
+    "clearFailed": "无法清除通知，请重试。",
+    "clearing": "正在清除通知…",
     "empty": "没有数据",
     "group": {
       "greaterMonth": "一个多月前",
