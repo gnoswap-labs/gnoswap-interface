@@ -12,7 +12,7 @@ import {
   GNOSWAP_WALLET_TYPE_KEY,
   SOCIAL_WALLET_MODAL_SHOWN_IN_SESSION,
 } from "@states/common";
-import { SocialLoginType } from "src/types/wallet.types";
+import { isAdenaWalletType, SocialLoginType, WalletType } from "src/types/wallet.types";
 import { IS_SOCIAL_LOGIN_DISABLED } from "@constants/common.constant";
 import { useConnectedSocialWalletModal } from "@hooks/wallet/ui/use-connected-social-wallet-modal";
 // import { useConnectWalletErrorModal } from "@hooks/wallet/ui/use-connect-wallet-error-modal";
@@ -69,7 +69,8 @@ export const SocialWalletProvider = ({ children }: { children: React.ReactNode }
         setConnectingState("loading");
       }
       const socialWallet = await SocialWalletClient.createSocialWalletClient(loginType, email);
-      if (sessionStorage.getItem(GNOSWAP_WALLET_TYPE_KEY) !== "ADENA" && socialWallet !== null) {
+      const savedWalletType = sessionStorage.getItem(GNOSWAP_WALLET_TYPE_KEY) as WalletType | null;
+      if (!isAdenaWalletType(savedWalletType) && socialWallet !== null) {
         sessionStorage.setItem(GNOSWAP_WALLET_TYPE_KEY, "SOCIAL_WALLET");
         sessionStorage.setItem(GNOSWAP_SOCIAL_LOGIN_TYPE_KEY, loginType);
         socialWallet.initSocialWallet(loginType, email);

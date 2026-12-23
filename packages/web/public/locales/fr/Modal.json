@@ -277,6 +277,17 @@
     "orderDetails": "Détails de la commande",
     "title": "Confirmer l'ordre stop"
   },
+  "connectAdenaMobile": {
+    "approve": "Approuvez la connexion dans Adena, puis revenez ici.",
+    "expired": "Adena n'a pas répondu à temps. Veuillez réessayer.",
+    "failed": "Impossible de se connecter à Adena Mobile. Veuillez réessayer.",
+    "install": "Obtenir Adena Mobile",
+    "open": "Ouvrir Adena",
+    "preparing": "Préparation de la connexion…",
+    "rejected": "La connexion a été refusée dans Adena.",
+    "scan": "Scannez ce code QR avec Adena Mobile.",
+    "title": "Connecter Adena Mobile"
+  },
   "connectWallet": {
     "failed": {
       "desc": "La tentative de connexion a échoué. Veuillez réessayer.",

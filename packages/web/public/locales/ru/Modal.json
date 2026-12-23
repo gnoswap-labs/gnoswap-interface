@@ -277,6 +277,17 @@
     "orderDetails": "Детали заказа",
     "title": "Подтвердить стоп-ордер"
   },
+  "connectAdenaMobile": {
+    "approve": "Подтвердите подключение в Adena и вернитесь сюда.",
+    "expired": "Adena не ответила вовремя. Попробуйте ещё раз.",
+    "failed": "Не удалось подключиться к Adena Mobile. Попробуйте ещё раз.",
+    "install": "Установить Adena Mobile",
+    "open": "Открыть Adena",
+    "preparing": "Подготовка подключения…",
+    "rejected": "Подключение отклонено в Adena.",
+    "scan": "Отсканируйте этот QR-код в Adena Mobile.",
+    "title": "Подключить Adena Mobile"
+  },
   "connectWallet": {
     "failed": {
       "desc": "Попытка подключения не удалась. Пожалуйста, попробуйте еще раз.",

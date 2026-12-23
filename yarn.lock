@@ -5,9 +5,9 @@ __metadata:
   version: 10
   cacheKey: 10
 
-"@adena-wallet/sdk@npm:^0.2.0":
-  version: 0.2.0
-  resolution: "@adena-wallet/sdk@npm:0.2.0"
+"@adena-wallet/sdk@npm:0.3.0":
+  version: 0.3.0
+  resolution: "@adena-wallet/sdk@npm:0.3.0"
   dependencies:
     "@babel/runtime": "npm:7.29.17"
     "@bufbuild/protobuf": "npm:2.17.0"
@@ -15,11 +15,12 @@ __metadata:
     "@cosmjs/encoding": "npm:0.39.0"
     "@gnolang/gno-js-client": "npm:4.0.0"
     "@gnolang/tm2-js-client": "npm:4.0.0"
+    "@noble/ciphers": "npm:2.4.0"
     "@noble/curves": "npm:2.4.0"
     "@noble/hashes": "npm:2.4.0"
     "@web3auth/no-modal": "npm:11.4.3"
     viem: "npm:2.58.8"
-  checksum: 10/93f7ff4bc6ca4006a73920d24c14be9329284dc65e906fd020e9fe81640e45f4c97b5f2a634f2afb553d152d76b8dacb5456bf5f8708522ea11ac9fe53f2669c
+  checksum: 10/98630549ad226607dec2746bf5f77143b3f23801eb5557468decaab6a96098b12c55a174893fe74e0b7656d4964c02160356c92c31947d4863e463ff71f19a19
   languageName: node
   linkType: hard
 
@@ -3767,7 +3768,7 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "@gnoswap-labs/web@workspace:packages/web"
   dependencies:
-    "@adena-wallet/sdk": "npm:^0.2.0"
+    "@adena-wallet/sdk": "npm:0.3.0"
     "@babel/core": "npm:^7.22.0"
     "@babel/preset-env": "npm:7.29.17"
     "@babel/preset-typescript": "npm:7.29.17"
@@ -5008,7 +5009,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@noble/ciphers@npm:^2.1.1":
+"@noble/ciphers@npm:2.4.0, @noble/ciphers@npm:^2.1.1":
   version: 2.4.0
   resolution: "@noble/ciphers@npm:2.4.0"
   checksum: 10/7ab9e5d892293d047232b4340956d93b022e6cf8cc2fd547df9cd4be5d286cd962d69947bcc99a2d99db02098225c4627cfd26ae78517f17a7bcfbc077ab1c6d

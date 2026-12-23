@@ -48,6 +48,7 @@ import {
 import { formatTokenExchangeRate } from "@utils/stake-position-utils";
 import { priceToNearTick, tickToPrice } from "@utils/swap-utils";
 import { makeDisplayTokenAmountString, withTokenRouteMetadata } from "@utils/token-utils";
+import { isAdenaWalletType } from "src/types/wallet.types";
 
 export interface IPriceRange {
   tokenARatioStr: string;
@@ -701,7 +702,7 @@ export const useRepositionHandle = () => {
       );
       // RepositionBroadcastProgress shows rejections and failures.
       if (result?.code === 0) {
-        const message = walletType === "ADENA"
+        const message = isAdenaWalletType(walletType)
           ? getMessage(DexEvent.REPOSITION, "success", messageData, result.data?.hash)
           : { title: "Reposition Complete", txHash: result.data?.hash };
         broadcastSuccess(message, () => router.back());

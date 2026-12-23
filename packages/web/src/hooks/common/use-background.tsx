@@ -3,6 +3,9 @@ import { useAtom } from "jotai";
 
 import { useWallet } from "@hooks/wallet/data/use-wallet";
 import { useAdenaAccountResync } from "@hooks/wallet/data/use-adena-account-resync";
+import { useAdenaMobileResumedConnect } from "@hooks/wallet/data/use-adena-mobile-resumed-connect";
+import { useAdenaMobileResumedAnswer } from "@hooks/wallet/data/use-adena-mobile-resumed-answer";
+import { useAdenaMobileSession } from "@hooks/wallet/data/use-adena-mobile-session";
 import { CommonState, EarnState, LaunchpadState, WalletState } from "@states/index";
 import { useTokenData } from "@hooks/token/data/use-token-data";
 import useRouter from "@hooks/common/use-custom-router";
@@ -11,7 +14,7 @@ import { useLoading } from "./use-loading";
 import { useSocialWalletContext } from "./use-social-wallet-context";
 import { GNOSWAP_SOCIAL_LOGIN_TYPE_KEY, GNOSWAP_WALLET_TYPE_KEY } from "@states/common";
 import { useAutoDisconnect } from "./use-auto-disconnect";
-import { SocialLoginType, WalletType } from "src/types/wallet.types";
+import { isAdenaWalletType, SocialLoginType, WalletType } from "src/types/wallet.types";
 
 export const useBackground = () => {
   const router = useRouter();
@@ -21,6 +24,8 @@ export const useBackground = () => {
     connectAccount: connectAdenaAccount,
     updateWalletEvents,
     resyncAdenaAccount,
+    connectAdenaMobileClient,
+    disconnectWallet,
   } = useWallet();
   const { connect: connectSocialAccount, connectingState } = useSocialWalletContext();
   const [walletClient] = useAtom(WalletState.client);
@@ -99,7 +104,7 @@ export const useBackground = () => {
   }
 
   function parseWalletType(raw: string | null): WalletType | null {
-    return raw === "ADENA" || raw === "SOCIAL_WALLET" ? raw : null;
+    return raw === "ADENA" || raw === "ADENA_MOBILE" || raw === "SOCIAL_WALLET" ? raw : null;
   }
 
   function parseSocialLoginType(raw: string | null): SocialLoginType | null {
@@ -131,7 +136,11 @@ export const useBackground = () => {
       const savedWalletType = parseWalletType(sessionStorage.getItem(GNOSWAP_WALLET_TYPE_KEY));
       const savedSocialLoginType = parseSocialLoginType(sessionStorage.getItem(GNOSWAP_SOCIAL_LOGIN_TYPE_KEY));
 
-      if (isAdenaWallet(savedWalletType) || isSocialWallet(savedWalletType, savedSocialLoginType)) {
+      if (
+        savedWalletType === "ADENA_MOBILE" ||
+        isAdenaWallet(savedWalletType) ||
+        isSocialWallet(savedWalletType, savedSocialLoginType)
+      ) {
         initSession();
       }
     };
@@ -166,7 +175,7 @@ export const useBackground = () => {
     const handleWalletConnection = async () => {
       const walletType = walletClient.getWalletType();
 
-      if (walletType === "ADENA") {
+      if (isAdenaWalletType(walletType)) {
         await connectAdenaAccount();
       }
 
@@ -201,6 +210,12 @@ export const useBackground = () => {
   useAutoDisconnect();
 
   useAdenaAccountResync(walletClient, account, resyncAdenaAccount);
+
+  // In this order: the answers arrive once the connection is restored.
+  useAdenaMobileResumedAnswer();
+  useAdenaMobileResumedConnect(connectAdenaMobileClient);
+
+  useAdenaMobileSession(walletClient, connectAdenaMobileClient, disconnectWallet);
 
   useEffect(() => {
     if (account?.address && account?.chainId) {
