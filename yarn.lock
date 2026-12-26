@@ -3834,7 +3834,7 @@ __metadata:
     react: "npm:18.3.1"
     react-docgen-typescript-loader: "npm:3.7.2"
     react-dom: "npm:18.3.1"
-    react-hook-form: "npm:7.93.0"
+    react-hook-form: "npm:7.94.0"
     react-i18next: "npm:^14.1.2"
     react-markdown: "npm:^9.0.1"
     remark-gfm: "npm:^4.0.0"
@@ -20178,16 +20178,16 @@ __metadata:
   languageName: node
   linkType: hard
 
-"react-hook-form@npm:7.93.0":
-  version: 7.93.0
-  resolution: "react-hook-form@npm:7.93.0"
+"react-hook-form@npm:7.94.0":
+  version: 7.94.0
+  resolution: "react-hook-form@npm:7.94.0"
   peerDependencies:
     "@types/react": "*"
     react: ^16.8.0 || ^17 || ^18 || ^19
   peerDependenciesMeta:
     "@types/react":
       optional: true
-  checksum: 10/323bdebbda67e8c447632a71c3ed12c6213274d15548087bcc86830aa878e34290655f906f726a12bbd4b708c6d0afd90ec773883bd7a943ac1e99c582a26fe0
+  checksum: 10/c62045ccded404edadbf62962dfcefe74c88a5907de1db85e21ff515fda9c99c2d6dd6d162f21e8a83092ac9ead06be03f14e701e482bd29c2b900b24dd0366d
   languageName: node
   linkType: hard
 
