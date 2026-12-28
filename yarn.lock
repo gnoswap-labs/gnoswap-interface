@@ -3838,7 +3838,7 @@ __metadata:
     react-i18next: "npm:^14.1.2"
     react-markdown: "npm:^9.0.1"
     remark-gfm: "npm:^4.0.0"
-    storybook: "npm:^9.1.10"
+    storybook: "npm:9.1.22"
     ts-jest: "npm:29.4.15"
     tsconfig-paths-webpack-plugin: "npm:4.2.0"
     typescript: "npm:^5.5.4"
@@ -21636,9 +21636,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"storybook@npm:^9.1.10":
-  version: 9.1.21
-  resolution: "storybook@npm:9.1.21"
+"storybook@npm:9.1.22":
+  version: 9.1.22
+  resolution: "storybook@npm:9.1.22"
   dependencies:
     "@storybook/global": "npm:^5.0.0"
     "@testing-library/jest-dom": "npm:^6.6.3"
@@ -21659,7 +21659,7 @@ __metadata:
       optional: true
   bin:
     storybook: ./bin/index.cjs
-  checksum: 10/90475ce5c62df774aa8f7165fca697a09e36967003a512804fb9443bfc3dbad95a01bd5e6f115a83a325dc02e8941212f751ec0b57e342098aeb8a1361a37fa6
+  checksum: 10/08045b0d88233767a776214d3ce65b8192a8e5faf23fc195a3b9dc69aa33eb38799c414d576cb83658ad9ec963c2891f6c08dfb058c8877e4a82e01cb9f9bcb3
   languageName: node
   linkType: hard
 
