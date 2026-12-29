@@ -4,7 +4,6 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useState } from "react";
 
 import GnoswapServiceProvider from "@providers/gnoswap-service-provider/GnoswapServiceProvider";
-import { SocialWalletProvider } from "@providers/social-wallet-provider/SocialWalletProvider";
 
 import type { PortfolioRewardClaimControls } from "@hooks/portfolio/ui/use-portfolio-reward-claim-controls";
 import { DEVICE_TYPE } from "@styles/media";
@@ -40,9 +39,7 @@ const meta = {
       return (
         <QueryClientProvider client={queryClient}>
           <GnoswapServiceProvider>
-            <SocialWalletProvider>
-              <Story />
-            </SocialWalletProvider>
+            <Story />
           </GnoswapServiceProvider>
         </QueryClientProvider>
       );

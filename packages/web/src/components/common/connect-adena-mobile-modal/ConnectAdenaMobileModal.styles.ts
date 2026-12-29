@@ -1,29 +1,27 @@
+import { fonts } from "@constants/font.constant";
 import styled from "@emotion/styled";
 import { media } from "@styles/media";
-import { fonts } from "@constants/font.constant";
 
-export const ConnectWalletErrorModalWrapper = styled.div`
+export const ConnectAdenaMobileModalWrapper = styled.div`
   display: flex;
-  flex-direction: column;
   align-items: flex-start;
   justify-content: flex-start;
-  gap: 16px;
+  flex-direction: column;
 
   width: 460px;
   padding: 23px;
+  gap: 16px;
   .modal-body {
     display: flex;
     flex-direction: column;
     align-items: flex-start;
     justify-content: flex-start;
     gap: 24px;
-
     width: 100%;
     .header {
       display: flex;
       align-items: center;
       justify-content: flex-end;
-
       width: 100%;
       .close-wrap {
         cursor: pointer;
@@ -46,80 +44,68 @@ export const ConnectWalletErrorModalWrapper = styled.div`
     }
 
     .content {
+      width: 100%;
       display: flex;
+      flex-direction: column;
       align-items: flex-start;
       justify-content: flex-start;
-      flex-direction: column;
       gap: 24px;
-
-      width: 100%;
-      .warning-logo {
-        margin: auto;
-        display: block;
-      }
-      h5 {
-        ${fonts.body7};
-        color: ${({ theme }) => theme.color.text02};
-        text-align: center;
-        ${media.mobile} {
-          font-size: 16px;
-        }
-      }
-      .detail {
+      .loading-spinner {
+        width: 100%;
         display: flex;
         justify-content: center;
-        flex-direction: column;
-        gap: 8px;
-
-        width: 100%;
-        .description {
-          text-align: center;
-          ${fonts.body12};
-          color: ${({ theme }) => theme.color.text04};
-          ${media.mobile} {
-            font-size: 13px;
-            br {
-              display: none;
-            }
-          }
-        }
+        align-items: center;
       }
-
-      .button-wrapper {
+      .description {
+        width: 100%;
         display: flex;
         flex-direction: column;
         align-items: center;
-        justify-content: center;
-        gap: 16px;
+        gap: 8px;
 
-        width: 100%;
-        button {
-          height: 57px;
-          span {
-            ${fonts.body7}
-            ${media.mobile} {
-              font-size: 16px;
-            }
-          }
+        text-align: center;
+        .title {
+          color: ${({ theme }) => theme.color.text01};
+          font-size: 18px;
+          font-weight: 500;
           ${media.mobile} {
-            height: 41px;
+            font-size: 16px;
           }
+        }
+        .text {
+          color: ${({ theme }) => theme.color.text04};
+          font-size: 14px;
+          font-weight: 400;
+          ${media.mobile} {
+            font-size: 13px;
+          }
+        }
+      }
+    }
+
+    .cancel-button {
+      width: 100%;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      button {
+        gap: 8px;
+        height: 57px;
+        span {
+          color: ${({ theme }) => (theme.themeKey === "dark" ? theme.color.text01 : theme.color.text09)};
+          ${fonts.body7}
+          ${media.mobile} {
+            font-size: 16px;
+          }
+        }
+        ${media.mobile} {
+          height: 41px;
         }
       }
     }
   }
-
   ${media.mobile} {
-    padding: 12px;
     width: 328px;
-    .modal-body {
-      gap: 12px;
-      .content {
-        /* gap: 16px; */
-        .button-wrapper {
-          gap: 12px;
-        }
-      }
-    }
+    padding: 15px 11px;
   }
 `;

@@ -2,14 +2,14 @@ import React from "react";
 import { useTranslation } from "react-i18next";
 
 import type { MobilePairing } from "@adena-wallet/sdk/mobile";
-import { ConnectSocialWalletModalWrapper } from "@components/common/connect-social-wallet-modal/ConnectSocialWalletModal.styles";
-import { SOCIAL_WALLET_EXTERNAL_URL } from "@constants/external-url.contant";
+import { EXT_URL } from "@constants/external-url.contant";
 
 import Button, { ButtonHierarchy } from "../button/Button";
 import IconClose from "../icons/IconCancel";
 import IconFailed from "../icons/IconFailed";
 import LoadingSpinner from "../loading-spinner/LoadingSpinner";
 import { QRCodeGenerator } from "../qr-code/QRCode";
+import { ConnectAdenaMobileModalWrapper } from "./ConnectAdenaMobileModal.styles";
 
 export type ConnectAdenaMobileFailure = "rejected" | "expired" | "failed";
 
@@ -55,7 +55,7 @@ const ConnectAdenaMobileModal = ({ pairing, failure, openWallet, retry, close }:
   };
 
   return (
-    <ConnectSocialWalletModalWrapper>
+    <ConnectAdenaMobileModalWrapper>
       <div className="modal-body">
         <div className="header">
           <div className="close-wrap">
@@ -70,7 +70,7 @@ const ConnectAdenaMobileModal = ({ pairing, failure, openWallet, retry, close }:
             <div className="title">{t("Modal:connectAdenaMobile.title")}</div>
             <div className="text">{description()}</div>
             {(qrPairing || linkPairing) && (
-              <a className="text" href={SOCIAL_WALLET_EXTERNAL_URL.ADENA_INSTALL_URL} target="_blank" rel="noopener noreferrer">
+              <a className="text" href={EXT_URL.ADENA_INSTALL} target="_blank" rel="noopener noreferrer">
                 {t("Modal:connectAdenaMobile.install")}
               </a>
             )}
@@ -80,7 +80,7 @@ const ConnectAdenaMobileModal = ({ pairing, failure, openWallet, retry, close }:
           <Button style={{ hierarchy: ButtonHierarchy.Primary, fullWidth: true }} {...action()} />
         </div>
       </div>
-    </ConnectSocialWalletModalWrapper>
+    </ConnectAdenaMobileModalWrapper>
   );
 };
 

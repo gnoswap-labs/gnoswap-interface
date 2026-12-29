@@ -19,9 +19,6 @@ const ESM_ONLY_PACKAGES = [
   "@cosmjs",
   "@scure",
   "@noble",
-  "@toruslabs",
-  "@web3auth",
-  "@metamask",
   "uuid",
 ];
 

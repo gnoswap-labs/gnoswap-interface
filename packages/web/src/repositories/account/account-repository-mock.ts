@@ -5,13 +5,11 @@ import { SwitchNetworkResponse, WalletResponse } from "@common/clients/wallet-cl
 import { StatusOptions } from "@common/values/data-constant";
 import { AccountBalanceModel } from "@models/account/account-balance-model";
 import { AccountHistoryModel, TransactionModel } from "@models/account/account-history-model";
-import { AccountModel } from "@models/account/account-model";
-import { generateAddress, generateNumber, generateNumberPlus, generateTime } from "@test/generate-utils";
+import { generateNumber, generateTime } from "@test/generate-utils";
 
 import { AccountRepository, AccountTransactionResponse } from ".";
 import AccountBalancesData from "./mock/account-balances.json";
 import { AvgBlockTime } from "./response/get-avg-block-time-response";
-import { WalletClient } from "@common/clients/wallet-client";
 
 export class AccountRepositoryMock implements AccountRepository {
   private localStorageClient: StorageClient;
@@ -32,10 +30,6 @@ export class AccountRepositoryMock implements AccountRepository {
     this.localStorageClient.remove("connectedWallet");
   };
 
-  public getAccount = async (): Promise<AccountModel> => {
-    return AccountRepositoryMock.generateAccount();
-  };
-
   public getUsername = async (): Promise<string> => {
     return "";
   };
@@ -50,16 +44,6 @@ export class AccountRepositoryMock implements AccountRepository {
 
   public existsWallet = () => {
     return true;
-  };
-
-  public addEstablishedSite = async () => {
-    return {
-      code: 0,
-      status: "0",
-      type: "0",
-      message: "0",
-      data: null,
-    };
   };
 
   public sendTransaction = async () => {
@@ -153,19 +137,6 @@ export class AccountRepositoryMock implements AccountRepository {
     return history;
   };
 
-  private static generateAccount = (): AccountModel => {
-    return {
-      status: "ACTIVE",
-      address: generateAddress(),
-      publicKeyType: "",
-      publicKeyValue: "",
-      accountNumber: Math.round(generateNumberPlus()).toString(),
-      sequence: Math.round(generateNumberPlus()).toString(),
-      chainId: "test3",
-      email: "",
-    };
-  };
-
   private static generateTransactions = () => {
     const statusIndex = Math.round(generateNumber(7, 15));
     const txs = [];
@@ -204,11 +175,6 @@ export class AccountRepositoryMock implements AccountRepository {
   public getBalanceByKey: (address: string, tokenKey: string) => Promise<string | null> = async () => {
     return "0";
   };
-
-  public setWalletClient(client: WalletClient | null): void {
-    // Mock implementation - intentionally empty
-    void client;
-  }
 
   public getAvgBlockTime: (request: { startBlock?: number | undefined }) => Promise<AvgBlockTime> = async () => {
     const dummyData: AvgBlockTime = {

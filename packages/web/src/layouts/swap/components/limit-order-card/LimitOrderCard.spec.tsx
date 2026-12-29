@@ -5,6 +5,7 @@ import { Provider as JotaiProvider } from "jotai";
 import { GNOT_TOKEN } from "@common/values/token-constant";
 import { TokenModel } from "@models/token/token-model";
 import GnoswapThemeProvider from "@providers/gnoswap-theme-provider/GnoswapThemeProvider";
+import { createDeferred } from "@test/deferred";
 
 import LimitOrderCard, { LimitOrderCardProps } from "./LimitOrderCard";
 
@@ -16,12 +17,6 @@ jest.mock("@hooks/common/use-gnoswap-context", () => ({
   useOptionalGnoswapContext: () => ({
     transactionGasService: { estimateMaxNativeAmount: mockEstimateMaxNativeAmount },
   }),
-}));
-
-jest.mock("@adena-wallet/sdk", () => ({
-  makeMsgCallMessage: jest.fn(),
-  makeMsgSendMessage: jest.fn(),
-  TransactionBuilder: jest.fn(),
 }));
 
 const GNS: TokenModel = {
@@ -191,7 +186,7 @@ describe("LimitOrderCard amount fields", () => {
   });
 
   it("keeps a late Max answer from overwriting a quantity typed after it", async () => {
-    const estimate = Promise.withResolvers<typeof PRICED>();
+    const estimate = createDeferred<typeof PRICED>();
     mockEstimateMaxNativeAmount.mockReset();
     mockEstimateMaxNativeAmount.mockReturnValue(estimate.promise);
     const { changeSellAmount, changeBuyAmount } = renderCard({ orderSide: "buy", sellAmount: "5" });
@@ -233,7 +228,7 @@ describe("LimitOrderCard Max", () => {
   });
 
   it("blocks order submission while Max is worked out over an amount already in the field", async () => {
-    const estimate = Promise.withResolvers<typeof PRICED>();
+    const estimate = createDeferred<typeof PRICED>();
     mockEstimateMaxNativeAmount.mockReturnValue(estimate.promise);
     const onClickButton = jest.fn();
     renderCard({ sellAmount: "5", buttonState: "PLACE_ORDER", buttonText: "Place Order", onClickButton });

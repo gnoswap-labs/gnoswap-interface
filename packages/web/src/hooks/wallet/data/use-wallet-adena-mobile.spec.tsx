@@ -39,9 +39,6 @@ jest.mock("@hooks/common/use-gnoswap-context", () => ({
     accountRepository: { getBalanceByKey: () => new Promise(() => {}), setConnectedWallet: jest.fn() },
   }),
 }));
-jest.mock("@hooks/common/use-social-wallet-context", () => ({
-  useSocialWalletContext: () => ({ disconnect: jest.fn(), connectSocialWalletClient: jest.fn() }),
-}));
 
 const setup = () => {
   const store = createStore();

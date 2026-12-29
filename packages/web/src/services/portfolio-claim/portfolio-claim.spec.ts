@@ -4,12 +4,6 @@ import { GnoProvider } from "@common/clients/gno-provider/gno-provider";
 import { PortfolioRewardClaimTarget } from "@models/portfolio/portfolio-rewards-model";
 import { TransactionServiceImpl } from "@services/transaction/transaction-service-impl";
 
-jest.mock("@adena-wallet/sdk", () => ({
-  makeMsgCallMessage: (value: unknown) => ({ type: "/vm.m_call", value }),
-  makeMsgRunMessage: (value: unknown) => ({ type: "/vm.m_run", value }),
-  makeMsgSendMessage: (value: unknown) => ({ type: "/bank.MsgSend", value }),
-}));
-
 jest.mock("@constants/environment.constant", () => ({
   PACKAGE_POSITION_PATH: "position_path",
   PACKAGE_STAKER_PATH: "staker_path",
@@ -39,7 +33,7 @@ function setup() {
     getGasPriceExact: jest.fn().mockResolvedValue("0.1"),
     simulateTx: jest.fn().mockResolvedValue({ gasUsed: "1000", storageDeposit: "0" }),
   };
-  const transactionService = new TransactionServiceImpl(null, {} as WalletClient);
+  const transactionService = new TransactionServiceImpl({} as WalletClient);
   const createDocument = jest.spyOn(transactionService, "createDocument");
   const prepare = (targets: PortfolioRewardClaimTarget[] = [target], claimAll = false, memo?: string) =>
     preparePortfolioClaim({

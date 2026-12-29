@@ -10,7 +10,6 @@ import { WalletType } from "src/types/wallet.types";
 
 import {
   AccountInfo,
-  DEFAULT_ACCOUNT_INFO,
   isContractMessage,
   isRunMessage,
   SendTransactionRequestParam,
@@ -136,7 +135,16 @@ export class AdenaMobileClient implements WalletClient {
       publicKey: { "@type": session.publicKey ? Secp256k1PubKeyType : "", value: session.publicKey ?? "" },
     };
 
-    if (!account) return success("GET_ACCOUNT", { ...DEFAULT_ACCOUNT_INFO, ...identity });
+    // Not on chain until it first receives coins.
+    if (!account) {
+      return success("GET_ACCOUNT", {
+        ...identity,
+        status: "IN_ACTIVE" as const,
+        coins: "0ugnot",
+        accountNumber: "0",
+        sequence: "0",
+      });
+    }
 
     const { coins, account_number: accountNumber, sequence } = account.BaseAccount;
     return success("GET_ACCOUNT", {

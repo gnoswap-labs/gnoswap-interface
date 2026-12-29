@@ -8,13 +8,6 @@ import { UNAVAILABLE_APR } from "@layouts/governance/xgns-apr/xgns-apr";
 import MyDelegationDelegateModal from "./MyDelegationDelegateModal";
 import MyDelegationUndelegateModal from "./MyDelegationUndelegateModal";
 
-// Mock @adena-wallet/sdk
-jest.mock("@adena-wallet/sdk", () => ({
-  makeMsgCallMessage: jest.fn(),
-  makeMsgSendMessage: jest.fn(),
-  TransactionBuilder: jest.fn(),
-}));
-
 jest.mock("react-i18next", () => ({
   useTranslation: () => ({
     t: (key: string) => key,

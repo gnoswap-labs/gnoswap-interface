@@ -11,7 +11,6 @@ import { TransactionModal } from "@states/common";
 import ModalContainer from "@containers/modal-container/ModalContainer";
 import { useBroadcastHandler } from "./use-broadcast-handler";
 
-jest.mock("@containers/transaction-approval-modal-container/TransactionApprovalModalContainer", () => () => null);
 
 jest.mock("./use-snackbar", () => ({ useSnackbar: () => ({ clear: jest.fn() }) }));
 jest.mock("./use-message", () => ({

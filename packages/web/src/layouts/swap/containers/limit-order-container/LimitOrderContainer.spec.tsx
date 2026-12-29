@@ -26,11 +26,6 @@ jest.mock("@hooks/common/use-gnoswap-context", () => ({
   useGnoswapContext: () => ({ orderRepository: { sendCreateLimitOrder: mockSendCreateLimitOrder } }),
   useOptionalGnoswapContext: () => null,
 }));
-jest.mock("@adena-wallet/sdk", () => ({
-  makeMsgCallMessage: jest.fn(),
-  makeMsgSendMessage: jest.fn(),
-  TransactionBuilder: jest.fn(),
-}));
 jest.mock("@hooks/wallet/ui/use-connect-wallet-modal", () => ({
   useConnectWalletModal: () => ({ openModal: jest.fn() }),
 }));

@@ -92,8 +92,5 @@
       "label": "Tổng số phần thưởng đã yêu cầu",
       "tooltip": "Tổng cộng các phần thưởng đã được yêu cầu."
     }
-  },
-  "socialwallet": {
-    "badge": "Ví tài khoản mạng xã hội"
   }
 }

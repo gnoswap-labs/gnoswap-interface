@@ -4,14 +4,6 @@ import { Provider as JotaiProvider } from "jotai";
 import GnoswapThemeProvider from "@providers/gnoswap-theme-provider/GnoswapThemeProvider";
 import WalletBalance from "./WalletBalance";
 import { DEVICE_TYPE } from "@styles/media";
-import { WalletType } from "src/types/wallet.types";
-
-// Mock @adena-wallet/sdk
-jest.mock("@adena-wallet/sdk", () => ({
-  makeMsgCallMessage: jest.fn(),
-  makeMsgSendMessage: jest.fn(),
-  TransactionBuilder: jest.fn(),
-}));
 
 jest.mock("@hooks/common/use-gnoswap-context", () => ({
   useGnoswapContext: () => ({ positionRepository: { getPositionsByAddress: jest.fn() } }),
@@ -57,10 +49,6 @@ describe("WalletBalance Component", () => {
       positionSummary: null,
       tokens: [],
       tokenPrices: {},
-      walletType: {
-        type: "ADENA" as WalletType,
-        socialType: null,
-      },
 
       deposit: () => null,
       withdraw: () => null,

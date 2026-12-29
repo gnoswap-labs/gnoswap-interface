@@ -3,12 +3,10 @@ import { StorageClient } from "@common/clients/storage-client";
 import { WalletClient } from "@common/clients/wallet-client";
 import { SendTransactionRequestParam } from "@common/clients/wallet-client/protocols";
 import { CommonError } from "@common/errors";
-import { AdenaError } from "@common/errors/adena";
 import { SessionStorageKeyType, StorageKeyType } from "@common/values";
 import { StatusOptions } from "@common/values/data-constant";
 import { AccountBalanceModel } from "@models/account/account-balance-model";
 import { AccountHistoryModel, TransactionModel } from "@models/account/account-history-model";
-import { AccountMapper } from "@models/account/mapper/account-mapper";
 import { GNOWSWAP_CONNECTED_KEY } from "@states/common";
 
 import { GnoProvider } from "@common/clients/gno-provider/gno-provider";
@@ -49,15 +47,6 @@ export class AccountRepositoryImpl implements AccountRepository {
     this.sessionStorageClient.remove(GNOWSWAP_CONNECTED_KEY);
   };
 
-  public getAccount = async () => {
-    if (this.walletClient === null) {
-      throw new CommonError("FAILED_INITIALIZE_WALLET");
-    }
-    const response = await this.walletClient.getAccount();
-    AdenaError.validate(response);
-    return AccountMapper.fromResponse(response);
-  };
-
   public getBalances = async (address: string): Promise<AccountBalanceModel[]> => {
     if (!this.networkClient) {
       return [];
@@ -87,15 +76,6 @@ export class AccountRepositoryImpl implements AccountRepository {
       throw new CommonError("FAILED_INITIALIZE_WALLET");
     }
     const response = this.walletClient.existsWallet();
-    return response;
-  };
-
-  public addEstablishedSite = async () => {
-    if (this.walletClient === null) {
-      throw new CommonError("FAILED_INITIALIZE_WALLET");
-    }
-    const SITE_NAME = "Gnoswap";
-    const response = await this.walletClient.addEstablishedSite(SITE_NAME);
     return response;
   };
 
@@ -204,10 +184,6 @@ export class AccountRepositoryImpl implements AccountRepository {
     const response = await this.walletClient.switchNetwork(chainId);
     return response;
   };
-
-  public setWalletClient(client: WalletClient | null): void {
-    this.walletClient = client;
-  }
 
   public async getAvgBlockTime(request: { startBlock?: number }): Promise<AvgBlockTime> {
     if (this.networkClient === null) {

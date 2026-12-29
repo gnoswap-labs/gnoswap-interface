@@ -9,5 +9,4 @@ export interface AccountInfoResponse {
   accountNumber: string;
   sequence: string;
   chainId: string;
-  email?: string;
 }

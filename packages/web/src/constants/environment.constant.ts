@@ -66,19 +66,9 @@ export const REPOSITION_ENABLED = process.env.NEXT_PUBLIC_REPOSITION_ENABLED !==
 export const GNOSCAN_OFFICIAL_CHAIN_IDS = process.env.NEXT_PUBLIC_GNOSCAN_OFFICIAL_CHAIN_IDS?.split(",") || [];
 export const UMAMI_SCRIPT_URL = process.env.NEXT_PUBLIC_UMAMI_SCRIPT_URL;
 export const UMAMI_WEBSITE_ID = process.env.NEXT_PUBLIC_UMAMI_WEBSITE_ID;
-export const ALLOWED_DOMAINS = process.env.NEXT_PUBLIC_ALLOWED_DOMAINS?.split(",") || [];
 
 // Adena Mobile Config
 /** Relay shared with the wallet: the SDK's production relay unless set, e.g. to the relay of QA wallets. */
 export const ADENA_MOBILE_RELAY_URL = process.env.NEXT_PUBLIC_ADENA_MOBILE_RELAY_URL || undefined;
 /** Site address shown by the wallet. The page's own origin unless set; an http page (local development) needs one. */
 export const ADENA_MOBILE_DAPP_URL = process.env.NEXT_PUBLIC_ADENA_MOBILE_DAPP_URL || undefined;
-
-// Social Wallet Config
-export const SOCIAL_WALLET_WEB3AUTH_CLIENT_ID = process.env.NEXT_PUBLIC_SOCIAL_WALLET_WEB3AUTH_CLIENT_ID || "";
-export const SOCIAL_WALLET_AUTH_CLIENT_ID = process.env.NEXT_PUBLIC_SOCIAL_WALLET_AUTH_CLIENT_ID || "";
-export const SOCIAL_WALLET_GOOGLE_CLIENT_ID = process.env.NEXT_PUBLIC_SOCIAL_WALLET_GOOGLE_CLIENT_ID || "";
-export const SOCIAL_WALLET_AUTH_DOMAIN = process.env.NEXT_PUBLIC_SOCIAL_WALLET_AUTH_DOMAIN || "";
-export const SOCIAL_WALLET_GOOGLE_VERIFIER = process.env.NEXT_PUBLIC_SOCIAL_WALLET_GOOGLE_VERIFIER || "";
-export const SOCIAL_WALLET_TWITTER_VERIFIER = process.env.NEXT_PUBLIC_SOCIAL_WALLET_TWITTER_VERIFIER || "";
-export const SOCIAL_WALLET_EMAIL_VERIFIER = process.env.NEXT_PUBLIC_SOCIAL_WALLET_EMAIL_VERIFIER || "";

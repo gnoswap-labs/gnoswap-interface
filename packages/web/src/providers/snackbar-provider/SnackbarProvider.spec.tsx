@@ -19,7 +19,6 @@ const accountA: AccountModel = {
   accountNumber: "0",
   sequence: "0",
   chainId: "test-chain",
-  email: "",
 };
 it("updates the open receive badge amount and unwrap action instead of stacking another badge", () => {
   const unwrapFirst = jest.fn();

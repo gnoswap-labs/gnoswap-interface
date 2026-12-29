@@ -39,57 +39,6 @@ beforeEach(() => {
   jest.clearAllMocks();
 });
 
-describe("get account", () => {
-  it("success", async () => {
-    walletClient.getAccount = jest.fn().mockResolvedValue({
-      code: 0,
-      status: "success",
-      type: "GET_ACCOUNT",
-      message: "Get account.",
-      data: defaultAccountInfo,
-    });
-
-    const account = await accountRepository.getAccount();
-
-    expect(account).toBeTruthy();
-    expect(typeof account).toBe("object");
-    expect(typeof account?.address).toBe("string");
-  });
-
-  it("keeps the account number and sequence as exact strings", async () => {
-    walletClient.getAccount = jest.fn().mockResolvedValue({
-      code: 0,
-      status: "success",
-      type: "GET_ACCOUNT",
-      message: "Get account.",
-      data: { ...defaultAccountInfo, accountNumber: "9007199254740993", sequence: "9007199254740995" },
-    });
-    const account = await accountRepository.getAccount();
-    expect(account.accountNumber).toBe("9007199254740993");
-    expect(account.sequence).toBe("9007199254740995");
-  });
-
-  it("not connected wallet error", async () => {
-    walletClient.getAccount = jest.fn().mockResolvedValue({
-      code: 1000,
-      status: "failure",
-      type: "NOT_CONNECTED",
-      message: "Get account.",
-      data: null,
-    });
-    let error: unknown = null;
-
-    try {
-      expect(await accountRepository.getAccount()).toThrowError();
-    } catch (e) {
-      error = e;
-    }
-
-    expect(error).toBeTruthy();
-    expect(error).toMatchObject({ status: 1000 });
-  });
-});
-
 describe("get balances", () => {
   it("uses the balances endpoint relative to the API base URL", async () => {
     const get = jest.fn().mockResolvedValue({
@@ -144,28 +93,7 @@ describe("exists wallet", () => {
   });
 });
 
-describe("add establish site in wallet", () => {
-  it("success", async () => {
-    walletClient.addEstablishedSite = jest.fn().mockResolvedValue({
-      status: "success",
-      data: {},
-      code: 0,
-      message: "The connection has been successfully established.",
-      type: "CONNECTION_SUCCESS",
-    });
-
-    const response = await accountRepository.addEstablishedSite();
-
-    expect(response).toBeTruthy();
-    expect(typeof response.code).toBe("number");
-    expect(typeof response.status).toBe("string");
-    expect(typeof response.type).toBe("string");
-    expect(typeof response.message).toBe("string");
-    expect(typeof response.data).toBe("object");
-  });
-});
-
-describe("add establish site in wallet", () => {
+describe("send transaction", () => {
   it("success", async () => {
     walletClient.sendTransaction = jest.fn().mockResolvedValue({
       status: "success",
