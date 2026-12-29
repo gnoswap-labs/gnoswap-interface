@@ -69,6 +69,39 @@ describe("SocialWalletProvider restore", () => {
     },
   );
 
+  it("does not leave the connection loading when it gives up the restore", async () => {
+    jest.useFakeTimers();
+    try {
+      mockCreate.mockResolvedValueOnce(null);
+      const { result, store } = setup();
+      await act(async () => {
+        await result.current!.connect("google");
+      });
+      expect(result.current!.connectingState).toBe("error");
+
+      const created = deferred<unknown>();
+      mockCreate.mockReturnValue(created.promise);
+      sessionStorage.setItem(GNOSWAP_WALLET_TYPE_KEY, "SOCIAL_WALLET");
+      let restore!: Promise<void>;
+      act(() => {
+        restore = result.current!.connectSocialWalletClient("google");
+      });
+      expect(result.current!.connectingState).toBe("loading");
+      act(() => {
+        sessionStorage.setItem(GNOSWAP_WALLET_TYPE_KEY, "ADENA_MOBILE");
+        store.set(WalletState.client, { getWalletType: () => "ADENA_MOBILE" } as unknown as WalletClient);
+      });
+      await act(async () => {
+        created.resolve({ initSocialWallet: jest.fn() });
+        await restore;
+      });
+
+      expect(result.current!.connectingState).toBe("initial");
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   it("installs the restored social client when nothing changed", async () => {
     const socialWallet = { initSocialWallet: jest.fn() };
     mockCreate.mockResolvedValue(socialWallet);

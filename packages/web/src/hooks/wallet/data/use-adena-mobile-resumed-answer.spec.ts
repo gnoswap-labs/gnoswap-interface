@@ -41,6 +41,10 @@ it.each([
 it.each([
   [answer({ status: "failure", error: { code: "REQUEST_EXPIRED", message: "" } }), BROADCAST_ERROR_VALUE.OUTCOME_UNKNOWN],
   [answer({ status: "failure", error: { code: "TRANSACTION_PENDING", message: "" } }), BROADCAST_ERROR_VALUE.OUTCOME_UNKNOWN],
+  [
+    answer({ status: "failure", data: { hash: "" }, error: { code: "TRANSACTION_PENDING", message: "" } }),
+    BROADCAST_ERROR_VALUE.OUTCOME_UNKNOWN,
+  ],
   [answer({ status: "failure", error: { code: "TRANSACTION_FAILED", message: "" } }), BROADCAST_ERROR_VALUE.DEFAULT],
 ])("tells a possibly sent transaction from a failed one after a reload (%#)", (resumed, shown) => {
   jest.clearAllMocks();

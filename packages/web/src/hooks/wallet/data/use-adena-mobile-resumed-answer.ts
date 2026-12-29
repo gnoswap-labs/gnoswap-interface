@@ -23,7 +23,7 @@ export const useAdenaMobileResumedAnswer = () => {
         const isSent = response.status === "success" || response.error?.code === WalletErrorCode.TRANSACTION_PENDING;
         const code = response.error?.code;
 
-        if (isSent && typeof hash === "string") broadcastSuccess({ txHash: hash });
+        if (isSent && typeof hash === "string" && hash) broadcastSuccess({ txHash: hash });
         else if (code === WalletErrorCode.USER_REJECTED) broadcastRejected();
         else if (code && OUTCOME_UNKNOWN_CODES.includes(code)) broadcastError(BROADCAST_ERROR_VALUE.OUTCOME_UNKNOWN);
         else broadcastError(BROADCAST_ERROR_VALUE.DEFAULT);
