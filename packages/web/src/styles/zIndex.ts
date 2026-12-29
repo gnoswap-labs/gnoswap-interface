@@ -7,6 +7,5 @@ export enum Z_INDEX {
   tooltip = 1050,
   modal = 1060,
   secondModal = 1070,
-  thirdModal = 1075,
   modalTooltip = 1080,
 }

@@ -1,11 +1,11 @@
 import {
   Providers,
   push,
-  getWalletType,
   getMessage,
   enqueueEvent,
   closeResult,
   closeResultAndExpectToStay,
+  rejectApproval,
   requestApproval,
   resetTxFlowMocks,
 } from "@test/tx-flow";
@@ -50,10 +50,6 @@ jest.mock("@hooks/common/use-gnoswap-context", () => ({
 jest.mock("@hooks/common/use-snackbar", () => jest.requireActual("@test/tx-flow").snackbar);
 jest.mock("@hooks/common/use-gnoscan-url", () => jest.requireActual("@test/tx-flow").gnoscan);
 jest.mock("react-i18next", () => jest.requireActual("@test/tx-flow").i18n(["percent"]));
-jest.mock(
-  "@containers/transaction-approval-modal-container/TransactionApprovalModalContainer",
-  () => jest.requireActual("@test/tx-flow").approvalModal,
-);
 jest.mock("@hooks/common/use-message", () => jest.requireActual("@test/tx-flow").message);
 jest.mock("@hooks/common/use-custom-router", () => ({
   __esModule: true,
@@ -127,7 +123,6 @@ beforeEach(() => {
 afterEach(() => jest.restoreAllMocks());
 
 it("preserves formatted amounts and shows the received wugnot symbol in the pending removal message", async () => {
-  getWalletType.mockReturnValue("ADENA");
   removeLiquidity.mockResolvedValue({ code: ERROR_VALUE.TRANSACTION_REJECTED.status });
   openRemovalForm();
 
@@ -139,10 +134,10 @@ it("preserves formatted amounts and shows the received wugnot symbol in the pend
   );
 });
 
-it("keeps the remove form until the social-wallet rejection is dismissed", async () => {
+it("keeps the remove form until the wallet rejection is dismissed", async () => {
   removeLiquidity.mockImplementationOnce(requestApproval);
   openRemovalForm();
-  fireEvent.click(await screen.findByRole("button", { name: "Reject" }));
+  await rejectApproval();
 
   expect(await screen.findByText("Modal:confirm.general.rejected.title")).toBeVisible();
   const form = screen.getByRole("button", { name: "RemovePosition:confRemoveModal.title", hidden: true });
@@ -151,7 +146,6 @@ it("keeps the remove form until the social-wallet rejection is dismissed", async
 });
 
 it("returns to the pool after closing a successful remove", async () => {
-  getWalletType.mockReturnValue("ADENA");
   removeLiquidity.mockResolvedValue({ code: 0, data: { hash: "hash" } });
   openRemovalForm();
 
@@ -176,7 +170,6 @@ it.each([
 );
 
 it("closes the form without navigating when remove returns no hash", async () => {
-  getWalletType.mockReturnValue("ADENA");
   removeLiquidity.mockResolvedValue({ code: 0, data: {} });
   openRemovalForm();
 
@@ -189,7 +182,6 @@ it("shows the remove error when the repository throws", async () => {
   jest.spyOn(console, "error").mockReturnValue(undefined);
   const error = new Error("Wallet unavailable");
   removeLiquidity.mockRejectedValueOnce(error);
-  getWalletType.mockReturnValue("SOCIAL_WALLET");
   openRemovalForm();
 
   expect(await screen.findByText("Modal:confirm.general.failed.title")).toBeVisible();
@@ -199,7 +191,6 @@ it("shows the remove error when the repository throws", async () => {
 
 it("shows an error before contacting the wallet when pooled token info is empty", async () => {
   getPooledTokenInfos.mockReturnValueOnce([]);
-  getWalletType.mockReturnValue("ADENA");
   removeLiquidity.mockResolvedValue({ code: 0, data: { hash: "hash" } });
   openRemovalForm();
 
@@ -327,7 +318,7 @@ it("sends one wallet request for immediate repeated confirms and allows a retry 
   fireEvent.click(confirm);
   expect(removeLiquidity).toHaveBeenCalledTimes(1);
 
-  fireEvent.click(await screen.findByRole("button", { name: "Reject" }));
+  await rejectApproval();
   expect(await screen.findByText("Modal:confirm.general.rejected.title")).toBeVisible();
   closeResultAndExpectToStay("RemovePosition:confRemoveModal.title", false);
   expect(removeLiquidity).toHaveBeenCalledTimes(1);

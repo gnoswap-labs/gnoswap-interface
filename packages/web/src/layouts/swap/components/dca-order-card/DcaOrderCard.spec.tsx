@@ -8,6 +8,7 @@ import { DCA_INTERVAL_UNITS } from "@models/order/dca-order-model";
 import { DcaOrderSummary } from "@models/order/order-summary";
 import { TokenModel } from "@models/token/token-model";
 import GnoswapThemeProvider from "@providers/gnoswap-theme-provider/GnoswapThemeProvider";
+import { createDeferred } from "@test/deferred";
 
 import DcaOrderCard, { DcaOrderCardProps } from "./DcaOrderCard";
 
@@ -19,12 +20,6 @@ jest.mock("@hooks/common/use-gnoswap-context", () => ({
   useOptionalGnoswapContext: () => ({
     transactionGasService: { estimateMaxNativeAmount: mockEstimateMaxNativeAmount },
   }),
-}));
-
-jest.mock("@adena-wallet/sdk", () => ({
-  makeMsgCallMessage: jest.fn(),
-  makeMsgSendMessage: jest.fn(),
-  TransactionBuilder: jest.fn(),
 }));
 
 const token = (symbol: string): TokenModel => ({
@@ -295,7 +290,7 @@ describe("DcaOrderCard Max", () => {
   });
 
   it("holds the order while Max is worked out, even over an amount already in the field", async () => {
-    const estimate = Promise.withResolvers<typeof PRICED>();
+    const estimate = createDeferred<typeof PRICED>();
     mockEstimateMaxNativeAmount.mockReturnValue(estimate.promise);
     const onClickButton = jest.fn();
     renderCard({ ...gnotMax(), sellAmount: "5", onClickButton }, { controlled: true });
@@ -338,7 +333,7 @@ describe("DcaOrderCard Max", () => {
   });
 
   it("keeps an amount typed while Max was still out, even the one the field already held", async () => {
-    const estimate = Promise.withResolvers<typeof PRICED>();
+    const estimate = createDeferred<typeof PRICED>();
     mockEstimateMaxNativeAmount.mockReturnValue(estimate.promise);
     const { changeSellAmount } = renderCard({ ...gnotMax(), sellAmount: "3" }, { controlled: true });
 
@@ -443,7 +438,7 @@ describe("DcaOrderCard Max", () => {
       settle: (estimate: PromiseWithResolvers<typeof PRICED>) => estimate.reject(new Error("RPC unavailable")),
     },
   ])("drops an $outcome for order terms that changed while Max was out", async ({ settle }) => {
-    const estimate = Promise.withResolvers<typeof PRICED>();
+    const estimate = createDeferred<typeof PRICED>();
     mockEstimateMaxNativeAmount.mockReturnValue(estimate.promise);
     const { changeSellAmount, rerender } = renderCard(gnotMax());
 

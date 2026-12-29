@@ -165,7 +165,6 @@ const accountA: AccountModel = {
   accountNumber: "1",
   sequence: "0",
   chainId: "dev",
-  email: "",
 };
 const accountB: AccountModel = { ...accountA, address: "g1accountb", accountNumber: "2" };
 

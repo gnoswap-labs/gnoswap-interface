@@ -29,9 +29,8 @@ const mockGetPositionsByAddress = jest.fn();
 const mockGetAllPositionsByAddress = jest.fn();
 let mockModalPositions: unknown[] = [];
 let mockQueryClient: QueryClient;
-let mockWalletType: "ADENA" | "SOCIAL_WALLET";
 const mockAccount = { address: "g1owner", chainId: "chain-1" };
-const mockWalletClient = { getWalletType: () => mockWalletType };
+const mockWalletClient = { getWalletType: () => "ADENA" };
 const mockWalletStore = {
   get: (key: string) => {
     switch (key) {
@@ -132,7 +131,6 @@ describe("liquidity mutation event refresh", () => {
 
   beforeEach(() => {
     mockQueryClient = new QueryClient({ defaultOptions: { queries: { retry: false, cacheTime: Infinity } } });
-    mockWalletType = "ADENA";
     events = new TransactionEventStore({ get: async () => ({
       data: { result: { height: "41", tx_result: { ResponseBase: { Error: null } } } },
     }) });
@@ -150,13 +148,9 @@ describe("liquidity mutation event refresh", () => {
   });
   afterEach(() => mockQueryClient.clear());
 
-  it.each(
-    ["ADENA", "SOCIAL_WALLET"].flatMap(wallet =>
-      ["create", "add", "increase", "decrease", "remove"].map(action => [wallet, action]),
-    ),
-  )("%s %s refreshes affected caches at the actual event boundaries",
-    async (wallet, action) => {
-      mockWalletType = wallet as typeof mockWalletType;
+  it.each(["create", "add", "increase", "decrease", "remove"])(
+    "%s refreshes affected caches at the actual event boundaries",
+    async action => {
       const rpc = [QUERY_KEY.poolLiquidity, poolPath, "chain-1"];
       const price = [QUERY_KEY.poolSqrtPriceX96, poolPath, "chain-1"];
       const indexed = [QUERY_KEY.poolFromDb, encryptId(poolPath)];

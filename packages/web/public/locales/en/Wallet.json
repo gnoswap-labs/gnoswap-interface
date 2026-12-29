@@ -92,8 +92,5 @@
       "label": "Total Claimed Rewards",
       "tooltip": "The cumulative sum of claimed rewards."
     }
-  },
-  "socialwallet": {
-    "badge": "Social Account Wallet"
   }
 }

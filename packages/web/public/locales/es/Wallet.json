@@ -92,8 +92,5 @@
       "label": "Recompensas totales reclamadas",
       "tooltip": "La suma acumulada de recompensas reclamadas."
     }
-  },
-  "socialwallet": {
-    "badge": "Cuenta social Monedero"
   }
 }

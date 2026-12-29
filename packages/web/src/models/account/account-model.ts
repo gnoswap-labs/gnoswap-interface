@@ -6,5 +6,4 @@ export interface AccountModel {
   accountNumber: string;
   sequence: string;
   chainId: string;
-  email: string;
 }

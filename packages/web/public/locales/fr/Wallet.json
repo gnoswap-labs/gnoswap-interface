@@ -92,8 +92,5 @@
       "label": "Total des récompenses demandées",
       "tooltip": "La somme cumulée des récompenses réclamées."
     }
-  },
-  "socialwallet": {
-    "badge": "Portefeuille de comptes sociaux"
   }
 }

@@ -4,8 +4,8 @@ import type { PropsWithChildren } from "react";
 
 import ModalContainer from "@containers/modal-container/ModalContainer";
 import { DexEvent } from "@repositories/common";
-import { CommonState } from "@states/index";
-import { closeResult, getWalletType, Providers, resetTxFlowMocks } from "@test/tx-flow";
+import { CommonState, WalletState } from "@states/index";
+import { closeResult, Providers, resetTxFlowMocks } from "@test/tx-flow";
 import { useTxOutcomeFeedback } from "./use-tx-outcome-feedback";
 
 jest.mock("./use-snackbar", () => jest.requireActual("@test/tx-flow").snackbar);
@@ -13,10 +13,6 @@ jest.mock("./use-message", () => jest.requireActual("@test/tx-flow").message);
 jest.mock("./use-transaction-event-store", () => jest.requireActual("@test/tx-flow").eventStore);
 jest.mock("./use-gnoscan-url", () => jest.requireActual("@test/tx-flow").gnoscan);
 jest.mock("react-i18next", () => jest.requireActual("@test/tx-flow").i18n());
-jest.mock(
-  "@containers/transaction-approval-modal-container/TransactionApprovalModalContainer",
-  () => jest.requireActual("@test/tx-flow").approvalModal,
-);
 
 beforeEach(resetTxFlowMocks);
 
@@ -66,13 +62,16 @@ describe.each(outcomes)("$kind result", outcome => {
   });
 });
 
-it.each([
-  ["ADENA", true],
-  ["SOCIAL_WALLET", false],
-] as const)("gates pending feedback for %s", (wallet, opens) => {
-  getWalletType.mockReturnValue(wallet);
+it("opens the pending modal on submission", () => {
   const { showPending, store } = setup();
   act(() => showPending({}));
-  expect(store.get(CommonState.openedTransactionModal)).toBe(opens);
-  expect(store.get(CommonState.transactionModalData)?.status).toBe(opens ? "loading" : undefined);
+  expect(store.get(CommonState.openedTransactionModal)).toBe(true);
+  expect(store.get(CommonState.transactionModalData)?.status).toBe("loading");
+});
+
+it("does not open the pending modal without a wallet", () => {
+  const { showPending, store } = setup();
+  act(() => store.set(WalletState.client, null));
+  act(() => showPending({}));
+  expect(store.get(CommonState.openedTransactionModal)).toBe(false);
 });

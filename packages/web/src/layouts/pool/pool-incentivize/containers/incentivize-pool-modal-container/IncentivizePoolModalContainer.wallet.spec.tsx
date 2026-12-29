@@ -23,7 +23,7 @@ const wallet = {
   account: { address: "g1first", chainId: "chain-a" },
   currentChainId: "chain-a",
   isSwitchNetwork: false,
-  walletClient: { getWalletType: () => "SOCIAL_WALLET" } as WalletClient,
+  walletClient: { getWalletType: () => "ADENA" } as WalletClient,
 };
 let balances: Record<string, string | null> = {};
 const createExternalIncentive = jest.fn();

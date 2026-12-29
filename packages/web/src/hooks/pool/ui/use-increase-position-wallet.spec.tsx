@@ -17,13 +17,9 @@ const wallet = {
   account: { address: "g1first", chainId: "chain-a" },
   currentChainId: "chain-a",
   isSwitchNetwork: false,
-  walletClient: { getWalletType: () => "SOCIAL_WALLET" } as WalletClient,
+  walletClient: { getWalletType: () => "ADENA" } as WalletClient,
 };
 let balances: Record<string, string | null> = {};
-jest.mock(
-  "@containers/transaction-approval-modal-container/TransactionApprovalModalContainer",
-  () => jest.requireActual("@test/tx-flow").approvalModal,
-);
 jest.mock("@hooks/common/use-gnoscan-url", () => jest.requireActual("@test/tx-flow").gnoscan);
 jest.mock("react-i18next", () => jest.requireActual("@test/tx-flow").i18n());
 

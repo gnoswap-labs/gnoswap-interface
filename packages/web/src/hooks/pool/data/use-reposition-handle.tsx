@@ -669,9 +669,6 @@ export const useRepositionHandle = () => {
       }
       const { min: minTick, max: maxTick } = repositionTicks;
 
-
-      const walletType = walletClient?.getWalletType();
-
       const request: RepositionLiquidityRequest = {
         lpTokenId: selectedPosition.lpTokenId,
         tokenA: withTokenRouteMetadata(tokenA, tokens),
@@ -701,9 +698,7 @@ export const useRepositionHandle = () => {
       );
       // RepositionBroadcastProgress shows rejections and failures.
       if (result?.code === 0) {
-        const message = walletType === "ADENA"
-          ? getMessage(DexEvent.REPOSITION, "success", messageData, result.data?.hash)
-          : { title: "Reposition Complete", txHash: result.data?.hash };
+        const message = getMessage(DexEvent.REPOSITION, "success", messageData, result.data?.hash);
         broadcastSuccess(message, () => router.back());
       }
       return result;

@@ -20,7 +20,6 @@ const mockAddLiquidity = jest.fn();
 const mockCreatePool = jest.fn();
 const mockRefetchCreationFee = jest.fn();
 
-jest.mock("@containers/transaction-approval-modal-container/TransactionApprovalModalContainer", () => () => null);
 
 jest.mock("@hooks/common/use-snackbar", () => ({ useSnackbar: () => ({ clear: jest.fn() }) }));
 jest.mock("@hooks/common/use-message", () => ({ useMessage: () => ({ getMessage: jest.fn() }) }));

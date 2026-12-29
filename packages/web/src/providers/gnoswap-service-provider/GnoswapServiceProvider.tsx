@@ -27,6 +27,7 @@ import { TokenRepository, TokenRepositoryImpl } from "@repositories/token";
 import { WalletRepository, WalletRepositoryImpl } from "@repositories/wallet";
 import { ACCOUNT_SESSION_INFO_KEY, GNOSWAP_SESSION_ID_KEY, GNOWSWAP_CONNECTED_KEY } from "@states/common";
 import { CommonState, WalletState } from "@states/index";
+import { clearSocialLoginData } from "@utils/clear-social-login-data";
 import { SwapRepository } from "@repositories/swap/swap-repository";
 import { SwapRepositoryImpl } from "@repositories/swap/swap-repository-impl";
 import { TransactionService, TransactionServiceImpl } from "@services/transaction";
@@ -137,6 +138,7 @@ const GnoswapServiceProvider: React.FC<React.PropsWithChildren> = ({ children })
   }, []);
 
   useEffect(() => {
+    clearSocialLoginData();
     const sessionId = getSessionId();
     const accountInfo = getAccountInfo();
     const status = getStatus();
@@ -293,8 +295,8 @@ const GnoswapServiceProvider: React.FC<React.PropsWithChildren> = ({ children })
   }, [gnoswapApiClient, walletClient, rpcProvider]);
 
   const transactionService = useMemo(() => {
-    return new TransactionServiceImpl(rpcProvider, walletClient);
-  }, [rpcProvider, walletClient]);
+    return new TransactionServiceImpl(walletClient);
+  }, [walletClient]);
 
   const transactionGasService = useMemo(() => {
     return new TransactionGasServiceImpl(rpcProvider, walletClient, transactionService);

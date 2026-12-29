@@ -27,7 +27,7 @@ import WalletBalance from "../../components/wallet-balance/WalletBalance";
 import { getXgnsValue } from "../../xgns-valuation";
 
 const WalletBalanceContainer: React.FC = () => {
-  const { connected, isSwitchNetwork, loadingConnect, account, walletType, currentChainId } = useWallet();
+  const { connected, isSwitchNetwork, loadingConnect, account, currentChainId } = useWallet();
   const [address] = useState("");
   const { breakpoint } = useWindowSize();
   const [isShowDepositModal, setIsShowDepositModal] = useState(false);
@@ -281,7 +281,6 @@ const WalletBalanceContainer: React.FC = () => {
         positionSummary={positionSummary ?? null}
         tokens={tokens}
         tokenPrices={tokenPrices}
-        walletType={walletType}
       />
       {isShowDepositModal && (
         <AssetReceiveModal

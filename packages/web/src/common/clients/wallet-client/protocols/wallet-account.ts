@@ -15,18 +15,4 @@ export interface AccountInfo {
   accountNumber: string;
   sequence: string;
   chainId: string;
-  email?: string;
 }
-
-export const DEFAULT_ACCOUNT_INFO: AccountInfo = {
-  address: "",
-  coins: "0ugnot",
-  chainId: "",
-  status: "IN_ACTIVE",
-  publicKey: {
-    "@type": "",
-    value: "",
-  },
-  accountNumber: "0",
-  sequence: "0",
-};

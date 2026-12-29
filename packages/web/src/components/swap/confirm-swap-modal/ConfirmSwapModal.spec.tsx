@@ -9,12 +9,6 @@ import GnoswapThemeProvider from "@providers/gnoswap-theme-provider/GnoswapTheme
 
 import ConfirmSwapModal from "./ConfirmSwapModal";
 
-jest.mock("@adena-wallet/sdk", () => ({
-  makeMsgCallMessage: jest.fn(),
-  makeMsgSendMessage: jest.fn(),
-  TransactionBuilder: jest.fn(),
-}));
-
 const createToken = (symbol: string): TokenModel => ({
   type: "GRC20",
   chainId: "dev.gnoswap",

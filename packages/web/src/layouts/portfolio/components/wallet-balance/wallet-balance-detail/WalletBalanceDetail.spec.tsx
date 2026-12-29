@@ -9,13 +9,6 @@ import { DEVICE_TYPE } from "@styles/media";
 
 import WalletBalanceDetail, { type WalletBalanceDetailProps } from "./WalletBalanceDetail";
 
-// Mock @adena-wallet/sdk
-jest.mock("@adena-wallet/sdk", () => ({
-  makeMsgCallMessage: jest.fn(),
-  makeMsgSendMessage: jest.fn(),
-  TransactionBuilder: jest.fn(),
-}));
-
 jest.mock("react-i18next", () => ({
   useTranslation: () => ({
     t: (key: string) => key,

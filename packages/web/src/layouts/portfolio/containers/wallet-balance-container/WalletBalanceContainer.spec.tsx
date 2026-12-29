@@ -56,7 +56,7 @@ const wallet = {
   account: { address: "g1address" },
   currentChainId: "gnoland1",
   availNetwork: true,
-  walletType: { type: "ADENA", socialType: null },
+  walletType: { type: "ADENA" },
 };
 const sectionTypes = ["SWAP_FEES", "POSITION_STAKING_REWARDS", "GNS_DELEGATION_REWARDS", "LAUNCHPAD_REWARDS"] as const;
 const rewardBucket = (
@@ -149,9 +149,6 @@ jest.mock("@components/wallet/asset-receive-modal/AssetReceiveModal", () => ({
   default: () => null,
 }));
 jest.mock("../../components/asset-send-modal/AssetSendModal", () => ({ __esModule: true, default: () => null }));
-jest.mock("@components/common/header/wallet-connector-button/wallet-connector-menu/WalletConnectorMenu", () => ({
-  SocialWalletNotificationTooltip: () => null,
-}));
 jest.mock("../../components/wallet-balance/wallet-balance-detail/WalletBalanceDetail", () => {
   const Actual = jest.requireActual(
     "../../components/wallet-balance/wallet-balance-detail/WalletBalanceDetail",
@@ -187,7 +184,6 @@ const renderBalance = () => {
       publicKeyValue: "",
       accountNumber: "0",
       sequence: "0",
-      email: "",
     });
   syncAccount();
   const queryClient = new QueryClient({

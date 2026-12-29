@@ -46,7 +46,6 @@ const HeaderContainer: React.FC = () => {
     isLoadingGnotBalance,
     gnotBalanceRaw,
     walletType,
-    resetWeb3authSession,
   } = useWallet();
   const recentsData = useAtomValue(TokenState.recents);
   const { poolRepository } = useGnoswapContext();
@@ -70,12 +69,7 @@ const HeaderContainer: React.FC = () => {
   });
   const { gnot, wugnotPath, getGnotPath } = useGnotToGnot();
 
-  const displayAddress = useMemo(() => {
-    if (account?.email) {
-      return account.email.length > 10 ? `${account.email.slice(0, 10)}...` : account.email;
-    }
-    return formatAddress(account?.address || "");
-  }, [account]);
+  const displayAddress = useMemo(() => formatAddress(account?.address || ""), [account]);
 
   const { data: blockTimeData } = useGetAvgBlockTime();
   const poolPage = useGetPoolPage(
@@ -331,7 +325,6 @@ const HeaderContainer: React.FC = () => {
       isLoadingGnotBalance={isLoadingGnotBalance}
       gnotToken={gnot}
       avgBlockTime={blockTimeData?.AvgBlockTime || 2.2}
-      resetWeb3authSession={resetWeb3authSession}
       walletType={walletType}
     />
   );

@@ -8,9 +8,9 @@ import { useAdenaAccountResync } from "./use-adena-account-resync";
 
 const account = { address: "g1current", chainId: "dev.gnoswap" } as AccountModel;
 
-const createWalletClient = (walletType: string, data: { address: string; chainId: string } | null) =>
+const createWalletClient = (data: { address: string; chainId: string } | null) =>
   ({
-    getWalletType: () => walletType,
+    getWalletType: () => "ADENA",
     getAccount: jest.fn().mockResolvedValue({ status: data ? "success" : "failure", data }),
   }) as unknown as WalletClient & { getAccount: jest.Mock };
 
@@ -50,7 +50,7 @@ describe("useAdenaAccountResync", () => {
   afterEach(() => setVisibility("visible"));
 
   it("resyncs when the tab becomes visible with a different Adena account", async () => {
-    const walletClient = createWalletClient("ADENA", { address: "g1other", chainId: "dev.gnoswap" });
+    const walletClient = createWalletClient({ address: "g1other", chainId: "dev.gnoswap" });
     const onAccountChanged = jest.fn();
     renderHook(() => useAdenaAccountResync(walletClient, account, onAccountChanged));
 
@@ -61,7 +61,7 @@ describe("useAdenaAccountResync", () => {
   });
 
   it("resyncs on window focus when the Adena network changed", async () => {
-    const walletClient = createWalletClient("ADENA", { address: "g1current", chainId: "gnoland1" });
+    const walletClient = createWalletClient({ address: "g1current", chainId: "gnoland1" });
     const onAccountChanged = jest.fn();
     renderHook(() => useAdenaAccountResync(walletClient, account, onAccountChanged));
 
@@ -73,7 +73,7 @@ describe("useAdenaAccountResync", () => {
   });
 
   it("resyncs on a chain mismatch without depending on the other chain's account RPC", async () => {
-    const walletClient = createWalletClient("ADENA", null);
+    const walletClient = createWalletClient(null);
     walletClient.getNetworkChainId = async () => "onyx-1";
     const onAccountChanged = jest.fn();
     renderHook(() => useAdenaAccountResync(walletClient, account, onAccountChanged));
@@ -86,7 +86,7 @@ describe("useAdenaAccountResync", () => {
 
   it("resyncs a changed account without waiting for the network lookup", async () => {
     const network = createDeferred<string | null>();
-    const walletClient = createWalletClient("ADENA", { address: "g1other", chainId: account.chainId });
+    const walletClient = createWalletClient({ address: "g1other", chainId: account.chainId });
     walletClient.getNetworkChainId = jest.fn().mockReturnValue(network.promise);
     const onAccountChanged = jest.fn();
     renderHook(() => useAdenaAccountResync(walletClient, account, onAccountChanged));
@@ -105,7 +105,7 @@ describe("useAdenaAccountResync", () => {
 
   it("resyncs a changed network without waiting for the account lookup", async () => {
     const lookup = createDeferred<{ status: "success"; data: AccountData }>();
-    const walletClient = createWalletClient("ADENA", null);
+    const walletClient = createWalletClient(null);
     walletClient.getAccount.mockReturnValue(lookup.promise);
     walletClient.getNetworkChainId = jest.fn().mockResolvedValue("onyx-1");
     const onAccountChanged = jest.fn();
@@ -123,7 +123,7 @@ describe("useAdenaAccountResync", () => {
   });
 
   it.each(["network", "account"] as const)("detects a mismatch when the %s lookup fails", async failed => {
-    const walletClient = createWalletClient("ADENA", { address: "g1other", chainId: account.chainId });
+    const walletClient = createWalletClient({ address: "g1other", chainId: account.chainId });
     walletClient.getNetworkChainId = jest.fn().mockResolvedValue("onyx-1");
     if (failed === "network") {
       (walletClient.getNetworkChainId as jest.Mock).mockRejectedValue(new Error("network unavailable"));
@@ -140,7 +140,7 @@ describe("useAdenaAccountResync", () => {
   it.each(["account", "network"] as const)("rechecks the settled %s lookup while its peer is pending", async ready => {
     const network = createDeferred<string | null>();
     const lookup = createDeferred<{ status: "success"; data: AccountData }>();
-    const walletClient = createWalletClient("ADENA", account);
+    const walletClient = createWalletClient(account);
     const getNetwork = jest.fn();
     walletClient.getNetworkChainId = getNetwork;
     if (ready === "account") {
@@ -171,7 +171,7 @@ describe("useAdenaAccountResync", () => {
   it("discards both lookup results when the account changes on the same wallet client", async () => {
     const network = createDeferred<string | null>();
     const lookup = createDeferred<{ status: "success"; data: AccountData }>();
-    const walletClient = createWalletClient("ADENA", null);
+    const walletClient = createWalletClient(null);
     walletClient.getNetworkChainId = jest.fn().mockReturnValue(network.promise);
     walletClient.getAccount.mockReturnValue(lookup.promise);
     const onAccountChanged = jest.fn();
@@ -189,7 +189,7 @@ describe("useAdenaAccountResync", () => {
   });
 
   it("does nothing when the Adena account is unchanged", async () => {
-    const walletClient = createWalletClient("ADENA", { address: "g1current", chainId: "dev.gnoswap" });
+    const walletClient = createWalletClient({ address: "g1current", chainId: "dev.gnoswap" });
     walletClient.getNetworkChainId = jest.fn().mockResolvedValue(account.chainId);
     const onAccountChanged = jest.fn();
     renderHook(() => useAdenaAccountResync(walletClient, account, onAccountChanged));
@@ -202,7 +202,7 @@ describe("useAdenaAccountResync", () => {
   });
 
   it("does not query the wallet while the tab is hidden", async () => {
-    const walletClient = createWalletClient("ADENA", { address: "g1other", chainId: "dev.gnoswap" });
+    const walletClient = createWalletClient({ address: "g1other", chainId: "dev.gnoswap" });
     renderHook(() => useAdenaAccountResync(walletClient, account, jest.fn()));
 
     setVisibility("hidden");
@@ -213,15 +213,15 @@ describe("useAdenaAccountResync", () => {
     expect(walletClient.getAccount).not.toHaveBeenCalled();
   });
 
-  it("ignores non-Adena wallets and disconnected sessions", async () => {
-    const socialClient = createWalletClient("SOCIAL_WALLET", { address: "g1other", chainId: "dev.gnoswap" });
-    const adenaClient = createWalletClient("ADENA", { address: "g1other", chainId: "dev.gnoswap" });
-    renderHook(() => useAdenaAccountResync(socialClient, account, jest.fn()));
+  it("ignores a missing wallet and disconnected sessions", async () => {
+    const onAccountChanged = jest.fn();
+    const adenaClient = createWalletClient({ address: "g1other", chainId: "dev.gnoswap" });
+    renderHook(() => useAdenaAccountResync(null, account, onAccountChanged));
     renderHook(() => useAdenaAccountResync(adenaClient, null, jest.fn()));
 
     await fireVisible();
 
-    expect(socialClient.getAccount).not.toHaveBeenCalled();
+    expect(onAccountChanged).not.toHaveBeenCalled();
     expect(adenaClient.getAccount).not.toHaveBeenCalled();
   });
 
@@ -239,8 +239,8 @@ describe("useAdenaAccountResync", () => {
 
   it("discards a pending lookup after the wallet session switches to another client", async () => {
     const { walletClient, resolveNext } = createDeferredWalletClient();
-    const socialClient = createWalletClient("SOCIAL_WALLET", null);
-    const socialAccount = { address: "g1social", chainId: "dev.gnoswap" } as AccountModel;
+    const nextClient = createWalletClient(null);
+    const nextAccount = { address: "g1next", chainId: "dev.gnoswap" } as AccountModel;
     const onAccountChanged = jest.fn();
     const { rerender } = renderHook(({ client, current }) => useAdenaAccountResync(client, current, onAccountChanged), {
       initialProps: { client: walletClient as WalletClient | null, current: account as AccountModel | null },
@@ -248,7 +248,7 @@ describe("useAdenaAccountResync", () => {
 
     await fireVisible();
     rerender({ client: null, current: null });
-    rerender({ client: socialClient, current: socialAccount });
+    rerender({ client: nextClient, current: nextAccount });
     await resolveNext({ address: "g1other", chainId: "dev.gnoswap" });
 
     expect(onAccountChanged).not.toHaveBeenCalled();
@@ -290,7 +290,7 @@ describe("useAdenaAccountResync", () => {
   });
 
   it("removes listeners on unmount", async () => {
-    const walletClient = createWalletClient("ADENA", { address: "g1other", chainId: "dev.gnoswap" });
+    const walletClient = createWalletClient({ address: "g1other", chainId: "dev.gnoswap" });
     const { unmount } = renderHook(() => useAdenaAccountResync(walletClient, account, jest.fn()));
     unmount();
 

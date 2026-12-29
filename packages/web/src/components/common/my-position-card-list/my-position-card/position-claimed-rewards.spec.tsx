@@ -19,11 +19,6 @@ import MyPositionCard from "./MyPositionCard";
 const getPositionRewardsByAddressAndId = jest.fn();
 const claim = jest.fn();
 
-jest.mock("@adena-wallet/sdk", () => ({
-  makeMsgCallMessage: jest.fn(),
-  makeMsgSendMessage: jest.fn(),
-  TransactionBuilder: jest.fn(),
-}));
 jest.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 jest.mock("@hooks/common/use-gnoswap-context", () => ({
   useGnoswapContext: () => ({ positionRepository: { getPositionRewardsByAddressAndId } }),
