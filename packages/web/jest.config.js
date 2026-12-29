@@ -14,6 +14,7 @@ const createJestConfig = nextJest({
 // pattern still matches on the outer `node_modules/` segment of a nested dependency.
 const ESM_ONLY_PACKAGES = [
   "@faker-js",
+  "@adena-wallet",
   "@gnolang",
   "@cosmjs",
   "@scure",

@@ -1,9 +1,9 @@
-import { MsgCall, MsgRun, MsgSend } from "@gnolang/gno-js-client";
+import { makeMsgCallMessage, makeMsgRunMessage, makeMsgSendMessage } from "@adena-wallet/sdk";
 
 import { CreateTransactionDocumentParameters } from "./request";
 import { TransactionService } from "./transaction-service";
 import { WalletClient } from "@common/clients/wallet-client";
-import { ContractMessage, Document } from "src/types/transaction-messages.types";
+import { Document } from "src/types/transaction-messages.types";
 import { CommonError } from "@common/errors";
 
 import { GasToken } from "@common/values/token-constant";
@@ -33,24 +33,22 @@ export class TransactionServiceImpl implements TransactionService {
     const accountSequence = account?.sequence ?? accountInfo?.data?.sequence ?? "0";
     const caller = account?.address ?? accountInfo?.data?.address ?? "";
 
-    const processedMsgs = messages.map((message): ContractMessage => {
+    const processedMsgs = messages.map(message => {
       if (isContractMessage(message)) {
-        return {
-          type: "/vm.m_call",
-          value: {
-            ...message,
-            max_deposit: message.max_deposit ?? "",
-            args: message.args?.map(arg => `${arg}`) || [],
-          } as MsgCall,
-        };
+        return makeMsgCallMessage({
+          ...message,
+          max_deposit: message.max_deposit ?? "",
+          args: message.args?.map(arg => `${arg}`) || [],
+        });
       }
       if (isRunMessage(message)) {
-        return {
-          type: "/vm.m_run",
-          value: { ...message, max_deposit: message.max_deposit ?? "" } as MsgRun,
-        };
+        return makeMsgRunMessage({
+          ...message,
+          max_deposit: message.max_deposit ?? "",
+          max_send: "",
+        });
       }
-      return { type: "/bank.MsgSend", value: message as MsgSend };
+      return makeMsgSendMessage(message);
     });
 
     return {
