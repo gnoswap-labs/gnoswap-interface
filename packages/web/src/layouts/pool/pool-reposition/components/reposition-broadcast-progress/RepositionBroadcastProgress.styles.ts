@@ -8,6 +8,11 @@ export const RepositionBroadcastProgressWrapper = styled.div`
   height: auto;
   gap: 8px;
 
+  .open-wallet {
+    width: 100%;
+    margin-top: 8px;
+  }
+
   .divider {
     display: flex;
     width: 1px;

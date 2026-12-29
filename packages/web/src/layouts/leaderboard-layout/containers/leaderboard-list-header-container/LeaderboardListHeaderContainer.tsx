@@ -6,6 +6,7 @@ import { DEVICE_TYPE } from "@styles/media";
 import { isLeaderboardHidden } from "@utils/leaderboard-utils";
 
 import IconSearch from "@components/common/icons/IconSearch";
+import OpenAdenaMobileButton from "@components/common/open-adena-mobile-button/OpenAdenaMobileButton";
 import SearchInput from "@components/common/search-input/SearchInput";
 import { Box } from "../../components/common/common.styles";
 import ConnectYourWallet from "../../components/connect-your-wallet/ConnectYourWallet";
@@ -130,6 +131,9 @@ const LeaderboardListHeaderContainer = ({
             onSwitch={handleToggleHidden}
             disabled={isToggleDisabled || updateHiddenState.isLoading}
           />
+        )}
+        {updateHiddenState.isLoading && (
+          <OpenAdenaMobileButton method="sign-arbitrary" style={{ fullWidth: false, padding: "8px 16px" }} />
         )}
       </Box>
 

@@ -5,8 +5,7 @@ import IconSuccess from "@components/common/icons/IconSuccess";
 import IconOpenLink from "@components/common/icons/IconOpenLink";
 import IconFailed from "@components/common/icons/IconFailed";
 import LoadingSpinner from "@components/common/loading-spinner/LoadingSpinner";
-import { getAdenaMobile } from "@common/clients/wallet-client/adena-mobile";
-import { useAdenaMobileState } from "@hooks/wallet/data/use-adena-mobile-state";
+import OpenAdenaMobileButton from "@components/common/open-adena-mobile-button/OpenAdenaMobileButton";
 import useEscCloseModal from "@hooks/common/use-esc-close-modal";
 import { sanitizeHtml } from "@utils/sanitize-html";
 import { TransactionModal } from "@states/common";
@@ -63,8 +62,6 @@ interface TransactionConfirmLoadingProps {
 }
 const TransactionConfirmLoading: React.FC<TransactionConfirmLoadingProps> = ({ description }) => {
   const { t } = useTranslation();
-  // Set only when Adena Mobile is on this device: the browser may have blocked the link opened for the request.
-  const walletLink = useAdenaMobileState()?.walletLink;
 
   return (
     <React.Fragment>
@@ -78,15 +75,7 @@ const TransactionConfirmLoading: React.FC<TransactionConfirmLoadingProps> = ({ d
           <span>{t("Modal:confirm.general.loading.desc")}</span>
         </div>
       </div>
-      {walletLink && (
-        <div className="close-button">
-          <Button
-            text={t("Modal:connectAdenaMobile.open")}
-            style={{ fullWidth: true, fontType: "body7", hierarchy: ButtonHierarchy.Primary }}
-            onClick={() => getAdenaMobile().openWallet()}
-          />
-        </div>
-      )}
+      <OpenAdenaMobileButton method="sign-and-broadcast" className="close-button" />
     </React.Fragment>
   );
 };

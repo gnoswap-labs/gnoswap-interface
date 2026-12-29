@@ -5,6 +5,7 @@ import { WalletResponse } from "@common/clients/wallet-client/protocols";
 import IconAddPositionCircle from "@components/common/icons/IconAddPositionCircle";
 import IconRemovePositionCircle from "@components/common/icons/IconRemovePositionCircle";
 import IconSwapCircle from "@components/common/icons/IconSwapCircle";
+import OpenAdenaMobileButton from "@components/common/open-adena-mobile-button/OpenAdenaMobileButton";
 import { REPOSITION_CONFIRMATION_PENDING } from "@constants/reposition.constant";
 import type { RepositionSwapResponse } from "@hooks/pool/data/use-reposition-handle";
 import { TokenModel } from "@models/token/token-model";
@@ -239,6 +240,10 @@ const RepositionBroadcastProgress: React.FC<RepositionBroadcastProgressProps> = 
           exit={closeModal}
         />
       </div>
+
+      {[removePositionState, swapState, addPositionState].includes("WAIT") && (
+        <OpenAdenaMobileButton method="sign-and-broadcast" className="open-wallet" />
+      )}
     </RepositionBroadcastProgressWrapper>
   );
 };
