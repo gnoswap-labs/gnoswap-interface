@@ -5,6 +5,7 @@ const SOCIAL_LOCAL_KEYS = [
   "auth_store:session_id",
   "auth_store:access_token",
   "auth_store:id_token",
+  "auth_store_namespace:session_id",
   "Web3Auth-state",
   "social-wallet-modal-hide-expires-at",
 ];
@@ -21,6 +22,7 @@ beforeEach(() => {
   SOCIAL_LOCAL_KEYS.forEach(key => localStorage.setItem(key, "value"));
   SOCIAL_SESSION_KEYS.forEach(key => sessionStorage.setItem(key, "value"));
   document.cookie = "auth_store:refresh_token=token; Path=/";
+  document.cookie = "auth_store_namespace:refresh_token=token==; Path=/";
   document.cookie = "other=kept; Path=/";
   localStorage.setItem("transaction-history", "kept");
   sessionStorage.setItem("session_id", "kept");
