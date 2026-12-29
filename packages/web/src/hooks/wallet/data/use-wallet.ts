@@ -152,10 +152,13 @@ export const useWallet = () => {
       if (!savedAccount) return;
 
       if (savedWalletType === "ADENA") {
-        connectAdenaClient();
+        const generation = adenaConnectionGeneration;
+        const restoring = connectAdenaClient();
 
         const adena = AdenaClient.createAdenaClient(defaultGnoswapMemo);
         const data = await adena?.getAccount();
+        // Another wallet, such as Adena Mobile, may have been connected while the account was read.
+        if (generation !== adenaConnectionGeneration || store.get(WalletState.client) !== restoring) return;
         if (data?.status === "failure" && data.type !== "WALLET_LOCKED") {
           disconnectWallet();
           return;

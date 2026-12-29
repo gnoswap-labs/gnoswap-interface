@@ -1,18 +1,25 @@
 import { act, renderHook } from "@testing-library/react";
 
-import type { ResumedAnswer } from "@adena-wallet/sdk/mobile";
-
+import type { MobileState, ResumedAnswer } from "@adena-wallet/sdk/mobile";
 import { BROADCAST_ERROR_VALUE } from "@common/errors/broadcast/broadcast-error";
 
 import { useAdenaMobileResumedAnswer } from "./use-adena-mobile-resumed-answer";
 
 let mockListener: (answer: ResumedAnswer) => void;
+let mockStateListener: (state: MobileState) => void;
+let mockRequests: MobileState["requests"] = [];
 const mockBroadcast = { broadcastSuccess: jest.fn(), broadcastRejected: jest.fn(), broadcastError: jest.fn() };
 const mockBegin = () => mockBroadcast;
 
 jest.mock("@common/clients/wallet-client/adena-mobile", () => ({
   OUTCOME_UNKNOWN_CODES: ["TRANSACTION_PENDING", "REQUEST_EXPIRED", "NOT_CONNECTED", "CANCELED"],
   getAdenaMobile: () => ({
+    start: () => {},
+    getState: () => ({ requests: mockRequests }),
+    subscribe: (listener: typeof mockStateListener) => {
+      mockStateListener = listener;
+      return () => {};
+    },
     onResumedAnswer: (listener: typeof mockListener) => {
       mockListener = listener;
       return () => {};
@@ -21,8 +28,20 @@ jest.mock("@common/clients/wallet-client/adena-mobile", () => ({
 }));
 jest.mock("@hooks/common/use-broadcast-handler", () => ({ useBroadcastHandler: () => ({ beginBroadcast: mockBegin }) }));
 
-const answer = (response: Partial<ResumedAnswer["response"]>, method = "sign-and-broadcast") =>
-  ({ request: { method }, response }) as ResumedAnswer;
+const answer = (response: Partial<ResumedAnswer["response"]>, method = "sign-and-broadcast", id = "1") =>
+  ({ request: { id, method }, response }) as ResumedAnswer;
+const request = (id: string, method: MobileState["requests"][number]["method"] = "sign-and-broadcast") => ({
+  id,
+  method,
+  expiresAt: 0,
+  sent: true,
+});
+const setRequests = (requests: MobileState["requests"]) => mockStateListener({ requests } as MobileState);
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  mockRequests = [];
+});
 
 it.each([
   [answer({ status: "success", data: { hash: "H" } }), "broadcastSuccess"],
@@ -31,7 +50,6 @@ it.each([
   [answer({ status: "failure", error: { code: "TRANSACTION_FAILED", message: "" } }), "broadcastError"],
   [answer({ status: "success", data: {} }, "sign-arbitrary"), null],
 ])("shows the result of a transaction answered after a reload (%#)", (resumed, expected) => {
-  jest.clearAllMocks();
   renderHook(() => useAdenaMobileResumedAnswer());
   act(() => mockListener(resumed));
 
@@ -47,9 +65,48 @@ it.each([
   ],
   [answer({ status: "failure", error: { code: "TRANSACTION_FAILED", message: "" } }), BROADCAST_ERROR_VALUE.DEFAULT],
 ])("tells a possibly sent transaction from a failed one after a reload (%#)", (resumed, shown) => {
-  jest.clearAllMocks();
   renderHook(() => useAdenaMobileResumedAnswer());
   act(() => mockListener(resumed));
 
   expect(mockBroadcast.broadcastError).toHaveBeenCalledWith(shown);
+});
+
+describe("a transaction restored after a reload", () => {
+  it("is shown as possibly sent when it ends without an answer", async () => {
+    mockRequests = [request("1"), request("2", "sign-arbitrary")];
+    renderHook(() => useAdenaMobileResumedAnswer());
+
+    await act(async () => {
+      setRequests([request("2", "sign-arbitrary")]);
+      setRequests([]);
+    });
+
+    expect(mockBroadcast.broadcastError).toHaveBeenCalledTimes(1);
+    expect(mockBroadcast.broadcastError).toHaveBeenCalledWith(BROADCAST_ERROR_VALUE.OUTCOME_UNKNOWN);
+  });
+
+  it("shows only its answer when one arrives", async () => {
+    mockRequests = [request("1")];
+    renderHook(() => useAdenaMobileResumedAnswer());
+
+    // The SDK removes the request, then delivers its answer in the same call.
+    await act(async () => {
+      setRequests([]);
+      mockListener(answer({ status: "success", data: { hash: "H" } }));
+    });
+
+    expect(mockBroadcast.broadcastSuccess).toHaveBeenCalledWith({ txHash: "H" });
+    expect(mockBroadcast.broadcastError).not.toHaveBeenCalled();
+  });
+
+  it("leaves requests made on this page to their own callers", async () => {
+    renderHook(() => useAdenaMobileResumedAnswer());
+
+    await act(async () => {
+      setRequests([request("live")]);
+      setRequests([]);
+    });
+
+    expect(mockBroadcast.broadcastError).not.toHaveBeenCalled();
+  });
 });

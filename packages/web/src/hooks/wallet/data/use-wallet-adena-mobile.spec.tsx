@@ -4,6 +4,7 @@ import { createStore, Provider } from "jotai";
 import React from "react";
 
 import { WalletClient } from "@common/clients/wallet-client";
+import { AdenaClient } from "@common/clients/wallet-client/adena";
 import { AccountModel } from "@models/account/account-model";
 import { ACCOUNT_SESSION_INFO_KEY, GNOSWAP_WALLET_TYPE_KEY } from "@states/common";
 import { WalletState } from "@states/index";
@@ -85,6 +86,37 @@ describe("useWallet with Adena Mobile", () => {
 
     await act(async () => { await result.current.initSession(); });
     expect(store.get(WalletState.client)).toBe(mockClient);
+  });
+
+  it("keeps Adena Mobile connected when an extension restore fails after it", async () => {
+    let failRead!: (response: unknown) => void;
+    const extension = {
+      getWalletType: () => "ADENA",
+      initAdena: jest.fn(),
+      getAccount: () => new Promise(resolve => (failRead = resolve)),
+      disconnect: jest.fn(async () => undefined),
+      addEventChangedAccount: jest.fn(),
+      addEventChangedNetwork: jest.fn(),
+    };
+    const create = jest.spyOn(AdenaClient, "createAdenaClient").mockReturnValue(extension as unknown as AdenaClient);
+    sessionStorage.setItem(ACCOUNT_SESSION_INFO_KEY, "{}");
+    sessionStorage.setItem(GNOSWAP_WALLET_TYPE_KEY, "ADENA");
+    const { result, store } = setup();
+
+    let restore!: Promise<void>;
+    act(() => {
+      restore = result.current.initSession();
+    });
+    act(() => result.current.connectAdenaMobileClient());
+    await act(async () => {
+      failRead({ code: 1000, status: "failure", type: "NOT_CONNECTED", message: "", data: null });
+      await restore;
+    });
+
+    expect(store.get(WalletState.client)).toBe(mockClient);
+    expect(mockClient.disconnect).not.toHaveBeenCalled();
+    expect(sessionStorage.getItem(GNOSWAP_WALLET_TYPE_KEY)).toBe("ADENA_MOBILE");
+    create.mockRestore();
   });
 
   it("ends the session in the wallet on disconnect", async () => {
