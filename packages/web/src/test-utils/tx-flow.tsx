@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, screen } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { Provider, createStore } from "jotai";
 import { type PropsWithChildren, useState } from "react";
 
@@ -8,7 +8,6 @@ import type { WalletClient } from "@common/clients/wallet-client";
 import { ERROR_VALUE } from "@common/errors/adena";
 import GnoswapThemeProvider from "@providers/gnoswap-theme-provider/GnoswapThemeProvider";
 import { WalletState } from "@states/index";
-import { showTransactionApprovalModal } from "@utils/transaction-utils";
 
 export const push = jest.fn();
 export const enqueueEvent = jest.fn();
@@ -17,7 +16,7 @@ const buildMessage = (_event: string, _status: string, data: object, txHash?: st
   txHash,
 });
 export const getMessage = jest.fn(buildMessage);
-export const getWalletType = jest.fn((): WalletType => "SOCIAL_WALLET");
+export const getWalletType = jest.fn((): WalletType => "ADENA");
 
 const walletClient = { getWalletType: () => getWalletType() } as WalletClient;
 
@@ -25,18 +24,14 @@ export function resetTxFlowMocks() {
   push.mockReset();
   enqueueEvent.mockReset();
   getMessage.mockReset().mockImplementation(buildMessage);
-  getWalletType.mockReset().mockReturnValue("SOCIAL_WALLET");
+  getWalletType.mockReset().mockReturnValue("ADENA");
+  settleApproval = undefined;
 }
 
 export const snackbar = { useSnackbar: () => ({ clear: jest.fn() }) };
 export const gnoscan = { useGnoscanUrl: () => ({ getTxUrl: (hash: string) => hash }) };
 export const message = { useMessage: () => ({ getMessage }) };
 export const eventStore = { useTransactionEventStore: () => ({ enqueueEvent }) };
-export const approvalModal = {
-  __esModule: true,
-  default: ({ onReject }: { onReject: () => void }) => <button onClick={onReject}>Reject</button>,
-};
-
 export function walletMock(connected = false) {
   return { useWallet: () => ({ connected, account: { address: "caller" }, walletClient }) };
 }
@@ -66,16 +61,19 @@ export function Providers({ children, store }: PropsWithChildren<{ store?: Retur
   );
 }
 
-export async function requestApproval() {
-  const approved = await showTransactionApprovalModal({
-    chain_id: "test",
-    account_number: "0",
-    sequence: "0",
-    fee: { gas: "1", amount: [] },
-    msgs: [],
-    memo: "",
+let settleApproval: (() => void) | undefined;
+
+/** Repository mock that stays pending until {@link rejectApproval}, like an open wallet popup. */
+export function requestApproval() {
+  return new Promise<{ code: number }>(resolve => {
+    settleApproval = () => resolve({ code: ERROR_VALUE.TRANSACTION_REJECTED.status });
   });
-  return { code: approved ? 0 : ERROR_VALUE.TRANSACTION_REJECTED.status };
+}
+
+export async function rejectApproval() {
+  await waitFor(() => expect(settleApproval).toBeDefined());
+  await act(async () => settleApproval?.());
+  settleApproval = undefined;
 }
 
 export function closeResult() {

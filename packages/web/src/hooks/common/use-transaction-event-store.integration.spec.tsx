@@ -14,6 +14,7 @@ import { DexEvent, DexEventType } from "@repositories/common";
 import { TokenRepositoryImpl } from "@repositories/token/token-repository-impl";
 import { IGrc20BalanceReceiptWireResponse } from "@repositories/token/response/balance-by-address-response";
 import { WalletState } from "@states/index";
+import { createDeferred } from "@test/deferred";
 import { useTransactionEventStore } from "./use-transaction-event-store";
 
 jest.mock("@hooks/common/use-gnoswap-context", () => ({ useGnoswapContext: jest.fn() }));
@@ -62,7 +63,6 @@ function setup(response: IGrc20BalanceReceiptWireResponse = applied()) {
     publicKeyValue: "",
     accountNumber: "1",
     sequence: "1",
-    email: "",
   };
   const store = createStore();
   store.set(WalletState.account, account);
@@ -241,7 +241,7 @@ describe("unwrap guidance account-balance receipts", () => {
 
   it("does not show a receipt that resolves after unmount", async () => {
     const probe = setup();
-    const response = Promise.withResolvers<{ data: IGrc20BalanceReceiptWireResponse }>();
+    const response = createDeferred<{ data: IGrc20BalanceReceiptWireResponse }>();
     probe.get.mockReturnValue(response.promise);
     await probe.confirm();
     probe.unmount();
@@ -252,7 +252,7 @@ describe("unwrap guidance account-balance receipts", () => {
 
   it("does not display an in-flight receipt that resolves past the pending deadline", async () => {
     const probe = setup();
-    const response = Promise.withResolvers<{ data: IGrc20BalanceReceiptWireResponse }>();
+    const response = createDeferred<{ data: IGrc20BalanceReceiptWireResponse }>();
     probe.get.mockReturnValue(response.promise);
     await probe.confirm();
     await advance(8_000);
@@ -343,7 +343,7 @@ describe("unwrap guidance account-balance receipts", () => {
     await probe.confirm();
     const onClick = probe.receiveBadges()[0][0].onClick;
     probe.unmount();
-    const response = Promise.withResolvers<{ data: IGrc20BalanceReceiptWireResponse }>();
+    const response = createDeferred<{ data: IGrc20BalanceReceiptWireResponse }>();
     probe.get.mockReturnValue(response.promise);
     const clicking = onClick();
     probe.getAddress.mockResolvedValue("g1another");
@@ -387,7 +387,7 @@ describe("unwrap guidance account-balance receipts", () => {
   it("suppresses submission if the account changes during the click receipt query", async () => {
     const probe = setup();
     await probe.confirm();
-    const response = Promise.withResolvers<{ data: IGrc20BalanceReceiptWireResponse }>();
+    const response = createDeferred<{ data: IGrc20BalanceReceiptWireResponse }>();
     probe.get.mockReturnValue(response.promise);
     const clicking = probe.receiveBadges()[0][0].onClick();
     (useWallet as jest.Mock).mockReturnValue({ account: { address: "g1another" } });
@@ -400,7 +400,7 @@ describe("unwrap guidance account-balance receipts", () => {
   it("does not unwrap when the chain changes while the receipt is loading", async () => {
     const probe = setup();
     await probe.confirm();
-    const receipt = Promise.withResolvers<{ data: IGrc20BalanceReceiptWireResponse }>();
+    const receipt = createDeferred<{ data: IGrc20BalanceReceiptWireResponse }>();
     probe.get.mockReturnValue(receipt.promise);
     const clicking = probe.receiveBadges()[0][0].onClick();
     act(() => {
@@ -414,7 +414,7 @@ describe("unwrap guidance account-balance receipts", () => {
   it("does not unwrap when the wallet changes chain while its signer is being checked", async () => {
     const probe = setup();
     await probe.confirm();
-    const signer = Promise.withResolvers<{ status: string; data: { address: string; chainId: string } }>();
+    const signer = createDeferred<{ status: string; data: { address: string; chainId: string } }>();
     probe.getAccount.mockReturnValue(signer.promise);
     const clicking = probe.receiveBadges()[0][0].onClick();
     await Promise.resolve();

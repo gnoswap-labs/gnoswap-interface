@@ -2,7 +2,6 @@ import { act, render, renderHook, screen } from "@testing-library/react";
 import { createStore, useAtomValue } from "jotai";
 import React from "react";
 
-import type { WalletType } from "@app-types/wallet.types";
 import type { WalletClient } from "@common/clients/wallet-client";
 import { GNS_TOKEN, GNOT_TOKEN, WUGNOT_TOKEN } from "@common/values/token-constant";
 import ModalContainer from "@containers/modal-container/ModalContainer";
@@ -53,10 +52,10 @@ jest.mock(
   }),
 );
 
-function setup(walletType: WalletType = "SOCIAL_WALLET") {
+function setup() {
   const store = createStore();
   store.set(WalletState.account, { address: "g1first", chainId: "dev" } as AccountModel);
-  store.set(WalletState.client, { getWalletType: () => walletType } as WalletClient);
+  store.set(WalletState.client, { getWalletType: () => "ADENA" } as WalletClient);
   const props = {
     positionId: "1",
     tokenA: GNOT_TOKEN,
@@ -117,7 +116,7 @@ it("shows an error without sending when the pool price cannot be read", async ()
 
 it("sends the exact raw amounts at the on-chain price and shows received symbols, then goes back on close", async () => {
   mockDecreaseLiquidity.mockResolvedValueOnce({ code: 0, data: { hash: "hash" } });
-  const { store, result } = setup("ADENA");
+  const { store, result } = setup();
   act(() => result.current.openModal());
   const form = store.get(CommonState.modalContent) as React.ReactElement<{ confirm: () => Promise<void> }>;
   await act(async () => {
@@ -156,7 +155,7 @@ it.each(
   ["close", "replace", "switch account"].flatMap(change => ["resolve", "reject"].map(outcome => [change, outcome])),
 )("drops the confirmation on %s while the pool price is pending (%s)", async (change, outcome) => {
   const price = delayPoolPrice();
-  const { store, result } = setup("ADENA");
+  const { store, result } = setup();
   act(() => result.current.openModal());
   const form = store.get(CommonState.modalContent) as React.ReactElement<{ confirm: () => Promise<void> }>;
   const submission = form.props.confirm();

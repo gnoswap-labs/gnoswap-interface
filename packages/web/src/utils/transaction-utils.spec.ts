@@ -3,13 +3,11 @@ import { Tx } from "@gnolang/tm2-js-client";
 
 import { ContractMessage, Document } from "src/types/transaction-messages.types";
 
-import type { GnoProvider } from "@common/clients/gno-provider/gno-provider";
 import { WalletClient } from "@common/clients/wallet-client";
 
 import {
   documentToDefaultTx,
   documentToTx,
-  estimateSocialWalletFee,
   generateSendTransactionParams,
   sendGuardedTransaction,
   withGasFee,
@@ -160,59 +158,6 @@ describe("documentToDefaultTx", () => {
   });
 });
 
-describe("estimateSocialWalletFee", () => {
-  const document = makeDocument([]);
-  const signedTx = documentToTx(document);
-  const walletClient = { sign: jest.fn().mockResolvedValue({ signed: signedTx, signature: [] }) };
-
-  it("simulates a tx signed with a fee the mempool rejects", async () => {
-    const provider = {
-      estimateGas: jest.fn().mockResolvedValue(BigInt(1_000_000)),
-      getGasPriceExact: jest.fn().mockResolvedValue("0.001"),
-    };
-
-    await estimateSocialWalletFee(walletClient, document, provider);
-
-    expect(walletClient.sign.mock.calls[0][1].fee.amount).toEqual([{ denom: "ugnot", amount: "1" }]);
-    expect(provider.estimateGas).toHaveBeenCalledWith(signedTx);
-  });
-
-  it("covers the buffered gasWanted at the chain gas price", async () => {
-    const provider = {
-      estimateGas: jest.fn().mockResolvedValue(BigInt(1_000_001)),
-      getGasPriceExact: jest.fn().mockResolvedValue("0.001"),
-    };
-
-    const { gasWanted, gasFee } = await estimateSocialWalletFee(walletClient, document, provider);
-
-    expect(gasWanted).toBe("1200002");
-    expect(gasFee).toBe("1441");
-  });
-
-  it("falls back to the minimum gas price when the chain reports none", async () => {
-    const provider = {
-      estimateGas: jest.fn().mockResolvedValue(BigInt(1_000_000)),
-      getGasPriceExact: jest.fn().mockResolvedValue("0"),
-    };
-
-    expect(await estimateSocialWalletFee(walletClient, document, provider)).toEqual({
-      gasWanted: "1200000",
-      gasFee: "1440",
-    });
-  });
-
-  it("keeps gas and fee exact when the simulation exceeds the JS integer range", async () => {
-    const provider = {
-      estimateGas: jest.fn().mockResolvedValue(9007199254740993n),
-      getGasPriceExact: jest.fn().mockResolvedValue("0.001"),
-    };
-    expect(await estimateSocialWalletFee(walletClient, document, provider)).toEqual({
-      gasWanted: "10808639105689192",
-      gasFee: "12970366926828",
-    });
-  });
-});
-
 describe("exact transaction fee boundaries", () => {
   it("retains raw gas and fee through a transaction document", () => {
     const document = withGasFee(makeDocument([]), "9007199254740993", "9007199254740995");
@@ -269,84 +214,6 @@ describe("sendGuardedTransaction", () => {
       message: "Wallet client is not initialized",
       status: "failure",
       type: "TRANSACTION_ERROR",
-    });
-  });
-
-  describe("social wallet", () => {
-    let transactionUtils: typeof import("./transaction-utils");
-    let eventBus: typeof import("./event-bus").eventBus;
-    let providerClass: typeof GnoProvider;
-
-    beforeEach(() => {
-      jest.useFakeTimers();
-      jest.isolateModules(() => {
-        transactionUtils = jest.requireActual("./transaction-utils");
-        eventBus = jest.requireActual("./event-bus").eventBus;
-        providerClass = jest.requireActual("@common/clients/gno-provider/gno-provider").GnoProvider;
-      });
-    });
-
-    afterEach(() => {
-      jest.clearAllTimers();
-      jest.useRealTimers();
-      jest.restoreAllMocks();
-    });
-
-    it("fails without showing the approval modal when the fee cannot be estimated", async () => {
-      jest.spyOn(providerClass, "create").mockRejectedValue(new Error("rpc down"));
-      const emit = jest.spyOn(eventBus, "emit");
-      const sendTransaction = jest.fn();
-      const walletClient = {
-        sendTransaction,
-        getWalletType: () => "SOCIAL_WALLET",
-        getAccount: jest.fn().mockResolvedValue({ data: { accountNumber: "1", sequence: "2" } }),
-      } as unknown as WalletClient;
-
-      const result = await transactionUtils.sendGuardedTransaction(walletClient, params);
-
-      expect(result.status).toBe("failure");
-      expect(emit).not.toHaveBeenCalled();
-      expect(sendTransaction).not.toHaveBeenCalled();
-    });
-
-    it("sends the estimated fee and approved memo for a social wallet", async () => {
-      const { TX_EVENTS, sendGuardedTransaction } = transactionUtils;
-      const provider = { estimateGas: async () => 100n, getGasPriceExact: async () => "1" };
-      jest.spyOn(providerClass, "create").mockResolvedValue(provider as unknown as GnoProvider);
-      const sendTransaction = jest.fn().mockResolvedValue(response);
-      const wallet = {
-        getWalletType: () => "SOCIAL_WALLET",
-        getAccount: async () => ({ data: {} }),
-        sign: async () => ({ signed: {} }),
-        sendTransaction,
-      } as unknown as WalletClient;
-      const approve = (document: Document) => eventBus.emit(TX_EVENTS.APPROVED, { ...document, memo: "approved" });
-      eventBus.on(TX_EVENTS.SHOW_MODAL, approve);
-
-      expect(await sendGuardedTransaction(wallet, params)).toBe(response);
-      expect(sendTransaction.mock.calls).toEqual([[{ messages, gasWanted: "120", gasFee: "144", memo: "approved" }]]);
-    });
-
-    it("does not request approval when the SDK cannot represent the estimated fee", async () => {
-      const provider = {
-        estimateGas: jest.fn().mockResolvedValue(9007199254740993n),
-        getGasPriceExact: jest.fn().mockResolvedValue("0.001"),
-      } as unknown as GnoProvider;
-      jest.spyOn(providerClass, "create").mockResolvedValue(provider);
-      const emit = jest.spyOn(eventBus, "emit");
-      const sendTransaction = jest.fn();
-      const walletClient = {
-        getWalletType: () => "SOCIAL_WALLET",
-        getAccount: jest.fn().mockResolvedValue({ data: { accountNumber: "1", sequence: "2" } }),
-        sign: jest.fn().mockResolvedValue({ signed: documentToTx(makeDocument([])), signature: [] }),
-        sendTransaction,
-      } as unknown as WalletClient;
-
-      const result = await transactionUtils.sendGuardedTransaction(walletClient, params);
-      expect(result.status).toBe("failure");
-      expect(result.message).toContain("safe integer");
-      expect(emit).not.toHaveBeenCalled();
-      expect(sendTransaction).not.toHaveBeenCalled();
     });
   });
 });

@@ -11,13 +11,6 @@ jest.mock("@hooks/common/use-gnoswap-context", () => ({
   useOptionalGnoswapContext: () => null,
 }));
 
-// Mock @adena-wallet/sdk
-jest.mock("@adena-wallet/sdk", () => ({
-  makeMsgCallMessage: jest.fn(),
-  makeMsgSendMessage: jest.fn(),
-  TransactionBuilder: jest.fn(),
-}));
-
 const swapTokenInfo: SwapTokenInfo = {
   tokenA: {
     type: "GRC20",

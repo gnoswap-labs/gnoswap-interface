@@ -16,11 +16,6 @@ import { DEVICE_TYPE } from "@styles/media";
 
 import MyLiquidityContent from "./MyLiquidityContent";
 
-jest.mock("@adena-wallet/sdk", () => ({
-  makeMsgCallMessage: jest.fn(),
-  makeMsgSendMessage: jest.fn(),
-  TransactionBuilder: jest.fn(),
-}));
 jest.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 jest.mock("@hooks/token/data/use-gnot-wugnot", () => ({
   useGnotToGnot: () => ({ getGnotPath: (token: TokenModel) => token }),

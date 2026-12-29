@@ -1,6 +1,5 @@
 {
   "action": {
-    "cancel": "取消",
     "close": "关闭",
     "copy": "复制",
     "swap": "交换"
@@ -113,64 +112,6 @@
     "slipTol": "滑动公差",
     "slipTolTooltip": "如果<br/>的不利价格变化超过此百分比，您的交易将恢复。",
     "title": "设置"
-  },
-  "social": {
-    "connect": {
-      "email": {
-        "invalid": "请输入有效的电子邮件",
-        "placeholder": "电子邮件地址"
-      },
-      "or": "或",
-      "sign": {
-        "google": "使用 Google 登录",
-        "x": "用 X 登录"
-      }
-    },
-    "connecting": {
-      "desc": {
-        "email": "查看电子邮件以批准连接。",
-        "sns": "在弹出窗口中授权连接。"
-      },
-      "title": "连接到{{loginType}}"
-    },
-    "modal": {
-      "expiredSession": {
-        "desc": "<br/>请重新登录以继续。",
-        "title": "会期已过"
-      },
-      "transaction": {
-        "approve": "批准",
-        "column": {
-          "account": "账户",
-          "function": "功能",
-          "memo": "备忘录",
-          "networkFee": "网络费用",
-          "realm": "境界"
-        },
-        "placeholder": {
-          "optional": "可选"
-        },
-        "title": "批准交易",
-        "validation": {
-          "domain": "再次检查您的域名。可能是网络钓鱼。"
-        },
-        "view": "查看交易数据"
-      },
-      "warning": {
-        "desc": "您可以使用社交钱包的基本钱包功能，如转移<br/> 资产和签署交易。 <br/> 要使用高级钱包功能，如导出<br/> 私钥或更改网络，请安装<br/> Adena 钱包扩展，并使用相同的社交<br/> 账户登录。",
-        "dontShow": "30 天内不再显示",
-        "link": {
-          "adena": "转到安装 Adena",
-          "faq": "社交钱包如何运作？"
-        },
-        "title": "使用社交钱包的注意事项"
-      }
-    },
-    "notification": {
-      "content": "要使用钱包的全部功能，请安装<br/> Adena<link/> 并使用相同的社交网络登录。",
-      "footer": "社交钱包如何运作？",
-      "title": "您正在使用社交钱包"
-    }
   },
   "swapUrlCopied": "已复制的交换 URL！",
   "tokenList": {

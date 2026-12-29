@@ -9,12 +9,6 @@ import { WalletState } from "@states/index";
 
 import GnoswapServiceProvider from "./GnoswapServiceProvider";
 
-jest.mock("@adena-wallet/sdk", () => ({
-  makeMsgCallMessage: jest.fn(),
-  makeMsgSendMessage: jest.fn(),
-  TransactionBuilder: jest.fn(),
-}));
-
 jest.mock("@constants/environment.constant", () => ({
   ...jest.requireActual("@constants/environment.constant"),
   DEFAULT_CHAIN_ID: "test4",
@@ -63,7 +57,6 @@ const createAccount = (chainId: string): AccountModel => ({
   accountNumber: "1",
   sequence: "1",
   chainId,
-  email: "",
 });
 
 interface ContextSnapshot {
@@ -200,6 +193,27 @@ describe("GnoswapServiceProvider", () => {
 
     expect(screen.getByTestId("probe")).toBeTruthy();
     expect(mockCreateProvider).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["ADENA", true],
+    ["SOCIAL_WALLET", false],
+  ])("restores a saved %s account: %s", async (walletType, restored) => {
+    const { provider } = createFakeProvider();
+    mockCreateProvider.mockResolvedValueOnce(provider);
+    const account = createAccount("test4");
+    localStorage.setItem("auth_store", "{}");
+    sessionStorage.setItem("gnoswap-wallet-type", walletType);
+    sessionStorage.setItem("connected-wallet", "connected");
+    sessionStorage.setItem("account_info", JSON.stringify(account));
+
+    const { store } = renderProvider();
+    await waitFor(() => expect(screen.getByTestId("probe")).toBeTruthy());
+
+    expect(store.get(WalletState.account)).toEqual(restored ? account : null);
+    expect(store.get(WalletState.status)).toBe(restored ? "connected" : "init");
+    expect(sessionStorage.getItem("account_info") !== null).toBe(restored);
+    expect(localStorage.getItem("auth_store")).toBeNull();
   });
 
   it("shows RpcConnectionFailed when verifyConnection fails and coalesces retry clicks until verification succeeds", async () => {

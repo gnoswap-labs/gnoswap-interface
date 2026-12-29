@@ -29,7 +29,6 @@ import { CommonState, WalletState } from "@states/index";
 import { makeRandomId } from "@utils/common";
 import { formatOtherPrice } from "@utils/new-number-utils";
 import { toTxOutcome } from "@utils/tx-outcome";
-import { showTransactionApprovalModal, withGasFee } from "@utils/transaction-utils";
 import {
   captureRewardRefreshTargets,
   createRewardRefreshScheduler,
@@ -223,39 +222,14 @@ export function usePortfolioClaim() {
       };
 
       const signer = await currentAccount(walletClient);
-      let preflight = await preparePortfolioClaim({
+      const preflight = await preparePortfolioClaim({
         targets, account: signer, provider: rpcProvider, transactionService, claimAll: options?.claimAll,
       });
       if (preflight.status === "limit") return { status: "limit" as const };
       requireCurrentWallet(walletClient);
 
-      if (walletClient.getWalletType() === "SOCIAL_WALLET") {
-        await currentAccount(walletClient);
-        // The approval modal allows editing the memo. If it changes, remeasure
-        // that exact transaction and ask again if its displayed fee changed.
-        while (preflight.status === "ready") {
-          const prepared = preflight.claim;
-          const approved = await showTransactionApprovalModal(
-            withGasFee(prepared.document, prepared.gasWanted, prepared.gasFee),
-          );
-          if (!approved) throw new PortfolioClaimError("rejected", "Transaction rejected");
-          requireCurrentWallet(walletClient);
-          if (approved.memo === prepared.document.memo) break;
-          preflight = await preparePortfolioClaim({
-            targets,
-            account: signer,
-            provider: rpcProvider,
-            transactionService,
-            claimAll: options?.claimAll,
-            memo: approved.memo,
-          });
-          if (preflight.status === "limit") return { status: "limit" as const };
-          if (preflight.claim.gasWanted === prepared.gasWanted && preflight.claim.gasFee === prepared.gasFee) break;
-        }
-      } else {
-        showPendingModal();
-        await walletClient.addEstablishedSite("Gnoswap");
-      }
+      showPendingModal();
+      await walletClient.addEstablishedSite("Gnoswap");
 
       await currentAccount(walletClient);
       const prepared = preflight.claim;

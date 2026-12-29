@@ -10,11 +10,6 @@ import { CommonState } from "@states/index";
 
 import SelectPairButton from "./SelectPairButton";
 
-jest.mock("@adena-wallet/sdk", () => ({
-  makeMsgCallMessage: jest.fn(),
-  makeMsgSendMessage: jest.fn(),
-  TransactionBuilder: jest.fn(),
-}));
 jest.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 jest.mock("@hooks/token/data/use-token-data", () => ({ useTokenData: jest.fn() }));
 jest.mock("@query/token", () => ({ useGetTradableTokens: jest.fn() }));

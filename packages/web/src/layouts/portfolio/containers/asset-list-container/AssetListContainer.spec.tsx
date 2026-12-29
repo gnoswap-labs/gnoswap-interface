@@ -22,12 +22,6 @@ jest.mock("@constants/environment.constant", () => ({
   XGNS_TOKEN_PATH: "gno.land/r/gnoswap/gov/xgns.xGNS",
 }));
 
-jest.mock("@adena-wallet/sdk", () => ({
-  makeMsgCallMessage: jest.fn(),
-  makeMsgSendMessage: jest.fn(),
-  TransactionBuilder: jest.fn(),
-}));
-
 jest.mock("@query/token", () => ({
   useGetTokens: jest.fn(),
 }));

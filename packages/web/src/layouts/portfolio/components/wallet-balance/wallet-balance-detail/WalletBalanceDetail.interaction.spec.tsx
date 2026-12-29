@@ -26,12 +26,6 @@ jest.mock("@hooks/token/data/use-gnot-wugnot", () => ({
   useGnotToGnot: () => ({ getGnotPath: (token: unknown) => token }),
 }));
 jest.mock("@components/common/missing-logo/MissingLogo", () => ({ __esModule: true, default: () => null }));
-jest.mock("@adena-wallet/sdk", () => ({
-  makeMsgCallMessage: jest.fn(),
-  makeMsgSendMessage: jest.fn(),
-  TransactionBuilder: jest.fn(),
-}));
-
 const rows = (start: number, count = 1) =>
   Array.from(
     { length: count },

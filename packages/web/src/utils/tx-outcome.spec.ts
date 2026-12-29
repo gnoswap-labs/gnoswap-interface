@@ -11,7 +11,7 @@ describe("toTxOutcome", () => {
   const txHash = "0123456789ABCDEF".repeat(4);
   // Adena SDK WalletMessageInfo.TRANSACTION_SUCCESS
   const success = { code: 0, status: "success", type: "TRANSACTION_SUCCESS", message: "Transaction successful." };
-  // Social wallet data from tm2-js-client adaptBroadcastTxSyncResponse
+  // Sync broadcast data from tm2-js-client adaptBroadcastTxSyncResponse
   const sync = { hash: txHash, data: null, Log: "", error: null };
   // Adena extension DoContract data, see AdenaSendTransactionSuccessResponse
   const responseBase = { Error: null, Data: btoa("(\"ok\" string)"), Events: [], Log: "", Info: "" };

@@ -79,7 +79,6 @@ interface HeaderProps {
   avgBlockTime: number;
   walletType: WalletTypeState;
   displayAddress: string;
-  resetWeb3authSession: () => void;
 }
 
 const HEADER_NAVIGATION_LAYOUT_COLLAPSE_WIDTH = 1300; // 1300px threshold: a threshold to prevent UI layout from being warped
@@ -118,7 +117,6 @@ const Header: React.FC<HeaderProps> = ({
   avgBlockTime,
   walletType,
   displayAddress,
-  resetWeb3authSession,
 }) => {
   const { width } = useWindowSize();
   const isMobileLayout = width <= HEADER_MOBILE_BREAKPOINT;
@@ -259,7 +257,6 @@ const Header: React.FC<HeaderProps> = ({
                 gnotToken={gnotToken}
                 walletType={walletType}
                 displayAddress={displayAddress}
-                resetWeb3authSession={resetWeb3authSession}
               />
             </SearchContainer>
 

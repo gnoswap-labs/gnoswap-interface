@@ -9,7 +9,6 @@ import { QUERY_KEY } from "@query/query-keys";
 import { DexEvent } from "@repositories/common";
 import { PortfolioClaimError, preparePortfolioClaim } from "@services/portfolio-claim/portfolio-claim";
 import { CommonState, WalletState } from "@states/index";
-import { showTransactionApprovalModal } from "@utils/transaction-utils";
 import { createDeferred } from "../../../test-utils/deferred";
 import { usePortfolioClaim } from "./use-portfolio-claim";
 
@@ -82,10 +81,6 @@ jest.mock("@services/portfolio-claim/portfolio-claim", () => ({
   ...jest.requireActual("@services/portfolio-claim/portfolio-claim"),
   preparePortfolioClaim: jest.fn(),
 }));
-jest.mock("@utils/transaction-utils", () => ({
-  ...jest.requireActual("@utils/transaction-utils"),
-  showTransactionApprovalModal: jest.fn(),
-}));
 
 const account = {
   address: "g1caller",
@@ -125,13 +120,12 @@ const prepared = {
   claim: { messages: [], document, gasWanted: "1200", gasFee: "144" },
 };
 
-function setup(walletType: "ADENA" | "SOCIAL_WALLET" = "ADENA") {
+function setup() {
   const wallet = {
-    getWalletType: jest.fn().mockReturnValue(walletType),
+    getWalletType: jest.fn().mockReturnValue("ADENA"),
     getAccount: jest.fn().mockResolvedValue({ status: "success", data: account }),
     addEstablishedSite: jest.fn().mockResolvedValue({ status: "success" }),
     sendTransaction: jest.fn().mockResolvedValue({ code: 0, status: "success", data: { hash: "txhash" } }),
-    sign: jest.fn(),
   };
   const store = createStore();
   mockFeedback.broadcastLoading.mockImplementation((content?: { description?: string }) => {
@@ -144,7 +138,6 @@ function setup(walletType: "ADENA" | "SOCIAL_WALLET" = "ADENA") {
     ...account,
     publicKeyType: account.publicKey["@type"],
     publicKeyValue: account.publicKey.value,
-    email: "",
   });
   store.set(WalletState.client, wallet as unknown as WalletClient);
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -174,8 +167,6 @@ it("returns a limit without asking for approval or broadcasting", async () => {
   const { result, wallet, invalidate } = setup();
   await act(async () => expect(await result.current.claim([target])).toEqual({ status: "limit" }));
   expect(wallet.sendTransaction).not.toHaveBeenCalled();
-  expect(wallet.sign).not.toHaveBeenCalled();
-  expect(showTransactionApprovalModal).not.toHaveBeenCalled();
   expect(invalidate).not.toHaveBeenCalled();
 });
 
@@ -186,8 +177,6 @@ it.each(["rpc", "simulation", "insufficient", "wallet"] as const)("reports a %s 
     await expect(result.current.claim([target])).rejects.toMatchObject({ kind });
   });
   expect(wallet.sendTransaction).not.toHaveBeenCalled();
-  expect(wallet.sign).not.toHaveBeenCalled();
-  expect(showTransactionApprovalModal).not.toHaveBeenCalled();
   expect(mockFeedback.broadcastError).toHaveBeenCalledWith(expect.objectContaining({
     title: kind === "insufficient" ? "common:btn.insuffiBal" : "Modal:confirm.claimError.preflight.title",
     description: kind === "insufficient" ? "Modal:confirm.general.failed.desc" : "Modal:confirm.claimError.preflight.desc",
@@ -271,7 +260,6 @@ it("does not ask for approval if the connected account changes during preflight"
   });
   await act(async () => expect(await outcome).toMatchObject({ kind: "wallet" }));
   expect(wallet.sendTransaction).not.toHaveBeenCalled();
-  expect(showTransactionApprovalModal).not.toHaveBeenCalled();
 });
 
 it("reports a wallet rejection without treating it as a size limit", async () => {
@@ -282,7 +270,6 @@ it("reports a wallet rejection without treating it as a size limit", async () =>
   });
   expect(mockFeedback.broadcastRejected).toHaveBeenCalled();
   expect(invalidate).not.toHaveBeenCalled();
-  expect(wallet.sign).not.toHaveBeenCalled();
 });
 
 it("opens individual approval without a third account lookup and names an unpriced reward", async () => {
@@ -319,7 +306,7 @@ it("tracks the accepted transaction without Promise.withResolvers and waits for 
   const descriptor = Object.getOwnPropertyDescriptor(Promise, "withResolvers")!;
   Object.defineProperty(Promise, "withResolvers", { ...descriptor, value: undefined });
   try {
-    const { result, wallet, invalidate } = setup();
+    const { result, invalidate } = setup();
     let pending!: ClaimPromise;
     act(() => { pending = result.current.claim([target]); });
     await waitFor(() => expect(mockEventStore.addEvent).toHaveBeenCalledWith(
@@ -343,7 +330,6 @@ it("tracks the accepted transaction without Promise.withResolvers and waits for 
     });
     expect(invalidate).toHaveBeenCalledWith(...rewardInvalidation);
     expect(mockFeedback.broadcastSuccess).toHaveBeenCalled();
-    expect(wallet.sign).not.toHaveBeenCalled();
     invalidate.mockClear();
     await act(async () => { await onEmit({ status: "SUCCESS" }); });
     expect(invalidate).toHaveBeenCalledWith({ queryKey: [QUERY_KEY.positions] });
@@ -813,53 +799,6 @@ it("surfaces a late out-of-gas receipt discovered by manual recheck without resu
   });
   expect(wallet.sendTransaction).toHaveBeenCalledTimes(1);
   expect(preparePortfolioClaim).toHaveBeenCalledTimes(1);
-});
-
-it("remeasures an edited social-wallet memo before sending, without signing during preflight", async () => {
-  const { result, wallet } = setup("SOCIAL_WALLET");
-  const updated = { ...prepared, claim: { ...prepared.claim, document: { ...document, memo: "edited" }, gasFee: "145" } };
-  jest.mocked(preparePortfolioClaim).mockResolvedValueOnce(prepared).mockResolvedValueOnce(updated);
-  jest.mocked(showTransactionApprovalModal)
-    .mockResolvedValueOnce({ ...document, memo: "edited" })
-    .mockResolvedValueOnce({ ...document, memo: "edited" });
-  let pending!: ClaimPromise;
-  act(() => { pending = result.current.claim([target]); });
-  await waitFor(() => expect(mockEventStore.addEvent).toHaveBeenCalledTimes(1));
-  expect(preparePortfolioClaim).toHaveBeenCalledTimes(2);
-  expect(showTransactionApprovalModal).toHaveBeenCalledTimes(2);
-  expect(wallet.sendTransaction).toHaveBeenCalledWith(expect.objectContaining({ memo: "edited", gasFee: "145" }));
-  expect(wallet.sign).not.toHaveBeenCalled();
-  const [, onUpdate] = mockEventStore.addEvent.mock.calls[0];
-  await act(async () => { await onUpdate({ status: "SUCCESS" }); await pending; });
-});
-
-it("reports edited social-wallet memo preflight failures before submission", async () => {
-  const { result, wallet } = setup("SOCIAL_WALLET");
-  jest.mocked(preparePortfolioClaim)
-    .mockResolvedValueOnce(prepared)
-    .mockRejectedValueOnce(new PortfolioClaimError("rpc", "RPC timeout"));
-  jest.mocked(showTransactionApprovalModal).mockResolvedValueOnce({ ...document, memo: "edited" });
-  await act(async () => {
-    await expect(result.current.claim([target])).rejects.toMatchObject({ kind: "rpc" });
-  });
-  expect(wallet.sendTransaction).not.toHaveBeenCalled();
-  expect(mockFeedback.broadcastError).toHaveBeenCalledWith(expect.objectContaining({
-    title: "Modal:confirm.claimError.preflight.title",
-    description: "Modal:confirm.claimError.preflight.desc",
-  }));
-});
-
-it("preserves Claim All scope when re-simulating an edited approval", async () => {
-  const { result, wallet } = setup("SOCIAL_WALLET");
-  jest.mocked(preparePortfolioClaim).mockResolvedValueOnce(prepared).mockResolvedValueOnce({ status: "limit" });
-  jest.mocked(showTransactionApprovalModal).mockResolvedValueOnce({ ...document, memo: "edited" });
-  await act(async () => {
-    await expect(result.current.claim([target], { claimAll: true })).resolves.toEqual({ status: "limit" });
-  });
-  expect(preparePortfolioClaim).toHaveBeenCalledTimes(2);
-  expect(preparePortfolioClaim).toHaveBeenNthCalledWith(1, expect.objectContaining({ claimAll: true }));
-  expect(preparePortfolioClaim).toHaveBeenNthCalledWith(2, expect.objectContaining({ claimAll: true, memo: "edited" }));
-  expect(wallet.sendTransaction).not.toHaveBeenCalled();
 });
 
 // The query client accepts either a key or a filter object.

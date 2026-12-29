@@ -457,16 +457,12 @@ describe("useRepositionHandle raw position units", () => {
     expect(queryClient.getQueryState(key)?.isInvalidated).toBe(true);
   });
 
-  it.each(["ADENA", "SOCIAL_WALLET"])("tracks the final %s transaction through RPC and indexing", async walletType => {
-    const activeClient = { getWalletType: () => walletType } as WalletClient;
-    (useWallet as jest.Mock).mockReturnValue({
-      connected: true, availNetwork: true, account, currentChainId: "chain-1", walletClient: activeClient,
-    });
+  it("tracks the final transaction through RPC and indexing", async () => {
     const rpcKey = [QUERY_KEY.poolLiquidity, poolPath];
     const dbKey = [QUERY_KEY.poolFromDb, poolPath];
     [rpcKey, dbKey].forEach(key => queryClient.setQueryData(key, "before"));
     mockRepositionLiquidity.mockResolvedValue(walletResult("add"));
-    const { result } = renderReposition(activeClient);
+    const { result } = renderReposition();
     const adding = result.current.reposition(null, null);
     let completed = false;
     void adding.then(() => { completed = true; });

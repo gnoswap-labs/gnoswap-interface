@@ -1,6 +1,5 @@
 import { createTimeout } from "@common/utils/client-util";
 import { DEFAULT_GAS_WANTED } from "@common/values";
-import { Tx, TxSignature } from "@gnolang/tm2-js-client";
 import { WalletType } from "src/types/wallet.types";
 import { toIntegerString, toSafeInteger } from "@utils/integer-utils";
 import {
@@ -85,15 +84,11 @@ export class AdenaClient implements WalletClient {
     return response.status === "success" ? response.data?.chainId ?? null : null;
   }
 
-  public async sign(): Promise<{ signed: Tx; signature: TxSignature[] }> {
-    throw new Error("Sign method not implemented for Adena wallet");
-  }
-
   public signArbitrary = (request: SignArbitraryRequestParam): Promise<WalletResponse<SignedArbitraryData>> => {
     const adena = this.getAdena();
     if (!adena.SignArbitrary) {
       return Promise.resolve({
-        // Same response the SDK returns for an extension without SignArbitrary.
+        // Same response the Adena SDK returns for an extension without SignArbitrary.
         code: 4005,
         status: "failure",
         type: "UNSUPPORTED_TYPE",

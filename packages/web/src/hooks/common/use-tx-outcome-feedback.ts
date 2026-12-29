@@ -22,7 +22,7 @@ interface TxFeedbackOptions {
 
 /** Transaction feedback for one submission. */
 export interface TxFeedback {
-  /** Opens the pending modal for Adena only. The social wallet shows its own approval modal. */
+  /** Opens the pending modal while Adena asks for approval. */
   showPending(messageData: TxMessageData): void;
   /** Opens the result modal for the outcome. */
   showResult(outcome: TxOutcome, messageData?: TxMessageData): void;

@@ -13,11 +13,6 @@ const mockGetGnoscanUrl = jest.fn(() => "https://gnoscan.io/");
 const mockGetRealmUrl = jest.fn((path: string) => `https://gnoscan.io/realms/details?path=${path}`);
 const mockGetTokenUrl = jest.fn((path: string) => `https://gnoscan.io/tokens/${path}`);
 
-jest.mock("@adena-wallet/sdk", () => ({
-  makeMsgCallMessage: jest.fn(),
-  makeMsgSendMessage: jest.fn(),
-  TransactionBuilder: jest.fn(),
-}));
 jest.mock("@hooks/common/use-gnoscan-url", () => ({
   useGnoscanUrl: () => ({
     getGnoscanUrl: mockGetGnoscanUrl,

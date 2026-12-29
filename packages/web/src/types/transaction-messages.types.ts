@@ -47,7 +47,6 @@ export interface ContractMessage {
  *
  * The Document structure is designed to be wallet-agnostic and can be used with:
  * - Adena wallet (native Gno wallet)
- * - Social wallets (Google, email-based authentication)
  * - Future wallet implementations
  *
  * @see {@link https://docs.cosmos.network/v0.46/core/transactions.html} - Cosmos SDK transaction format
@@ -79,69 +78,4 @@ export interface Document {
   msgs: ContractMessage[];
   /** Optional memo field for additional transaction metadata */
   memo: string;
-}
-
-/**
- * Internal representation of transaction data used within the application.
- * This interface bridges the gap between user actions and blockchain transactions.
- *
- * The dual structure (messages + contracts) serves different purposes:
- * - `messages`: The actual blockchain messages in their final form
- * - `contracts`: Simplified view for UI display and transaction tracking
- *
- * This separation allows for:
- * 1. Easy display of transaction details in the UI
- * 2. Proper message formatting for blockchain submission
- * 3. Transaction history and analytics tracking
- */
-export interface TransactionData {
-  /** Read-only array of blockchain messages to be sent */
-  messages: readonly ContractMessage[];
-  /**
-   * Simplified contract information for UI display.
-   * Each entry corresponds to a message but with flattened structure for easier access.
-   */
-  contracts: {
-    /** The message type (e.g., "/vm.m_call", "/bank.MsgSend") */
-    type: string;
-    /** Human-readable function name (e.g., "Transfer", "Swap", "AddLiquidity") */
-    function: string;
-    /**
-     * Flattened value object containing all possible fields from different message types.
-     * This approach was chosen over a union type to simplify UI rendering logic.
-     * Only relevant fields will be populated based on the message type.
-     */
-    value: {
-      /** Address initiating the contract call (MsgCall, MsgRun) */
-      caller?: string;
-      /** Amount to send with the transaction (MsgCall, MsgRun) */
-      send?: string;
-      /** Package path for contract calls (MsgCall) */
-      pkg_path?: string;
-      /** Function name being called (MsgCall) */
-      func?: string;
-      /** Function arguments (MsgCall) */
-      args?: string[] | null;
-      /** Sender address for transfers (MsgSend) */
-      from_address?: string;
-      /** Recipient address for transfers (MsgSend) */
-      to_address?: string;
-      /** Transfer amount (MsgSend) */
-      amount?: string;
-      /** Package creator (MsgAddPackage) */
-      creator?: string;
-      /** Package data (MsgAddPackage, MsgRun) */
-      package?: unknown;
-      /** Deposit amount for package deployment (MsgAddPackage) */
-      deposit?: string;
-    };
-  }[];
-  /** Requested gas limit as string */
-  gasWanted: string;
-  /** Gas fee in format "amount+denom" (e.g., "1000000ugnot") */
-  gasFee: string;
-  /** Transaction memo */
-  memo: string;
-  /** The original document structure for wallet signing */
-  document: Document;
 }

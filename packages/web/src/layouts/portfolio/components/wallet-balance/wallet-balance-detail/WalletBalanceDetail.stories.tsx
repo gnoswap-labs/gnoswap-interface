@@ -17,7 +17,6 @@ import type {
 } from "@models/portfolio/portfolio-rewards-model";
 import type { TokenModel } from "@models/token/token-model";
 import { GnoswapContext } from "@providers/gnoswap-service-provider/GnoswapServiceProvider";
-import { SocialWalletProvider } from "@providers/social-wallet-provider/SocialWalletProvider";
 import { DEVICE_TYPE } from "@styles/media";
 import { delay } from "@utils/common";
 
@@ -430,11 +429,9 @@ const meta = {
       return (
         <QueryClientProvider client={queryClient}>
           <GnoswapContext.Provider value={localServices}>
-            <SocialWalletProvider>
-              <div style={{ padding: "180px 24px 24px" }}>
-                <Story />
-              </div>
-            </SocialWalletProvider>
+            <div style={{ padding: "180px 24px 24px" }}>
+              <Story />
+            </div>
           </GnoswapContext.Provider>
         </QueryClientProvider>
       );
