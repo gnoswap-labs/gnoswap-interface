@@ -4,9 +4,13 @@ export type TxOutcome =
   | { kind: "success"; txHash: string }
   | { kind: "failed"; txHash: string } // recorded on chain but failed
   | { kind: "rejected" }
+  | { kind: "unknown" } // may be on chain: sending it again could repeat it
   | { kind: "error" }; // guard failure (5000), unknown codes, no response, or a thrown error
 
 type TxResponse = { code: number; data?: { hash?: string } | null } | null | undefined;
+
+export const isTxOutcomeUnknown = (response: TxResponse) =>
+  response?.code === ERROR_VALUE.TRANSACTION_OUTCOME_UNKNOWN.status;
 
 export function toTxOutcome(response: TxResponse): TxOutcome {
   const txHash = response?.data?.hash;
@@ -17,6 +21,8 @@ export function toTxOutcome(response: TxResponse): TxOutcome {
       return txHash ? { kind: "failed", txHash } : { kind: "error" };
     case ERROR_VALUE.TRANSACTION_REJECTED.status:
       return { kind: "rejected" };
+    case ERROR_VALUE.TRANSACTION_OUTCOME_UNKNOWN.status:
+      return { kind: "unknown" };
     default:
       return { kind: "error" };
   }

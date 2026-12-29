@@ -20,7 +20,7 @@ import { DexEvent } from "@repositories/common";
 import { delay } from "@utils/common";
 import { formatOtherPrice } from "@utils/new-number-utils";
 
-import { BROADCAST_ERROR_VALUE } from "@common/errors/broadcast/broadcast-error";
+import { broadcastErrorOf } from "@common/errors/broadcast/broadcast-error";
 import { useTransactionEventStore } from "@hooks/common/use-transaction-event-store";
 import { DisplayPoolPositionModel, PoolPositionModel } from "@models/position/pool-position-model";
 import { PositionConverter } from "@services/converters/position";
@@ -274,7 +274,7 @@ const MyLiquidityContainer: React.FC<MyLiquidityContainerProps> = ({ isStakable,
             broadcastRejected(getMessage(DexEvent.CLAIM_FEE, "error", messageData), () => {});
             setLoadingTransactionClaim(false);
           } else {
-            broadcastError(BROADCAST_ERROR_VALUE.DEFAULT);
+            broadcastError(broadcastErrorOf(response));
             setLoadingTransactionClaim(false);
           }
         }
@@ -327,7 +327,7 @@ const MyLiquidityContainer: React.FC<MyLiquidityContainerProps> = ({ isStakable,
           broadcastRejected(getMessage(DexEvent.CLAIM_FEE, "error", messageData), () => {});
           setLoadingTransactionClaim(false);
         } else {
-          broadcastError(BROADCAST_ERROR_VALUE.DEFAULT);
+          broadcastError(broadcastErrorOf(response));
           setLoadingTransactionClaim(false);
         }
       }

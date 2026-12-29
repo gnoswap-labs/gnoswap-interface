@@ -2,6 +2,8 @@ import { act, renderHook } from "@testing-library/react";
 
 import type { ResumedAnswer } from "@adena-wallet/sdk/mobile";
 
+import { BROADCAST_ERROR_VALUE } from "@common/errors/broadcast/broadcast-error";
+
 import { useAdenaMobileResumedAnswer } from "./use-adena-mobile-resumed-answer";
 
 let mockListener: (answer: ResumedAnswer) => void;
@@ -9,6 +11,7 @@ const mockBroadcast = { broadcastSuccess: jest.fn(), broadcastRejected: jest.fn(
 const mockBegin = () => mockBroadcast;
 
 jest.mock("@common/clients/wallet-client/adena-mobile", () => ({
+  OUTCOME_UNKNOWN_CODES: ["TRANSACTION_PENDING", "REQUEST_EXPIRED", "NOT_CONNECTED", "CANCELED"],
   getAdenaMobile: () => ({
     onResumedAnswer: (listener: typeof mockListener) => {
       mockListener = listener;
@@ -33,4 +36,16 @@ it.each([
   act(() => mockListener(resumed));
 
   Object.entries(mockBroadcast).forEach(([name, shown]) => expect(shown).toHaveBeenCalledTimes(name === expected ? 1 : 0));
+});
+
+it.each([
+  [answer({ status: "failure", error: { code: "REQUEST_EXPIRED", message: "" } }), BROADCAST_ERROR_VALUE.OUTCOME_UNKNOWN],
+  [answer({ status: "failure", error: { code: "TRANSACTION_PENDING", message: "" } }), BROADCAST_ERROR_VALUE.OUTCOME_UNKNOWN],
+  [answer({ status: "failure", error: { code: "TRANSACTION_FAILED", message: "" } }), BROADCAST_ERROR_VALUE.DEFAULT],
+])("tells a possibly sent transaction from a failed one after a reload (%#)", (resumed, shown) => {
+  jest.clearAllMocks();
+  renderHook(() => useAdenaMobileResumedAnswer());
+  act(() => mockListener(resumed));
+
+  expect(mockBroadcast.broadcastError).toHaveBeenCalledWith(shown);
 });

@@ -2,7 +2,7 @@ import { useAtomValue } from "jotai";
 import { useCallback, useEffect, useState } from "react";
 
 import { ERROR_VALUE } from "@common/errors/adena";
-import { BROADCAST_ERROR_VALUE } from "@common/errors/broadcast/broadcast-error";
+import { BROADCAST_ERROR_VALUE, broadcastErrorOf } from "@common/errors/broadcast/broadcast-error";
 import { useBroadcastHandler } from "@hooks/common/use-broadcast-handler";
 import { useGnoswapContext } from "@hooks/common/use-gnoswap-context";
 import { useMessage } from "@hooks/common/use-message";
@@ -124,7 +124,7 @@ const useSendAsset = () => {
         return false;
       }
 
-      broadcastError(BROADCAST_ERROR_VALUE.DEFAULT);
+      broadcastError(broadcastErrorOf(response));
       return false;
     } catch (err) {
       console.log("TransferToken Error: ", err);

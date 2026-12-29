@@ -160,6 +160,9 @@ export const useBroadcastHandler = () => {
       case "rejected":
         broadcastRejected(getMessage(eventType, "error", messageData));
         break;
+      case "unknown":
+        broadcastError(BROADCAST_ERROR_VALUE.OUTCOME_UNKNOWN);
+        break;
       case "failed":
       case "error": // Guard failures, unknown codes, or no response (including a thrown submission).
         broadcastError(BROADCAST_ERROR_VALUE.DEFAULT);

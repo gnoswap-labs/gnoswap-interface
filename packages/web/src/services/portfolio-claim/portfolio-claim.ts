@@ -25,7 +25,14 @@ const PRICE_BUFFER = 1.2;
 const SIGNATURE_LENGTH = 64;
 const MAX_CLAIM_TX_BYTES = 1_000_000;
 
-export type PortfolioClaimErrorKind = "wallet" | "rpc" | "simulation" | "insufficient" | "rejected" | "confirmation";
+export type PortfolioClaimErrorKind =
+  | "wallet"
+  | "rpc"
+  | "simulation"
+  | "insufficient"
+  | "rejected"
+  | "confirmation"
+  | "unknown";
 
 export class PortfolioClaimError extends Error {
   constructor(public readonly kind: PortfolioClaimErrorKind, message: string) {

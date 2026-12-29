@@ -6,6 +6,7 @@ import React from "react";
 import type { WalletClient } from "@common/clients/wallet-client";
 import { TransactionEventStore } from "@common/modules/event-store/transaction-event-store";
 import { EventStatus } from "@common/modules/event-store/types";
+import { ERROR_VALUE } from "@common/errors/adena";
 import { REPOSITION_CONFIRMATION_PENDING } from "@constants/reposition.constant";
 import { useAddress } from "@hooks/common/use-address";
 import { useGnoswapContext } from "@hooks/common/use-gnoswap-context";
@@ -530,6 +531,23 @@ describe("useRepositionHandle raw position units", () => {
     } finally {
       jest.useRealTimers();
     }
+  });
+
+  it("stops without Retry when the wallet may have sent a step but did not answer", async () => {
+    mockRemoveLiquidity.mockResolvedValue({
+      code: ERROR_VALUE.TRANSACTION_OUTCOME_UNKNOWN.status,
+      status: "failure",
+      type: ERROR_VALUE.TRANSACTION_OUTCOME_UNKNOWN.type,
+      message: "Adena did not answer in time",
+      data: { hash: "" },
+    });
+    const { result } = renderReposition();
+
+    expect(await result.current.removePosition()).toMatchObject({
+      type: REPOSITION_CONFIRMATION_PENDING,
+      status: "pending",
+    });
+    expect(mockEnqueueEvent).not.toHaveBeenCalled();
   });
 
   it("does not start or finish an old reposition after a wallet network change", async () => {

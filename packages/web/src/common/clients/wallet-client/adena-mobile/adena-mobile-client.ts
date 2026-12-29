@@ -60,6 +60,14 @@ const toFailure = (error: unknown, rejected: AdenaErrorValue) => {
   }
 };
 
+/** The SDK documents that after these the transaction may still be on chain or be approved. */
+export const OUTCOME_UNKNOWN_CODES: string[] = [
+  WalletErrorCode.TRANSACTION_PENDING,
+  AdenaMobileErrorCode.REQUEST_EXPIRED,
+  AdenaMobileErrorCode.NOT_CONNECTED,
+  AdenaMobileErrorCode.CANCELED,
+];
+
 const toMobileMessage = (message: TransactionMessage) => {
   if (isContractMessage(message)) {
     return {
@@ -162,6 +170,10 @@ export class AdenaMobileClient implements WalletClient {
   public sendTransaction = async <T = string[]>(
     transaction: SendTransactionRequestParam,
   ): Promise<WalletResponse<SendTransactionResponse<T | null>>> => {
+    // Checked here so that NOT_CONNECTED from the SDK means the session ended while the request was out.
+    if (!this.account) {
+      return { ...failure(ERROR_VALUE.NOT_CONNECTED, "Adena Mobile is not connected"), data: null };
+    }
     try {
       const { hash, height } = await this.mobile.signAndBroadcast({
         messages: transaction.messages.map(toMobileMessage),
@@ -174,6 +186,9 @@ export class AdenaMobileClient implements WalletClient {
       // Sent but not confirmed yet: submitted, and tracked by its hash. A failure would invite sending it again.
       if (error instanceof AdenaMobileError && error.code === WalletErrorCode.TRANSACTION_PENDING && data.hash) {
         return success("TRANSACTION_SUCCESS", data);
+      }
+      if (error instanceof AdenaMobileError && OUTCOME_UNKNOWN_CODES.includes(error.code)) {
+        return { ...failure(ERROR_VALUE.TRANSACTION_OUTCOME_UNKNOWN, error.message), data };
       }
       return { ...toFailure(error, ERROR_VALUE.TRANSACTION_REJECTED), data };
     }

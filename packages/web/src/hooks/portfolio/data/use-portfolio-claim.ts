@@ -322,6 +322,9 @@ export function usePortfolioClaim() {
       if (outcome.kind === "rejected" || response.type === "TRANSACTION_REJECTED") {
         throw new PortfolioClaimError("rejected", response.message || "Transaction rejected");
       }
+      if (outcome.kind === "unknown") {
+        throw new PortfolioClaimError("unknown", response.message || "The wallet did not answer in time");
+      }
       if (outcome.kind === "error") {
         const message = response.message || "Transaction was not accepted";
         const insufficient = isInsufficientClaimBalance(message);
@@ -466,6 +469,8 @@ export function usePortfolioClaim() {
       } else if (!(error instanceof ClaimConfirmationPending) && canShowResult()) {
         if (error instanceof PortfolioClaimError && error.kind === "rejected") {
           feedback.broadcastRejected(getMessage(event, "error", messageData));
+        } else if (error instanceof PortfolioClaimError && error.kind === "unknown") {
+          feedback.broadcastError(BROADCAST_ERROR_VALUE.OUTCOME_UNKNOWN);
         } else if (error instanceof PortfolioClaimError && error.kind === "insufficient") {
           feedback.broadcastError({ ...BROADCAST_ERROR_VALUE.DEFAULT, title: "common:btn.insuffiBal" });
         } else if (!walletSubmissionStarted) {

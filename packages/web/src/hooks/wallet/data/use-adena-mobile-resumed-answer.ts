@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 
 import { WalletErrorCode } from "@adena-wallet/sdk/mobile";
-import { getAdenaMobile } from "@common/clients/wallet-client/adena-mobile";
+import { getAdenaMobile, OUTCOME_UNKNOWN_CODES } from "@common/clients/wallet-client/adena-mobile";
 import { BROADCAST_ERROR_VALUE } from "@common/errors/broadcast/broadcast-error";
 import { useBroadcastHandler } from "@hooks/common/use-broadcast-handler";
 
@@ -21,9 +21,11 @@ export const useAdenaMobileResumedAnswer = () => {
         const { broadcastSuccess, broadcastRejected, broadcastError } = beginBroadcast();
         const hash = response.data?.hash;
         const isSent = response.status === "success" || response.error?.code === WalletErrorCode.TRANSACTION_PENDING;
+        const code = response.error?.code;
 
         if (isSent && typeof hash === "string") broadcastSuccess({ txHash: hash });
-        else if (response.error?.code === WalletErrorCode.USER_REJECTED) broadcastRejected();
+        else if (code === WalletErrorCode.USER_REJECTED) broadcastRejected();
+        else if (code && OUTCOME_UNKNOWN_CODES.includes(code)) broadcastError(BROADCAST_ERROR_VALUE.OUTCOME_UNKNOWN);
         else broadcastError(BROADCAST_ERROR_VALUE.DEFAULT);
       }),
     [beginBroadcast],

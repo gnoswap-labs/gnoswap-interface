@@ -43,8 +43,14 @@ describe("AdenaMobileClient", () => {
     ["TRANSACTION_FAILED", undefined, "error", 4001],
     // Sent: tracked by its hash, not offered to send again.
     ["TRANSACTION_PENDING", { hash: "H" }, "success", 0],
-    ["REQUEST_EXPIRED", undefined, "error", 9000],
-    ["NOT_CONNECTED", undefined, "error", 1000],
+    // May be on chain: the user is told to look before sending it again.
+    ["TRANSACTION_PENDING", undefined, "unknown", 9001],
+    ["REQUEST_EXPIRED", undefined, "unknown", 9001],
+    ["NOT_CONNECTED", undefined, "unknown", 9001],
+    ["CANCELED", undefined, "unknown", 9001],
+    // Not sent.
+    ["RELAY_ERROR", undefined, "error", 9000],
+    ["PREVIOUS_TRANSACTION_PENDING", undefined, "error", 1001],
   ])("maps %s with %p to a %s outcome", async (code, data, kind, status) => {
     const { client, mobile } = setup();
     mobile.signAndBroadcast.mockRejectedValue(new AdenaMobileError(code, "message", data));
@@ -93,5 +99,15 @@ describe("AdenaMobileClient", () => {
     expect(client.existsWallet()).toBe(false);
     expect(await client.addEstablishedSite()).toMatchObject({ code: 1000, type: "NOT_CONNECTED" });
     expect(await client.getAccount()).toMatchObject({ code: 1000, type: "NOT_CONNECTED" });
+  });
+
+  it("does not send without a session, so the transaction is known not to be on chain", async () => {
+    const { client, mobile } = setup(null);
+
+    const response = await client.sendTransaction(REQUEST);
+
+    expect(mobile.signAndBroadcast).not.toHaveBeenCalled();
+    expect(response).toMatchObject({ code: 1000, type: "NOT_CONNECTED" });
+    expect(toTxOutcome(response).kind).toBe("error");
   });
 });

@@ -64,6 +64,9 @@ export function useTxOutcomeFeedback({
         case "rejected":
           broadcastRejected(getMessage(event, "error", messageData), failureCallback);
           break;
+        case "unknown":
+          broadcastError(BROADCAST_ERROR_VALUE.OUTCOME_UNKNOWN, failureCallback);
+          break;
         case "failed":
         case "error":
           broadcastError(BROADCAST_ERROR_VALUE.DEFAULT, failureCallback);
