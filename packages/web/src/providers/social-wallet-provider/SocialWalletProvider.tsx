@@ -68,8 +68,11 @@ export const SocialWalletProvider = ({ children }: { children: React.ReactNode }
       if (connectingState !== "initial") {
         setConnectingState("loading");
       }
+      const restoringWalletType = sessionStorage.getItem(GNOSWAP_WALLET_TYPE_KEY);
       const socialWallet = await SocialWalletClient.createSocialWalletClient(loginType, email);
       const savedWalletType = sessionStorage.getItem(GNOSWAP_WALLET_TYPE_KEY) as WalletType | null;
+      // Another wallet was connected, or the wallet disconnected, while the client was created.
+      if (savedWalletType !== restoringWalletType) return;
       if (!isAdenaWalletType(savedWalletType) && socialWallet !== null) {
         sessionStorage.setItem(GNOSWAP_WALLET_TYPE_KEY, "SOCIAL_WALLET");
         sessionStorage.setItem(GNOSWAP_SOCIAL_LOGIN_TYPE_KEY, loginType);
