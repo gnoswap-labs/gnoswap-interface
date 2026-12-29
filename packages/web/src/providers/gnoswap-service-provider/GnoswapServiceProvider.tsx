@@ -25,13 +25,9 @@ import { StatusRepository, StatusRepositoryImpl } from "@repositories/status";
 import { SwapRouterRepository, SwapRouterRepositoryImpl } from "@repositories/swap-router";
 import { TokenRepository, TokenRepositoryImpl } from "@repositories/token";
 import { WalletRepository, WalletRepositoryImpl } from "@repositories/wallet";
-import {
-  ACCOUNT_SESSION_INFO_KEY,
-  GNOSWAP_SESSION_ID_KEY,
-  GNOSWAP_WALLET_TYPE_KEY,
-  GNOWSWAP_CONNECTED_KEY,
-} from "@states/common";
+import { ACCOUNT_SESSION_INFO_KEY, GNOSWAP_SESSION_ID_KEY, GNOWSWAP_CONNECTED_KEY } from "@states/common";
 import { CommonState, WalletState } from "@states/index";
+import { clearSocialLoginData } from "@utils/clear-social-login-data";
 import { SwapRepository } from "@repositories/swap/swap-repository";
 import { SwapRepositoryImpl } from "@repositories/swap/swap-repository-impl";
 import { TransactionService, TransactionServiceImpl } from "@services/transaction";
@@ -66,15 +62,6 @@ interface GnoswapContextProps {
   transactionGasService: TransactionGasService;
   faucetService: FaucetService;
 }
-
-/** Clears what the removed social login left in the browser. */
-const clearSocialWalletSession = () => {
-  localStorage.removeItem("auth_store");
-  if (sessionStorage.getItem(GNOSWAP_WALLET_TYPE_KEY) !== "SOCIAL_WALLET") return;
-  [ACCOUNT_SESSION_INFO_KEY, GNOWSWAP_CONNECTED_KEY, GNOSWAP_WALLET_TYPE_KEY].forEach(key =>
-    sessionStorage.removeItem(key),
-  );
-};
 
 const getSessionId = () => {
   const sessionId = sessionStorage.getItem(GNOSWAP_SESSION_ID_KEY);
@@ -151,7 +138,7 @@ const GnoswapServiceProvider: React.FC<React.PropsWithChildren> = ({ children })
   }, []);
 
   useEffect(() => {
-    clearSocialWalletSession();
+    clearSocialLoginData();
     const sessionId = getSessionId();
     const accountInfo = getAccountInfo();
     const status = getStatus();
