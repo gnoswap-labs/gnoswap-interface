@@ -150,19 +150,22 @@ export const useWallet = () => {
       const savedWalletType = sessionStorage.getItem(GNOSWAP_WALLET_TYPE_KEY);
       const savedSocialLoginType = sessionStorage.getItem(GNOSWAP_SOCIAL_LOGIN_TYPE_KEY);
 
-      if (!savedAccount || !savedWalletType) return;
+      if (!savedWalletType) return;
 
-      if (savedWalletType === "SOCIAL_WALLET" && savedSocialLoginType) {
-        await connectSocialWalletClient(savedSocialLoginType as SocialLoginType);
-        return;
-      }
-
+      // Saved before the first account lookup ends, so a reload during it leaves no saved account.
       if (savedWalletType === "ADENA_MOBILE") {
         if (hasAdenaMobileSession()) {
           connectAdenaMobileClient();
         } else {
           await disconnectWallet();
         }
+        return;
+      }
+
+      if (!savedAccount) return;
+
+      if (savedWalletType === "SOCIAL_WALLET" && savedSocialLoginType) {
+        await connectSocialWalletClient(savedSocialLoginType as SocialLoginType);
         return;
       }
 

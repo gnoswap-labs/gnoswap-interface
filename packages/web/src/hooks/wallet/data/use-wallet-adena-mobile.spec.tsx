@@ -82,6 +82,14 @@ describe("useWallet with Adena Mobile", () => {
     expect(sessionStorage.getItem(GNOSWAP_WALLET_TYPE_KEY)).toBe(live ? "ADENA_MOBILE" : null);
   });
 
+  it("restores a live session saved before its account was loaded", async () => {
+    sessionStorage.setItem(GNOSWAP_WALLET_TYPE_KEY, "ADENA_MOBILE");
+    const { result, store } = setup();
+
+    await act(async () => { await result.current.initSession(); });
+    expect(store.get(WalletState.client)).toBe(mockClient);
+  });
+
   it("ends the session in the wallet on disconnect", async () => {
     const { result, store } = setup();
     act(() => {
