@@ -1,6 +1,7 @@
 import { useStore } from "jotai";
 import { useCallback } from "react";
 
+import { removePendingBroadcast } from "@common/clients/wallet-client/adena-mobile/pending-broadcasts";
 import { CommonState } from "@states/index";
 
 export const useTransactionConfirmModal = () => {
@@ -20,6 +21,8 @@ export const useTransactionConfirmModal = () => {
   }, [store]);
 
   const closeModal = useCallback(() => {
+    const pendingBroadcastId = store.get(CommonState.transactionModalData)?.pendingBroadcastId;
+    if (pendingBroadcastId) removePendingBroadcast(pendingBroadcastId);
     store.set(CommonState.openedTransactionModal, false);
     store.set(CommonState.transactionModalData, null);
   }, [store]);

@@ -1,6 +1,10 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import React from "react";
 
+import {
+  readPendingBroadcasts,
+  writePendingBroadcasts,
+} from "@common/clients/wallet-client/adena-mobile/pending-broadcasts";
 import { REPOSITION_CONFIRMATION_PENDING } from "@constants/reposition.constant";
 import { initialPool } from "@models/pool/pool-model";
 import RepositionBroadcastProgress from "./RepositionBroadcastProgress";
@@ -26,8 +30,9 @@ const response = { code: 0, status: "success", type: "success", message: "", dat
 
 describe("RepositionBroadcastProgress", () => {
   it("waits for the previous confirmed transaction and stops when the swap is rejected", async () => {
-    const removal = Promise.withResolvers<typeof response | null>();
-    const removePosition = jest.fn(() => removal.promise);
+    let resolveRemoval: (value: typeof response | null) => void = () => undefined;
+    const removal = new Promise<typeof response | null>(resolve => (resolveRemoval = resolve));
+    const removePosition = jest.fn(() => removal);
     const swapRemainToken = jest.fn().mockResolvedValue({ ...response, code: 4000, data: null });
     const reposition = jest.fn();
     render(<RepositionBroadcastProgress
@@ -42,7 +47,7 @@ describe("RepositionBroadcastProgress", () => {
     />);
     await waitFor(() => expect(removePosition).toHaveBeenCalledTimes(1));
     expect(swapRemainToken).not.toHaveBeenCalled();
-    await act(async () => { removal.resolve(response); });
+    await act(async () => { resolveRemoval(response); });
     await waitFor(() => expect(screen.getByText("REJECTED")).toBeInTheDocument());
     expect(swapRemainToken).toHaveBeenCalledTimes(1);
     expect(reposition).not.toHaveBeenCalled();
@@ -130,6 +135,36 @@ describe("RepositionBroadcastProgress", () => {
     expect(removePosition).toHaveBeenCalledTimes(1);
     expect(swapRemainToken).toHaveBeenCalledTimes(step === "remove" ? 0 : 1);
     expect(reposition).toHaveBeenCalledTimes(step === "add" ? 1 : 0);
+  });
+
+  it("forgets an unknown outcome it showed once it is closed, but not one that arrives after", async () => {
+    writePendingBroadcasts(["shown", "late"]);
+    const unknown = { ...response, code: 9001, type: REPOSITION_CONFIRMATION_PENDING, status: "pending" };
+    let answerLate: (value: typeof unknown & { pendingBroadcastId: string }) => void = () => undefined;
+    const late = new Promise<typeof unknown & { pendingBroadcastId: string }>(resolve => (answerLate = resolve));
+    const props = {
+      tokenA,
+      tokenB,
+      swapAtoB: true,
+      isSkipSwap: false,
+      closeModal: jest.fn(),
+      swapRemainToken: jest.fn(),
+      reposition: jest.fn(),
+    };
+    const shown = render(<RepositionBroadcastProgress
+      {...props}
+      removePosition={jest.fn().mockResolvedValue({ ...unknown, pendingBroadcastId: "shown" })}
+    />);
+    expect(await screen.findByText("CONFIRMATION_PENDING")).toBeInTheDocument();
+    expect(readPendingBroadcasts()).toEqual(["shown", "late"]);
+
+    shown.unmount();
+    expect(readPendingBroadcasts()).toEqual(["late"]);
+
+    const closedEarly = render(<RepositionBroadcastProgress {...props} removePosition={jest.fn(() => late)} />);
+    closedEarly.unmount();
+    await act(async () => answerLate({ ...unknown, pendingBroadcastId: "late" }));
+    expect(readPendingBroadcasts()).toEqual(["late"]);
   });
 
   it.each([true, false])("retries only a failed add after confirmed removal (skip swap: %s)", async isSkipSwap => {

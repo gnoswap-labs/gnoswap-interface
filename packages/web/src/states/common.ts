@@ -42,6 +42,7 @@ export type TransactionModal = (
   | { status: "success"; title: string; description: string; txHash: string }
 ) & {
   callback?: () => void;
+  pendingBroadcastId?: string;
 };
 
 export const transactionModalData = atom<TransactionModal | null>(null);

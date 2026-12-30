@@ -1,7 +1,8 @@
 /**
- * Transactions this tab sent to Adena Mobile that have not ended yet. The SDK drops a request it restores after a reload
- * when the session has expired or the request is past its recovery window, without telling the page; this record is how
- * the page still learns that such a transaction may have been sent. Kept per tab, like the SDK's own requests.
+ * Transactions this tab sent to Adena Mobile that have not ended yet, or whose unknown outcome the user has not seen.
+ * The SDK drops a request it restores after a reload when the session has expired or the request is past its recovery
+ * window, without telling the page; this record is how the page still learns that such a transaction may have been
+ * sent. Kept per tab, like the SDK's own requests.
  */
 const PENDING_BROADCASTS_KEY = "gnoswap:adena-mobile:pending-broadcasts";
 

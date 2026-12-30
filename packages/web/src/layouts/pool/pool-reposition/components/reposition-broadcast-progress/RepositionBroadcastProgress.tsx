@@ -1,6 +1,7 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { removePendingBroadcast } from "@common/clients/wallet-client/adena-mobile/pending-broadcasts";
 import { WalletResponse } from "@common/clients/wallet-client/protocols";
 import IconAddPositionCircle from "@components/common/icons/IconAddPositionCircle";
 import IconRemovePositionCircle from "@components/common/icons/IconRemovePositionCircle";
@@ -44,6 +45,12 @@ const RepositionBroadcastProgress: React.FC<RepositionBroadcastProgressProps> = 
   const [swapState, setSwapState] = useState<ProgressStateType>("NONE");
   const [swapResult, setSwapResult] = useState<{ token: TokenModel; amount: string } | null>(null);
   const [addPositionState, setAddPositionState] = useState<ProgressStateType>("NONE");
+  // Records of unknown outcomes shown here, cleared once the modal is gone; one that arrives later waits for a reload.
+  const shownPendingBroadcasts = useRef<string[]>([]);
+  useEffect(() => () => shownPendingBroadcasts.current.splice(0).forEach(removePendingBroadcast), []);
+  const showConfirmationPending = ({ pendingBroadcastId }: { pendingBroadcastId?: string }) => {
+    if (pendingBroadcastId) shownPendingBroadcasts.current.push(pendingBroadcastId);
+  };
 
   const isActive = useCallback((state: ProgressStateType) => {
     return !["NONE", "INIT"].includes(state);
@@ -69,6 +76,7 @@ const RepositionBroadcastProgress: React.FC<RepositionBroadcastProgressProps> = 
         return;
       }
       if (response.type === REPOSITION_CONFIRMATION_PENDING) {
+        showConfirmationPending(response);
         setRemovePositionState("CONFIRMATION_PENDING");
         return;
       }
@@ -102,6 +110,7 @@ const RepositionBroadcastProgress: React.FC<RepositionBroadcastProgressProps> = 
         return;
       }
       if (result.type === REPOSITION_CONFIRMATION_PENDING) {
+        showConfirmationPending(result);
         setSwapState("CONFIRMATION_PENDING");
         return;
       }
@@ -143,6 +152,7 @@ const RepositionBroadcastProgress: React.FC<RepositionBroadcastProgressProps> = 
         return;
       }
       if (response.type === REPOSITION_CONFIRMATION_PENDING) {
+        showConfirmationPending(response);
         setAddPositionState("CONFIRMATION_PENDING");
         return;
       }
