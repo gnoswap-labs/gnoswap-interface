@@ -44,6 +44,7 @@ const setRequests = (requests: MobileState["requests"]) => mockStateListener({ r
 
 beforeEach(() => {
   jest.clearAllMocks();
+  Object.values(mockBroadcast).forEach(mock => mock.mockReset());
   mockRequests = [];
   sessionStorage.clear();
   getDefaultStore().set(CommonState.openedTransactionModal, false);
@@ -184,6 +185,54 @@ describe("a transaction restored after a reload", () => {
       await close();
       expect(mockBroadcast.broadcastSuccess).toHaveBeenCalledWith({ txHash: "H" });
       expect(visible()).toBe("success");
+    });
+
+    const reload = (requests: MobileState["requests"]) => {
+      store.set(CommonState.openedTransactionModal, false);
+      store.set(CommonState.transactionModalData, null);
+      mockRequests = requests;
+      return renderHook(() => useAdenaMobileResumedAnswer());
+    };
+
+    it("warns again after a reload when a queued warning was never seen", async () => {
+      writePendingBroadcasts(["first", "second"]);
+      const { unmount } = reload([request("1"), request("2")]);
+
+      await act(async () => {
+        setRequests([request("2")]);
+        mockListener(answer({ status: "success", data: { hash: "H" } }, "sign-and-broadcast", "1"));
+      });
+      await act(async () => setRequests([]));
+      expect(visible()).toBe("success");
+      expect(readPendingBroadcasts()).toHaveLength(2);
+
+      unmount();
+      jest.clearAllMocks();
+      reload([]);
+      expect(mockBroadcast.broadcastError).toHaveBeenCalledTimes(1);
+      expect(mockBroadcast.broadcastError).toHaveBeenCalledWith(BROADCAST_ERROR_VALUE.OUTCOME_UNKNOWN);
+      expect(visible()).toBe("error");
+
+      await close();
+      expect(readPendingBroadcasts()).toEqual([]);
+    });
+
+    it("keeps a startup warning until it is closed, also across a reload", async () => {
+      writePendingBroadcasts(["sent"]);
+      const { unmount } = reload([]);
+      expect(visible()).toBe("error");
+      expect(readPendingBroadcasts()).toEqual(["sent"]);
+
+      unmount();
+      const { unmount: unmountAgain } = reload([]);
+      expect(visible()).toBe("error");
+      expect(mockBroadcast.broadcastError).toHaveBeenCalledTimes(2);
+
+      await close();
+      expect(readPendingBroadcasts()).toEqual([]);
+      unmountAgain();
+      reload([]);
+      expect(mockBroadcast.broadcastError).toHaveBeenCalledTimes(2);
     });
 
     it("shows a warning queued behind another result once that one is closed", async () => {
