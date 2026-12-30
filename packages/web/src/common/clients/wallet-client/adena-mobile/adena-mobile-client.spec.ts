@@ -1,4 +1,5 @@
 import { AdenaMobile, AdenaMobileError } from "@adena-wallet/sdk/mobile";
+import { extractAccountFromResponse } from "@gnolang/tm2-js-client";
 
 import { GnoProvider } from "@common/clients/gno-provider/gno-provider";
 import { toTxOutcome } from "@utils/tx-outcome";
@@ -88,10 +89,14 @@ describe("AdenaMobileClient", () => {
       },
     });
 
-    getAccount.mockRejectedValueOnce(Object.assign(new Error("new"), { name: "AccountNotInitializedError" }));
+    // The node answers "null" for an address that never received coins.
+    getAccount.mockImplementationOnce(async () => extractAccountFromResponse(btoa("null")));
     expect(await client.getAccount()).toMatchObject({
       code: 0, data: { status: "IN_ACTIVE", address: "g1mobile", chainId: "dev.gnoswap" },
     });
+
+    getAccount.mockImplementationOnce(async () => extractAccountFromResponse(btoa("{}")));
+    await expect(client.getAccount()).rejects.toThrow("unable to decode account response");
   });
 
   it("reports a missing session instead of starting a pairing", async () => {

@@ -100,7 +100,7 @@ describe("GnoProvider exact RPC values", () => {
     })).finish();
     const { provider } = await providerFor(response("", value));
     const tx = Tx.create({});
-    await expect(provider.simulateTx(tx)).resolves.toEqual({
+    await expect(provider.simulateTxCost(tx)).resolves.toEqual({
       gasUsed: "9007199254740993",
       storageDeposit: "9007199254740993",
     });

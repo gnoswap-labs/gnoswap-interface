@@ -31,7 +31,7 @@ const target: PortfolioRewardClaimTarget = { id: "fee-1", type: "LP_FEE", positi
 function setup() {
   const provider = {
     getGasPriceExact: jest.fn().mockResolvedValue("0.1"),
-    simulateTx: jest.fn().mockResolvedValue({ gasUsed: "1000", storageDeposit: "0" }),
+    simulateTxCost: jest.fn().mockResolvedValue({ gasUsed: "1000", storageDeposit: "0" }),
   };
   const transactionService = new TransactionServiceImpl({} as WalletClient);
   const createDocument = jest.spyOn(transactionService, "createDocument");
@@ -49,10 +49,10 @@ function setup() {
 
 it("caps the buffered final gas without querying consensus parameters", async () => {
   const { prepare, provider } = setup();
-  provider.simulateTx.mockResolvedValue({ gasUsed: "1900000000", storageDeposit: "0" });
+  provider.simulateTxCost.mockResolvedValue({ gasUsed: "1900000000", storageDeposit: "0" });
   await expect(prepare([target], true)).resolves.toMatchObject({ status: "ready", claim: { gasWanted: "2000000000" } });
-  expect(provider.simulateTx.mock.calls[0][0].fee.gas_wanted).toBe(2_000_000_000n);
-  expect(provider.simulateTx.mock.calls[1][0].fee.gas_wanted).toBe(2_000_000_000n);
+  expect(provider.simulateTxCost.mock.calls[0][0].fee.gas_wanted).toBe(2_000_000_000n);
+  expect(provider.simulateTxCost.mock.calls[1][0].fee.gas_wanted).toBe(2_000_000_000n);
 });
 
 it("builds all reward actions, deduplicates shared targets, and never collects principal", async () => {
@@ -82,10 +82,10 @@ it("builds all reward actions, deduplicates shared targets, and never collects p
   ]);
   expect(calls.some(message => message.func === "CollectDepositGns")).toBe(false);
   // One aggregate estimate and one final-fee simulation, regardless of target count.
-  expect(provider.simulateTx).toHaveBeenCalledTimes(2);
+  expect(provider.simulateTxCost).toHaveBeenCalledTimes(2);
   expect(createDocument).toHaveBeenCalledTimes(1);
   expect(createDocument.mock.calls[0][0].messages).toEqual(result.claim.messages);
-  const simulated = provider.simulateTx.mock.calls.map(([tx]) => tx);
+  const simulated = provider.simulateTxCost.mock.calls.map(([tx]) => tx);
   expect(simulated.every(tx => tx.signatures.length === 1 && tx.signatures[0].signature.length === 0)).toBe(true);
   expect(simulated.at(-1).fee.gas_wanted).toBe(BigInt(result.claim.gasWanted));
   expect(simulated.at(-1).fee.gas_fee).toBe(`${result.claim.gasFee}ugnot`);
@@ -98,8 +98,8 @@ it("builds all reward actions, deduplicates shared targets, and never collects p
 it("uses the fixed first estimate and exactly two simulations for an individual claim", async () => {
   const { prepare, provider } = setup();
   await expect(prepare()).resolves.toMatchObject({ status: "ready" });
-  expect(provider.simulateTx).toHaveBeenCalledTimes(2);
-  expect(provider.simulateTx.mock.calls[0][0].fee.gas_wanted).toBe(2_000_000_000n);
+  expect(provider.simulateTxCost).toHaveBeenCalledTimes(2);
+  expect(provider.simulateTxCost.mock.calls[0][0].fee.gas_wanted).toBe(2_000_000_000n);
 });
 
 it("preserves the legacy LP reward calls for wrapped and native GNOT without approvals or unwraps", async () => {
@@ -119,70 +119,70 @@ it("preserves the legacy LP reward calls for wrapped and native GNOT without app
 it("refuses malformed targets instead of silently skipping them", async () => {
   const { prepare, provider } = setup();
   await expect(prepare([{ id: "bad", type: "LAUNCH_DEPOSIT" }])).rejects.toMatchObject({ kind: "simulation" });
-  expect(provider.simulateTx).not.toHaveBeenCalled();
+  expect(provider.simulateTxCost).not.toHaveBeenCalled();
 });
 
 it("reports a true serialized transaction size limit before simulating or signing", async () => {
   const { prepare, provider } = setup();
   await expect(prepare([target], true, "x".repeat(1_000_000))).resolves.toEqual({ status: "limit" });
-  expect(provider.simulateTx).not.toHaveBeenCalled();
+  expect(provider.simulateTxCost).not.toHaveBeenCalled();
 });
 
 it("reports out of gas at the fixed estimate limit", async () => {
   const { prepare, provider } = setup();
-  provider.simulateTx.mockRejectedValue(new Error("Failed to simulate the transaction: /std.OutOfGasError"));
+  provider.simulateTxCost.mockRejectedValue(new Error("Failed to simulate the transaction: /std.OutOfGasError"));
   await expect(prepare()).resolves.toEqual({ status: "limit" });
 });
 
 it("keeps an individual final simulation OOG below the fixed ceiling as a simulation error", async () => {
   const { prepare, provider } = setup();
-  provider.simulateTx
+  provider.simulateTxCost
     .mockResolvedValueOnce({ gasUsed: "1000", storageDeposit: "0" })
     .mockRejectedValueOnce(new Error("Failed to simulate the transaction: /std.OutOfGasError"));
   await expect(prepare()).rejects.toMatchObject({ kind: "simulation" });
-  expect(provider.simulateTx).toHaveBeenCalledTimes(2);
-  expect(provider.simulateTx.mock.calls[1][0].fee.gas_wanted).toBe(1200n);
+  expect(provider.simulateTxCost).toHaveBeenCalledTimes(2);
+  expect(provider.simulateTxCost.mock.calls[1][0].fee.gas_wanted).toBe(1200n);
 });
 
 it.each([false, true])("routes Claim All out of gas to split guidance (final: %s)", async final => {
   const { prepare, provider } = setup();
-  if (final) provider.simulateTx.mockResolvedValueOnce({ gasUsed: "1000", storageDeposit: "0" });
-  provider.simulateTx.mockRejectedValueOnce(new Error("Failed to simulate the transaction: /std.OutOfGasError"));
+  if (final) provider.simulateTxCost.mockResolvedValueOnce({ gasUsed: "1000", storageDeposit: "0" });
+  provider.simulateTxCost.mockRejectedValueOnce(new Error("Failed to simulate the transaction: /std.OutOfGasError"));
   await expect(prepare([target], true)).resolves.toEqual({ status: "limit" });
-  expect(provider.simulateTx).toHaveBeenCalledTimes(final ? 2 : 1);
+  expect(provider.simulateTxCost).toHaveBeenCalledTimes(final ? 2 : 1);
 });
 
 it("keeps unrelated Claim All simulation failures as errors", async () => {
   const { prepare, provider } = setup();
-  provider.simulateTx.mockRejectedValueOnce(new Error("Failed to simulate the transaction: /vm.OtherError"));
+  provider.simulateTxCost.mockRejectedValueOnce(new Error("Failed to simulate the transaction: /vm.OtherError"));
   await expect(prepare([target], true)).rejects.toMatchObject({ kind: "simulation" });
 });
 
 it("detects the aggregate gas limit before any transaction is sent", async () => {
   const { prepare, provider } = setup();
-  provider.simulateTx.mockRejectedValueOnce(new Error("Failed to simulate the transaction: /std.OutOfGasError"));
+  provider.simulateTxCost.mockRejectedValueOnce(new Error("Failed to simulate the transaction: /std.OutOfGasError"));
   await expect(prepare([target, { id: "2", type: "LAUNCH_DEPOSIT", depositId: "2" }]))
     .resolves.toEqual({ status: "limit" });
-  expect(provider.simulateTx).toHaveBeenCalledTimes(1);
-  expect(provider.simulateTx.mock.calls[0][0].messages).toHaveLength(2);
+  expect(provider.simulateTxCost).toHaveBeenCalledTimes(1);
+  expect(provider.simulateTxCost.mock.calls[0][0].messages).toHaveLength(2);
 });
 
 it("does not mistake RPC failures or insufficient funds for a transaction limit", async () => {
   const { prepare, provider } = setup();
-  provider.simulateTx.mockRejectedValueOnce(new Error("RPC timeout"));
+  provider.simulateTxCost.mockRejectedValueOnce(new Error("RPC timeout"));
   await expect(prepare()).rejects.toMatchObject({ kind: "rpc" });
-  provider.simulateTx.mockRejectedValueOnce(new Error("Failed to simulate the transaction: /std.InsufficientFundsError"));
+  provider.simulateTxCost.mockRejectedValueOnce(new Error("Failed to simulate the transaction: /std.InsufficientFundsError"));
   await expect(prepare()).rejects.toMatchObject({ kind: "insufficient" });
 });
 
 it("checks affordability again with the exact fee before allowing submission", async () => {
   const { prepare, provider } = setup();
-  provider.simulateTx
+  provider.simulateTxCost
     .mockResolvedValueOnce({ gasUsed: "1000", storageDeposit: "0" })
     .mockRejectedValueOnce(new Error("Failed to simulate the transaction: /std.InsufficientFundsError"));
   await expect(prepare()).rejects.toMatchObject({ kind: "insufficient" });
-  expect(provider.simulateTx).toHaveBeenCalledTimes(2);
-  const [estimate, priced] = provider.simulateTx.mock.calls.map(([tx]) => tx);
+  expect(provider.simulateTxCost).toHaveBeenCalledTimes(2);
+  const [estimate, priced] = provider.simulateTxCost.mock.calls.map(([tx]) => tx);
   expect(estimate.messages).toEqual(priced.messages);
   expect(estimate.fee.gas_fee).toBe("1ugnot");
   expect(priced.fee.gas_fee).toBe("144ugnot");
@@ -191,7 +191,7 @@ it("checks affordability again with the exact fee before allowing submission", a
 it("does not call an unchanged one-ugnot final fee a fee shortage", async () => {
   const { prepare, provider } = setup();
   provider.getGasPriceExact.mockResolvedValue("0.00001");
-  provider.simulateTx
+  provider.simulateTxCost
     .mockResolvedValueOnce({ gasUsed: "1000", storageDeposit: "0" })
     .mockRejectedValueOnce(new Error("Failed to simulate the transaction: /std.InsufficientFundsError"));
   await expect(prepare()).rejects.toMatchObject({ kind: "insufficient" });
@@ -199,7 +199,7 @@ it("does not call an unchanged one-ugnot final fee a fee shortage", async () => 
 
 it("does not call a final simulation RPC failure a fee shortage", async () => {
   const { prepare, provider } = setup();
-  provider.simulateTx
+  provider.simulateTxCost
     .mockResolvedValueOnce({ gasUsed: "1000", storageDeposit: "0" })
     .mockRejectedValueOnce(new Error("RPC timeout"));
   await expect(prepare()).rejects.toMatchObject({ kind: "rpc" });

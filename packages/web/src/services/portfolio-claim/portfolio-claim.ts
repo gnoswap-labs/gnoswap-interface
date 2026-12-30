@@ -188,7 +188,7 @@ export async function preparePortfolioClaim({
     const priced = withGasFee(document, gasWanted, gasFee);
     if (signedSize(priced, publicKey) > MAX_CLAIM_TX_BYTES) return { status: "limit" as const };
     try {
-      const result = await provider.simulateTx(documentToDefaultTx(priced, publicKey));
+      const result = await provider.simulateTxCost(documentToDefaultTx(priced, publicKey));
       const gasUsed = BigNumber(result.gasUsed);
       if (!gasUsed.isInteger() || !gasUsed.isGreaterThan(0)) {
         throw new PortfolioClaimError("rpc", "The node returned an invalid simulation result");
