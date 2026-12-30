@@ -41,7 +41,7 @@ import { isAmountLessThanTokenMinimum, makeDisplayTokenAmountString } from "@uti
 import { isEmptyObject } from "@utils/validation-utils";
 
 import { handleAmount } from "./use-swap-handler.utils";
-import { BROADCAST_ERROR_VALUE } from "@common/errors/broadcast/broadcast-error";
+import { BROADCAST_ERROR_VALUE, broadcastErrorOf } from "@common/errors/broadcast/broadcast-error";
 import { useTransactionEventStore } from "@hooks/common/use-transaction-event-store";
 import { TOKEN_PRICE_GRADE_TYPE } from "@models/token/token-price-grade";
 import { useSwap } from "./use-swap";
@@ -1084,7 +1084,7 @@ export const useSwapHandler = ({ resetSlippageOnMount = true, selectionTokens }:
           ) {
             broadcastRejected(getMessage(DexEvent.WRAP, "error", messageData));
           } else {
-            broadcastError(BROADCAST_ERROR_VALUE.DEFAULT);
+            broadcastError(broadcastErrorOf(response));
           }
         })
         .catch(() => {
@@ -1135,7 +1135,7 @@ export const useSwapHandler = ({ resetSlippageOnMount = true, selectionTokens }:
           ) {
             broadcastRejected(getMessage(DexEvent.UNWRAP, "error", messageData));
           } else {
-            broadcastError(BROADCAST_ERROR_VALUE.DEFAULT);
+            broadcastError(broadcastErrorOf(response));
           }
         })
         .catch(() => {
@@ -1227,7 +1227,7 @@ export const useSwapHandler = ({ resetSlippageOnMount = true, selectionTokens }:
           ) {
             broadcastRejected(getMessage(DexEvent.SWAP, "error", broadcastMessage, response.data?.hash));
           } else {
-            broadcastError(BROADCAST_ERROR_VALUE.DEFAULT);
+            broadcastError(broadcastErrorOf(response));
           }
         }
 

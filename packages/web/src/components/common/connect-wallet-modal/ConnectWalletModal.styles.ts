@@ -51,6 +51,13 @@ export const ConnectWalletModalWrapper = styled.div`
 
       > div {
         width: 100%;
+        &.wallet-buttons {
+          ${mixins.flexbox("column", "flex-start", "flex-start")};
+          gap: 24px;
+          ${media.mobile} {
+            gap: 16px;
+          }
+        }
         .button-connect {
           gap: 8px;
           height: 57px;

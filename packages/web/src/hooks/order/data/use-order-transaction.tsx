@@ -5,6 +5,7 @@ import { useCallback } from "react";
 import { WalletResponse } from "@common/clients/wallet-client/protocols";
 import { ERROR_VALUE } from "@common/errors/adena";
 import { BROADCAST_ERROR_VALUE, getDcaBroadcastError } from "@common/errors/broadcast/broadcast-error";
+import { isTxOutcomeUnknown } from "@utils/tx-outcome";
 import { useBroadcastHandler } from "@hooks/common/use-broadcast-handler";
 import { useMessage } from "@hooks/common/use-message";
 import { useTransactionEventStore } from "@hooks/common/use-transaction-event-store";
@@ -104,7 +105,11 @@ export const useOrderTransaction = () => {
           if (response?.code === ERROR_VALUE.TRANSACTION_REJECTED.status) {
             broadcastRejected(getMessage(action, "error", messageData));
           } else {
-            broadcastError(getOrderBroadcastError(action, response?.message));
+            broadcastError(
+              isTxOutcomeUnknown(response)
+                ? BROADCAST_ERROR_VALUE.OUTCOME_UNKNOWN
+                : getOrderBroadcastError(action, response?.message),
+            );
           }
         })
         .catch(error => {

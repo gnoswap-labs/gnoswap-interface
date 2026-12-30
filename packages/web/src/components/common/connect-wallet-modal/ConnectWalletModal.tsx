@@ -10,10 +10,11 @@ import IconAdenaLogo from "@components/common/icons/defaultIcon/IconAdenaLogo";
 interface Props {
   close: () => void;
   connect: () => void;
+  connectMobile: () => void;
   loadingConnect: string;
 }
 
-const ConnectWalletModal: React.FC<Props> = ({ close, connect, loadingConnect }) => {
+const ConnectWalletModal: React.FC<Props> = ({ close, connect, connectMobile, loadingConnect }) => {
   const { t } = useTranslation();
 
   const onClickClose = useCallback(() => {
@@ -30,7 +31,7 @@ const ConnectWalletModal: React.FC<Props> = ({ close, connect, loadingConnect })
           </div>
         </div>
         <div className="content">
-          <div>
+          <div className="wallet-buttons">
             <Button
               text={loadingConnect === "loading" || loadingConnect === "done" ? "" : "Adena"}
               leftIcon={
@@ -46,6 +47,17 @@ const ConnectWalletModal: React.FC<Props> = ({ close, connect, loadingConnect })
                 fullWidth: true,
               }}
               className="button-connect primary"
+            />
+
+            <Button
+              text="Adena Mobile"
+              leftIcon={<IconAdenaLogo />}
+              onClick={connectMobile}
+              style={{
+                hierarchy: ButtonHierarchy.Dark,
+                fullWidth: true,
+              }}
+              className="button-connect dark"
             />
           </div>
         </div>

@@ -277,6 +277,17 @@
     "orderDetails": "Chi tiết đơn hàng",
     "title": "Xác nhận lệnh dừng lỗ"
   },
+  "connectAdenaMobile": {
+    "approve": "Phê duyệt kết nối trong Adena rồi quay lại đây.",
+    "expired": "Adena không phản hồi kịp thời. Vui lòng thử lại.",
+    "failed": "Không thể kết nối với Adena Mobile. Vui lòng thử lại.",
+    "install": "Tải Adena Mobile",
+    "open": "Mở Adena",
+    "preparing": "Đang chuẩn bị kết nối…",
+    "rejected": "Kết nối đã bị từ chối trong Adena.",
+    "scan": "Quét mã QR này bằng Adena Mobile.",
+    "title": "Kết nối Adena Mobile"
+  },
   "connectWallet": {
     "failed": {
       "desc": "Lỗi kết nối. Vui lòng thử lại.",

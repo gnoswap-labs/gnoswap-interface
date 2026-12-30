@@ -31,6 +31,7 @@ describe("toTxOutcome", () => {
     ["failure with null data", parse({ ...failed, data: null }), { kind: "error" }],
     // sendGuardedTransaction returns this when the user declines approval
     ["user rejection", { code: ERROR_VALUE.TRANSACTION_REJECTED.status, data: null }, { kind: "rejected" }],
+    ["possibly sent", { code: ERROR_VALUE.TRANSACTION_OUTCOME_UNKNOWN.status, data: { hash: "" } }, { kind: "unknown" }],
     ["null response", null, { kind: "error" }],
     ["undefined response", undefined, { kind: "error" }],
   ])("%s", (_name, response, expected) => {

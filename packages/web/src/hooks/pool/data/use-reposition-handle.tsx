@@ -46,6 +46,7 @@ import {
   makeRepositionSwapEstimateRequest,
 } from "@utils/reposition-utils";
 import { formatTokenExchangeRate } from "@utils/stake-position-utils";
+import { isTxOutcomeUnknown } from "@utils/tx-outcome";
 import { priceToNearTick, tickToPrice } from "@utils/swap-utils";
 import { makeDisplayTokenAmountString, withTokenRouteMetadata } from "@utils/token-utils";
 
@@ -437,6 +438,10 @@ export const useRepositionHandle = () => {
         tokenBAmount?: string;
       },
     ): Promise<{ response: WalletResponse<T> | null; receipt: Event<string[]>["data"] }> => {
+      // Possibly on chain: stop the flow without offering Retry, as for a missing receipt.
+      if (result && isTxOutcomeUnknown(result)) {
+        return { response: { ...result, status: "pending", type: REPOSITION_CONFIRMATION_PENDING }, receipt: null };
+      }
       if (!result || (result.code !== 0 && result.code !== ERROR_VALUE.TRANSACTION_FAILED.status)) {
         return { response: result, receipt: null };
       }

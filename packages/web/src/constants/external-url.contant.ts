@@ -41,4 +41,5 @@ export const EXT_URL = {
   },
   AUDIT: "https://github.com/gnoswap-labs/gnoswap/tree/main/audits",
   BRIDGE: "https://bridge.onbloc.xyz/",
+  ADENA_INSTALL: "https://adena.app",
 } as const;

@@ -1,5 +1,6 @@
 import { WalletClient } from "@common/clients/wallet-client";
 import { AdenaClient } from "@common/clients/wallet-client/adena";
+import { AdenaMobileClient, hasAdenaMobileSession } from "@common/clients/wallet-client/adena-mobile";
 import { NetworkData } from "@constants/chains.constant";
 import { DEFAULT_CHAIN_ID, SUPPORT_CHAIN_IDS } from "@constants/environment.constant";
 import { useGnoswapContext } from "@hooks/common/use-gnoswap-context";
@@ -112,8 +113,13 @@ export const useWallet = () => {
 
   const disconnectWallet = useCallback(async () => {
     const client = store.get(WalletState.client);
+    const isMobile = client?.getWalletType() === "ADENA_MOBILE";
     adenaConnectionGeneration++;
     pendingAdenaClient = null;
+    if (isMobile) {
+      // Ends the session in the wallet as well; an unreachable relay must not keep the user connected here.
+      void client.disconnect().catch(console.error);
+    }
     setWalletClient(null);
     setWalletAccount(null);
     setSessionId("");
@@ -123,21 +129,36 @@ export const useWallet = () => {
     sessionStorage.removeItem(GNOSWAP_WALLET_TYPE_KEY);
     accountRepository.setConnectedWallet(false);
     setLoadingConnect("initial");
-    await client?.disconnect();
-  }, [accountRepository]);
+    if (!isMobile) await client?.disconnect();
+  }, [accountRepository, store]);
 
   async function initSession() {
     try {
       const savedAccount = sessionStorage.getItem(ACCOUNT_SESSION_INFO_KEY);
       const savedWalletType = sessionStorage.getItem(GNOSWAP_WALLET_TYPE_KEY);
 
-      if (!savedAccount || !savedWalletType) return;
+      if (!savedWalletType) return;
+
+      // Saved before the first account lookup ends, so a reload during it leaves no saved account.
+      if (savedWalletType === "ADENA_MOBILE") {
+        if (hasAdenaMobileSession()) {
+          connectAdenaMobileClient();
+        } else {
+          await disconnectWallet();
+        }
+        return;
+      }
+
+      if (!savedAccount) return;
 
       if (savedWalletType === "ADENA") {
-        connectAdenaClient();
+        const generation = adenaConnectionGeneration;
+        const restoring = connectAdenaClient();
 
         const adena = AdenaClient.createAdenaClient(defaultGnoswapMemo);
         const data = await adena?.getAccount();
+        // Another wallet, such as Adena Mobile, may have been connected while the account was read.
+        if (generation !== adenaConnectionGeneration || store.get(WalletState.client) !== restoring) return;
         if (data?.status === "failure" && data.type !== "WALLET_LOCKED") {
           disconnectWallet();
           return;
@@ -186,7 +207,7 @@ export const useWallet = () => {
           return;
         }
         sessionStorage.setItem(ACCOUNT_SESSION_INFO_KEY, JSON.stringify(account));
-        sessionStorage.setItem(GNOSWAP_WALLET_TYPE_KEY, "ADENA");
+        sessionStorage.setItem(GNOSWAP_WALLET_TYPE_KEY, adena.getWalletType());
         setWalletAccount(account);
         accountRepository.setConnectedWallet(true);
       }
@@ -214,6 +235,15 @@ export const useWallet = () => {
     setWalletClient(adena);
     return adena;
   }, [sessionId, loadingConnect]);
+
+  /** Uses the Adena Mobile session, which must exist; useBackground then loads its account. */
+  const connectAdenaMobileClient = useCallback(() => {
+    adenaConnectionGeneration++;
+    clearAdenaBalances();
+    setLoadingConnect("loading");
+    sessionStorage.setItem(GNOSWAP_WALLET_TYPE_KEY, "ADENA_MOBILE");
+    setWalletClient(new AdenaMobileClient(defaultGnoswapMemo));
+  }, [setLoadingConnect, setWalletClient]);
 
   const connectAccount = async (targetWalletClient?: WalletClient | null) => {
     const generation = adenaConnectionGeneration;
@@ -271,7 +301,7 @@ export const useWallet = () => {
           return;
         }
         sessionStorage.setItem(ACCOUNT_SESSION_INFO_KEY, JSON.stringify(account));
-        sessionStorage.setItem(GNOSWAP_WALLET_TYPE_KEY, "ADENA");
+        sessionStorage.setItem(GNOSWAP_WALLET_TYPE_KEY, currentWalletClient.getWalletType());
         setWalletAccount(account);
         accountRepository.setConnectedWallet(true);
         setLoadingConnect("done");
@@ -334,6 +364,7 @@ export const useWallet = () => {
     connectAccount,
     initSession,
     connectAdenaClient,
+    connectAdenaMobileClient,
     updateWalletEvents,
     resyncAdenaAccount,
     disconnectWallet,

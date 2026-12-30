@@ -5,6 +5,7 @@ import IconSuccess from "@components/common/icons/IconSuccess";
 import IconOpenLink from "@components/common/icons/IconOpenLink";
 import IconFailed from "@components/common/icons/IconFailed";
 import LoadingSpinner from "@components/common/loading-spinner/LoadingSpinner";
+import OpenAdenaMobileButton from "@components/common/open-adena-mobile-button/OpenAdenaMobileButton";
 import useEscCloseModal from "@hooks/common/use-esc-close-modal";
 import { sanitizeHtml } from "@utils/sanitize-html";
 import { TransactionModal } from "@states/common";
@@ -74,6 +75,7 @@ const TransactionConfirmLoading: React.FC<TransactionConfirmLoadingProps> = ({ d
           <span>{t("Modal:confirm.general.loading.desc")}</span>
         </div>
       </div>
+      <OpenAdenaMobileButton method="sign-and-broadcast" className="close-button" />
     </React.Fragment>
   );
 };

@@ -277,6 +277,17 @@
     "orderDetails": "주문 내역",
     "title": "정지 주문 확인"
   },
+  "connectAdenaMobile": {
+    "approve": "Adena에서 연결을 승인한 뒤 이 화면으로 돌아오세요.",
+    "expired": "Adena에서 제시간에 응답하지 않았습니다. 다시 시도하세요.",
+    "failed": "Adena Mobile에 연결하지 못했습니다. 다시 시도하세요.",
+    "install": "Adena Mobile 설치하기",
+    "open": "Adena 열기",
+    "preparing": "연결을 준비하고 있습니다…",
+    "rejected": "Adena에서 연결을 거절했습니다.",
+    "scan": "Adena Mobile에서 이 QR 코드를 스캔하세요.",
+    "title": "Adena Mobile 연결"
+  },
   "connectWallet": {
     "failed": {
       "desc": "연결에 실패했습니다. 다시 시도해 주세요.",

@@ -2,7 +2,7 @@ import { useAtomValue } from "jotai";
 import { useCallback, useEffect, useState } from "react";
 
 import { ERROR_VALUE } from "@common/errors/adena";
-import { BROADCAST_ERROR_VALUE } from "@common/errors/broadcast/broadcast-error";
+import { BROADCAST_ERROR_VALUE, broadcastErrorOf } from "@common/errors/broadcast/broadcast-error";
 import { useBroadcastHandler } from "@hooks/common/use-broadcast-handler";
 import { useGnoswapContext } from "@hooks/common/use-gnoswap-context";
 import { useMessage } from "@hooks/common/use-message";
@@ -13,6 +13,7 @@ import { TransferGRC20TokenRequest, TransferNativeTokenRequest } from "@reposito
 import { CommonState, WalletState } from "@states/index";
 import { formatPoolPairAmount } from "@utils/new-number-utils";
 import { makeDisplayTokenAmountString } from "@utils/token-utils";
+import { isAdenaWalletType } from "src/types/wallet.types";
 
 type Request = TransferGRC20TokenRequest | TransferNativeTokenRequest;
 export type WithdrawResponse = {
@@ -72,7 +73,7 @@ const useSendAsset = () => {
     const walletType = walletClient?.getWalletType();
     const { tokenSymbol, tokenAmount } = buildTokenInfo(request);
 
-    if (walletType === "ADENA") {
+    if (isAdenaWalletType(walletType)) {
       broadcastLoading(
         getMessage(DexEvent.ASSET_SEND, "pending", {
           tokenASymbol: tokenSymbol,
@@ -123,7 +124,7 @@ const useSendAsset = () => {
         return false;
       }
 
-      broadcastError(BROADCAST_ERROR_VALUE.DEFAULT);
+      broadcastError(broadcastErrorOf(response));
       return false;
     } catch (err) {
       console.log("TransferToken Error: ", err);

@@ -82,6 +82,11 @@ export const ERROR_VALUE = {
     status: 9000,
     type: "UNEXPECTED_ERROR",
   },
+  /** The wallet may have broadcast the transaction, but no answer came back. Not from the Adena extension. */
+  TRANSACTION_OUTCOME_UNKNOWN: {
+    status: 9001,
+    type: "TRANSACTION_OUTCOME_UNKNOWN",
+  },
 };
 
 type ErrorType = keyof typeof ERROR_VALUE;
