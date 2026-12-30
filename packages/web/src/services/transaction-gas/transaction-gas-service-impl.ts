@@ -137,7 +137,7 @@ export class TransactionGasServiceImpl implements TransactionGasService {
     try {
       const [gasPrice, signer] = await Promise.all([this.rpcProvider.getGasPriceExact(), this.getSigner()]);
       const document = await this.transactionService.createDocument({ messages, memo: "", account: signer.account });
-      const { gasUsed, storageDeposit } = await this.rpcProvider.simulateTx(
+      const { gasUsed, storageDeposit } = await this.rpcProvider.simulateTxCost(
         documentToDefaultTx(withGasFee(document, DEFAULT_GAS_WANTED, OFFERED_GAS_FEE), signer.publicKey),
       );
 
@@ -228,7 +228,7 @@ export class TransactionGasServiceImpl implements TransactionGasService {
       account: context.account,
     });
 
-    return this.rpcProvider.simulateTx(
+    return this.rpcProvider.simulateTxCost(
       documentToDefaultTx(withGasFee(document, context.gasWanted, gasFee), context.publicKey),
     );
   }

@@ -102,11 +102,10 @@ export class GnoProvider extends GnoJSONRPCProvider {
   /**
    * Returns the gas the tx uses when simulated.
    *
-   * The upstream estimator double-encodes the transaction for this RPC transport.
-   * Use the raw-byte simulation path, which also reports storage deposits.
+   * Uses the raw-byte simulation path, which also reports storage deposits.
    */
   public async estimateGas(tx: Tx): Promise<bigint> {
-    const { gasUsed } = await this.simulateTx(tx);
+    const { gasUsed } = await this.simulateTxCost(tx);
 
     return BigInt(gasUsed);
   }
@@ -155,7 +154,7 @@ export class GnoProvider extends GnoJSONRPCProvider {
    * signer must be able to afford the offered fee, the sent coins, and the
    * deposit for the call to succeed.
    */
-  public async simulateTx(tx: Tx): Promise<SimulateTxResult> {
+  public async simulateTxCost(tx: Tx): Promise<SimulateTxResult> {
     const result = extractSimulateFromResponse(
       adaptAbciQueryResponse(
         await this.client.abciQuery({

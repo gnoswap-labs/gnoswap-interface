@@ -91,6 +91,7 @@ describe("messages.utils", () => {
           caller: "",
           send: "",
           max_deposit: "",
+          max_send: "",
           package: {
             name: "test",
             path: "",

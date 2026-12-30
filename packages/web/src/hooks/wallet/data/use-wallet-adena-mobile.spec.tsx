@@ -69,6 +69,22 @@ describe("useWallet with Adena Mobile", () => {
     expect(sessionStorage.getItem(GNOSWAP_WALLET_TYPE_KEY)).toBe("ADENA_MOBILE");
   });
 
+  it("is ready for a new pairing as soon as a failed connection is disconnected", async () => {
+    jest.spyOn(console, "error").mockImplementationOnce(() => {});
+    mockClient.getAccount.mockRejectedValueOnce(new Error("lookup failed"));
+    const { result, store } = setup();
+    act(() => result.current.connectAdenaMobileClient());
+    await act(async () => { await result.current.connectAccount(); });
+    expect(result.current.loadingConnect).toBe("error");
+
+    act(() => {
+      void result.current.disconnectWallet();
+      expect(mockClient.disconnect).toHaveBeenCalledTimes(1);
+      expect(store.get(WalletState.client)).toBeNull();
+      expect(store.get(WalletState.loadingConnect)).toBe("initial");
+    });
+  });
+
   it.each([[true], [false]])("restores after a refresh only a live session (%s)", async live => {
     mockHasSession = live;
     sessionStorage.setItem(ACCOUNT_SESSION_INFO_KEY, "{}");
