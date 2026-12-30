@@ -64,7 +64,7 @@
   },
   "devDependencies": {
     "@babel/core": "^7.22.0",
-    "@babel/preset-env": "7.29.17",
+    "@babel/preset-env": "7.29.20",
     "@babel/preset-typescript": "7.29.17",
     "@babel/runtime": "^7.26.10",
     "@emotion/babel-plugin": "11.13.5",
