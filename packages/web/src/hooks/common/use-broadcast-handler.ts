@@ -89,7 +89,7 @@ export const useBroadcastHandler = () => {
         title: errorContent.title || BROADCAST_ERROR_VALUE.DEFAULT.title,
         description: errorContent.description || BROADCAST_ERROR_VALUE.DEFAULT.description,
         callback,
-        ...(errorContent.pendingBroadcastId && { pendingBroadcastId: errorContent.pendingBroadcastId }),
+        ...(errorContent.pendingBroadcastIds && { pendingBroadcastIds: errorContent.pendingBroadcastIds }),
       });
       openModal();
     };

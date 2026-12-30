@@ -144,7 +144,7 @@ describe("useOrderTransaction", () => {
       });
       await expect(submitFailure(DexEvent.LIMIT_ORDER, unknown)).resolves.toEqual({
         ...BROADCAST_ERROR_VALUE.OUTCOME_UNKNOWN,
-        pendingBroadcastId: "record",
+        pendingBroadcastIds: ["record"],
       });
     });
   });

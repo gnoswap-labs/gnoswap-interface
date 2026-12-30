@@ -1,7 +1,7 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import { useSetAtom } from "jotai";
+import React, { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { removePendingBroadcast } from "@common/clients/wallet-client/adena-mobile/pending-broadcasts";
 import { WalletResponse } from "@common/clients/wallet-client/protocols";
 import IconAddPositionCircle from "@components/common/icons/IconAddPositionCircle";
 import IconRemovePositionCircle from "@components/common/icons/IconRemovePositionCircle";
@@ -11,6 +11,7 @@ import { REPOSITION_CONFIRMATION_PENDING } from "@constants/reposition.constant"
 import type { RepositionSwapResponse } from "@hooks/pool/data/use-reposition-handle";
 import { TokenModel } from "@models/token/token-model";
 import { RepositionLiquidityFailedResponse, RepositionLiquiditySuccessResponse } from "@repositories/position/response";
+import { CommonState } from "@states/index";
 
 import { RepositionBroadcastProgressWrapper } from "./RepositionBroadcastProgress.styles";
 import RepositionBroadcastProgressState, { ProgressStateType } from "./RepositionBroadcastProgressState";
@@ -45,11 +46,16 @@ const RepositionBroadcastProgress: React.FC<RepositionBroadcastProgressProps> = 
   const [swapState, setSwapState] = useState<ProgressStateType>("NONE");
   const [swapResult, setSwapResult] = useState<{ token: TokenModel; amount: string } | null>(null);
   const [addPositionState, setAddPositionState] = useState<ProgressStateType>("NONE");
-  // Records of unknown outcomes shown here, cleared once the modal is gone; one that arrives later waits for a reload.
-  const shownPendingBroadcasts = useRef<string[]>([]);
-  useEffect(() => () => shownPendingBroadcasts.current.splice(0).forEach(removePendingBroadcast), []);
+  const [shownPendingBroadcasts, setShownPendingBroadcasts] = useState<string[]>([]);
+  const setModalPendingBroadcasts = useSetAtom(CommonState.modalPendingBroadcasts);
+  // Registered once rendered; ModalContainer and the close buttons clear them when the user closes this view.
+  useEffect(
+    () => setModalPendingBroadcasts(shownPendingBroadcasts),
+    [setModalPendingBroadcasts, shownPendingBroadcasts],
+  );
+  useEffect(() => () => setModalPendingBroadcasts([]), [setModalPendingBroadcasts]);
   const showConfirmationPending = ({ pendingBroadcastId }: { pendingBroadcastId?: string }) => {
-    if (pendingBroadcastId) shownPendingBroadcasts.current.push(pendingBroadcastId);
+    if (pendingBroadcastId) setShownPendingBroadcasts(ids => [...ids, pendingBroadcastId]);
   };
 
   const isActive = useCallback((state: ProgressStateType) => {

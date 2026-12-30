@@ -27,6 +27,9 @@ export const openedTransactionModal = atom<boolean>(false);
 
 export const modalContent = atom<JSX.Element | null>(null);
 
+/** Records of unknown outcomes the open modal content shows, cleared when the user closes it. */
+export const modalPendingBroadcasts = atom<string[]>([]);
+
 export const breakpoint = atom<DEVICE_TYPE>(DEVICE_TYPE.WEB);
 
 export const currentWidth = atom<number>(0);
@@ -42,7 +45,7 @@ export type TransactionModal = (
   | { status: "success"; title: string; description: string; txHash: string }
 ) & {
   callback?: () => void;
-  pendingBroadcastId?: string;
+  pendingBroadcastIds?: string[];
 };
 
 export const transactionModalData = atom<TransactionModal | null>(null);

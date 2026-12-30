@@ -126,7 +126,10 @@ describe("a transaction restored after a reload", () => {
     renderHook(() => useAdenaMobileResumedAnswer());
 
     expect(mockBroadcast.broadcastError).toHaveBeenCalledTimes(1);
-    expect(mockBroadcast.broadcastError).toHaveBeenCalledWith(BROADCAST_ERROR_VALUE.OUTCOME_UNKNOWN);
+    expect(mockBroadcast.broadcastError).toHaveBeenCalledWith({
+      ...BROADCAST_ERROR_VALUE.OUTCOME_UNKNOWN,
+      pendingBroadcastIds: ["sent"],
+    });
     expect(readPendingBroadcasts()).toEqual([]);
 
     renderHook(() => useAdenaMobileResumedAnswer());
@@ -139,7 +142,10 @@ describe("a transaction restored after a reload", () => {
     renderHook(() => useAdenaMobileResumedAnswer());
 
     expect(mockBroadcast.broadcastError).toHaveBeenCalledTimes(1);
-    expect(mockBroadcast.broadcastError).toHaveBeenCalledWith(BROADCAST_ERROR_VALUE.OUTCOME_UNKNOWN);
+    expect(mockBroadcast.broadcastError).toHaveBeenCalledWith({
+      ...BROADCAST_ERROR_VALUE.OUTCOME_UNKNOWN,
+      pendingBroadcastIds: ["second"],
+    });
     expect(readPendingBroadcasts()).toHaveLength(1);
 
     await act(async () => {
@@ -210,7 +216,10 @@ describe("a transaction restored after a reload", () => {
       jest.clearAllMocks();
       reload([]);
       expect(mockBroadcast.broadcastError).toHaveBeenCalledTimes(1);
-      expect(mockBroadcast.broadcastError).toHaveBeenCalledWith(BROADCAST_ERROR_VALUE.OUTCOME_UNKNOWN);
+      expect(mockBroadcast.broadcastError).toHaveBeenCalledWith({
+        ...BROADCAST_ERROR_VALUE.OUTCOME_UNKNOWN,
+        pendingBroadcastIds: ["first", "second"],
+      });
       expect(visible()).toBe("error");
 
       await close();

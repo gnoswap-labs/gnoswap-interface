@@ -281,7 +281,7 @@ it("passes the record of a possibly sent claim to its warning", async () => {
   });
   expect(mockFeedback.broadcastError).toHaveBeenCalledWith({
     ...BROADCAST_ERROR_VALUE.OUTCOME_UNKNOWN,
-    pendingBroadcastId: "record",
+    pendingBroadcastIds: ["record"],
   });
 });
 

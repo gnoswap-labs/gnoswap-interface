@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { getDefaultStore } from "jotai";
 import React from "react";
 
 import {
@@ -6,6 +7,7 @@ import {
   writePendingBroadcasts,
 } from "@common/clients/wallet-client/adena-mobile/pending-broadcasts";
 import { REPOSITION_CONFIRMATION_PENDING } from "@constants/reposition.constant";
+import { CommonState } from "@states/index";
 import { initialPool } from "@models/pool/pool-model";
 import RepositionBroadcastProgress from "./RepositionBroadcastProgress";
 
@@ -137,34 +139,26 @@ describe("RepositionBroadcastProgress", () => {
     expect(reposition).toHaveBeenCalledTimes(step === "add" ? 1 : 0);
   });
 
-  it("forgets an unknown outcome it showed once it is closed, but not one that arrives after", async () => {
-    writePendingBroadcasts(["shown", "late"]);
+  it("offers an unknown outcome it shows to be cleared on close, and keeps its record when it goes away", async () => {
+    writePendingBroadcasts(["shown"]);
     const unknown = { ...response, code: 9001, type: REPOSITION_CONFIRMATION_PENDING, status: "pending" };
-    let answerLate: (value: typeof unknown & { pendingBroadcastId: string }) => void = () => undefined;
-    const late = new Promise<typeof unknown & { pendingBroadcastId: string }>(resolve => (answerLate = resolve));
-    const props = {
-      tokenA,
-      tokenB,
-      swapAtoB: true,
-      isSkipSwap: false,
-      closeModal: jest.fn(),
-      swapRemainToken: jest.fn(),
-      reposition: jest.fn(),
-    };
+    const store = getDefaultStore();
     const shown = render(<RepositionBroadcastProgress
-      {...props}
+      tokenA={tokenA}
+      tokenB={tokenB}
+      swapAtoB
+      isSkipSwap={false}
+      closeModal={jest.fn()}
       removePosition={jest.fn().mockResolvedValue({ ...unknown, pendingBroadcastId: "shown" })}
+      swapRemainToken={jest.fn()}
+      reposition={jest.fn()}
     />);
     expect(await screen.findByText("CONFIRMATION_PENDING")).toBeInTheDocument();
-    expect(readPendingBroadcasts()).toEqual(["shown", "late"]);
+    expect(store.get(CommonState.modalPendingBroadcasts)).toEqual(["shown"]);
 
     shown.unmount();
-    expect(readPendingBroadcasts()).toEqual(["late"]);
-
-    const closedEarly = render(<RepositionBroadcastProgress {...props} removePosition={jest.fn(() => late)} />);
-    closedEarly.unmount();
-    await act(async () => answerLate({ ...unknown, pendingBroadcastId: "late" }));
-    expect(readPendingBroadcasts()).toEqual(["late"]);
+    expect(store.get(CommonState.modalPendingBroadcasts)).toEqual([]);
+    expect(readPendingBroadcasts()).toEqual(["shown"]);
   });
 
   it.each([true, false])("retries only a failed add after confirmed removal (skip swap: %s)", async isSkipSwap => {

@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo } from "react";
 import Router from "next/router";
 import { useAtom, useSetAtom } from "jotai";
 
+import { removePendingBroadcast } from "@common/clients/wallet-client/adena-mobile/pending-broadcasts";
 import { usePreventScroll } from "@hooks/common/use-prevent-scroll";
 import useEscCloseModal from "@hooks/common/use-esc-close-modal";
 import { useTransactionConfirmModal } from "@hooks/common/use-transaction-confirm-modal";
@@ -17,6 +18,7 @@ const ModalContainer: React.FC = () => {
   const [modalContent, setModalContent] = useAtom(CommonState.modalContent);
   const [openedTransactionModal] = useAtom(CommonState.openedTransactionModal);
   const [transactionModalData] = useAtom(CommonState.transactionModalData);
+  const [modalPendingBroadcasts] = useAtom(CommonState.modalPendingBroadcasts);
   const { closeModal: resetTransactionModal } = useTransactionConfirmModal();
   const [, setWalletAccount] = useAtom(WalletState.loadingConnect);
 
@@ -40,12 +42,27 @@ const ModalContainer: React.FC = () => {
     resetTransactionModal();
   }, [closeModal, resetTransactionModal]);
 
+  // Only a warning the user saw and closed is acknowledged; leaving the page keeps its record for the next load.
+  const forget = (ids?: string[]) => ids?.forEach(removePendingBroadcast);
+
+  const dismissModal = () => {
+    forget(modalPendingBroadcasts);
+    closeModal();
+  };
+
   const onDone = () => {
+    forget(transactionModalData?.pendingBroadcastIds);
     resetTransactionModal();
     transactionModalData?.callback?.();
   };
 
-  useEscCloseModal(closeTransactionModal);
+  const onEscape = useCallback(() => {
+    if (visibleTransactionModal) forget(transactionModalData?.pendingBroadcastIds);
+    else if (visible) forget(modalPendingBroadcasts);
+    closeTransactionModal();
+  }, [closeTransactionModal, modalPendingBroadcasts, transactionModalData, visible, visibleTransactionModal]);
+
+  useEscCloseModal(onEscape);
 
   useEffect(() => {
     const onNavigate = () => {
@@ -64,7 +81,7 @@ const ModalContainer: React.FC = () => {
           style={{
             hidden: visibleTransactionModal,
           }}
-          exitClick={closeModal}
+          exitClick={dismissModal}
         >
           {modalContent}
         </Modal>
