@@ -235,6 +235,39 @@ describe("a transaction restored after a reload", () => {
       expect(mockBroadcast.broadcastError).toHaveBeenCalledTimes(2);
     });
 
+    it("waits for a transaction the user started since the reload instead of replacing its modal", async () => {
+      reload([request("1")]);
+      act(() => shown("loading")());
+
+      await act(async () => {
+        setRequests([]);
+        mockListener(answer({ status: "success", data: { hash: "H" } }, "sign-and-broadcast", "1"));
+      });
+      expect(mockBroadcast.broadcastSuccess).not.toHaveBeenCalled();
+      expect(visible()).toBe("loading");
+
+      await close();
+      expect(mockBroadcast.broadcastSuccess).toHaveBeenCalledWith({ txHash: "H" });
+      expect(visible()).toBe("success");
+    });
+
+    it("moves on to the next result when showing one fails", async () => {
+      jest.spyOn(console, "error").mockImplementation(() => {});
+      mockBroadcast.broadcastError.mockImplementationOnce(() => {
+        throw new Error("render failed");
+      });
+      writePendingBroadcasts(["dropped", "restored"]);
+      reload([request("1")]);
+      expect(mockBroadcast.broadcastError).toHaveBeenCalledTimes(1);
+
+      await act(async () => {
+        setRequests([]);
+        mockListener(answer({ status: "success", data: { hash: "H" } }, "sign-and-broadcast", "1"));
+      });
+      expect(mockBroadcast.broadcastSuccess).toHaveBeenCalledWith({ txHash: "H" });
+      expect(visible()).toBe("success");
+    });
+
     it("shows a warning queued behind another result once that one is closed", async () => {
       mockRequests = [request("1"), request("2")];
       renderHook(() => useAdenaMobileResumedAnswer());

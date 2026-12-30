@@ -23,8 +23,9 @@ export const useAdenaMobileResumedAnswer = () => {
 
   useEffect(() => {
     const mobile = getAdenaMobile();
-    // There is one result modal, so each result waits until the user closes the one before it. The records of the
-    // transactions it is about are kept until then: after a reload before that, they are reported as possibly sent.
+    // There is one transaction modal, so each result waits until the user closes the one open before it, whether it shows
+    // an earlier result or a transaction the user started since. The records of the transactions a result is about are
+    // kept until it has been closed: after a reload before that, they are reported as possibly sent.
     type Result = { show: (broadcast: ReturnType<typeof beginBroadcast>) => void; records: string[] };
     const queue: Result[] = [];
     let current: Result | null = null;
@@ -32,24 +33,30 @@ export const useAdenaMobileResumedAnswer = () => {
       current?.records.forEach(removePendingBroadcast);
       current = null;
     };
+    const isModalOpen = () => store.get(CommonState.openedTransactionModal);
     const showNext = () => {
+      if (current || isModalOpen()) return;
       const next = queue.shift();
       if (!next) return;
       current = next;
-      next.show(begin.current());
-      if (store.get(CommonState.openedTransactionModal)) return;
+      try {
+        next.show(begin.current());
+      } catch (error) {
+        console.error(error);
+      }
+      if (isModalOpen()) return;
       finish();
       showNext();
     };
     const present = (result: Result) => {
       queue.push(result);
-      if (!current) showNext();
+      showNext();
     };
     const stopModal = store.sub(CommonState.openedTransactionModal, () => {
-      if (!current || store.get(CommonState.openedTransactionModal)) return;
+      if (isModalOpen()) return;
       // Closing clears the modal's data after this flag, so the next result waits until the close has finished.
       queueMicrotask(() => {
-        if (!current || store.get(CommonState.openedTransactionModal)) return;
+        if (isModalOpen()) return;
         finish();
         showNext();
       });
