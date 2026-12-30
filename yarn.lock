@@ -3654,6 +3654,13 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@gnolang/amino-ts@npm:^0.4.0":
+  version: 0.4.0
+  resolution: "@gnolang/amino-ts@npm:0.4.0"
+  checksum: 10/4a36d338ac50324cdcb21febc249a90d0dee02578bc4dcc57f2d1422a1ef635726b8eb3f8b32fc3e05527af9cdd3a03f44e4ba884f1cd4167133d9c3c0329853
+  languageName: node
+  linkType: hard
+
 "@gnolang/gno-js-client@npm:4.0.0":
   version: 4.0.0
   resolution: "@gnolang/gno-js-client@npm:4.0.0"
@@ -3666,6 +3673,22 @@ __metadata:
   bin:
     gno-gen-module: ./dist/generate-module.cjs
   checksum: 10/46aaf388cae47ce45ce5908ea0cebd78b01db42197a24403192f0dcf94ed9be64d401783818e561e7d9d51b9b9142b4a3d4b38c94adb9c871713e3c754b17148
+  languageName: node
+  linkType: hard
+
+"@gnolang/gno-js-client@npm:4.1.0":
+  version: 4.1.0
+  resolution: "@gnolang/gno-js-client@npm:4.1.0"
+  dependencies:
+    "@bufbuild/protobuf": "npm:^2.17.0"
+    "@cosmjs/ledger-amino": "npm:0.39.0"
+    "@gnolang/amino-ts": "npm:^0.4.0"
+    "@gnolang/tm2-js-client": "npm:^4.0.0"
+    protobufjs: "npm:^8.8.0"
+    yargs: "npm:^18.2.0"
+  bin:
+    gno-gen-module: ./dist/generate-module.cjs
+  checksum: 10/fc0e164d15e60fc22ed0b96369106202fa3dde898aaddb6bfc941555cd9b025d95a484af04c865345ae5280ce190ad2cd572828bb2bb1c737517b06b7cdcc54d
   languageName: node
   linkType: hard
 
@@ -3723,7 +3746,7 @@ __metadata:
     "@emotion/styled": "npm:11.14.1"
     "@faker-js/faker": "npm:10.6.0"
     "@floating-ui/react": "npm:0.27.20"
-    "@gnolang/gno-js-client": "npm:4.0.0"
+    "@gnolang/gno-js-client": "npm:4.1.0"
     "@gnolang/tm2-js-client": "npm:4.0.0"
     "@gnolang/tm2-rpc": "npm:2.0.2"
     "@hookform/resolvers": "npm:3.10.0"
