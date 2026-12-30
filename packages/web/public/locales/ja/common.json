@@ -1,5 +1,6 @@
 {
   "action": {
+    "cancel": "キャンセル",
     "close": "閉じる",
     "copy": "コピー",
     "swap": "スワップ"

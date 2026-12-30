@@ -1,5 +1,6 @@
 {
   "action": {
+    "cancel": "취소",
     "close": "닫기",
     "copy": "복사",
     "swap": "스왑"
