@@ -1,5 +1,6 @@
 {
   "action": {
+    "cancel": "Cancel",
     "close": "Close",
     "copy": "Copy",
     "swap": "Swap"

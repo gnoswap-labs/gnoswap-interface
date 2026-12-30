@@ -1,5 +1,6 @@
 {
   "action": {
+    "cancel": "Hủy",
     "close": "Đóng",
     "copy": "Sao chép",
     "swap": "Hoán đổi"

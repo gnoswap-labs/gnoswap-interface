@@ -33,15 +33,9 @@ const ConnectWalletModal: React.FC<Props> = ({ close, connect, connectMobile, lo
         <div className="content">
           <div className="wallet-buttons">
             <Button
-              text={loadingConnect === "loading" || loadingConnect === "done" ? "" : "Adena"}
-              leftIcon={
-                loadingConnect === "loading" || loadingConnect === "done" ? (
-                  <LoadingSpinner className="loading-button" />
-                ) : (
-                  <IconAdenaLogo />
-                )
-              }
-              onClick={connect}
+              text="Adena Mobile"
+              leftIcon={<IconAdenaLogo />}
+              onClick={connectMobile}
               style={{
                 hierarchy: ButtonHierarchy.Primary,
                 fullWidth: true,
@@ -50,9 +44,15 @@ const ConnectWalletModal: React.FC<Props> = ({ close, connect, connectMobile, lo
             />
 
             <Button
-              text="Adena Mobile"
-              leftIcon={<IconAdenaLogo />}
-              onClick={connectMobile}
+              text={loadingConnect === "loading" || loadingConnect === "done" ? "" : "Adena Extension"}
+              leftIcon={
+                loadingConnect === "loading" || loadingConnect === "done" ? (
+                  <LoadingSpinner className="loading-button" />
+                ) : (
+                  <IconAdenaLogo />
+                )
+              }
+              onClick={connect}
               style={{
                 hierarchy: ButtonHierarchy.Dark,
                 fullWidth: true,

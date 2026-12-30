@@ -1,5 +1,6 @@
 {
   "action": {
+    "cancel": "取消",
     "close": "关闭",
     "copy": "复制",
     "swap": "交换"

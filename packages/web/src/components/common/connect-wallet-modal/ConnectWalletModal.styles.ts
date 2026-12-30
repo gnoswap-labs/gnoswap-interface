@@ -100,11 +100,11 @@ export const ConnectWalletModalWrapper = styled.div`
   .loading-button {
     width: 32px;
     height: 32px;
-    background: conic-gradient(from 0deg at 50% 50.63%, #ffffff 0deg, #233dbd 360deg);
+    background: conic-gradient(from 0deg at 50% 50.63%, ${({ theme }) => theme.color.bgLoading} 0deg, #233dbd 360deg);
     &::before {
       width: 23.4px;
       height: 23.4px;
-      background-color: ${({ theme }) => theme.color.background04Hover};
+      background-color: ${({ theme }) => theme.color.background05};
     }
   }
   ${media.mobile} {
