@@ -1,8 +1,10 @@
 import { act, renderHook } from "@testing-library/react";
+import { getDefaultStore } from "jotai";
 
 import type { MobileState, ResumedAnswer } from "@adena-wallet/sdk/mobile";
 import { readPendingBroadcasts, writePendingBroadcasts } from "@common/clients/wallet-client/adena-mobile/pending-broadcasts";
 import { BROADCAST_ERROR_VALUE } from "@common/errors/broadcast/broadcast-error";
+import { CommonState } from "@states/index";
 
 import { useAdenaMobileResumedAnswer } from "./use-adena-mobile-resumed-answer";
 
@@ -43,6 +45,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   mockRequests = [];
   sessionStorage.clear();
+  getDefaultStore().set(CommonState.openedTransactionModal, false);
 });
 
 it.each([
@@ -144,6 +147,27 @@ describe("a transaction restored after a reload", () => {
     expect(mockBroadcast.broadcastSuccess).toHaveBeenCalledWith({ txHash: "H" });
     expect(mockBroadcast.broadcastError).toHaveBeenCalledTimes(1);
     expect(readPendingBroadcasts()).toEqual([]);
+  });
+
+  it("keeps the warning until the user closes it before showing the answer of another request", async () => {
+    const store = getDefaultStore();
+    const openModal = () => store.set(CommonState.openedTransactionModal, true);
+    mockBroadcast.broadcastError.mockImplementation(openModal);
+    mockBroadcast.broadcastSuccess.mockImplementation(openModal);
+    writePendingBroadcasts(["first", "second"]);
+    mockRequests = [request("2")];
+    renderHook(() => useAdenaMobileResumedAnswer());
+    expect(mockBroadcast.broadcastError).toHaveBeenCalledWith(BROADCAST_ERROR_VALUE.OUTCOME_UNKNOWN);
+
+    await act(async () => {
+      setRequests([]);
+      mockListener(answer({ status: "success", data: { hash: "H" } }, "sign-and-broadcast", "2"));
+    });
+    expect(mockBroadcast.broadcastSuccess).not.toHaveBeenCalled();
+
+    act(() => store.set(CommonState.openedTransactionModal, false));
+    expect(mockBroadcast.broadcastSuccess).toHaveBeenCalledWith({ txHash: "H" });
+    expect(mockBroadcast.broadcastError).toHaveBeenCalledTimes(1);
   });
 
   it("keeps its record while the SDK still tracks it, and clears it with the answer", async () => {
