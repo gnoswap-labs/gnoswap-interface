@@ -14,9 +14,14 @@ export const readPendingBroadcasts = (): string[] => {
   }
 };
 
+/** Best effort: a storage failure must not stop or change a transaction. */
 export const writePendingBroadcasts = (ids: string[]) => {
-  if (ids.length > 0) sessionStorage.setItem(PENDING_BROADCASTS_KEY, JSON.stringify(ids));
-  else sessionStorage.removeItem(PENDING_BROADCASTS_KEY);
+  try {
+    if (ids.length > 0) sessionStorage.setItem(PENDING_BROADCASTS_KEY, JSON.stringify(ids));
+    else sessionStorage.removeItem(PENDING_BROADCASTS_KEY);
+  } catch (error) {
+    console.warn("Could not record pending Adena Mobile transactions", error);
+  }
 };
 
 export const addPendingBroadcast = (): string => {

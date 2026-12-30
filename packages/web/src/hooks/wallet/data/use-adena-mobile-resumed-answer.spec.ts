@@ -128,6 +128,24 @@ describe("a transaction restored after a reload", () => {
     expect(mockBroadcast.broadcastError).toHaveBeenCalledTimes(1);
   });
 
+  it("warns once and keeps one record when the SDK drops an earlier request but restores a later one", async () => {
+    writePendingBroadcasts(["first", "second"]);
+    mockRequests = [request("2")];
+    renderHook(() => useAdenaMobileResumedAnswer());
+
+    expect(mockBroadcast.broadcastError).toHaveBeenCalledTimes(1);
+    expect(mockBroadcast.broadcastError).toHaveBeenCalledWith(BROADCAST_ERROR_VALUE.OUTCOME_UNKNOWN);
+    expect(readPendingBroadcasts()).toHaveLength(1);
+
+    await act(async () => {
+      setRequests([]);
+      mockListener(answer({ status: "success", data: { hash: "H" } }, "sign-and-broadcast", "2"));
+    });
+    expect(mockBroadcast.broadcastSuccess).toHaveBeenCalledWith({ txHash: "H" });
+    expect(mockBroadcast.broadcastError).toHaveBeenCalledTimes(1);
+    expect(readPendingBroadcasts()).toEqual([]);
+  });
+
   it("keeps its record while the SDK still tracks it, and clears it with the answer", async () => {
     writePendingBroadcasts(["sent"]);
     mockRequests = [request("1")];

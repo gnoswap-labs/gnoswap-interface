@@ -120,6 +120,21 @@ describe("AdenaMobileClient", () => {
     expect(readPendingBroadcasts()).toEqual([]);
   });
 
+  it("sends and reports the result even when the tab cannot store its record", async () => {
+    jest.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new DOMException("full", "QuotaExceededError");
+    });
+    jest.spyOn(Storage.prototype, "removeItem").mockImplementation(() => {
+      throw new DOMException("denied", "SecurityError");
+    });
+    jest.spyOn(console, "warn").mockImplementation(() => {});
+    const { client, mobile } = setup();
+    mobile.signAndBroadcast.mockResolvedValue({ hash: "HASH" });
+
+    expect(await client.sendTransaction(REQUEST)).toMatchObject({ code: 0, data: { hash: "HASH" } });
+    expect(mobile.signAndBroadcast).toHaveBeenCalledTimes(1);
+  });
+
   it("does not send without a session, so the transaction is known not to be on chain", async () => {
     const { client, mobile } = setup(null);
 
