@@ -4,7 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 
 import { WalletClient } from "@common/clients/wallet-client";
 import { AccountInfo } from "@common/clients/wallet-client/protocols";
-import { BROADCAST_ERROR_VALUE } from "@common/errors/broadcast/broadcast-error";
+import { BROADCAST_ERROR_VALUE, outcomeUnknownError } from "@common/errors/broadcast/broadcast-error";
 import { useBroadcastHandler } from "@hooks/common/use-broadcast-handler";
 import { useGnoswapContext } from "@hooks/common/use-gnoswap-context";
 import { useMessage } from "@hooks/common/use-message";
@@ -297,7 +297,11 @@ export function usePortfolioClaim() {
         throw new PortfolioClaimError("rejected", response.message || "Transaction rejected");
       }
       if (outcome.kind === "unknown") {
-        throw new PortfolioClaimError("unknown", response.message || "The wallet did not answer in time");
+        throw new PortfolioClaimError(
+          "unknown",
+          response.message || "The wallet did not answer in time",
+          outcome.pendingBroadcastId,
+        );
       }
       if (outcome.kind === "error") {
         const message = response.message || "Transaction was not accepted";
@@ -444,7 +448,7 @@ export function usePortfolioClaim() {
         if (error instanceof PortfolioClaimError && error.kind === "rejected") {
           feedback.broadcastRejected(getMessage(event, "error", messageData));
         } else if (error instanceof PortfolioClaimError && error.kind === "unknown") {
-          feedback.broadcastError(BROADCAST_ERROR_VALUE.OUTCOME_UNKNOWN);
+          feedback.broadcastError(outcomeUnknownError(error.pendingBroadcastId));
         } else if (error instanceof PortfolioClaimError && error.kind === "insufficient") {
           feedback.broadcastError({ ...BROADCAST_ERROR_VALUE.DEFAULT, title: "common:btn.insuffiBal" });
         } else if (!walletSubmissionStarted) {

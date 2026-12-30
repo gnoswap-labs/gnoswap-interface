@@ -1,6 +1,6 @@
 import { useStore } from "jotai";
 
-import { BROADCAST_ERROR_VALUE } from "@common/errors/broadcast/broadcast-error";
+import { BROADCAST_ERROR_VALUE, outcomeUnknownError } from "@common/errors/broadcast/broadcast-error";
 import type { DexEventType } from "@repositories/common";
 import { WalletState } from "@states/index";
 import type { TxOutcome } from "@utils/tx-outcome";
@@ -65,7 +65,7 @@ export function useTxOutcomeFeedback({
           broadcastRejected(getMessage(event, "error", messageData), failureCallback);
           break;
         case "unknown":
-          broadcastError(BROADCAST_ERROR_VALUE.OUTCOME_UNKNOWN, failureCallback);
+          broadcastError(outcomeUnknownError(outcome.pendingBroadcastId), failureCallback);
           break;
         case "failed":
         case "error":

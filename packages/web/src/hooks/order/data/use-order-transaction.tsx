@@ -4,7 +4,11 @@ import { useCallback } from "react";
 
 import { WalletResponse } from "@common/clients/wallet-client/protocols";
 import { ERROR_VALUE } from "@common/errors/adena";
-import { BROADCAST_ERROR_VALUE, getDcaBroadcastError } from "@common/errors/broadcast/broadcast-error";
+import {
+  BROADCAST_ERROR_VALUE,
+  broadcastErrorOf,
+  getDcaBroadcastError,
+} from "@common/errors/broadcast/broadcast-error";
 import { isTxOutcomeUnknown } from "@utils/tx-outcome";
 import { useBroadcastHandler } from "@hooks/common/use-broadcast-handler";
 import { useMessage } from "@hooks/common/use-message";
@@ -107,7 +111,7 @@ export const useOrderTransaction = () => {
           } else {
             broadcastError(
               isTxOutcomeUnknown(response)
-                ? BROADCAST_ERROR_VALUE.OUTCOME_UNKNOWN
+                ? broadcastErrorOf(response)
                 : getOrderBroadcastError(action, response?.message),
             );
           }

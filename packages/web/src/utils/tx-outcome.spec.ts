@@ -32,6 +32,11 @@ describe("toTxOutcome", () => {
     // sendGuardedTransaction returns this when the user declines approval
     ["user rejection", { code: ERROR_VALUE.TRANSACTION_REJECTED.status, data: null }, { kind: "rejected" }],
     ["possibly sent", { code: ERROR_VALUE.TRANSACTION_OUTCOME_UNKNOWN.status, data: { hash: "" } }, { kind: "unknown" }],
+    [
+      "possibly sent with a record",
+      { code: ERROR_VALUE.TRANSACTION_OUTCOME_UNKNOWN.status, data: null, pendingBroadcastId: "r" },
+      { kind: "unknown", pendingBroadcastId: "r" },
+    ],
     ["null response", null, { kind: "error" }],
     ["undefined response", undefined, { kind: "error" }],
   ])("%s", (_name, response, expected) => {

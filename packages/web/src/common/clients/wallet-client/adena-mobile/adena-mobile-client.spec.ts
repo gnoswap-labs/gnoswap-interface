@@ -24,7 +24,10 @@ const MESSAGE = { caller: "g1mobile", send: "", pkg_path: "gno.land/r/demo", fun
 const REQUEST = { messages: [MESSAGE], gasFee: "1000000", gasWanted: "10000000" };
 
 describe("AdenaMobileClient", () => {
-  afterEach(() => jest.restoreAllMocks());
+  afterEach(() => {
+    jest.restoreAllMocks();
+    sessionStorage.clear();
+  });
 
   it("asks the wallet to send, leaving it the fee, and reports the hash", async () => {
     const { client, mobile } = setup();
@@ -61,6 +64,16 @@ describe("AdenaMobileClient", () => {
 
     expect(response.code).toBe(status);
     expect(toTxOutcome(response).kind).toBe(kind);
+    // A possibly sent transaction stays recorded until the user has seen its warning; a settled one is forgotten.
+    expect(readPendingBroadcasts()).toEqual(kind === "unknown" ? [response.pendingBroadcastId] : []);
+  });
+
+  it("forgets its record when the wallet call throws", async () => {
+    const { client, mobile } = setup();
+    mobile.signAndBroadcast.mockRejectedValue(new Error("bug"));
+
+    await expect(client.sendTransaction(REQUEST)).rejects.toThrow("bug");
+    expect(readPendingBroadcasts()).toEqual([]);
   });
 
   it("signs messages over the relay before the API stops accepting them", async () => {

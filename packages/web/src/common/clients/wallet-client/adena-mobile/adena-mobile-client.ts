@@ -184,6 +184,7 @@ export class AdenaMobileClient implements WalletClient {
       return { ...failure(ERROR_VALUE.NOT_CONNECTED, "Adena Mobile is not connected"), data: null };
     }
     const pending = addPendingBroadcast();
+    let keepRecord = false;
     try {
       const { hash, height } = await this.mobile.signAndBroadcast({
         messages: transaction.messages.map(toMobileMessage),
@@ -198,11 +199,16 @@ export class AdenaMobileClient implements WalletClient {
         return success("TRANSACTION_SUCCESS", data);
       }
       if (error instanceof AdenaMobileError && OUTCOME_UNKNOWN_CODES.includes(error.code)) {
-        return { ...failure(ERROR_VALUE.TRANSACTION_OUTCOME_UNKNOWN, error.message), data };
+        keepRecord = true;
+        return {
+          ...failure(ERROR_VALUE.TRANSACTION_OUTCOME_UNKNOWN, error.message),
+          data,
+          pendingBroadcastId: pending,
+        };
       }
       return { ...toFailure(error, ERROR_VALUE.TRANSACTION_REJECTED), data };
     } finally {
-      removePendingBroadcast(pending);
+      if (!keepRecord) removePendingBroadcast(pending);
     }
   };
 

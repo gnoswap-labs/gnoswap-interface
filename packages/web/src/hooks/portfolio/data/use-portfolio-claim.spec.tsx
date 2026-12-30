@@ -1,3 +1,4 @@
+import { BROADCAST_ERROR_VALUE } from "@common/errors/broadcast/broadcast-error";
 import React from "react";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -270,6 +271,18 @@ it("reports a wallet rejection without treating it as a size limit", async () =>
   });
   expect(mockFeedback.broadcastRejected).toHaveBeenCalled();
   expect(invalidate).not.toHaveBeenCalled();
+});
+
+it("passes the record of a possibly sent claim to its warning", async () => {
+  const { result, wallet } = setup();
+  wallet.sendTransaction.mockResolvedValue({ code: 9001, status: "failure", data: null, pendingBroadcastId: "record" });
+  await act(async () => {
+    await expect(result.current.claim([target])).rejects.toMatchObject({ kind: "unknown" });
+  });
+  expect(mockFeedback.broadcastError).toHaveBeenCalledWith({
+    ...BROADCAST_ERROR_VALUE.OUTCOME_UNKNOWN,
+    pendingBroadcastIds: ["record"],
+  });
 });
 
 it("opens individual approval without a third account lookup and names an unpriced reward", async () => {

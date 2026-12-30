@@ -132,5 +132,20 @@ describe("useOrderTransaction", () => {
         submitFailure(DexEvent.LIMIT_ORDER, failedResponse("[GNOSWAP-ORDER-DCA-004] invalid amount")),
       ).resolves.toBe(BROADCAST_ERROR_VALUE.DEFAULT);
     });
+
+    it("passes the record of a possibly sent order to its warning", async () => {
+      const unknown: Send = async () => ({
+        code: 9001,
+        type: "TRANSACTION_OUTCOME_UNKNOWN",
+        status: "failure",
+        message: "",
+        data: null,
+        pendingBroadcastId: "record",
+      });
+      await expect(submitFailure(DexEvent.LIMIT_ORDER, unknown)).resolves.toEqual({
+        ...BROADCAST_ERROR_VALUE.OUTCOME_UNKNOWN,
+        pendingBroadcastIds: ["record"],
+      });
+    });
   });
 });

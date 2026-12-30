@@ -7,7 +7,7 @@ import {
   readPendingBroadcasts,
   removePendingBroadcast,
 } from "@common/clients/wallet-client/adena-mobile/pending-broadcasts";
-import { BROADCAST_ERROR_VALUE } from "@common/errors/broadcast/broadcast-error";
+import { BROADCAST_ERROR_VALUE, outcomeUnknownError } from "@common/errors/broadcast/broadcast-error";
 import { useBroadcastHandler } from "@hooks/common/use-broadcast-handler";
 import { CommonState } from "@states/index";
 
@@ -44,6 +44,9 @@ export const useAdenaMobileResumedAnswer = () => {
       } catch (error) {
         console.error(error);
       }
+      // An unknown-outcome warning keeps its records until the user dismisses it, not merely until it closes.
+      const owned = store.get(CommonState.transactionModalData)?.pendingBroadcastIds ?? [];
+      next.records = next.records.filter(record => !owned.includes(record));
       if (isModalOpen()) return;
       finish();
       showNext();
@@ -71,7 +74,7 @@ export const useAdenaMobileResumedAnswer = () => {
       return record ? [record] : [];
     };
     const showUnknown = (records: string[]) =>
-      present({ show: ({ broadcastError }) => broadcastError(BROADCAST_ERROR_VALUE.OUTCOME_UNKNOWN), records });
+      present({ show: ({ broadcastError }) => broadcastError(outcomeUnknownError(...records)), records });
 
     // Registered before the session is restored, which is when the answers arrive.
     const stopAnswers = mobile.onResumedAnswer(({ request, response }) => {
@@ -86,7 +89,7 @@ export const useAdenaMobileResumedAnswer = () => {
         show: ({ broadcastSuccess, broadcastRejected, broadcastError }) => {
           if (isSent && typeof hash === "string" && hash) broadcastSuccess({ txHash: hash });
           else if (code === WalletErrorCode.USER_REJECTED) broadcastRejected();
-          else if (code && OUTCOME_UNKNOWN_CODES.includes(code)) broadcastError(BROADCAST_ERROR_VALUE.OUTCOME_UNKNOWN);
+          else if (code && OUTCOME_UNKNOWN_CODES.includes(code)) broadcastError(outcomeUnknownError(...records));
           else broadcastError(BROADCAST_ERROR_VALUE.DEFAULT);
         },
         records,

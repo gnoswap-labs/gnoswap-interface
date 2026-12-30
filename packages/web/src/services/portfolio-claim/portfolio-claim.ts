@@ -35,7 +35,11 @@ export type PortfolioClaimErrorKind =
   | "unknown";
 
 export class PortfolioClaimError extends Error {
-  constructor(public readonly kind: PortfolioClaimErrorKind, message: string) {
+  constructor(
+    public readonly kind: PortfolioClaimErrorKind,
+    message: string,
+    public readonly pendingBroadcastId?: string,
+  ) {
     super(message);
     this.name = "PortfolioClaimError";
   }
