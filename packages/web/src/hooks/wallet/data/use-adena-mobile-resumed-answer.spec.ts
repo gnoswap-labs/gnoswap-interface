@@ -1,6 +1,7 @@
 import { act, renderHook } from "@testing-library/react";
 
 import type { MobileState, ResumedAnswer } from "@adena-wallet/sdk/mobile";
+import { readPendingBroadcasts, writePendingBroadcasts } from "@common/clients/wallet-client/adena-mobile/pending-broadcasts";
 import { BROADCAST_ERROR_VALUE } from "@common/errors/broadcast/broadcast-error";
 
 import { useAdenaMobileResumedAnswer } from "./use-adena-mobile-resumed-answer";
@@ -41,6 +42,7 @@ const setRequests = (requests: MobileState["requests"]) => mockStateListener({ r
 beforeEach(() => {
   jest.clearAllMocks();
   mockRequests = [];
+  sessionStorage.clear();
 });
 
 it.each([
@@ -108,5 +110,37 @@ describe("a transaction restored after a reload", () => {
     });
 
     expect(mockBroadcast.broadcastError).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["the session expired", []],
+    ["it was past its recovery window", [request("2", "sign-arbitrary")]],
+  ])("is shown as possibly sent once when the SDK dropped it at startup because %s", (_, requests) => {
+    writePendingBroadcasts(["sent"]);
+    mockRequests = requests;
+    renderHook(() => useAdenaMobileResumedAnswer());
+
+    expect(mockBroadcast.broadcastError).toHaveBeenCalledTimes(1);
+    expect(mockBroadcast.broadcastError).toHaveBeenCalledWith(BROADCAST_ERROR_VALUE.OUTCOME_UNKNOWN);
+    expect(readPendingBroadcasts()).toEqual([]);
+
+    renderHook(() => useAdenaMobileResumedAnswer());
+    expect(mockBroadcast.broadcastError).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps its record while the SDK still tracks it, and clears it with the answer", async () => {
+    writePendingBroadcasts(["sent"]);
+    mockRequests = [request("1")];
+    renderHook(() => useAdenaMobileResumedAnswer());
+
+    expect(mockBroadcast.broadcastError).not.toHaveBeenCalled();
+    expect(readPendingBroadcasts()).toEqual(["sent"]);
+
+    await act(async () => {
+      setRequests([]);
+      mockListener(answer({ status: "success", data: { hash: "H" } }));
+    });
+    expect(mockBroadcast.broadcastSuccess).toHaveBeenCalledWith({ txHash: "H" });
+    expect(readPendingBroadcasts()).toEqual([]);
   });
 });

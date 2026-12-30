@@ -2,6 +2,11 @@ import { useEffect, useRef } from "react";
 
 import { WalletErrorCode } from "@adena-wallet/sdk/mobile";
 import { getAdenaMobile, OUTCOME_UNKNOWN_CODES } from "@common/clients/wallet-client/adena-mobile";
+import {
+  readPendingBroadcasts,
+  removePendingBroadcast,
+  writePendingBroadcasts,
+} from "@common/clients/wallet-client/adena-mobile/pending-broadcasts";
 import { BROADCAST_ERROR_VALUE } from "@common/errors/broadcast/broadcast-error";
 import { useBroadcastHandler } from "@hooks/common/use-broadcast-handler";
 
@@ -16,13 +21,19 @@ export const useAdenaMobileResumedAnswer = () => {
 
   useEffect(() => {
     const mobile = getAdenaMobile();
-    // Requests restored from before the reload. The SDK drops one that ends without an answer (it expires, or the
-    // session ends) without telling the page, which no longer waits for it.
-    const restored = new Set<string>();
+    // Requests the SDK restored from before the reload, each with the record kept for it, if any. The SDK drops one that
+    // ends without an answer (it expires, or the session ends) without telling the page, which no longer waits for it.
+    const restored = new Map<string, string | undefined>();
+    const settle = (id: string) => {
+      const pending = restored.get(id);
+      restored.delete(id);
+      if (pending) removePendingBroadcast(pending);
+    };
+    const showUnknown = () => begin.current().broadcastError(BROADCAST_ERROR_VALUE.OUTCOME_UNKNOWN);
 
     // Registered before the session is restored, which is when the answers arrive.
     const stopAnswers = mobile.onResumedAnswer(({ request, response }) => {
-      restored.delete(request.id);
+      settle(request.id);
       if (request.method !== "sign-and-broadcast") return;
 
       const { broadcastSuccess, broadcastRejected, broadcastError } = begin.current();
@@ -36,18 +47,23 @@ export const useAdenaMobileResumedAnswer = () => {
       else broadcastError(BROADCAST_ERROR_VALUE.DEFAULT);
     });
 
+    // Read before the SDK starts: it may drop a restored request at once, when the session has expired or the request
+    // is past its recovery window.
+    const pending = readPendingBroadcasts();
     mobile.start();
-    mobile
-      .getState()
-      .requests.filter(({ method }) => method === "sign-and-broadcast")
-      .forEach(({ id }) => restored.add(id));
+    const requests = mobile.getState().requests.filter(({ method }) => method === "sign-and-broadcast");
+    requests.forEach(({ id }, index) => restored.set(id, pending[index]));
+    writePendingBroadcasts(pending.slice(0, requests.length));
+    if (pending.length > requests.length) showUnknown();
 
     const stopState = mobile.subscribe(({ requests }) => {
-      restored.forEach(id => {
+      restored.forEach((_, id) => {
         if (requests.some(request => request.id === id)) return;
         // An answer is delivered right after the update that removes its request.
         queueMicrotask(() => {
-          if (restored.delete(id)) begin.current().broadcastError(BROADCAST_ERROR_VALUE.OUTCOME_UNKNOWN);
+          if (!restored.has(id)) return;
+          settle(id);
+          showUnknown();
         });
       });
     });

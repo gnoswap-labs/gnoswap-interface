@@ -22,6 +22,7 @@ import {
 import { AddNetworkResponse, SwitchNetworkResponse } from "../protocols/wallet-network";
 import { WalletClient } from "../wallet-client";
 import { getAdenaMobile } from "./adena-mobile";
+import { addPendingBroadcast, removePendingBroadcast } from "./pending-broadcasts";
 
 type AdenaErrorValue = (typeof ERROR_VALUE)[keyof typeof ERROR_VALUE];
 
@@ -182,6 +183,7 @@ export class AdenaMobileClient implements WalletClient {
     if (!this.account) {
       return { ...failure(ERROR_VALUE.NOT_CONNECTED, "Adena Mobile is not connected"), data: null };
     }
+    const pending = addPendingBroadcast();
     try {
       const { hash, height } = await this.mobile.signAndBroadcast({
         messages: transaction.messages.map(toMobileMessage),
@@ -199,6 +201,8 @@ export class AdenaMobileClient implements WalletClient {
         return { ...failure(ERROR_VALUE.TRANSACTION_OUTCOME_UNKNOWN, error.message), data };
       }
       return { ...toFailure(error, ERROR_VALUE.TRANSACTION_REJECTED), data };
+    } finally {
+      removePendingBroadcast(pending);
     }
   };
 

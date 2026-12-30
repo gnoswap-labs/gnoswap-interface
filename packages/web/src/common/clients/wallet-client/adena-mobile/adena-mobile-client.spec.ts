@@ -4,6 +4,7 @@ import { GnoProvider } from "@common/clients/gno-provider/gno-provider";
 import { toTxOutcome } from "@utils/tx-outcome";
 
 import { AdenaMobileClient } from "./adena-mobile-client";
+import { readPendingBroadcasts } from "./pending-broadcasts";
 
 const ACCOUNT = { address: "g1mobile", publicKey: "A09OKtmcNNYLm6YoPJQxqEGK+Gcy", chainId: "dev.gnoswap", expiresAt: 1 };
 
@@ -99,6 +100,24 @@ describe("AdenaMobileClient", () => {
     expect(client.existsWallet()).toBe(false);
     expect(await client.addEstablishedSite()).toMatchObject({ code: 1000, type: "NOT_CONNECTED" });
     expect(await client.getAccount()).toMatchObject({ code: 1000, type: "NOT_CONNECTED" });
+  });
+
+  it.each([
+    ["answered", (resolve: (value: unknown) => void) => resolve({ hash: "HASH" })],
+    ["rejected", (_: unknown, reject: (error: unknown) => void) => reject(new AdenaMobileError("USER_REJECTED", "no"))],
+  ])("records a transaction as pending in this tab until it is %s", async (_, settle) => {
+    sessionStorage.clear();
+    const { client, mobile } = setup();
+    let resolve!: (value: unknown) => void;
+    let reject!: (error: unknown) => void;
+    mobile.signAndBroadcast.mockReturnValue(new Promise((res, rej) => ((resolve = res), (reject = rej))));
+
+    const response = client.sendTransaction(REQUEST);
+    expect(readPendingBroadcasts()).toHaveLength(1);
+
+    settle(resolve, reject);
+    await response;
+    expect(readPendingBroadcasts()).toEqual([]);
   });
 
   it("does not send without a session, so the transaction is known not to be on chain", async () => {
