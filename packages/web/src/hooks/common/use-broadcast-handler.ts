@@ -1,7 +1,11 @@
 import { useCallback } from "react";
 
 import { WalletResponse } from "@common/clients/wallet-client/protocols";
-import { BROADCAST_ERROR_VALUE, BroadcastErrorContent } from "@common/errors/broadcast/broadcast-error";
+import {
+  BROADCAST_ERROR_VALUE,
+  BroadcastErrorContent,
+  outcomeUnknownError,
+} from "@common/errors/broadcast/broadcast-error";
 import { DexEventType } from "@repositories/common";
 import { toTxOutcome } from "@utils/tx-outcome";
 import { useMessage } from "./use-message";
@@ -85,6 +89,7 @@ export const useBroadcastHandler = () => {
         title: errorContent.title || BROADCAST_ERROR_VALUE.DEFAULT.title,
         description: errorContent.description || BROADCAST_ERROR_VALUE.DEFAULT.description,
         callback,
+        ...(errorContent.pendingBroadcastIds && { pendingBroadcastIds: errorContent.pendingBroadcastIds }),
       });
       openModal();
     };
@@ -159,6 +164,9 @@ export const useBroadcastHandler = () => {
         break;
       case "rejected":
         broadcastRejected(getMessage(eventType, "error", messageData));
+        break;
+      case "unknown":
+        broadcastError(outcomeUnknownError(outcome.pendingBroadcastId));
         break;
       case "failed":
       case "error": // Guard failures, unknown codes, or no response (including a thrown submission).

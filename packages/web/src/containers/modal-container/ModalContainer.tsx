@@ -2,18 +2,15 @@ import React, { useCallback, useEffect, useMemo } from "react";
 import Router from "next/router";
 import { useAtom, useSetAtom } from "jotai";
 
+import { removePendingBroadcast } from "@common/clients/wallet-client/adena-mobile/pending-broadcasts";
 import { usePreventScroll } from "@hooks/common/use-prevent-scroll";
 import useEscCloseModal from "@hooks/common/use-esc-close-modal";
 import { useTransactionConfirmModal } from "@hooks/common/use-transaction-confirm-modal";
 import { CommonState, WalletState } from "@states/index";
-import { Document } from "src/types/transaction-messages.types";
-import { TX_EVENTS, type TransactionApprovalModalHandlers } from "@utils/transaction-utils";
 
 import { Z_INDEX } from "@styles/zIndex";
 import TransactionConfirmModal from "@components/common/transaction-confirm-modal/TransactionConfirmModal";
 import Modal from "@components/common/modal/Modal";
-import TransactionApprovalModalContainer from "@containers/transaction-approval-modal-container/TransactionApprovalModalContainer";
-import { eventBus } from "@utils/event-bus";
 
 const ModalContainer: React.FC = () => {
   const setRouteVisit = useSetAtom(CommonState.routeVisit);
@@ -21,14 +18,9 @@ const ModalContainer: React.FC = () => {
   const [modalContent, setModalContent] = useAtom(CommonState.modalContent);
   const [openedTransactionModal] = useAtom(CommonState.openedTransactionModal);
   const [transactionModalData] = useAtom(CommonState.transactionModalData);
+  const [modalPendingBroadcasts] = useAtom(CommonState.modalPendingBroadcasts);
   const { closeModal: resetTransactionModal } = useTransactionConfirmModal();
   const [, setWalletAccount] = useAtom(WalletState.loadingConnect);
-  const [openedApproveTransactionModal, setOpenedApproveTransactionModal] = useAtom(
-    CommonState.openedApproveTransactionModal,
-  );
-  const [transactionApprovalModalContent, setTransactionApprovalModalContent] = useAtom(
-    CommonState.transactionApprovalModalContent,
-  );
 
   const visible = useMemo(() => {
     return openedModal && modalContent !== null;
@@ -36,13 +28,8 @@ const ModalContainer: React.FC = () => {
 
   const visibleTransactionModal = openedTransactionModal && transactionModalData !== null;
 
-  const visibleApproveTransactionModal = useMemo(() => {
-    return openedApproveTransactionModal && transactionApprovalModalContent !== null;
-  }, [openedApproveTransactionModal, transactionApprovalModalContent]);
-
   usePreventScroll(visible);
   usePreventScroll(visibleTransactionModal);
-  usePreventScroll(visibleApproveTransactionModal);
 
   const closeModal = useCallback(() => {
     setOpendModal(false);
@@ -55,47 +42,27 @@ const ModalContainer: React.FC = () => {
     resetTransactionModal();
   }, [closeModal, resetTransactionModal]);
 
+  // Only a warning the user saw and closed is acknowledged; leaving the page keeps its record for the next load.
+  const forget = (ids?: string[]) => ids?.forEach(removePendingBroadcast);
+
+  const dismissModal = () => {
+    forget(modalPendingBroadcasts);
+    closeModal();
+  };
+
   const onDone = () => {
+    forget(transactionModalData?.pendingBroadcastIds);
     resetTransactionModal();
     transactionModalData?.callback?.();
   };
 
-  const closeApproveTransactionModal = useCallback(() => {
-    setOpenedApproveTransactionModal(false);
-    setTransactionApprovalModalContent(null);
-  }, [setOpenedApproveTransactionModal, setTransactionApprovalModalContent]);
+  const onEscape = useCallback(() => {
+    if (visibleTransactionModal) forget(transactionModalData?.pendingBroadcastIds);
+    else if (visible) forget(modalPendingBroadcasts);
+    closeTransactionModal();
+  }, [closeTransactionModal, modalPendingBroadcasts, transactionModalData, visible, visibleTransactionModal]);
 
-  useEffect(() => {
-    const handlers: TransactionApprovalModalHandlers = {
-      handleApprove: (document: Document) => {
-        eventBus.emit(TX_EVENTS.APPROVED, document);
-        closeApproveTransactionModal();
-      },
-      handleReject: () => {
-        eventBus.emit(TX_EVENTS.REJECTED);
-        closeApproveTransactionModal();
-      },
-      cleanup: () => {
-        eventBus.off(TX_EVENTS.SHOW_MODAL, handleShowModal);
-      },
-    };
-
-    const handleShowModal = (document: Document) => {
-      setTransactionApprovalModalContent(
-        <TransactionApprovalModalContainer
-          document={document}
-          onApprove={handlers.handleApprove}
-          onReject={handlers.handleReject}
-        />,
-      );
-      setOpenedApproveTransactionModal(true);
-    };
-
-    eventBus.on(TX_EVENTS.SHOW_MODAL, handleShowModal);
-    return handlers.cleanup;
-  }, [closeApproveTransactionModal, setOpenedApproveTransactionModal, setTransactionApprovalModalContent]);
-
-  useEscCloseModal(closeTransactionModal);
+  useEscCloseModal(onEscape);
 
   useEffect(() => {
     const onNavigate = () => {
@@ -114,7 +81,7 @@ const ModalContainer: React.FC = () => {
           style={{
             hidden: visibleTransactionModal,
           }}
-          exitClick={closeModal}
+          exitClick={dismissModal}
         >
           {modalContent}
         </Modal>
@@ -126,15 +93,6 @@ const ModalContainer: React.FC = () => {
           }}
         >
           <TransactionConfirmModal data={transactionModalData} confirm={onDone} close={onDone} />
-        </Modal>
-      )}
-      {visibleApproveTransactionModal && (
-        <Modal
-          style={{
-            zIndex: Z_INDEX.thirdModal,
-          }}
-        >
-          {transactionApprovalModalContent}
         </Modal>
       )}
     </React.Fragment>

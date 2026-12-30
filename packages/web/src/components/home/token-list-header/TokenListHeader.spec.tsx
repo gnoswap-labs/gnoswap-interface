@@ -8,12 +8,6 @@ import TokenListHeader from "./TokenListHeader";
 
 jest.mock("next-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 jest.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
-jest.mock("@adena-wallet/sdk", () => ({
-  makeMsgCallMessage: jest.fn(),
-  makeMsgSendMessage: jest.fn(),
-  TransactionBuilder: jest.fn(),
-}));
-
 const renderHeader = (overrides: Partial<React.ComponentProps<typeof TokenListHeader>> = {}) => {
   const props: React.ComponentProps<typeof TokenListHeader> = {
     tokenType: TOKEN_TYPE.ALL,

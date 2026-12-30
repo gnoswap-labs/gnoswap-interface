@@ -92,8 +92,5 @@
       "label": "领取奖励总额",
       "tooltip": "已领取奖励的累计总额。"
     }
-  },
-  "socialwallet": {
-    "badge": "社交账户钱包"
   }
 }

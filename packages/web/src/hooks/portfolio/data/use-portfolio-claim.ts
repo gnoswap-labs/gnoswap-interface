@@ -4,7 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 
 import { WalletClient } from "@common/clients/wallet-client";
 import { AccountInfo } from "@common/clients/wallet-client/protocols";
-import { BROADCAST_ERROR_VALUE } from "@common/errors/broadcast/broadcast-error";
+import { BROADCAST_ERROR_VALUE, outcomeUnknownError } from "@common/errors/broadcast/broadcast-error";
 import { useBroadcastHandler } from "@hooks/common/use-broadcast-handler";
 import { useGnoswapContext } from "@hooks/common/use-gnoswap-context";
 import { useMessage } from "@hooks/common/use-message";
@@ -29,7 +29,6 @@ import { CommonState, WalletState } from "@states/index";
 import { makeRandomId } from "@utils/common";
 import { formatOtherPrice } from "@utils/new-number-utils";
 import { toTxOutcome } from "@utils/tx-outcome";
-import { showTransactionApprovalModal, withGasFee } from "@utils/transaction-utils";
 import {
   captureRewardRefreshTargets,
   createRewardRefreshScheduler,
@@ -223,39 +222,14 @@ export function usePortfolioClaim() {
       };
 
       const signer = await currentAccount(walletClient);
-      let preflight = await preparePortfolioClaim({
+      const preflight = await preparePortfolioClaim({
         targets, account: signer, provider: rpcProvider, transactionService, claimAll: options?.claimAll,
       });
       if (preflight.status === "limit") return { status: "limit" as const };
       requireCurrentWallet(walletClient);
 
-      if (walletClient.getWalletType() === "SOCIAL_WALLET") {
-        await currentAccount(walletClient);
-        // The approval modal allows editing the memo. If it changes, remeasure
-        // that exact transaction and ask again if its displayed fee changed.
-        while (preflight.status === "ready") {
-          const prepared = preflight.claim;
-          const approved = await showTransactionApprovalModal(
-            withGasFee(prepared.document, prepared.gasWanted, prepared.gasFee),
-          );
-          if (!approved) throw new PortfolioClaimError("rejected", "Transaction rejected");
-          requireCurrentWallet(walletClient);
-          if (approved.memo === prepared.document.memo) break;
-          preflight = await preparePortfolioClaim({
-            targets,
-            account: signer,
-            provider: rpcProvider,
-            transactionService,
-            claimAll: options?.claimAll,
-            memo: approved.memo,
-          });
-          if (preflight.status === "limit") return { status: "limit" as const };
-          if (preflight.claim.gasWanted === prepared.gasWanted && preflight.claim.gasFee === prepared.gasFee) break;
-        }
-      } else {
-        showPendingModal();
-        await walletClient.addEstablishedSite("Gnoswap");
-      }
+      showPendingModal();
+      await walletClient.addEstablishedSite("Gnoswap");
 
       await currentAccount(walletClient);
       const prepared = preflight.claim;
@@ -321,6 +295,13 @@ export function usePortfolioClaim() {
       const outcome = toTxOutcome(response);
       if (outcome.kind === "rejected" || response.type === "TRANSACTION_REJECTED") {
         throw new PortfolioClaimError("rejected", response.message || "Transaction rejected");
+      }
+      if (outcome.kind === "unknown") {
+        throw new PortfolioClaimError(
+          "unknown",
+          response.message || "The wallet did not answer in time",
+          outcome.pendingBroadcastId,
+        );
       }
       if (outcome.kind === "error") {
         const message = response.message || "Transaction was not accepted";
@@ -466,6 +447,8 @@ export function usePortfolioClaim() {
       } else if (!(error instanceof ClaimConfirmationPending) && canShowResult()) {
         if (error instanceof PortfolioClaimError && error.kind === "rejected") {
           feedback.broadcastRejected(getMessage(event, "error", messageData));
+        } else if (error instanceof PortfolioClaimError && error.kind === "unknown") {
+          feedback.broadcastError(outcomeUnknownError(error.pendingBroadcastId));
         } else if (error instanceof PortfolioClaimError && error.kind === "insufficient") {
           feedback.broadcastError({ ...BROADCAST_ERROR_VALUE.DEFAULT, title: "common:btn.insuffiBal" });
         } else if (!walletSubmissionStarted) {

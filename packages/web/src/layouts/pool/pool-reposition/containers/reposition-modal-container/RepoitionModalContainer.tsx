@@ -1,10 +1,13 @@
+import { useStore } from "jotai";
 import React, { useCallback } from "react";
 
+import { removePendingBroadcast } from "@common/clients/wallet-client/adena-mobile/pending-broadcasts";
 import { WalletResponse } from "@common/clients/wallet-client/protocols";
 import { RANGE_STATUS_OPTION } from "@constants/option.constant";
 import { useClearModal } from "@hooks/common/use-clear-modal";
 import { TokenModel } from "@models/token/token-model";
 import { RepositionLiquidityFailedResponse, RepositionLiquiditySuccessResponse } from "@repositories/position/response";
+import { CommonState } from "@states/index";
 
 import RepositionModal from "../../components/reposition-modal/RepositionModal";
 import { IPriceRange, RepositionSwapResponse } from "@hooks/pool/data/use-reposition-handle";
@@ -54,10 +57,12 @@ const RepositionModalContainer: React.FC<Props> = ({
   isSkipSwap,
 }) => {
   const clearModal = useClearModal();
+  const store = useStore();
 
   const close = useCallback(() => {
+    store.get(CommonState.modalPendingBroadcasts).forEach(removePendingBroadcast);
     clearModal();
-  }, [clearModal]);
+  }, [clearModal, store]);
 
   return (
     <RepositionModal

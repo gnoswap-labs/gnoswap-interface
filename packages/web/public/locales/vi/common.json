@@ -114,64 +114,6 @@
     "slipTolTooltip": "Các giao dịch của bạn sẽ bị hủy nếu giá tại <br/>thay đổi theo hướng bất lợi với mức chênh lệch vượt quá tỷ lệ phần trăm này.",
     "title": "Cài đặt"
   },
-  "social": {
-    "connect": {
-      "email": {
-        "invalid": "Vui lòng nhập địa chỉ email hợp lệ",
-        "placeholder": "Địa chỉ email"
-      },
-      "or": "HOẶC",
-      "sign": {
-        "google": "Đăng nhập bằng Google",
-        "x": "Đăng nhập bằng X"
-      }
-    },
-    "connecting": {
-      "desc": {
-        "email": "Hãy kiểm tra hộp thư điện tử của bạn để chấp thuận kết nối.",
-        "sns": "Hãy xác nhận kết nối trong cửa sổ bật lên."
-      },
-      "title": "Kết nối với {{loginType}}"
-    },
-    "modal": {
-      "expiredSession": {
-        "desc": "Phiên làm việc của bạn đã hết hạn do không có hoạt động.<br/>Vui lòng đăng nhập lại để tiếp tục.",
-        "title": "Phiên làm việc đã hết hạn"
-      },
-      "transaction": {
-        "approve": "Phê duyệt",
-        "column": {
-          "account": "Tài khoản",
-          "function": "Chức năng",
-          "memo": "Thông báo",
-          "networkFee": "Phí mạng",
-          "realm": "Vương quốc"
-        },
-        "placeholder": {
-          "optional": "(Tùy chọn)"
-        },
-        "title": "Chấp thuận giao dịch",
-        "validation": {
-          "domain": "Hãy kiểm tra lại tên miền của bạn. Có thể đây là một vụ lừa đảo."
-        },
-        "view": "Xem dữ liệu giao dịch"
-      },
-      "warning": {
-        "desc": "Bạn có thể sử dụng các tính năng cơ bản của ví, chẳng hạn như chuyển tài sản <br/> và ký giao dịch, thông qua ví xã hội. <br/> Để truy cập các tính năng nâng cao của ví, như xuất khóa riêng <br/> hoặc thay đổi mạng, vui lòng cài đặt tiện ích mở rộng ví Adena tại <br/> và đăng nhập bằng cùng một tài khoản xã hội <br/>.",
-        "dontShow": "Không hiển thị lại trong 30 ngày",
-        "link": {
-          "adena": "Truy cập để cài đặt Adena",
-          "faq": "Ví xã hội hoạt động như thế nào?"
-        },
-        "title": "Thông báo về việc sử dụng ví điện tử trên mạng xã hội"
-      }
-    },
-    "notification": {
-      "content": "Để sử dụng đầy đủ các tính năng của ví, hãy cài đặt ứng dụng “ <br/> ” và “Adena” tại <link/>, sau đó đăng nhập bằng tài khoản mạng xã hội tương ứng.",
-      "footer": "Ví xã hội hoạt động như thế nào?",
-      "title": "Bạn đang sử dụng ví xã hội"
-    }
-  },
   "swapUrlCopied": "Đã sao chép URL!",
   "tokenList": {
     "showUnverifiedTokens": "Hiển thị các mã thông báo chưa được xác minh",

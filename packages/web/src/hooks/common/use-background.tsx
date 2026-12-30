@@ -3,15 +3,16 @@ import { useAtom } from "jotai";
 
 import { useWallet } from "@hooks/wallet/data/use-wallet";
 import { useAdenaAccountResync } from "@hooks/wallet/data/use-adena-account-resync";
+import { useAdenaMobileResumedConnect } from "@hooks/wallet/data/use-adena-mobile-resumed-connect";
+import { useAdenaMobileResumedAnswer } from "@hooks/wallet/data/use-adena-mobile-resumed-answer";
+import { useAdenaMobileSession } from "@hooks/wallet/data/use-adena-mobile-session";
 import { CommonState, EarnState, LaunchpadState, WalletState } from "@states/index";
 import { useTokenData } from "@hooks/token/data/use-token-data";
 import useRouter from "@hooks/common/use-custom-router";
 import useScrollData from "./use-scroll-data";
 import { useLoading } from "./use-loading";
-import { useSocialWalletContext } from "./use-social-wallet-context";
-import { GNOSWAP_SOCIAL_LOGIN_TYPE_KEY, GNOSWAP_WALLET_TYPE_KEY } from "@states/common";
-import { useAutoDisconnect } from "./use-auto-disconnect";
-import { SocialLoginType, WalletType } from "src/types/wallet.types";
+import { GNOSWAP_WALLET_TYPE_KEY } from "@states/common";
+import { isAdenaWalletType, WalletType } from "src/types/wallet.types";
 
 export const useBackground = () => {
   const router = useRouter();
@@ -21,8 +22,9 @@ export const useBackground = () => {
     connectAccount: connectAdenaAccount,
     updateWalletEvents,
     resyncAdenaAccount,
+    connectAdenaMobileClient,
+    disconnectWallet,
   } = useWallet();
-  const { connect: connectSocialAccount, connectingState } = useSocialWalletContext();
   const [walletClient] = useAtom(WalletState.client);
   const [sessionId] = useAtom(CommonState.sessionId);
   const [isViewMorePositions, setIsViewMorePositions] = useAtom(EarnState.isViewMorePositions);
@@ -94,16 +96,8 @@ export const useBackground = () => {
     return type === "ADENA" && typeof window !== "undefined" && !!window.adena?.version;
   }
 
-  function isSocialWallet(type: WalletType | null, loginType: SocialLoginType | null): boolean {
-    return type === "SOCIAL_WALLET" && (loginType === "email" || loginType === "google" || loginType === "twitter");
-  }
-
   function parseWalletType(raw: string | null): WalletType | null {
-    return raw === "ADENA" || raw === "SOCIAL_WALLET" ? raw : null;
-  }
-
-  function parseSocialLoginType(raw: string | null): SocialLoginType | null {
-    return raw === "email" || raw === "google" || raw === "twitter" ? raw : null;
+    return raw === "ADENA" || raw === "ADENA_MOBILE" ? raw : null;
   }
 
   /**
@@ -129,9 +123,8 @@ export const useBackground = () => {
 
     const initWalletBySession = async () => {
       const savedWalletType = parseWalletType(sessionStorage.getItem(GNOSWAP_WALLET_TYPE_KEY));
-      const savedSocialLoginType = parseSocialLoginType(sessionStorage.getItem(GNOSWAP_SOCIAL_LOGIN_TYPE_KEY));
 
-      if (isAdenaWallet(savedWalletType) || isSocialWallet(savedWalletType, savedSocialLoginType)) {
+      if (savedWalletType === "ADENA_MOBILE" || isAdenaWallet(savedWalletType)) {
         initSession();
       }
     };
@@ -166,16 +159,8 @@ export const useBackground = () => {
     const handleWalletConnection = async () => {
       const walletType = walletClient.getWalletType();
 
-      if (walletType === "ADENA") {
+      if (isAdenaWalletType(walletType)) {
         await connectAdenaAccount();
-      }
-
-      if (walletType === "SOCIAL_WALLET") {
-        const socialLoginType = walletClient.getLoginType?.();
-        const invalidStates = ["error", "done", "loading"];
-        if (socialLoginType && !invalidStates.includes(connectingState)) {
-          await connectSocialAccount(socialLoginType);
-        }
       }
     };
 
@@ -183,24 +168,13 @@ export const useBackground = () => {
     updateWalletEvents(walletClient);
   }, [walletClient]);
 
-  /**
-   *
-   * Automatically disconnects SOCIAL-WALLET after a period of inacitivity
-   *
-   * Purpose:
-   * Implements an auto-disconnect feature for enhanced security of social wallet users
-   * Tracks user activity and disconnects the wallet after a period of inactivity
-   *
-   * Behavior:
-   * Only activates for SOCIAL-WALLET type and when account exists
-   * Monitors user activities: mouse movements, keystrokes, scrolling, touches, clicks
-   * Resets timer on any user activity
-   * Disconnects wallet after 5 minutes of inactivity
-   *
-   */
-  useAutoDisconnect();
-
   useAdenaAccountResync(walletClient, account, resyncAdenaAccount);
+
+  // In this order: the answers arrive once the connection is restored.
+  useAdenaMobileResumedAnswer();
+  useAdenaMobileResumedConnect(connectAdenaMobileClient);
+
+  useAdenaMobileSession(walletClient, connectAdenaMobileClient, disconnectWallet);
 
   useEffect(() => {
     if (account?.address && account?.chainId) {

@@ -277,6 +277,17 @@
     "orderDetails": "注文の詳細",
     "title": "ストップ注文の確認"
   },
+  "connectAdenaMobile": {
+    "approve": "Adenaで接続を承認してから、この画面に戻ってください。",
+    "expired": "Adenaから時間内に応答がありませんでした。もう一度お試しください。",
+    "failed": "Adena Mobileに接続できませんでした。もう一度お試しください。",
+    "install": "Adena Mobileを入手",
+    "open": "Adenaを開く",
+    "preparing": "接続を準備しています…",
+    "rejected": "Adenaで接続が拒否されました。",
+    "scan": "Adena MobileでこのQRコードをスキャンしてください。",
+    "title": "Adena Mobileを接続"
+  },
   "connectWallet": {
     "failed": {
       "desc": "接続に失敗しました。もう一度お試しください。",

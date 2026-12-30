@@ -114,64 +114,6 @@
     "slipTolTooltip": "가격이 설정한 비율 이상으로 불리하게 변동될 경우<br/>해당 트랜잭션은 자동으로 취소됩니다.",
     "title": "설정"
   },
-  "social": {
-    "connect": {
-      "email": {
-        "invalid": "유효한 이메일을 입력하세요.",
-        "placeholder": "이메일 주소"
-      },
-      "or": "또는",
-      "sign": {
-        "google": "Google 로그인",
-        "x": "X 로그인"
-      }
-    },
-    "connecting": {
-      "desc": {
-        "email": "이메일을 확인하여 연결을 승인하세요.",
-        "sns": "팝업 창에서 연결을 인증합니다."
-      },
-      "title": "{{loginType}}에 연결"
-    },
-    "modal": {
-      "expiredSession": {
-        "desc": "세션이 비활성 상태로 인해 만료되었습니다.<br/>계속하려면 다시 로그인하세요.",
-        "title": "세션 만료"
-      },
-      "transaction": {
-        "approve": "승인",
-        "column": {
-          "account": "계정",
-          "function": "기능",
-          "memo": "메모",
-          "networkFee": "네트워크 요금",
-          "realm": "Realm"
-        },
-        "placeholder": {
-          "optional": "(선택 사항)"
-        },
-        "title": "거래 승인",
-        "validation": {
-          "domain": "도메인을 재확인하세요. 피싱사이트일 수 있습니다."
-        },
-        "view": "거래 데이터 보기"
-      },
-      "warning": {
-        "desc": "소셜 지갑을 사용하면 자산 전송이나 트랜잭션 서명과 같은 기본 지갑 기능을 <br/>사용할 수 있습니다. 개인키 내보내기나 네트워크 변경과 같은<br/>고급 지갑 기능을 사용하려면 Adena 지갑 확장 프로그램을 설치하고<br/>동일한 소셜 계정으로 로그인해주세요.",
-        "dontShow": "30일 동안 다시 표시되지 않음",
-        "link": {
-          "adena": "Adena 설치로 이동",
-          "faq": "소셜 지갑은 어떻게 작동하나요?"
-        },
-        "title": "소셜 지갑 사용에 대한 공지"
-      }
-    },
-    "notification": {
-      "content": "전체 지갑 기능을 사용하려면 Adena <link/> 를<br/>설치하고 동일한 소셜로 로그인하세요.",
-      "footer": "소셜 지갑은 어떻게 작동하나요?",
-      "title": "소셜 지갑을 사용 중입니다."
-    }
-  },
   "swapUrlCopied": "스왑 URL 복사 완료!",
   "tokenList": {
     "showUnverifiedTokens": "확인되지 않은 토큰 표시",

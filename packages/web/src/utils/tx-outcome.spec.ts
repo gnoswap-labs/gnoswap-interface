@@ -11,7 +11,7 @@ describe("toTxOutcome", () => {
   const txHash = "0123456789ABCDEF".repeat(4);
   // Adena SDK WalletMessageInfo.TRANSACTION_SUCCESS
   const success = { code: 0, status: "success", type: "TRANSACTION_SUCCESS", message: "Transaction successful." };
-  // Social wallet data from tm2-js-client adaptBroadcastTxSyncResponse
+  // Sync broadcast data from tm2-js-client adaptBroadcastTxSyncResponse
   const sync = { hash: txHash, data: null, Log: "", error: null };
   // Adena extension DoContract data, see AdenaSendTransactionSuccessResponse
   const responseBase = { Error: null, Data: btoa("(\"ok\" string)"), Events: [], Log: "", Info: "" };
@@ -31,6 +31,12 @@ describe("toTxOutcome", () => {
     ["failure with null data", parse({ ...failed, data: null }), { kind: "error" }],
     // sendGuardedTransaction returns this when the user declines approval
     ["user rejection", { code: ERROR_VALUE.TRANSACTION_REJECTED.status, data: null }, { kind: "rejected" }],
+    ["possibly sent", { code: ERROR_VALUE.TRANSACTION_OUTCOME_UNKNOWN.status, data: { hash: "" } }, { kind: "unknown" }],
+    [
+      "possibly sent with a record",
+      { code: ERROR_VALUE.TRANSACTION_OUTCOME_UNKNOWN.status, data: null, pendingBroadcastId: "r" },
+      { kind: "unknown", pendingBroadcastId: "r" },
+    ],
     ["null response", null, { kind: "error" }],
     ["undefined response", undefined, { kind: "error" }],
   ])("%s", (_name, response, expected) => {

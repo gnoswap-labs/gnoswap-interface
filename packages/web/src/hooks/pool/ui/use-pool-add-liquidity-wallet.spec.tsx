@@ -20,7 +20,7 @@ const wallet = {
   account: { address: "g1first", chainId: "chain-a" },
   currentChainId: "chain-a",
   isSwitchNetwork: false,
-  walletClient: { getWalletType: () => "SOCIAL_WALLET" } as WalletClient,
+  walletClient: { getWalletType: () => "ADENA" } as WalletClient,
 };
 let balances: Record<string, string | null> = {};
 let creationFee = "0";
@@ -28,10 +28,6 @@ const addLiquidity = jest.fn();
 const createPool = jest.fn();
 const removeReferrerFromLocalStorage = jest.fn();
 
-jest.mock(
-  "@containers/transaction-approval-modal-container/TransactionApprovalModalContainer",
-  () => jest.requireActual("@test/tx-flow").approvalModal,
-);
 jest.mock("@hooks/common/use-gnoscan-url", () => jest.requireActual("@test/tx-flow").gnoscan);
 jest.mock("react-i18next", () => jest.requireActual("@test/tx-flow").i18n());
 jest.mock("@hooks/wallet/data/use-wallet", () => ({ useWallet: () => wallet }));
@@ -150,7 +146,7 @@ describe("pool confirmation result feedback", () => {
     },
   );
 
-  it("skips the pending modal during social-wallet submission and shows the rejection", async () => {
+  it("shows the pending modal until the wallet rejects the submission", async () => {
     let rejectApproval!: (response: { code: number }) => void;
     addLiquidity.mockReturnValueOnce(
       new Promise(resolve => {
@@ -160,7 +156,7 @@ describe("pool confirmation result feedback", () => {
     openFeedbackForm();
     fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
     await waitFor(() => expect(addLiquidity).toHaveBeenCalledTimes(1));
-    expect(screen.queryByText("Modal:confirm.general.loading.title")).not.toBeInTheDocument();
+    expect(screen.getByText("Modal:confirm.general.loading.title")).toBeVisible();
     rejectApproval({ code: 4000 });
     expect(await screen.findByText("Modal:confirm.general.rejected.title")).toBeVisible();
   });

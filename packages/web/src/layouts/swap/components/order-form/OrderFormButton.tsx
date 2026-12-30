@@ -9,8 +9,7 @@ import { OrderFooter } from "./OrderForm.styles";
 interface OrderFormButtonProps {
   state: OrderButtonState;
   text: string;
-  /** Shown in red under the button when the order is too small. */
-  minTradingText?: string;
+  validationMessage?: string;
   onClick: () => void;
   /** Max on the sell field: the same estimate its own button runs. */
   onClickMax: () => void;
@@ -30,7 +29,7 @@ interface OrderFormButtonProps {
 const OrderFormButton: React.FC<OrderFormButtonProps> = ({
   state,
   text,
-  minTradingText,
+  validationMessage,
   onClick,
   onClickMax,
   loadingMaxAmount,
@@ -54,7 +53,11 @@ const OrderFormButton: React.FC<OrderFormButtonProps> = ({
         onClick={actionable ? action : undefined}
         disabled={!actionable}
       />
-      {state === "AMOUNT_TOO_LOW" && minTradingText && <span className="min-trading">{minTradingText}</span>}
+      {validationMessage && (
+        <span className="validation-message" role="status">
+          {validationMessage}
+        </span>
+      )}
     </OrderFooter>
   );
 };

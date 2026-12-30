@@ -13,11 +13,10 @@ export class AccountMapper {
         sequence: "0",
         chainId: "",
         address: "",
-        email: "",
       };
     }
 
-    const { address, status, accountNumber, chainId, publicKey, sequence, email } = response.data;
+    const { address, status, accountNumber, chainId, publicKey, sequence } = response.data;
 
     return {
       status: status === "ACTIVE" ? "ACTIVE" : "IN_ACTIVE",
@@ -27,7 +26,6 @@ export class AccountMapper {
       sequence,
       chainId,
       address,
-      email: email || "",
     };
   }
 }

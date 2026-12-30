@@ -124,7 +124,7 @@ export const OrderFooter = styled.div`
     cursor: pointer;
   }
 
-  .min-trading {
+  .validation-message {
     ${fonts.body12};
     color: ${({ theme }) => theme.color.red01};
     ${media.mobile} {

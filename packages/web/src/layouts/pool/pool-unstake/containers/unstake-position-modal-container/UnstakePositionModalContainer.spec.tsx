@@ -1,11 +1,11 @@
 import {
   Providers,
   push,
-  getWalletType,
   getMessage,
   enqueueEvent,
   closeResult,
   closeResultAndExpectToStay,
+  rejectApproval,
   requestApproval,
   resetTxFlowMocks,
 } from "@test/tx-flow";
@@ -95,10 +95,6 @@ jest.mock("@hooks/common/use-gnoswap-context", () => ({
 }));
 jest.mock("@hooks/common/use-snackbar", () => jest.requireActual("@test/tx-flow").snackbar);
 jest.mock("@hooks/common/use-gnoscan-url", () => jest.requireActual("@test/tx-flow").gnoscan);
-jest.mock(
-  "@containers/transaction-approval-modal-container/TransactionApprovalModalContainer",
-  () => jest.requireActual("@test/tx-flow").approvalModal,
-);
 jest.mock("react-i18next", () => jest.requireActual("@test/tx-flow").i18n(["currentPercent", "swapFeePercent"]));
 jest.mock("@hooks/common/use-message", () => jest.requireActual("@test/tx-flow").message);
 jest.mock("@hooks/common/use-custom-router", () => ({
@@ -167,7 +163,6 @@ beforeEach(() => {
 afterEach(() => jest.restoreAllMocks());
 
 it("passes the formatted amounts through to the pending unstake message", async () => {
-  getWalletType.mockReturnValue("ADENA");
   unstakePositions.mockResolvedValue({ code: ERROR_VALUE.TRANSACTION_REJECTED.status });
   openUnstakeForm();
 
@@ -176,7 +171,6 @@ it("passes the formatted amounts through to the pending unstake message", async 
 });
 
 it("returns to the pool after closing a successful unstake", async () => {
-  getWalletType.mockReturnValue("ADENA");
   unstakePositions.mockResolvedValue({ code: 0, data: { hash: "hash" } });
   openUnstakeForm();
 
@@ -188,7 +182,6 @@ it("returns to the pool after closing a successful unstake", async () => {
 });
 
 it("closes the form without navigating when unstake returns no hash", async () => {
-  getWalletType.mockReturnValue("ADENA");
   unstakePositions.mockResolvedValue({ code: 0, data: {} });
   openUnstakeForm();
 
@@ -201,7 +194,6 @@ it("shows the unstake error when the repository throws", async () => {
   jest.spyOn(console, "error").mockReturnValue(undefined);
   const error = new Error("Wallet unavailable");
   unstakePositions.mockRejectedValueOnce(error);
-  getWalletType.mockReturnValue("SOCIAL_WALLET");
   openUnstakeForm();
 
   expect(await screen.findByText("Modal:confirm.general.failed.title")).toBeVisible();
@@ -211,7 +203,6 @@ it("shows the unstake error when the repository throws", async () => {
 
 it("shows an error before contacting the wallet when pooled token info is empty", async () => {
   getPooledTokenInfos.mockReturnValueOnce([]);
-  getWalletType.mockReturnValue("ADENA");
   unstakePositions.mockResolvedValue({ code: 0, data: { hash: "hash" } });
   openUnstakeForm();
 
@@ -344,7 +335,7 @@ it("sends one wallet request for immediate repeated confirms and allows a retry 
   expect(unstakePositions).toHaveBeenCalledTimes(1);
   expect(unstakePositions).toHaveBeenCalledWith({ positions: [ownedPosition], caller: "caller" });
 
-  fireEvent.click(await screen.findByRole("button", { name: "Reject" }));
+  await rejectApproval();
   expect(await screen.findByText("Modal:confirm.general.rejected.title")).toBeVisible();
   closeResultAndExpectToStay("UnstakePosition:confStakeModal.title", false);
   expect(unstakePositions).toHaveBeenCalledTimes(1);
@@ -355,7 +346,6 @@ it("sends one wallet request for immediate repeated confirms and allows a retry 
 });
 
 it("releases the in-flight guard when the repository throws", async () => {
-  getWalletType.mockReturnValue("SOCIAL_WALLET");
   jest.spyOn(console, "error").mockReturnValue(undefined);
   unstakePositions.mockRejectedValueOnce(new Error("Wallet unavailable")).mockResolvedValueOnce({ code: 0, data: { hash: "hash" } });
   renderUnstakePage();

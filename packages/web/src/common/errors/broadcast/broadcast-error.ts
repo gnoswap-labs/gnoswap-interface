@@ -1,9 +1,12 @@
+import { isTxOutcomeUnknown } from "@utils/tx-outcome";
+
 export interface BroadcastErrorContent {
   type: string;
   title: string;
   description?: string;
   content?: string;
   txHash?: string;
+  pendingBroadcastIds?: string[];
 }
 
 export const BROADCAST_ERROR_VALUE = {
@@ -17,11 +20,30 @@ export const BROADCAST_ERROR_VALUE = {
     title: "Modal:confirm.slippage.exceeded.title",
     description: "Modal:confirm.slippage.exceeded.desc",
   },
+  OUTCOME_UNKNOWN: {
+    type: "OUTCOME_UNKNOWN",
+    title: "Modal:confirm.general.unknown.title",
+    description: "Modal:confirm.general.unknown.desc",
+  },
   POOL_STATE_CHANGED: {
     type: "POOL_STATE_CHANGED",
     title: "Modal:confirm.poolStateChanged.title",
     description: "Modal:confirm.poolStateChanged.desc",
   },
+};
+
+/** The error to show for a wallet response that was not a success or a rejection. */
+export const broadcastErrorOf = (response: Parameters<typeof isTxOutcomeUnknown>[0]): BroadcastErrorContent => {
+  if (!isTxOutcomeUnknown(response)) return BROADCAST_ERROR_VALUE.DEFAULT;
+  return outcomeUnknownError(response?.pendingBroadcastId);
+};
+
+/** The unknown-outcome warning, carrying the records to clear once the user dismisses it. */
+export const outcomeUnknownError = (...records: (string | undefined)[]): BroadcastErrorContent => {
+  const pendingBroadcastIds = records.filter((id): id is string => !!id);
+  return pendingBroadcastIds.length
+    ? { ...BROADCAST_ERROR_VALUE.OUTCOME_UNKNOWN, pendingBroadcastIds }
+    : BROADCAST_ERROR_VALUE.OUTCOME_UNKNOWN;
 };
 
 /** Failures of the DCA realm the user can act on, keyed by its `[GNOSWAP-ORDER-DCA-0xx]` code. */

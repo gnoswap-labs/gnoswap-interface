@@ -9,7 +9,7 @@ import { CommonState, WalletState } from "@states/index";
 
 import { useConfirmOrderModal } from "./use-confirm-order-modal";
 
-jest.mock("@hooks/wallet/data/use-wallet", () => ({ useWallet: () => ({ resetWeb3authSession: jest.fn() }) }));
+jest.mock("@hooks/wallet/data/use-wallet", () => ({ useWallet: () => ({}) }));
 jest.mock("@containers/connect-wallet-container/ConnectWalletContainer", () => ({
   __esModule: true,
   default: () => null,

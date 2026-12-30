@@ -1,3 +1,4 @@
+import { useSetAtom } from "jotai";
 import React, { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -5,10 +6,12 @@ import { WalletResponse } from "@common/clients/wallet-client/protocols";
 import IconAddPositionCircle from "@components/common/icons/IconAddPositionCircle";
 import IconRemovePositionCircle from "@components/common/icons/IconRemovePositionCircle";
 import IconSwapCircle from "@components/common/icons/IconSwapCircle";
+import OpenAdenaMobileButton from "@components/common/open-adena-mobile-button/OpenAdenaMobileButton";
 import { REPOSITION_CONFIRMATION_PENDING } from "@constants/reposition.constant";
 import type { RepositionSwapResponse } from "@hooks/pool/data/use-reposition-handle";
 import { TokenModel } from "@models/token/token-model";
 import { RepositionLiquidityFailedResponse, RepositionLiquiditySuccessResponse } from "@repositories/position/response";
+import { CommonState } from "@states/index";
 
 import { RepositionBroadcastProgressWrapper } from "./RepositionBroadcastProgress.styles";
 import RepositionBroadcastProgressState, { ProgressStateType } from "./RepositionBroadcastProgressState";
@@ -43,6 +46,17 @@ const RepositionBroadcastProgress: React.FC<RepositionBroadcastProgressProps> = 
   const [swapState, setSwapState] = useState<ProgressStateType>("NONE");
   const [swapResult, setSwapResult] = useState<{ token: TokenModel; amount: string } | null>(null);
   const [addPositionState, setAddPositionState] = useState<ProgressStateType>("NONE");
+  const [shownPendingBroadcasts, setShownPendingBroadcasts] = useState<string[]>([]);
+  const setModalPendingBroadcasts = useSetAtom(CommonState.modalPendingBroadcasts);
+  // Registered once rendered; ModalContainer and the close buttons clear them when the user closes this view.
+  useEffect(
+    () => setModalPendingBroadcasts(shownPendingBroadcasts),
+    [setModalPendingBroadcasts, shownPendingBroadcasts],
+  );
+  useEffect(() => () => setModalPendingBroadcasts([]), [setModalPendingBroadcasts]);
+  const showConfirmationPending = ({ pendingBroadcastId }: { pendingBroadcastId?: string }) => {
+    if (pendingBroadcastId) setShownPendingBroadcasts(ids => [...ids, pendingBroadcastId]);
+  };
 
   const isActive = useCallback((state: ProgressStateType) => {
     return !["NONE", "INIT"].includes(state);
@@ -68,6 +82,7 @@ const RepositionBroadcastProgress: React.FC<RepositionBroadcastProgressProps> = 
         return;
       }
       if (response.type === REPOSITION_CONFIRMATION_PENDING) {
+        showConfirmationPending(response);
         setRemovePositionState("CONFIRMATION_PENDING");
         return;
       }
@@ -101,6 +116,7 @@ const RepositionBroadcastProgress: React.FC<RepositionBroadcastProgressProps> = 
         return;
       }
       if (result.type === REPOSITION_CONFIRMATION_PENDING) {
+        showConfirmationPending(result);
         setSwapState("CONFIRMATION_PENDING");
         return;
       }
@@ -142,6 +158,7 @@ const RepositionBroadcastProgress: React.FC<RepositionBroadcastProgressProps> = 
         return;
       }
       if (response.type === REPOSITION_CONFIRMATION_PENDING) {
+        showConfirmationPending(response);
         setAddPositionState("CONFIRMATION_PENDING");
         return;
       }
@@ -239,6 +256,10 @@ const RepositionBroadcastProgress: React.FC<RepositionBroadcastProgressProps> = 
           exit={closeModal}
         />
       </div>
+
+      {[removePositionState, swapState, addPositionState].includes("WAIT") && (
+        <OpenAdenaMobileButton method="sign-and-broadcast" className="open-wallet" />
+      )}
     </RepositionBroadcastProgressWrapper>
   );
 };

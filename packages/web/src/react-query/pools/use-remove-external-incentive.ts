@@ -2,7 +2,7 @@ import { QueryClient, useIsMutating, useMutation, useQuery, useQueryClient } fro
 
 import { SendTransactionResponse, WalletResponse } from "@common/clients/wallet-client/protocols";
 import { ERROR_VALUE } from "@common/errors/adena";
-import { BROADCAST_ERROR_VALUE } from "@common/errors/broadcast/broadcast-error";
+import { BROADCAST_ERROR_VALUE, broadcastErrorOf } from "@common/errors/broadcast/broadcast-error";
 import { useBroadcastHandler } from "@hooks/common/use-broadcast-handler";
 import { useGnoswapContext } from "@hooks/common/use-gnoswap-context";
 import { useMessage } from "@hooks/common/use-message";
@@ -222,7 +222,7 @@ export const useRemoveExternalIncentive = (poolPath: string, incentiveID: string
       } else if (response.code === ERROR_VALUE.TRANSACTION_REJECTED.status) {
         broadcastRejected(getMessage(DexEvent.CLAIM_FEE, "error", messageData));
       } else {
-        broadcastError(BROADCAST_ERROR_VALUE.DEFAULT);
+        broadcastError(broadcastErrorOf(response));
       }
 
       return response;

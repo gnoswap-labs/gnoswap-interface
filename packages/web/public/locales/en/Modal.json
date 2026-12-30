@@ -156,6 +156,10 @@
       "submitted": {
         "title": "Transaction Submitted",
         "viewTx": "View Transaction"
+      },
+      "unknown": {
+        "desc": "Adena did not report the result in time, so your transaction may have been sent.<br /> Check your activity in Adena before you try again.",
+        "title": "Result Unknown"
       }
     },
     "limitCancel": {
@@ -276,6 +280,17 @@
     "note": "Stop a DCA order, you cannot restart the same order and only the remaining amounts are returned to you. To continue DCA, you need to create a new DCA order.",
     "orderDetails": "Order Details",
     "title": "Confirm Stop Order"
+  },
+  "connectAdenaMobile": {
+    "approve": "Approve the connection in Adena, then come back here.",
+    "expired": "Adena did not answer in time. Please try again.",
+    "failed": "Could not connect to Adena Mobile. Please try again.",
+    "install": "Get Adena Mobile",
+    "open": "Open Adena",
+    "preparing": "Preparing the connection…",
+    "rejected": "The connection was rejected in Adena.",
+    "scan": "Scan this QR code with Adena Mobile.",
+    "title": "Connect Adena Mobile"
   },
   "connectWallet": {
     "failed": {

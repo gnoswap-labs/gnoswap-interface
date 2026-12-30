@@ -4,6 +4,7 @@ import {
   getMessage,
   closeResult,
   closeResultAndExpectToStay,
+  rejectApproval,
   requestApproval,
   resetTxFlowMocks,
 } from "@test/tx-flow";
@@ -14,6 +15,7 @@ import { useStakePositionModal } from "@hooks/pool/ui/use-stake-position-modal";
 import ModalContainer from "@containers/modal-container/ModalContainer";
 import type { PoolPositionModel } from "@models/position/pool-position-model";
 import { confirmedPositionRemovalsKey } from "@utils/position-removal-cache";
+import { createDeferred } from "@test/deferred";
 
 const position = {
   id: 1,
@@ -34,10 +36,6 @@ const position = {
 jest.mock("@hooks/common/use-snackbar", () => jest.requireActual("@test/tx-flow").snackbar);
 jest.mock("@hooks/common/use-gnoscan-url", () => jest.requireActual("@test/tx-flow").gnoscan);
 jest.mock("react-i18next", () => jest.requireActual("@test/tx-flow").i18n());
-jest.mock(
-  "@containers/transaction-approval-modal-container/TransactionApprovalModalContainer",
-  () => jest.requireActual("@test/tx-flow").approvalModal,
-);
 jest.mock("@hooks/common/use-message", () => jest.requireActual("@test/tx-flow").message);
 
 const stakePositions = jest.fn();
@@ -106,10 +104,10 @@ beforeEach(() => {
   getPositionById.mockResolvedValue(position);
 });
 
-it("keeps the stake form after closing a social-wallet rejection", async () => {
+it("keeps the stake form after closing a wallet rejection", async () => {
   stakePositions.mockImplementationOnce(requestApproval);
   submitStake();
-  fireEvent.click(await screen.findByRole("button", { name: "Reject" }));
+  await rejectApproval();
   expect(await screen.findByText("Modal:confirm.general.rejected.title")).toBeVisible();
   closeResultAndExpectToStay("StakePosition:confStakeModal.title", true);
 });
@@ -118,8 +116,8 @@ it("navigates after closing the successful result", async () => {
   stakePositions.mockResolvedValueOnce({ code: 0, data: { hash: "hash" } });
   submitStake();
   expect(await screen.findByText("Modal:confirm.general.submitted.title")).toBeVisible();
-  expect(getMessage).toHaveBeenCalledTimes(1);
-  expect(getMessage).toHaveBeenCalledWith(
+  expect(getMessage).toHaveBeenCalledTimes(2);
+  expect(getMessage).toHaveBeenLastCalledWith(
     "STAKE",
     "success",
     { tokenASymbol: "ALPHA", tokenBSymbol: "BETA", tokenAAmount: "1,234.56", tokenBAmount: "<0.01" },
@@ -175,7 +173,7 @@ it("deselects a missing position without submitting the remaining selection", as
 });
 
 it.each(["account", "chain"])("does not submit after the %s changes during validation", async field => {
-  const { promise, resolve } = Promise.withResolvers<PoolPositionModel>();
+  const { promise, resolve } = createDeferred<PoolPositionModel>();
   getPositionById.mockReturnValueOnce(promise);
   const { rerender } = submitStake();
   if (field === "account") mockWalletAddress = "another-wallet";
@@ -191,7 +189,7 @@ it.each(["account", "chain"])("does not submit after the %s changes during valid
 });
 
 it("does not issue duplicate submissions while validation is pending", async () => {
-  const { promise, resolve } = Promise.withResolvers<PoolPositionModel>();
+  const { promise, resolve } = createDeferred<PoolPositionModel>();
   getPositionById.mockReturnValueOnce(promise);
   stakePositions.mockResolvedValueOnce({ code: 0, data: { hash: "hash" } });
   submitStake();
@@ -211,7 +209,7 @@ it("submits the original LP token ID without numeric rounding", async () => {
 });
 
 it("does not submit a position confirmed removed while validation was pending", async () => {
-  const { promise, resolve } = Promise.withResolvers<PoolPositionModel>();
+  const { promise, resolve } = createDeferred<PoolPositionModel>();
   getPositionById.mockReturnValueOnce(promise);
   render(
     <Providers>

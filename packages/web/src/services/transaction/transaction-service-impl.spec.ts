@@ -1,10 +1,3 @@
-/**
- * Importing the service pulls in @adena-wallet/sdk, whose web3auth dependency
- * hashes at module load and rejects jsdom's cross-realm Uint8Array. None of
- * this suite needs a DOM.
- *
- * @jest-environment node
- */
 import { MsgCall, MsgRun } from "@gnolang/gno-js-client";
 
 import { WalletClient } from "@common/clients/wallet-client";
@@ -17,11 +10,11 @@ const account = { address: "g1caller", accountNumber: "1", sequence: "2" };
 const walletClient = {} as WalletClient;
 
 /**
- * createDocument rebuilds every message through the SDK builders, so a field it
+ * createDocument rebuilds every message from its request fields, so a field it
  * forgets to copy is lost before the document ever reaches signing.
  */
 describe("TransactionServiceImpl.createDocument", () => {
-  const service = new TransactionServiceImpl(null, walletClient);
+  const service = new TransactionServiceImpl(walletClient);
 
   it("keeps a supplied max_deposit on a contract message", async () => {
     const document = await service.createDocument({

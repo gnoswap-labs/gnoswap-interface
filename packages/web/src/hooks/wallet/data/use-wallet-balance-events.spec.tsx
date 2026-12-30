@@ -23,8 +23,10 @@ const walletClient = {
   getAccount: jest.fn(),
   switchNetwork: jest.fn(),
   initAdena: jest.fn(),
+  disconnect: jest.fn(),
 } as unknown as WalletClient & {
   addEventChangedAccount: jest.Mock;
+  disconnect: jest.Mock;
   addEventChangedNetwork: jest.Mock;
   addEstablishedSite: jest.Mock;
   getAccount: jest.Mock;
@@ -37,9 +39,6 @@ const mockSwapExtensionBalancesQuery = { data: {}, errors: {}, loading: {}, refe
 
 jest.mock("@hooks/common/use-gnoswap-context", () => ({
   useGnoswapContext: () => ({ accountRepository: { getBalanceByKey, setConnectedWallet: jest.fn() } }),
-}));
-jest.mock("@hooks/common/use-social-wallet-context", () => ({
-  useSocialWalletContext: () => ({ disconnect: jest.fn(), connectSocialWalletClient: jest.fn() }),
 }));
 jest.mock("@common/clients/wallet-client/adena", () => ({
   AdenaClient: { createAdenaClient: () => mockCreateAdenaClient() },
@@ -58,6 +57,7 @@ describe("native balance wallet events", () => {
     walletClient.addEventChangedNetwork.mockClear();
     walletClient.addEstablishedSite.mockReset().mockResolvedValue({ code: 0 });
     walletClient.getAccount.mockReset();
+    walletClient.disconnect.mockReset();
     walletClient.switchNetwork.mockReset();
     getBalanceByKey.mockReset().mockReturnValue(new Promise(() => {}));
   });
@@ -249,6 +249,7 @@ describe("native balance wallet events", () => {
     const { result } = renderHook(() => useWallet(), { wrapper });
     await act(async () => { void result.current.connectAccount(walletClient); });
     await act(async () => { await result.current.disconnectWallet(); });
+    expect(walletClient.disconnect).toHaveBeenCalledTimes(1);
     await act(async () => resolveOld({ code: 0, data: { address: "g1first", chainId: chain } }));
     expect(result.current.account).toBeNull();
     expect(walletClient.getAccount).toHaveBeenCalledTimes(1);
@@ -286,7 +287,7 @@ describe("native balance wallet events", () => {
     expect(result.current.account?.address).toBe("g1new");
   });
 
-  it("does not let a pending Adena lookup or stale event replace a social wallet", async () => {
+  it("does not let a pending Adena lookup or stale event replace a newer wallet client", async () => {
     const chain = SUPPORT_CHAIN_IDS[0];
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const store = createStore();
@@ -300,15 +301,15 @@ describe("native balance wallet events", () => {
     const { result } = renderHook(() => useWallet(), { wrapper });
     const oldAccountEvent = walletClient.addEventChangedAccount.mock.calls[0][0];
     await act(async () => { void result.current.connectAccount(walletClient); });
-    const socialClient = { getWalletType: () => "SOCIAL_WALLET" } as WalletClient;
+    const nextClient = { ...walletClient } as WalletClient;
     act(() => {
-      store.set(WalletState.client, socialClient);
-      store.set(WalletState.account, { address: "g1social", chainId: chain } as AccountModel);
+      store.set(WalletState.client, nextClient);
+      store.set(WalletState.account, { address: "g1next", chainId: chain } as AccountModel);
     });
     act(() => oldAccountEvent());
-    expect(result.current.account?.address).toBe("g1social");
+    expect(result.current.account?.address).toBe("g1next");
     await act(async () => resolveOld({ code: 0, data: { address: "g1first", chainId: chain } }));
-    expect(result.current.account?.address).toBe("g1social");
-    expect(result.current.walletClient).toBe(socialClient);
+    expect(result.current.account?.address).toBe("g1next");
+    expect(result.current.walletClient).toBe(nextClient);
   });
 });

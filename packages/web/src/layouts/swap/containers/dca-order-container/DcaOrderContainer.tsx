@@ -17,19 +17,19 @@ interface DcaOrderContainerProps {
 const DcaOrderContainer: React.FC<DcaOrderContainerProps> = ({ swapType, changeSwapType }) => {
   const themeKey = useAtomValue(ThemeState.themeKey);
   const handler = useDcaOrderHandler();
-  const { changeSellAmount, changeInterval, setExecutionCountInput } = handler;
+  const { changeSellAmount, changeInterval, changeExecutionCount } = handler;
 
   // A shared link may carry `amount`, `interval` and `count`.
   const applyQuery = useCallback(
     (query: Record<string, string | string[] | undefined>) => {
       const amount = getQueryString(query.amount);
       const interval = Number(getQueryString(query.interval));
-      const count = Number(getQueryString(query.count));
+      const count = getQueryString(query.count);
       if (amount && BigNumber(amount).isGreaterThan(0)) changeSellAmount(amount);
       if (Number.isInteger(interval) && interval > 0) changeInterval(interval);
-      if (Number.isInteger(count) && count > 0) setExecutionCountInput(`${count}`);
+      if (count !== null) changeExecutionCount(count);
     },
-    [changeInterval, changeSellAmount, setExecutionCountInput],
+    [changeInterval, changeSellAmount, changeExecutionCount],
   );
   useOrderQueryTokens(applyQuery);
 
@@ -60,11 +60,10 @@ const DcaOrderContainer: React.FC<DcaOrderContainerProps> = ({ swapType, changeS
       executionCountInput={handler.executionCountInput}
       maxExecutionCount={handler.maxExecutionCount}
       changeExecutionCount={handler.changeExecutionCount}
-      commitExecutionCount={handler.commitExecutionCount}
       summary={handler.summary}
       buttonState={handler.buttonState}
       buttonText={handler.buttonText}
-      minTradingText={handler.minTradingText}
+      validationMessage={handler.validationMessage}
       onClickButton={handler.onClickButton}
     />
   );

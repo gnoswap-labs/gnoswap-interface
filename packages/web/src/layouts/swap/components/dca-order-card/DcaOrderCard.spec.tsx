@@ -8,6 +8,7 @@ import { DCA_INTERVAL_UNITS } from "@models/order/dca-order-model";
 import { DcaOrderSummary } from "@models/order/order-summary";
 import { TokenModel } from "@models/token/token-model";
 import GnoswapThemeProvider from "@providers/gnoswap-theme-provider/GnoswapThemeProvider";
+import { createDeferred } from "@test/deferred";
 
 import DcaOrderCard, { DcaOrderCardProps } from "./DcaOrderCard";
 
@@ -19,12 +20,6 @@ jest.mock("@hooks/common/use-gnoswap-context", () => ({
   useOptionalGnoswapContext: () => ({
     transactionGasService: { estimateMaxNativeAmount: mockEstimateMaxNativeAmount },
   }),
-}));
-
-jest.mock("@adena-wallet/sdk", () => ({
-  makeMsgCallMessage: jest.fn(),
-  makeMsgSendMessage: jest.fn(),
-  TransactionBuilder: jest.fn(),
 }));
 
 const token = (symbol: string): TokenModel => ({
@@ -126,11 +121,9 @@ const renderCard = (props: Partial<DcaOrderCardProps> = {}, { controlled = false
     executionCountInput: "2",
     maxExecutionCount: 30,
     changeExecutionCount: jest.fn(),
-    commitExecutionCount: jest.fn(),
     summary,
     buttonState: "PLACE_ORDER",
     buttonText: "Place Order",
-    minTradingText: "Minimum 0.000001 GNS per order",
     onClickButton: jest.fn(),
   };
   const element = (overrides: Partial<DcaOrderCardProps> = {}) => {
@@ -213,7 +206,12 @@ describe("DcaOrderCard", () => {
 
   it("disables the button and explains the minimum when the amount is too low", () => {
     const onClickButton = jest.fn();
-    renderCard({ buttonState: "AMOUNT_TOO_LOW", buttonText: "Amount Too Low", onClickButton });
+    renderCard({
+      buttonState: "AMOUNT_TOO_LOW",
+      buttonText: "Amount Too Low",
+      validationMessage: "Minimum 0.000001 GNS per order",
+      onClickButton,
+    });
 
     const button = screen.getByRole("button", { name: "Amount Too Low" });
     expect(button).toBeDisabled();
@@ -222,12 +220,24 @@ describe("DcaOrderCard", () => {
     expect(onClickButton).not.toHaveBeenCalled();
   });
 
-  it("commits the Over value on blur", () => {
-    const commitExecutionCount = jest.fn();
-    renderCard({ commitExecutionCount });
+  it("keeps an invalid Over value on blur and Enter and explains the minimum before wallet login", () => {
+    const onClickButton = jest.fn();
+    renderCard({
+      connectedWallet: false,
+      executionCountInput: "100",
+      buttonState: "WALLET_LOGIN",
+      buttonText: "Wallet Login",
+      validationMessage: "Minimum 0.000001 GNS per order",
+      onClickButton,
+    });
 
-    fireEvent.blur(screen.getByLabelText("Swap:dca.over"));
-    expect(commitExecutionCount).toHaveBeenCalled();
+    const over = screen.getByLabelText("Swap:dca.over");
+    fireEvent.keyDown(over, { key: "Enter" });
+    fireEvent.blur(over);
+    expect(over).toHaveValue("100");
+    expect(screen.getByRole("status")).toHaveTextContent("Minimum 0.000001 GNS per order");
+    fireEvent.click(screen.getByRole("button", { name: "Wallet Login" }));
+    expect(onClickButton).toHaveBeenCalledTimes(1);
   });
 
   it("offers no slippage setting, which a DCA order does not take", () => {
@@ -280,7 +290,7 @@ describe("DcaOrderCard Max", () => {
   });
 
   it("holds the order while Max is worked out, even over an amount already in the field", async () => {
-    const estimate = Promise.withResolvers<typeof PRICED>();
+    const estimate = createDeferred<typeof PRICED>();
     mockEstimateMaxNativeAmount.mockReturnValue(estimate.promise);
     const onClickButton = jest.fn();
     renderCard({ ...gnotMax(), sellAmount: "5", onClickButton }, { controlled: true });
@@ -323,7 +333,7 @@ describe("DcaOrderCard Max", () => {
   });
 
   it("keeps an amount typed while Max was still out, even the one the field already held", async () => {
-    const estimate = Promise.withResolvers<typeof PRICED>();
+    const estimate = createDeferred<typeof PRICED>();
     mockEstimateMaxNativeAmount.mockReturnValue(estimate.promise);
     const { changeSellAmount } = renderCard({ ...gnotMax(), sellAmount: "3" }, { controlled: true });
 
@@ -428,7 +438,7 @@ describe("DcaOrderCard Max", () => {
       settle: (estimate: PromiseWithResolvers<typeof PRICED>) => estimate.reject(new Error("RPC unavailable")),
     },
   ])("drops an $outcome for order terms that changed while Max was out", async ({ settle }) => {
-    const estimate = Promise.withResolvers<typeof PRICED>();
+    const estimate = createDeferred<typeof PRICED>();
     mockEstimateMaxNativeAmount.mockReturnValue(estimate.promise);
     const { changeSellAmount, rerender } = renderCard(gnotMax());
 

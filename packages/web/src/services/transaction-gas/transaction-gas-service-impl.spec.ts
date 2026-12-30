@@ -29,7 +29,7 @@ const makeService = (simulateTx: jest.Mock, withTransactionService = true) => {
   const rpcProvider = {
     getGasPricePerUnit: jest.fn().mockResolvedValue(GAS_PRICE),
     getGasPriceExact: jest.fn().mockResolvedValue(String(GAS_PRICE)),
-    simulateTx,
+    simulateTxCost: simulateTx,
   } as unknown as GnoProvider;
 
   const createDocument = jest.fn().mockResolvedValue(makeDocument());

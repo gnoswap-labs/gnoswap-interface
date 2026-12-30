@@ -194,25 +194,3 @@ export const Overlay = styled.div`
   overflow: hidden;
   z-index: ${Z_INDEX.modalOverlay};
 `;
-
-export const TooltipContent = styled.div`
-  display: flex;
-  align-items: flex-start;
-  justify-content: center;
-  flex-direction: column;
-  gap: 12px;
-
-  font-size: 14px;
-  font-weight: 400;
-  color: #ff9f0a;
-  .margin-left {
-    margin-left: 2px;
-  }
-
-  .social-wallet-noti-header {
-    display: flex;
-    justify-content: flex-start;
-    align-items: center;
-    gap: 4px;
-  }
-`;

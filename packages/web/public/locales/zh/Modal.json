@@ -277,6 +277,17 @@
     "orderDetails": "订单详情",
     "title": "确认止损单"
   },
+  "connectAdenaMobile": {
+    "approve": "请在 Adena 中批准连接，然后返回此页面。",
+    "expired": "Adena 未及时响应，请重试。",
+    "failed": "无法连接 Adena Mobile，请重试。",
+    "install": "获取 Adena Mobile",
+    "open": "打开 Adena",
+    "preparing": "正在准备连接…",
+    "rejected": "连接已在 Adena 中被拒绝。",
+    "scan": "请使用 Adena Mobile 扫描此二维码。",
+    "title": "连接 Adena Mobile"
+  },
   "connectWallet": {
     "failed": {
       "desc": "连接尝试失败。请重试。",

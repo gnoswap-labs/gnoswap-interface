@@ -1,17 +1,12 @@
 import BigNumber from "bignumber.js";
 import React, { useCallback, useMemo, useRef, useState } from "react";
-import Link from "next/link";
-import { useTheme } from "@emotion/react";
-import { Trans, useTranslation } from "next-i18next";
+import { useTranslation } from "next-i18next";
 
 import { GNOT_TOKEN } from "@common/values/token-constant";
-import { SOCIAL_WALLET_EXTERNAL_URL } from "@constants/external-url.contant";
 import Button, { ButtonHierarchy } from "@components/common/button/Button";
-import IconInfo from "@components/common/icons/IconInfo";
 import IconHeaderCopy from "@components/common/icons/IconHeaderCopy";
 import IconHeaderOpenLink from "@components/common/icons/IconHeaderOpenLink";
 import IconHeaderExit from "@components/common/icons/IconHeaderExit";
-import IconOpenLink from "@components/common/icons/IconOpenLink";
 import { useGnoscanUrl } from "@hooks/common/use-gnoscan-url";
 import { AccountModel } from "@models/account/account-model";
 import { ITokenResponse } from "@repositories/token";
@@ -25,13 +20,10 @@ import {
   IconButton,
   MenuHeader,
   Overlay,
-  TooltipContent,
   WalletConnectorMenuWrapper,
 } from "./WalletConnectorMenu.styles";
-import SocialWalletNotification from "./SocialWalletNotification";
 import { WalletTypeState } from "src/types/wallet.types";
 import RenderWalletIcon from "../RenderWalletIcon";
-import Tooltip from "@components/common/tooltip/Tooltip";
 import { formatAddress } from "@utils/string-utils";
 import WalletReferralInfo from "./wallet-referral-info/WalletReferralInfo";
 import WalletReferralBanner from "./wallet-referral-info/WalletReferralBanner";
@@ -88,7 +80,6 @@ interface WalletConnectorMenuProps {
   isLoadingGnotBalance?: boolean;
   gnotToken?: ITokenResponse;
   walletType: WalletTypeState;
-  resetWeb3authSession: () => void;
 }
 
 const WalletConnectorMenu: React.FC<WalletConnectorMenuProps> = ({
@@ -103,11 +94,9 @@ const WalletConnectorMenu: React.FC<WalletConnectorMenuProps> = ({
   gnotBalance,
   gnotToken,
   walletType,
-  resetWeb3authSession,
 }) => {
   const { t } = useTranslation();
   const { getAccountUrl } = useGnoscanUrl();
-  const theme = useTheme();
 
   const [copied, setCopied] = useState(false);
   const copyClick = async () => {
@@ -134,7 +123,6 @@ const WalletConnectorMenu: React.FC<WalletConnectorMenuProps> = ({
 
   const onClickDisconnect = useCallback(async () => {
     await disconnectWallet();
-    resetWeb3authSession();
   }, [disconnectWallet]);
 
   return (
@@ -147,19 +135,6 @@ const WalletConnectorMenu: React.FC<WalletConnectorMenuProps> = ({
                 <RenderWalletIcon isSwitchNetwork={isSwitchNetwork} walletType={walletType} />
                 <span className="user-address">
                   {formatAddress(account?.address || "")}
-                  {breakpoint === DEVICE_TYPE.MOBILE && walletType.type === "SOCIAL_WALLET" && (
-                    <Tooltip
-                      floatClassName="test"
-                      FloatingContent={<SocialWalletNotificationTooltip />}
-                      placement="top"
-                    >
-                      <IconInfo
-                        className="tooltip"
-                        fill={theme.themeKey === "dark" ? "#596782" : "#90A2C0"}
-                        size={16}
-                      />
-                    </Tooltip>
-                  )}
                 </span>
                 <IconButtonMaker
                   copyClick={copyClick}
@@ -169,7 +144,6 @@ const WalletConnectorMenu: React.FC<WalletConnectorMenuProps> = ({
                   onClickDisconnect={onClickDisconnect}
                 />
               </MenuHeader>
-              {breakpoint !== DEVICE_TYPE.MOBILE && walletType.type === "SOCIAL_WALLET" && <SocialWalletNotification />}
               {isSwitchNetwork ? (
                 <Button
                   text={t("HeaderFooter:switchNetwork")}
@@ -198,39 +172,6 @@ const WalletConnectorMenu: React.FC<WalletConnectorMenuProps> = ({
       </WalletConnectorMenuWrapper>
       <Overlay onClick={onMenuToggle} />
     </>
-  );
-};
-
-export const SocialWalletNotificationTooltip = () => {
-  const { t } = useTranslation();
-  const ORANGE_COLOR = "#FF9F0A";
-  return (
-    <TooltipContent>
-      <div className="social-wallet-noti-header">
-        <IconInfo fill={ORANGE_COLOR} size={16} />
-        <div className="title">{t("common:social.notification.title")}</div>
-      </div>
-
-      <div className="content">
-        <Trans
-          i18nKey={"common:social.notification.content"}
-          components={{
-            link: (
-              <Link href={SOCIAL_WALLET_EXTERNAL_URL.ADENA_INSTALL_URL} target="_blank">
-                <IconOpenLink size="11" fill={ORANGE_COLOR} className="margin-left" />{" "}
-              </Link>
-            ),
-          }}
-        />
-      </div>
-
-      <div className="guide">
-        {t("common:social.notification.footer")}{" "}
-        <Link href={SOCIAL_WALLET_EXTERNAL_URL.SOCIAL_WALLET_FAQ_URL} target="_blank">
-          <IconOpenLink size="12" fill={ORANGE_COLOR} />
-        </Link>
-      </div>
-    </TooltipContent>
   );
 };
 

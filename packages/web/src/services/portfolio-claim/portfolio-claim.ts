@@ -25,10 +25,21 @@ const PRICE_BUFFER = 1.2;
 const SIGNATURE_LENGTH = 64;
 const MAX_CLAIM_TX_BYTES = 1_000_000;
 
-export type PortfolioClaimErrorKind = "wallet" | "rpc" | "simulation" | "insufficient" | "rejected" | "confirmation";
+export type PortfolioClaimErrorKind =
+  | "wallet"
+  | "rpc"
+  | "simulation"
+  | "insufficient"
+  | "rejected"
+  | "confirmation"
+  | "unknown";
 
 export class PortfolioClaimError extends Error {
-  constructor(public readonly kind: PortfolioClaimErrorKind, message: string) {
+  constructor(
+    public readonly kind: PortfolioClaimErrorKind,
+    message: string,
+    public readonly pendingBroadcastId?: string,
+  ) {
     super(message);
     this.name = "PortfolioClaimError";
   }
@@ -181,7 +192,7 @@ export async function preparePortfolioClaim({
     const priced = withGasFee(document, gasWanted, gasFee);
     if (signedSize(priced, publicKey) > MAX_CLAIM_TX_BYTES) return { status: "limit" as const };
     try {
-      const result = await provider.simulateTx(documentToDefaultTx(priced, publicKey));
+      const result = await provider.simulateTxCost(documentToDefaultTx(priced, publicKey));
       const gasUsed = BigNumber(result.gasUsed);
       if (!gasUsed.isInteger() || !gasUsed.isGreaterThan(0)) {
         throw new PortfolioClaimError("rpc", "The node returned an invalid simulation result");
