@@ -40,8 +40,12 @@ export const useAdenaMobileResumedAnswer = () => {
     };
     const stopModal = store.sub(CommonState.openedTransactionModal, () => {
       if (!showing || store.get(CommonState.openedTransactionModal)) return;
-      showing = false;
-      showNext();
+      // Closing clears the modal's data after this flag, so the next result waits until the close has finished.
+      queueMicrotask(() => {
+        if (!showing || store.get(CommonState.openedTransactionModal)) return;
+        showing = false;
+        showNext();
+      });
     });
 
     // Requests the SDK restored from before the reload, each with the record kept for it, if any. The SDK drops one that

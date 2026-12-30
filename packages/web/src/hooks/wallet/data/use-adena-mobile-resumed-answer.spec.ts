@@ -4,6 +4,7 @@ import { getDefaultStore } from "jotai";
 import type { MobileState, ResumedAnswer } from "@adena-wallet/sdk/mobile";
 import { readPendingBroadcasts, writePendingBroadcasts } from "@common/clients/wallet-client/adena-mobile/pending-broadcasts";
 import { BROADCAST_ERROR_VALUE } from "@common/errors/broadcast/broadcast-error";
+import { useTransactionConfirmModal } from "@hooks/common/use-transaction-confirm-modal";
 import { CommonState } from "@states/index";
 
 import { useAdenaMobileResumedAnswer } from "./use-adena-mobile-resumed-answer";
@@ -149,25 +150,58 @@ describe("a transaction restored after a reload", () => {
     expect(readPendingBroadcasts()).toEqual([]);
   });
 
-  it("keeps the warning until the user closes it before showing the answer of another request", async () => {
+  describe("with the real result modal", () => {
     const store = getDefaultStore();
-    const openModal = () => store.set(CommonState.openedTransactionModal, true);
-    mockBroadcast.broadcastError.mockImplementation(openModal);
-    mockBroadcast.broadcastSuccess.mockImplementation(openModal);
-    writePendingBroadcasts(["first", "second"]);
-    mockRequests = [request("2")];
-    renderHook(() => useAdenaMobileResumedAnswer());
-    expect(mockBroadcast.broadcastError).toHaveBeenCalledWith(BROADCAST_ERROR_VALUE.OUTCOME_UNKNOWN);
+    const shown = (status: string) => () => {
+      store.set(CommonState.transactionModalData, { status } as CommonState.TransactionModal);
+      store.set(CommonState.openedTransactionModal, true);
+    };
+    const visible = () =>
+      store.get(CommonState.openedTransactionModal) ? store.get(CommonState.transactionModalData)?.status : null;
+    const close = async () => {
+      const { result } = renderHook(() => useTransactionConfirmModal());
+      await act(async () => result.current.closeModal());
+    };
 
-    await act(async () => {
-      setRequests([]);
-      mockListener(answer({ status: "success", data: { hash: "H" } }, "sign-and-broadcast", "2"));
+    beforeEach(() => {
+      store.set(CommonState.transactionModalData, null);
+      mockBroadcast.broadcastError.mockImplementation(shown("error"));
+      mockBroadcast.broadcastSuccess.mockImplementation(shown("success"));
     });
-    expect(mockBroadcast.broadcastSuccess).not.toHaveBeenCalled();
 
-    act(() => store.set(CommonState.openedTransactionModal, false));
-    expect(mockBroadcast.broadcastSuccess).toHaveBeenCalledWith({ txHash: "H" });
-    expect(mockBroadcast.broadcastError).toHaveBeenCalledTimes(1);
+    it("keeps the warning until it is closed, then shows the answer of another request", async () => {
+      writePendingBroadcasts(["first", "second"]);
+      mockRequests = [request("2")];
+      renderHook(() => useAdenaMobileResumedAnswer());
+      expect(visible()).toBe("error");
+
+      await act(async () => {
+        setRequests([]);
+        mockListener(answer({ status: "success", data: { hash: "H" } }, "sign-and-broadcast", "2"));
+      });
+      expect(visible()).toBe("error");
+
+      await close();
+      expect(mockBroadcast.broadcastSuccess).toHaveBeenCalledWith({ txHash: "H" });
+      expect(visible()).toBe("success");
+    });
+
+    it("shows a warning queued behind another result once that one is closed", async () => {
+      mockRequests = [request("1"), request("2")];
+      renderHook(() => useAdenaMobileResumedAnswer());
+
+      await act(async () => {
+        setRequests([request("2")]);
+        mockListener(answer({ status: "success", data: { hash: "H" } }, "sign-and-broadcast", "1"));
+      });
+      expect(visible()).toBe("success");
+      await act(async () => setRequests([]));
+      expect(visible()).toBe("success");
+
+      await close();
+      expect(mockBroadcast.broadcastError).toHaveBeenCalledWith(BROADCAST_ERROR_VALUE.OUTCOME_UNKNOWN);
+      expect(visible()).toBe("error");
+    });
   });
 
   it("keeps its record while the SDK still tracks it, and clears it with the answer", async () => {
